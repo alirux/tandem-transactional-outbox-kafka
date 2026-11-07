@@ -55,8 +55,9 @@ best-effort lock, with **silent reorder** if one slips.
 
 ### 4.1 The happens-before chain (must all hold)
 
-1. **Write-side serialization (E1).** Within an aggregate, commit order = `seq` order = `id`
-   order — guaranteed by the per-aggregate write lock (HLD §4.2). *Precondition.*
+1. **Write-side serialization (E1).** Within an aggregate, commit order = `id` order (and = `seq`
+   order, when the row has one taken after the lock) — met by the domain's own lock taken before the
+   outbox insert, or by `lockedWrite()` (HLD §4.2, HLD-seq §4.2). *Precondition.*
 2. **Head-of-chain processing (E2).** The poll selects only the **earliest unfinished row per
    aggregate** (`NOT EXISTS` an earlier row in status PENDING/IN_FLIGHT/FAILED) and only if
    eligible (`next_attempt_at` passed). A backing-off or FAILED earlier row blocks the rest —
@@ -66,7 +67,7 @@ best-effort lock, with **silent reorder** if one slips.
    `seq(N+1)`, so a failure of `seq(N)` cannot leave `seq(N+1)` on the partition.
 5. **Single-partition, single-producer ordering.** key = `aggregate_id` + idempotent producer
    (`enable.idempotence`, `acks=all`).
-6. **Consumer dedup** on `(aggregate_id, seq)` keeps first occurrence — the safety net for the
+6. **Consumer dedup** on `(ce_source, ce_id)` keeps first occurrence — the safety net for the
    duplicates that at-least-once / reclaim / slot-handoff can produce.
 
 Links 1, 2, 4 are preconditions/rules folded into the HLD; **link 3 is free** with buckets

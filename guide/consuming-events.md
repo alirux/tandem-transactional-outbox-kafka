@@ -82,9 +82,10 @@ records as events with no Tandem-specific code.
   after a relay restart and after an operator's replay.
 - **`ce_id` grows within an aggregate,** when the writes on that aggregate are serialized: with
   `lockedWrite()`, a row lock taken before the event is written, or an explicit flush on the aggregate
-  root. Then a consumer can keep the highest `ce_id` it applied per aggregate and ignore any event that
-  is not higher. If your writers are not serialized, do not rely on it: a later event can commit with a
-  lower id.
+  root. Then each new event of an aggregate arrives with a higher `ce_id` than the one before it, and an
+  event repeating an earlier `ce_id` is a redelivery or a replay (§4.3). If your writers are not
+  serialized, do not rely on it: a later event can commit with a lower id. Ask the write side which
+  case you are in; see [the precondition](adoption.md#1-the-one-precondition-that-can-actually-block-you).
 - **`ce_type` is stable.** The meaning of an event type never changes once published, and new types
   and new headers are only ever added.
 
@@ -250,11 +251,24 @@ INSERT INTO processed_event (source, event_id) VALUES (?, ?) ON CONFLICT DO NOTH
 Doing both in one transaction is what closes the gap: a crash cannot leave the effect applied and the
 event unrecorded, or the reverse. Keep the identity as `(source, id)`, not `id` alone (§2).
 
-### 4.3 Use the sequence number, when there is one
+### 4.3 Keep the highest number applied, when the write side guarantees it grows
 
-If the write side sends `ce_seq`, the number the aggregate gave the event, you can keep the highest one applied per
-aggregate and **ignore any event that is not higher**. This also drops a stale event that arrives late,
-which the table above would not.
+Instead of a row per event, you can keep **one number per aggregate**, the highest applied, and
+**ignore any event that is not higher**. This also drops a stale event that arrives late, which the
+table above would not.
+
+It is correct only when the number is guaranteed to grow in the order the events arrive. Otherwise an
+event that arrives after a higher one is a real event, and this technique discards it with no error.
+
+- **`ce_id`** grows that way when the write side serializes each aggregate's writers (§2). It is always
+  present.
+- **`ce_seq`**, the number the aggregate gave the event, needs the same serialization, **and** a number
+  taken after the lock and never repeated. A number computed before the lock, or a stale version that
+  gives two events the same number, breaks it even with serialized writers. It is present only when the
+  write side sends one.
+
+If the write side cannot promise either, use §4.2. Even when it can, a restore of its database reuses
+ids (§2): the marks you keep have to be reset when that happens.
 
 !!! note "A replay is deliberately a repeat"
     An operator's replay republishes the event with the **same `ce_id`**. A consumer that remembers what
@@ -325,6 +339,7 @@ Producers evolve additively, and you should read defensively to match.
 
 - [ ] Offsets are committed **after** the event is processed.
 - [ ] The identity of an event is `(ce_source, ce_id)`, never `ce_id` alone.
+- [ ] A per-aggregate high-water mark is used only where the write side serializes that aggregate's writers.
 - [ ] Processing the same event twice gives the same result, and there is a test for it.
 - [ ] Events of one aggregate are handled in order; nothing depends on order across aggregates.
 - [ ] The consumer ignores headers and payload fields it does not know.
