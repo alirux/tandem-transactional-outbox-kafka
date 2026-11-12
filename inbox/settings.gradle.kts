@@ -1,0 +1,29 @@
+plugins {
+    // Lets the Java toolchain auto-provision JDK 17 when it is not already installed.
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+    }
+}
+
+rootProject.name = "tandem-inbox"
+
+// Same layout as Tandem: modules live in a directory per role, but keep flat project paths
+// (`:tandem-inbox-core`, not `:libs:tandem-inbox-core`), so the project name is the artifactId.
+val modulesByDirectory = mapOf(
+    "libs" to listOf(
+        "tandem-inbox-core",
+        "tandem-inbox-jdbc",
+        "tandem-inbox-kafka",
+    ),
+)
+
+modulesByDirectory.forEach { (directory, modules) ->
+    modules.forEach { module ->
+        include(module)
+        project(":$module").projectDir = file("$directory/$module")
+    }
+}
