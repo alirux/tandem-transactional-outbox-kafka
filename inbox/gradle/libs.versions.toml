@@ -1,0 +1,29 @@
+[versions]
+# Aligned with Tandem 1.0.0-rc.3, so an application using both resolves one version of each.
+junit = "6.1.1"
+assertj = "3.27.7"
+postgresql = "42.7.12"
+kafka = "3.9.2"
+slf4j = "2.0.16"
+testcontainers = "1.21.4"
+# The Tandem release the integration tests produce events with. Test-only: tandem-inbox reads the
+# published message format (CloudEvents headers), never Tandem's classes, so it does not depend on a
+# Tandem version at runtime.
+tandem = "1.0.0-rc.3"
+
+[libraries]
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
+
+postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
+kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
+slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+
+testcontainers-bom = { module = "org.testcontainers:testcontainers-bom", version.ref = "testcontainers" }
+testcontainers-junit = { module = "org.testcontainers:junit-jupiter" }
+testcontainers-postgresql = { module = "org.testcontainers:postgresql" }
+testcontainers-kafka = { module = "org.testcontainers:kafka" }
+
+tandem-bom = { module = "com.codingful:tandem-bom", version.ref = "tandem" }

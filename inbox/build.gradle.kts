@@ -1,0 +1,48 @@
+allprojects {
+    group = "com.codingful"
+    // A release injects its version through the VERSION env var; locally the build is a SNAPSHOT.
+    version = System.getenv("VERSION") ?: "0.1.0-SNAPSHOT"
+}
+
+// The generated `libs` accessor only resolves in the root script scope, so capture the test
+// dependencies here and reference them inside the subprojects block below.
+val junitBom = libs.junit.bom
+val junitJupiter = libs.junit.jupiter
+val assertjCore = libs.assertj.core
+val junitLauncher = libs.junit.platform.launcher
+
+subprojects {
+    // Every module is a Java library on a Java 17 toolchain with JUnit + AssertJ, like Tandem.
+    apply(plugin = "java-library")
+
+    configure<JavaPluginExtension> {
+        toolchain {
+            languageVersion.set(JavaLanguageVersion.of(17))
+        }
+        // The javadoc jar comes with publishing: javadoc refuses a module with no public class yet.
+        withSourcesJar()
+    }
+
+    tasks.withType<JavaCompile>().configureEach {
+        options.compilerArgs.add("-Xlint:all")
+    }
+
+    // A stable module name for the module path, named after the module's root package
+    // (tandem-inbox-jdbc: com.codingful.tandem.inbox.jdbc), as Tandem does.
+    tasks.named<Jar>("jar") {
+        manifest {
+            attributes("Automatic-Module-Name" to "com.codingful." + project.name.replace('-', '.'))
+        }
+    }
+
+    dependencies {
+        "testImplementation"(platform(junitBom))
+        "testImplementation"(junitJupiter)
+        "testImplementation"(assertjCore)
+        "testRuntimeOnly"(junitLauncher)
+    }
+
+    tasks.withType<Test>().configureEach {
+        useJUnitPlatform()
+    }
+}
