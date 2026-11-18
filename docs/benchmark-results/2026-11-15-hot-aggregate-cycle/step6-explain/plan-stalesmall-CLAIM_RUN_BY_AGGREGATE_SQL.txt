@@ -1,0 +1,81 @@
+                                                                                                                                    QUERY PLAN                                                                                                                                     
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Update on tandem_outbox o  (cost=856.54..872.89 rows=2 width=194) (actual time=8.048..9.339 rows=56 loops=1)
+   Buffers: shared hit=2811 dirtied=1 written=1
+   CTE aggs
+     ->  Recursive Union  (cost=0.28..841.16 rows=101 width=15) (actual time=0.032..0.377 rows=41 loops=1)
+           Buffers: shared hit=172
+           ->  Limit  (cost=0.28..8.29 rows=1 width=15) (actual time=0.031..0.032 rows=1 loops=1)
+                 Buffers: shared hit=4
+                 ->  Index Only Scan using idx_tandem_outbox_aggregate on tandem_outbox  (cost=0.28..8.29 rows=1 width=15) (actual time=0.031..0.031 rows=1 loops=1)
+                       Heap Fetches: 1
+                       Buffers: shared hit=4
+           ->  Nested Loop  (cost=0.28..83.19 rows=10 width=15) (actual time=0.008..0.008 rows=1 loops=41)
+                 Buffers: shared hit=168
+                 ->  WorkTable Scan on aggs a  (cost=0.00..0.20 rows=10 width=516) (actual time=0.000..0.000 rows=1 loops=41)
+                 ->  Limit  (cost=0.28..8.29 rows=1 width=15) (actual time=0.007..0.007 rows=1 loops=41)
+                       Buffers: shared hit=168
+                       ->  Index Only Scan using idx_tandem_outbox_aggregate on tandem_outbox t_1  (cost=0.28..8.29 rows=1 width=15) (actual time=0.007..0.007 rows=1 loops=41)
+                             Index Cond: (aggregate_id > (a.aggregate_id)::text)
+                             Heap Fetches: 40
+                             Buffers: shared hit=168
+   CTE claimed
+     ->  Limit  (cost=6.66..6.67 rows=1 width=53) (actual time=6.025..6.053 rows=41 loops=1)
+           Buffers: shared hit=444
+           ->  LockRows  (cost=6.66..6.67 rows=1 width=53) (actual time=6.025..6.050 rows=41 loops=1)
+                 Buffers: shared hit=444
+                 ->  Sort  (cost=6.66..6.66 rows=1 width=53) (actual time=6.017..6.020 rows=41 loops=1)
+                       Sort Key: o_1.id
+                       Sort Method: quicksort  Memory: 28kB
+                       Buffers: shared hit=403
+                       ->  Hash Join  (cost=4.36..6.65 rows=1 width=53) (actual time=5.620..5.998 rows=41 loops=1)
+                             Hash Cond: (h.id = o_1.id)
+                             Buffers: shared hit=403
+                             ->  CTE Scan on aggs h  (cost=0.00..2.02 rows=101 width=40) (actual time=0.049..0.414 rows=41 loops=1)
+                                   Buffers: shared hit=172
+                             ->  Hash  (cost=4.35..4.35 rows=1 width=21) (actual time=5.555..5.556 rows=11018 loops=1)
+                                   Buckets: 16384 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 795kB
+                                   Buffers: shared hit=231
+                                   ->  Index Scan using idx_tandem_outbox_pending_id on tandem_outbox o_1  (cost=0.29..4.35 rows=1 width=21) (actual time=0.013..3.425 rows=11018 loops=1)
+                                         Filter: ((status = 0) AND ((next_attempt_at IS NULL) OR (next_attempt_at <= now())) AND (bucket = ANY ('{0,8,16,24,32,40,48,56,64,72,80,88,96,104,112,120,128,136,144,152,160,168,176,184,192,200,208,216,224,232,240,248}'::integer[])))
+                                         Buffers: shared hit=231
+   ->  Nested Loop  (cost=8.71..25.06 rows=2 width=194) (actual time=7.952..8.141 rows=56 loops=1)
+         Buffers: shared hit=1913
+         ->  Subquery Scan on p  (cost=8.42..8.44 rows=2 width=40) (actual time=7.940..7.971 rows=56 loops=1)
+               Buffers: shared hit=1745
+               ->  Limit  (cost=8.42..8.42 rows=2 width=24) (actual time=7.936..7.948 rows=56 loops=1)
+                     Buffers: shared hit=1745
+                     ->  Sort  (cost=8.42..8.42 rows=2 width=24) (actual time=7.936..7.943 rows=56 loops=1)
+                           Sort Key: ('0'::bigint), c.id
+                           Sort Method: quicksort  Memory: 28kB
+                           Buffers: shared hit=1745
+                           ->  Append  (cost=0.00..8.41 rows=2 width=24) (actual time=6.027..7.907 rows=56 loops=1)
+                                 Buffers: shared hit=1742
+                                 ->  CTE Scan on claimed c  (cost=0.00..0.02 rows=1 width=24) (actual time=6.026..6.060 rows=41 loops=1)
+                                       Buffers: shared hit=444
+                                 ->  Subquery Scan on "*SELECT* 2"  (cost=0.28..8.38 rows=1 width=24) (actual time=1.118..1.841 rows=15 loops=1)
+                                       Buffers: shared hit=1298
+                                       ->  Nested Loop  (cost=0.28..8.37 rows=1 width=24) (actual time=1.117..1.838 rows=15 loops=1)
+                                             Buffers: shared hit=1298
+                                             ->  CTE Scan on claimed c_1  (cost=0.00..0.02 rows=1 width=524) (actual time=0.001..0.007 rows=41 loops=1)
+                                             ->  Subquery Scan on q  (cost=0.28..8.34 rows=1 width=16) (actual time=0.044..0.044 rows=0 loops=41)
+                                                   Filter: q.unbroken
+                                                   Rows Removed by Filter: 15
+                                                   Buffers: shared hit=1298
+                                                   ->  WindowAgg  (cost=0.28..8.33 rows=1 width=24) (actual time=0.012..0.043 rows=15 loops=41)
+                                                         Buffers: shared hit=1298
+                                                         ->  Subquery Scan on n  (cost=0.28..8.30 rows=1 width=25) (actual time=0.009..0.032 rows=15 loops=41)
+                                                               Buffers: shared hit=1298
+                                                               ->  Limit  (cost=0.28..8.29 rows=1 width=25) (actual time=0.008..0.029 rows=15 loops=41)
+                                                                     Buffers: shared hit=1298
+                                                                     ->  Index Scan using idx_tandem_outbox_aggregate on tandem_outbox t  (cost=0.28..8.29 rows=1 width=25) (actual time=0.008..0.027 rows=15 loops=41)
+                                                                           Index Cond: (ROW((aggregate_id)::text, id) > ROW((c_1.aggregate_id)::text, c_1.id))
+                                                                           Buffers: shared hit=1284
+         ->  Index Scan using tandem_outbox_pkey on tandem_outbox o  (cost=0.29..8.30 rows=1 width=14) (actual time=0.002..0.002 rows=1 loops=56)
+               Index Cond: (id = p.id)
+               Buffers: shared hit=168
+ Planning:
+   Buffers: shared hit=289
+ Planning Time: 1.389 ms
+ Execution Time: 9.558 ms
+(78 rows)

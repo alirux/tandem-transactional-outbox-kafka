@@ -1,0 +1,50 @@
+                                                                                                                                 QUERY PLAN                                                                                                                                  
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Update on tandem_outbox o  (cost=646.58..654.62 rows=1 width=194) (actual time=0.760..1.499 rows=31 loops=1)
+   Buffers: shared hit=892
+   CTE aggs
+     ->  Recursive Union  (cost=0.29..36.76 rows=101 width=17) (actual time=0.026..0.441 rows=31 loops=1)
+           Buffers: shared hit=97
+           ->  Limit  (cost=0.29..0.32 rows=1 width=17) (actual time=0.025..0.025 rows=1 loops=1)
+                 Buffers: shared hit=4
+                 ->  Index Only Scan using idx_tandem_outbox_aggregate on tandem_outbox  (cost=0.29..539.52 rows=14890 width=17) (actual time=0.024..0.025 rows=1 loops=1)
+                       Heap Fetches: 1
+                       Buffers: shared hit=4
+           ->  Nested Loop  (cost=0.29..3.54 rows=10 width=17) (actual time=0.013..0.013 rows=1 loops=31)
+                 Buffers: shared hit=93
+                 ->  WorkTable Scan on aggs a  (cost=0.00..0.20 rows=10 width=516) (actual time=0.000..0.000 rows=1 loops=31)
+                 ->  Limit  (cost=0.29..0.32 rows=1 width=17) (actual time=0.012..0.012 rows=1 loops=31)
+                       Buffers: shared hit=93
+                       ->  Index Only Scan using idx_tandem_outbox_aggregate on tandem_outbox t  (cost=0.29..195.14 rows=4963 width=17) (actual time=0.012..0.012 rows=1 loops=31)
+                             Index Cond: (aggregate_id > (a.aggregate_id)::text)
+                             Heap Fetches: 30
+                             Buffers: shared hit=93
+   CTE claimed
+     ->  Limit  (cost=609.38..609.40 rows=1 width=46) (actual time=0.640..0.670 rows=31 loops=1)
+           Buffers: shared hit=224
+           ->  LockRows  (cost=609.38..609.40 rows=1 width=46) (actual time=0.639..0.666 rows=31 loops=1)
+                 Buffers: shared hit=224
+                 ->  Sort  (cost=609.38..609.39 rows=1 width=46) (actual time=0.630..0.633 rows=31 loops=1)
+                       Sort Key: o_1.id
+                       Sort Method: quicksort  Memory: 27kB
+                       Buffers: shared hit=193
+                       ->  Nested Loop  (cost=0.29..609.37 rows=1 width=46) (actual time=0.049..0.596 rows=31 loops=1)
+                             Buffers: shared hit=190
+                             ->  CTE Scan on aggs h  (cost=0.00..2.02 rows=101 width=40) (actual time=0.035..0.466 rows=31 loops=1)
+                                   Buffers: shared hit=97
+                             ->  Index Scan using idx_tandem_outbox_pending_id on tandem_outbox o_1  (cost=0.29..6.01 rows=1 width=14) (actual time=0.004..0.004 rows=1 loops=31)
+                                   Index Cond: (id = h.id)
+                                   Filter: ((status = 0) AND ((next_attempt_at IS NULL) OR (next_attempt_at <= now())) AND (bucket = ANY ('{0,8,16,24,32,40,48,56,64,72,80,88,96,104,112,120,128,136,144,152,160,168,176,184,192,200,208,216,224,232,240,248}'::integer[])))
+                                   Buffers: shared hit=93
+   ->  Nested Loop  (cost=0.42..8.46 rows=1 width=194) (actual time=0.653..0.819 rows=31 loops=1)
+         Buffers: shared hit=348
+         ->  CTE Scan on claimed c  (cost=0.00..0.02 rows=1 width=40) (actual time=0.642..0.687 rows=31 loops=1)
+               Buffers: shared hit=224
+         ->  Index Scan using tandem_outbox_pkey on tandem_outbox o  (cost=0.42..8.44 rows=1 width=14) (actual time=0.004..0.004 rows=1 loops=31)
+               Index Cond: (id = c.id)
+               Buffers: shared hit=124
+ Planning:
+   Buffers: shared hit=292
+ Planning Time: 1.173 ms
+ Execution Time: 1.619 ms
+(47 rows)

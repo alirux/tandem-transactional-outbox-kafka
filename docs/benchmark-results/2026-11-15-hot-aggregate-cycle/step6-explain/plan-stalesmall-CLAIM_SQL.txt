@@ -1,0 +1,31 @@
+                                                                                                                              QUERY PLAN                                                                                                                               
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Update on tandem_outbox o  (cost=12.95..20.99 rows=1 width=194) (actual time=4.711..617.968 rows=41 loops=1)
+   Buffers: shared hit=1094822
+   CTE claimed
+     ->  Limit  (cost=0.56..12.66 rows=1 width=20) (actual time=4.572..615.938 rows=41 loops=1)
+           Buffers: shared hit=1094031
+           ->  LockRows  (cost=0.56..12.66 rows=1 width=20) (actual time=4.571..615.920 rows=41 loops=1)
+                 Buffers: shared hit=1094031
+                 ->  Nested Loop Anti Join  (cost=0.56..12.65 rows=1 width=20) (actual time=4.546..615.766 rows=41 loops=1)
+                       Join Filter: ((e.id < o_1.id) AND ((e.aggregate_id)::text = (o_1.aggregate_id)::text))
+                       Rows Removed by Join Filter: 890818
+                       Buffers: shared hit=1093990
+                       ->  Index Scan using idx_tandem_outbox_pending_id on tandem_outbox o_1  (cost=0.29..4.35 rows=1 width=21) (actual time=0.027..4.516 rows=11018 loops=1)
+                             Filter: ((status = 0) AND ((next_attempt_at IS NULL) OR (next_attempt_at <= now())) AND (bucket = ANY ('{0,8,16,24,32,40,48,56,64,72,80,88,96,104,112,120,128,136,144,152,160,168,176,184,192,200,208,216,224,232,240,248}'::integer[])))
+                             Buffers: shared hit=231
+                       ->  Index Scan using idx_tandem_outbox_aggregate on tandem_outbox e  (cost=0.28..8.29 rows=1 width=21) (actual time=0.001..0.049 rows=82 loops=11018)
+                             Filter: (status = ANY ('{0,1,3}'::integer[]))
+                             Buffers: shared hit=1093759
+   ->  Nested Loop  (cost=0.29..8.33 rows=1 width=194) (actual time=4.599..616.414 rows=41 loops=1)
+         Buffers: shared hit=1094154
+         ->  CTE Scan on claimed c  (cost=0.00..0.02 rows=1 width=40) (actual time=4.587..616.098 rows=41 loops=1)
+               Buffers: shared hit=1094031
+         ->  Index Scan using tandem_outbox_pkey on tandem_outbox o  (cost=0.29..8.30 rows=1 width=14) (actual time=0.005..0.005 rows=1 loops=41)
+               Index Cond: (id = c.id)
+               Buffers: shared hit=123
+ Planning:
+   Buffers: shared hit=401
+ Planning Time: 1.646 ms
+ Execution Time: 618.092 ms
+(28 rows)
