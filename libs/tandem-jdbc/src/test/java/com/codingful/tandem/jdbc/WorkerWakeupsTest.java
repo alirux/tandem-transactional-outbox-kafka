@@ -62,6 +62,19 @@ class WorkerWakeupsTest {
     }
 
     @Test
+    void GIVEN_workers_waiting_WHEN_a_send_of_one_of_them_settles_THEN_only_that_worker_is_woken()
+            throws InterruptedException {
+        // A worker's index is not a bucket: worker 3's own send wakes worker 3, whatever buckets it owns.
+        WorkerWakeups wakeups = new WorkerWakeups(WORKERS);
+
+        wakeups.wakeWorker(3);
+
+        for (int index = 0; index < WORKERS; index++) {
+            assertThat(wakeups.await(index, 1)).as("worker %d", index).isEqualTo(index == 3);
+        }
+    }
+
+    @Test
     void GIVEN_a_source_that_cannot_say_which_buckets_it_missed_WHEN_it_wakes_them_all_THEN_every_worker_polls_at_once()
             throws InterruptedException {
         WorkerWakeups wakeups = new WorkerWakeups(WORKERS);

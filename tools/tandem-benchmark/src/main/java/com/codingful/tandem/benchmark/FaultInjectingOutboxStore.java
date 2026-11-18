@@ -21,14 +21,14 @@ import java.util.Set;
  * {@link MetricsDashboardDemo} (LLD-benchmark §6.3). Every other method delegates unchanged: this
  * fault must not disturb the lag/failed/blocked readings the other panels depend on.
  *
- * <p><b>Why a thrown exception, not a hung call.</b> {@code claimAndDispatch} runs synchronously on
+ * <p><b>Why a thrown exception, not a hung call.</b> The worker's cycle claims synchronously on
  * the worker thread, so an exception here reproduces exactly what a stuck JDBC call looks like from
  * {@code WorkerPool}'s point of view: {@code runWorker}'s catch block logs it and neither flushes nor
  * stamps a progress cycle (LLD-jdbc §3.8), so the thread stays alive while its
  * {@code workers.cycle_age_seconds} reading stops advancing — the one failure mode
  * {@code workers.active} cannot show on its own. A dispatch-level fault ({@link FaultInjector.Fault#STALL})
  * cannot demonstrate this: it leaves a {@link java.util.concurrent.CompletableFuture} pending, which
- * {@code claimAndDispatch} returns from immediately, so the worker's cycle keeps advancing regardless.
+ * the cycle returns from immediately, so the worker's cycle keeps advancing regardless.
  */
 final class FaultInjectingOutboxStore implements OutboxStore {
 

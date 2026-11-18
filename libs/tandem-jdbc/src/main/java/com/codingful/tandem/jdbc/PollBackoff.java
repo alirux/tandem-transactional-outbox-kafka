@@ -7,7 +7,7 @@ import java.util.function.LongSupplier;
 /**
  * Every wait the relay's poll loop can take (LLD-jdbc §3.1), and the whole decision of which one
  * applies. A worker reports the outcome of each cycle and is told how long to wait, so the loop
- * itself holds no timing policy: {@link #waitAfterCycle(boolean, int, int, int)} for a cycle that
+ * itself holds no timing policy: {@link #waitAfterCycle(boolean, int, int, int, int)} for a cycle that
  * completed and {@link #waitAfterFailedCycle()} for one that threw, exactly one call per iteration.
  * It also decides whether a cycle claims at all ({@link #claimDue()}), which only the draining case
  * ever answers with no.
@@ -16,9 +16,14 @@ import java.util.function.LongSupplier;
  * questions:
  *
  * <ul>
- *   <li><b>Busy</b>: the claim returned rows. No wait at all, and the idle backoff drops back to
+ *   <li><b>Busy</b>: the claim returned rows, and the idle backoff drops back to
  *       {@code pollIntervalFloor}: the bucket has just proved it is being written to, so the next
- *       row is likely near.</li>
+ *       row is likely near. A claim that filled its capacity is followed by another at once. One that
+ *       left room returned every row claimable at that moment, so a claim at once could only find a
+ *       row written in the few milliseconds since, and behind a head of this worker's own still in
+ *       flight it would come back empty: while rows are in flight such a cycle takes the draining
+ *       pause instead, with the claim still due, so the next claim comes after at most that pause, or
+ *       as soon as a send settles and wakes the worker.</li>
  *   <li><b>Draining</b>: the claim returned nothing but publishes are still in flight. A brief fixed
  *       pause, long enough for async completions to land before the loop re-flushes, and it leaves
  *       the idle backoff where it is: outstanding work is not idleness. The pause paces the flush,
@@ -32,12 +37,16 @@ import java.util.function.LongSupplier;
  *       {@code pollBackoffFactor} on each consecutive empty claim, up to {@code pollInterval}, each
  *       wait carrying ±20% jitter. So a worker under a live stream rediscovers work at the floor, and
  *       one whose bucket has genuinely gone quiet settles at the ceiling instead of querying at the
- *       floor forever.</li>
+ *       floor forever. A cycle that wrote outcomes does not count as one of those empty claims: it says
+ *       only that the rows just settled have no successor yet, and since a settled send wakes the
+ *       worker it comes a few milliseconds after the claim that found rows, so counting it would bring
+ *       the long waits forward by as much.</li>
  * </ul>
  *
- * <p>A configured {@link WakeupSource} cuts across the idle case: a signal ends a worker's wait early,
- * so the ramp it had climbed does not price the first row arriving out of that silence, and it makes a
- * draining worker's claim due as well ({@link #signalled()}). The ramp is
+ * <p>A signal cuts across the waits: one of the worker's own sends settling, or a configured
+ * {@link WakeupSource} announcing a write, ends a worker's wait early, so the ramp it had climbed does
+ * not price the first row arriving out of that silence, and it makes a draining worker's claim due as
+ * well ({@link #signalled()}). The ramp is
  * <b>not</b> reset by the signal itself, only by the claim that follows if it finds something: a wake
  * that claims nothing must leave the worker where it was rather than pin it at the floor.
  *
@@ -119,16 +128,18 @@ final class PollBackoff {
      *
      * @param claimRan whether this cycle claimed, as {@link #claimDue()} told it
      * @param claimed  rows this cycle claimed
+     * @param capacity rows the claim was allowed to claim
      * @param settled  outcomes this cycle wrote, acks and failures alike
      * @param inFlight publishes still outstanding for this worker
      * @return milliseconds to wait, or {@code 0} to claim again immediately
      */
-    long waitAfterCycle(boolean claimRan, int claimed, int settled, int inFlight) {
+    long waitAfterCycle(boolean claimRan, int claimed, int capacity, int settled, int inFlight) {
         consecutiveFailures = 0;
         if (claimed > 0) {
             consecutiveIdle = 0;
             claimNow();
-            return 0;
+            // A claim that left room took every row claimable then: pause while this worker's sends settle.
+            return claimed < capacity && inFlight > 0 ? DRAINING_MILLIS : 0;
         }
         if (inFlight > 0) {
             if (settled > 0) {
@@ -144,7 +155,7 @@ final class PollBackoff {
         }
         claimNow();
         long delay = idleDelay(consecutiveIdle);
-        if (delay < idleCeilingMillis) {
+        if (delay < idleCeilingMillis && settled == 0) {
             consecutiveIdle++;   // stops once the ceiling is reached: counting further changes nothing
         }
         return jitter(delay);

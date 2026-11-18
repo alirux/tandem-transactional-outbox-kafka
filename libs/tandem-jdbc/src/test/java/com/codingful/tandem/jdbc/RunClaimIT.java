@@ -1,0 +1,702 @@
+package com.codingful.tandem.jdbc;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.codingful.tandem.core.BucketHash;
+import com.codingful.tandem.core.OutboxMessage;
+import com.codingful.tandem.core.OutboxRecord;
+import com.codingful.tandem.core.OutboxStatus;
+import com.codingful.tandem.core.port.OutboxDispatcher;
+import com.codingful.tandem.core.port.TandemMetrics;
+import com.codingful.tandem.test.RecordingDispatcher;
+import com.codingful.tandem.test.RecordingMetrics;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * The run claim ({@code RelayConfig.maxRowsPerAggregate}): several consecutive rows of one aggregate claimed together, sent one
+ * after another and marked DONE together; a run of one claiming the heads alone; and the relay's default run length.
+ */
+class RunClaimIT extends AbstractPostgresIT {
+
+    private static final int BUCKETS = 256;
+    private static final String WORKER = "worker-1";
+    private static final String OTHER_WORKER = "worker-2";
+    private static final String HOT = "order-hot";
+    private static final String COLD = "order-cold";
+    private static final Duration LEASE = Duration.ofSeconds(60);
+    private static final int MAX_RUN = 16;
+
+    private final JdbcOutboxRepository repository = new JdbcOutboxRepository(DATA_SOURCE, BUCKETS);
+
+    private static JdbcOutboxStore store() {
+        return new JdbcOutboxStore(DATA_SOURCE, 10);
+    }
+
+    private List<Long> insertChain(String aggregateId, int rows) {
+        List<Long> ids = new ArrayList<>();
+        for (int seq = 1; seq <= rows; seq++) {
+            repository.insert(OutboxMessage.builder().aggregateId(aggregateId).aggregateType("Order").seq((long) seq)
+                    .payload("{}".getBytes(StandardCharsets.UTF_8)).build());
+            ids.add(queryLong("SELECT max(id) FROM tandem_outbox"));
+        }
+        return ids;
+    }
+
+    private static Set<Integer> allBuckets() {
+        Set<Integer> buckets = new HashSet<>();
+        for (int b = 0; b < BUCKETS; b++) {
+            buckets.add(b);
+        }
+        return buckets;
+    }
+
+    private static long queryLong(String sql) {
+        try (Connection c = DATA_SOURCE.getConnection(); Statement s = c.createStatement(); ResultSet rs = s.executeQuery(sql)) {
+            rs.next();
+            return rs.getLong(1);
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static int status(long id) {
+        return (int) queryLong("SELECT status FROM tandem_outbox WHERE id = " + id);
+    }
+
+    private static int attempts(long id) {
+        return (int) queryLong("SELECT attempts FROM tandem_outbox WHERE id = " + id);
+    }
+
+    private static boolean dueLater(long id) {
+        return queryLong("SELECT count(*) FROM tandem_outbox WHERE id = " + id + " AND next_attempt_at > now()") == 1;
+    }
+
+    private static List<Long> ids(List<OutboxRecord> records) {
+        return records.stream().map(OutboxRecord::id).sorted().toList();
+    }
+
+    // --- the claim ---
+
+    @Test
+    void GIVEN_a_long_chain_WHEN_a_run_is_claimed_THEN_it_holds_the_head_and_the_rows_after_it_up_to_the_run_length() {
+        List<Long> chain = insertChain(HOT, 5);
+
+        List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, 3);
+
+        assertThat(ids(run)).containsExactlyElementsOf(chain.subList(0, 3));
+        assertThat(RelayWorker.runsOf(run)).singleElement().extracting(r -> r.stream().map(OutboxRecord::seq).toList())
+                .isEqualTo(List.of(1L, 2L, 3L));
+        assertThat(chain.subList(0, 3)).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.IN_FLIGHT.code()));
+        assertThat(chain.subList(3, 5)).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code()));
+        assertThat(run).extracting(OutboxRecord::lockedUntil).containsOnly(run.get(0).lockedUntil());
+    }
+
+    @Test
+    void GIVEN_a_row_of_the_chain_not_due_yet_WHEN_a_run_is_claimed_THEN_the_run_stops_before_it() {
+        List<Long> chain = insertChain(HOT, 5);
+        execute("UPDATE tandem_outbox SET next_attempt_at = now() + interval '1 hour' WHERE id = " + chain.get(2));
+
+        List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN);
+
+        assertThat(ids(run)).containsExactlyElementsOf(chain.subList(0, 2));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void GIVEN_a_row_of_the_chain_in_flight_or_failed_WHEN_a_run_is_claimed_THEN_the_run_stops_before_it(int status) {
+        List<Long> chain = insertChain(HOT, 5);
+        execute("UPDATE tandem_outbox SET status = " + status + ", locked_until = now() + interval '1 hour' WHERE id = "
+                + chain.get(2));
+
+        List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN);
+
+        assertThat(ids(run)).containsExactlyElementsOf(chain.subList(0, 2));
+    }
+
+    @Test
+    void GIVEN_a_delivered_row_between_two_pending_ones_WHEN_a_run_is_claimed_THEN_the_run_goes_on_past_it_as_the_head_gate_does() {
+        List<Long> chain = insertChain(HOT, 3);
+        execute("UPDATE tandem_outbox SET status = 2 WHERE id = " + chain.get(1));
+
+        List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN);
+
+        assertThat(ids(run)).containsExactly(chain.get(0), chain.get(2));
+    }
+
+    @Test
+    void GIVEN_two_long_chains_WHEN_the_claim_has_less_room_than_both_runs_THEN_it_stays_within_the_batch_size_with_every_head_first() {
+        List<Long> hot = insertChain(HOT, 5);
+        List<Long> cold = insertChain(COLD, 5);
+
+        List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 5, MAX_RUN);
+
+        // Both heads, both second rows, then the third row of the run whose head is older.
+        assertThat(ids(claimed)).containsExactly(hot.get(0), hot.get(1), hot.get(2), cold.get(0), cold.get(1));
+    }
+
+    @Test
+    void GIVEN_chains_in_two_buckets_WHEN_a_worker_owns_one_bucket_THEN_it_claims_only_that_bucket_s_run() {
+        insertChain(HOT, 3);
+        List<Long> cold = insertChain(COLD, 3);
+        assertThat(BucketHash.bucketFor(COLD, BUCKETS)).isNotEqualTo(BucketHash.bucketFor(HOT, BUCKETS));
+
+        List<OutboxRecord> run = store()
+                .claimRuns(Set.of(BucketHash.bucketFor(COLD, BUCKETS)), WORKER, LEASE, 100, MAX_RUN);
+
+        assertThat(ids(run)).containsExactlyElementsOf(cold);
+    }
+
+    @Test
+    void GIVEN_a_run_held_by_one_worker_WHEN_another_worker_claims_THEN_it_gets_no_row_of_that_aggregate_until_the_run_is_done() {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 5);
+        List<OutboxRecord> run = store.claimRuns(allBuckets(), WORKER, LEASE, 100, 3);
+
+        assertThat(store.claimRuns(allBuckets(), OTHER_WORKER, LEASE, 100, MAX_RUN)).isEmpty();
+        assertThat(store.claimBatch(allBuckets(), OTHER_WORKER, LEASE, 100)).isEmpty();
+        store.markDoneBatch(run.stream().filter(r -> r.seq() == 1L).toList());
+        assertThat(store.claimRuns(allBuckets(), OTHER_WORKER, LEASE, 100, MAX_RUN))
+                .as("The run's later rows are still in flight").isEmpty();
+
+        store.markDoneBatch(run);
+        assertThat(ids(store.claimRuns(allBuckets(), OTHER_WORKER, LEASE, 100, MAX_RUN)))
+                .containsExactlyElementsOf(chain.subList(3, 5));
+    }
+
+    @Test
+    void GIVEN_a_run_length_of_one_WHEN_a_run_is_claimed_THEN_it_returns_the_heads_the_head_of_chain_claim_returns() {
+        List<Long> hot = insertChain(HOT, 3);
+        List<Long> cold = insertChain(COLD, 3);
+
+        List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, 1);
+
+        assertThat(ids(run)).containsExactly(hot.get(0), cold.get(0));
+    }
+
+    @Test
+    void GIVEN_an_acked_run_WHEN_its_mark_done_and_the_next_run_claim_share_a_transaction_THEN_the_claim_returns_the_next_run() {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 6);
+        List<OutboxRecord> run = store.claimRuns(allBuckets(), WORKER, LEASE, 100, 3);
+
+        List<OutboxRecord> next = store.markDoneAndClaim(run, allBuckets(), WORKER, LEASE, 100, 3);
+
+        assertThat(chain.subList(0, 3)).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.DONE.code()));
+        assertThat(ids(next)).containsExactlyElementsOf(chain.subList(3, 6));
+    }
+
+    @Test
+    void GIVEN_claimed_rows_never_sent_WHEN_they_are_released_THEN_they_are_pending_again_with_no_attempt_counted() {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 3);
+        List<OutboxRecord> run = store.claimRuns(allBuckets(), WORKER, LEASE, 100, 3);
+
+        assertThat(store.releaseUnsent(run)).isEqualTo(3);
+
+        assertThat(chain).allSatisfy(id -> {
+            assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
+            assertThat(attempts(id)).isZero();
+            assertThat(dueLater(id)).isFalse();
+        });
+        assertThat(queryLong("SELECT count(*) FROM tandem_outbox WHERE locked_by IS NOT NULL")).isZero();
+    }
+
+    @Test
+    void GIVEN_a_run_whose_lease_was_reclaimed_and_claimed_again_WHEN_the_old_release_arrives_THEN_it_changes_nothing() {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 3);
+        List<OutboxRecord> old = store.claimRuns(allBuckets(), WORKER, LEASE, 100, 3);
+        execute("UPDATE tandem_outbox SET locked_until = now() - interval '1 second'");
+        assertThat(store.reclaimExpiredLeases()).isEqualTo(3);
+        assertThat(store.claimRuns(allBuckets(), OTHER_WORKER, LEASE, 100, 3)).hasSize(3);
+
+        assertThat(store.releaseUnsent(old)).isZero();
+
+        assertThat(chain).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.IN_FLIGHT.code()));
+    }
+
+    // --- the worker ---
+
+    private RelayWorker runWorker(JdbcOutboxStore store, RecordingDispatcher dispatcher, RelayConfig cfg, String workerId) {
+        RelayWorker worker = new RelayWorker(store, dispatcher, cfg, attempts -> Duration.ofHours(1), TandemMetrics.NOOP,
+                Clock.systemUTC(), workerId, RunClaimIT::allBuckets);
+        worker.claimRun(MAX_RUN, Runnable::run);
+        return worker;
+    }
+
+    private static RelayConfig config() {
+        return RelayConfig.builder().bucketCount(BUCKETS).batchSize(100).build();
+    }
+
+    @Test
+    void GIVEN_a_claimed_run_WHEN_the_worker_sends_it_THEN_each_row_goes_out_only_after_the_previous_one_was_acked() {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 3);
+        RecordingDispatcher dispatcher = new RecordingDispatcher().manualCompletion();
+        RelayWorker worker = runWorker(store, dispatcher, config(), WORKER);
+
+        assertThat(worker.cycle(true).claimed()).isEqualTo(3);
+        assertThat(dispatcher.dispatchedIds()).containsExactly(chain.get(0));
+        dispatcher.completeNext();
+        assertThat(dispatcher.dispatchedIds()).containsExactly(chain.get(0), chain.get(1));
+        assertThat(worker.flushDone()).as("A run is marked DONE once it is over").isZero();
+        dispatcher.completeNext();
+        dispatcher.completeNext();
+
+        assertThat(dispatcher.dispatchedIds()).containsExactlyElementsOf(chain);
+        assertThat(worker.inFlight()).isZero();
+        assertThat(worker.flushDone()).isEqualTo(3);
+        assertThat(chain).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.DONE.code()));
+    }
+
+    @Test
+    void GIVEN_runs_of_two_aggregates_WHEN_the_worker_sends_them_THEN_they_proceed_side_by_side() {
+        JdbcOutboxStore store = store();
+        List<Long> hot = insertChain(HOT, 2);
+        List<Long> cold = insertChain(COLD, 2);
+        RecordingDispatcher dispatcher = new RecordingDispatcher().manualCompletion();
+        RelayWorker worker = runWorker(store, dispatcher, config(), WORKER);
+
+        worker.cycle(true);
+
+        assertThat(dispatcher.dispatchedIds()).containsExactly(hot.get(0), cold.get(0));
+        dispatcher.completeAll();
+        assertThat(dispatcher.dispatchedIds()).containsExactly(hot.get(0), cold.get(0), hot.get(1), cold.get(1));
+    }
+
+    @Test
+    void GIVEN_a_run_whose_middle_row_fails_WHEN_the_outcomes_are_written_THEN_the_rest_is_released_without_an_attempt_and_the_chain_resumes_in_order() {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 4);
+        RecordingDispatcher dispatcher = new RecordingDispatcher().failRecord(chain.get(1), true, 1);
+        RelayWorker worker = runWorker(store, dispatcher, config(), WORKER);
+
+        assertThat(worker.cycle(true).claimed()).isEqualTo(4);
+        assertThat(dispatcher.dispatchedIds()).containsExactly(chain.get(0), chain.get(1));
+        assertThat(worker.flushDone()).isEqualTo(1);
+        assertThat(worker.flushFailures()).isEqualTo(3);   // the failed row, then the two rows never sent
+
+        assertThat(status(chain.get(0))).isEqualTo(OutboxStatus.DONE.code());
+        assertThat(attempts(chain.get(1))).isEqualTo(1);
+        assertThat(dueLater(chain.get(1))).isTrue();
+        assertThat(chain.subList(2, 4)).allSatisfy(id -> {
+            assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
+            assertThat(attempts(id)).isZero();
+            assertThat(dueLater(id)).isFalse();
+        });
+        assertThat(worker.cycle(true).claimed()).as("The chain waits for its failed row's retry").isZero();
+
+        execute("UPDATE tandem_outbox SET next_attempt_at = now() WHERE id = " + chain.get(1));
+        assertThat(worker.cycle(true).claimed()).isEqualTo(3);
+        assertThat(worker.flushDone()).isEqualTo(3);
+        assertThat(dispatcher.dispatchedIds()).containsExactly(chain.get(0), chain.get(1), chain.get(1), chain.get(2),
+                chain.get(3));
+    }
+
+    @Test
+    void GIVEN_a_run_whose_lease_expires_mid_run_WHEN_another_worker_claims_it_again_THEN_the_old_worker_sends_no_more_and_redelivery_keeps_the_order()
+            throws InterruptedException {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 3);
+        // 300 ms of the lease are left for sends once a delivery timeout is set aside.
+        RelayConfig shortLease = RelayConfig.builder().bucketCount(BUCKETS).batchSize(100)
+                .rowLease(Duration.ofMillis(1300)).deliveryTimeoutMs(1000).build();
+        RecordingDispatcher stalledDispatcher = new RecordingDispatcher().manualCompletion();
+        RelayWorker stalled = runWorker(store, stalledDispatcher, shortLease, WORKER);
+        assertThat(stalled.cycle(true).claimed()).isEqualTo(3);
+
+        Thread.sleep(400);
+        execute("UPDATE tandem_outbox SET locked_until = now() - interval '1 second'");
+        assertThat(store.reclaimExpiredLeases()).isEqualTo(3);
+        RecordingDispatcher successorDispatcher = new RecordingDispatcher();
+        RelayWorker successor = runWorker(store, successorDispatcher, config(), OTHER_WORKER);
+        assertThat(successor.cycle(true).claimed()).isEqualTo(3);
+        stalledDispatcher.completeNext();   // the old attempt's ack of the head arrives late
+
+        assertThat(stalledDispatcher.dispatchedIds()).as("No row is sent past the lease's budget")
+                .containsExactly(chain.get(0));
+        assertThat(stalled.flushDone()).isEqualTo(1);
+        assertThat(stalled.flushFailures()).isEqualTo(2);   // released, but fenced: the successor holds them
+        assertThat(chain).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.IN_FLIGHT.code()));
+        assertThat(successorDispatcher.dispatchedIds()).containsExactlyElementsOf(chain);
+        assertThat(successor.flushDone()).isEqualTo(3);
+        assertThat(chain).allSatisfy(id -> {
+            assertThat(status(id)).isEqualTo(OutboxStatus.DONE.code());
+            assertThat(attempts(id)).as("The reclaim counted the attempt, as for any expired lease").isEqualTo(1);
+        });
+    }
+
+    @Test
+    void GIVEN_a_run_being_sent_WHEN_the_worker_stops_THEN_no_further_row_is_sent_and_the_rest_is_released() {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 3);
+        RecordingDispatcher dispatcher = new RecordingDispatcher().manualCompletion();
+        RelayWorker worker = runWorker(store, dispatcher, config(), WORKER);
+        worker.cycle(true);
+
+        worker.stopSending(Duration.ZERO);
+        dispatcher.completeNext();
+
+        assertThat(dispatcher.dispatchedIds()).containsExactly(chain.get(0));
+        assertThat(worker.flushDone()).isEqualTo(1);
+        assertThat(worker.flushFailures()).isEqualTo(2);
+        assertThat(chain.subList(1, 3)).allSatisfy(id -> {
+            assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
+            assertThat(attempts(id)).isZero();
+        });
+    }
+
+    @Test
+    void GIVEN_an_acked_run_WHEN_the_next_cycle_runs_THEN_it_marks_the_run_done_and_sends_the_next_run() {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 4);
+        RecordingDispatcher dispatcher = new RecordingDispatcher();
+        RelayWorker worker = new RelayWorker(store, dispatcher, config(), attempts -> Duration.ZERO, TandemMetrics.NOOP,
+                Clock.systemUTC(), WORKER, RunClaimIT::allBuckets);
+        worker.claimRun(2, Runnable::run);
+
+        assertThat(worker.cycle(true).claimed()).isEqualTo(2);
+        RelayWorker.Cycle cycle = worker.cycle(true);
+
+        assertThat(cycle.written()).isEqualTo(2);
+        assertThat(cycle.claimed()).isEqualTo(2);
+        assertThat(dispatcher.dispatchedIds()).containsExactlyElementsOf(chain);
+    }
+
+    @Test
+    void GIVEN_a_run_of_one_row_WHEN_the_worker_cycles_THEN_it_sends_one_row_per_aggregate_and_the_next_only_once_the_previous_is_done() {
+        JdbcOutboxStore store = store();
+        List<Long> hot = insertChain(HOT, 3);
+        List<Long> cold = insertChain(COLD, 2);
+        RecordingDispatcher dispatcher = new RecordingDispatcher();
+        RelayWorker worker = new RelayWorker(store, dispatcher, config(), attempts -> Duration.ZERO, TandemMetrics.NOOP,
+                Clock.systemUTC(), WORKER, RunClaimIT::allBuckets);
+
+        assertThat(worker.cycle(true).claimed()).isEqualTo(2);
+        assertThat(dispatcher.dispatchedIds()).containsExactly(hot.get(0), cold.get(0));
+        assertThat(status(hot.get(1))).isEqualTo(OutboxStatus.PENDING.code());
+        RelayWorker.Cycle second = worker.cycle(true);
+
+        assertThat(second.written()).isEqualTo(2);
+        assertThat(second.claimed()).isEqualTo(2);
+        assertThat(dispatcher.dispatchedIds()).containsExactly(hot.get(0), cold.get(0), hot.get(1), cold.get(1));
+        assertThat(status(hot.get(2))).isEqualTo(OutboxStatus.PENDING.code());
+    }
+
+    @Test
+    void GIVEN_a_relay_configured_with_a_run_length_WHEN_it_runs_on_a_hot_chain_THEN_it_claims_a_run_at_once_and_delivers_it_once_in_order()
+            throws InterruptedException {
+        assertPoolClaimsRunAndDeliversInOrder(RelayConfig.builder().maxRowsPerAggregate(3), 5, 3);
+    }
+
+    @Test
+    void GIVEN_a_relay_with_default_settings_WHEN_it_runs_on_a_long_hot_chain_THEN_it_claims_sixteen_rows_of_the_aggregate_at_once()
+            throws InterruptedException {
+        assertPoolClaimsRunAndDeliversInOrder(RelayConfig.builder(), 20, 16);
+    }
+
+    @Test
+    void GIVEN_a_relay_limited_to_one_row_per_aggregate_WHEN_it_runs_on_a_hot_chain_THEN_it_claims_the_head_alone_and_delivers_in_order()
+            throws InterruptedException {
+        assertPoolClaimsRunAndDeliversInOrder(RelayConfig.builder().maxRowsPerAggregate(1), 3, 1);
+    }
+
+    /** Starts a one-worker relay on a chain of {@code rows}, checks its first claim took {@code run} rows, then delivers. */
+    private void assertPoolClaimsRunAndDeliversInOrder(RelayConfig.Builder settings, int rows, int run)
+            throws InterruptedException {
+        List<Long> chain = insertChain(HOT, rows);
+        RecordingDispatcher broker = new RecordingDispatcher().manualCompletion();
+        RelayConfig cfg = settings.bucketCount(BUCKETS).workersPerInstance(1).build();
+        WorkerPool pool = new WorkerPool(store(), broker, cfg);
+        try {
+            pool.start();
+            awaitSend(broker, 1);
+            assertThat(chain.subList(0, run)).as("The run is claimed with its head")
+                    .allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.IN_FLIGHT.code()));
+            assertThat(status(chain.get(run))).isEqualTo(OutboxStatus.PENDING.code());
+
+            for (int sent = 1; sent <= chain.size(); sent++) {
+                awaitSend(broker, sent);
+                broker.completeNext();
+            }
+            long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            while (queryLong("SELECT count(*) FROM tandem_outbox WHERE status = 2") < chain.size()
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+        } finally {
+            pool.stop();
+        }
+
+        assertThat(broker.dispatchedIds()).as("Every row once, in the chain's order").containsExactlyElementsOf(chain);
+        assertThat(chain).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.DONE.code()));
+    }
+
+    /** Waits until the broker has been handed {@code sends} rows in all, the last of them not yet answered. */
+    private static void awaitSend(RecordingDispatcher broker, int sends) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while ((broker.dispatchCount() < sends || broker.pendingCount() == 0) && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+        assertThat(broker.dispatchCount()).isEqualTo(sends);
+        assertThat(broker.pendingCount()).isEqualTo(1);
+    }
+
+    // --- the paths a run can end on besides an acknowledgement or a failed one ---
+
+    private RelayWorker runWorker(JdbcOutboxStore store, OutboxDispatcher dispatcher, String workerId, Executor sender) {
+        RelayWorker worker = new RelayWorker(store, dispatcher, config(), attempts -> Duration.ofHours(1),
+                TandemMetrics.NOOP, Clock.systemUTC(), workerId, RunClaimIT::allBuckets);
+        worker.claimRun(MAX_RUN, sender);
+        return worker;
+    }
+
+    /**
+     * A producer that refuses one row on the spot, the send call itself throwing (a closed producer, a record it
+     * cannot serialise), and hands every other row to the broker, here a {@link RecordingDispatcher}.
+     */
+    private static final class ProducerRefusingOneRow implements OutboxDispatcher {
+        final RecordingDispatcher broker = new RecordingDispatcher();
+        volatile long refused;
+
+        ProducerRefusingOneRow(long refused) {
+            this.refused = refused;
+        }
+
+        @Override
+        public CompletableFuture<Void> dispatch(OutboxRecord record) {
+            if (record.id() == refused) {
+                throw new IllegalStateException("producer refused the record");
+            }
+            return broker.dispatch(record);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void GIVEN_a_run_whose_row_the_producer_refuses_on_the_spot_WHEN_the_worker_sends_it_THEN_no_later_row_is_sent_and_the_chain_resumes_in_order(
+            int refusedPosition) {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 4);
+        long refused = chain.get(refusedPosition);
+        ProducerRefusingOneRow producer = new ProducerRefusingOneRow(refused);
+        RelayWorker worker = runWorker(store, producer, WORKER, Runnable::run);
+
+        assertThat(worker.cycle(true).claimed()).isEqualTo(4);
+
+        assertThat(producer.broker.dispatchedIds()).containsExactlyElementsOf(chain.subList(0, refusedPosition));
+        assertThat(worker.inFlight()).isZero();
+        assertThat(worker.flushDone()).isEqualTo(refusedPosition);
+        assertThat(worker.flushFailures()).as("The refused row, then the rows never sent")
+                .isEqualTo(1 + chain.size() - refusedPosition - 1);
+        assertThat(attempts(refused)).isEqualTo(1);
+        assertThat(dueLater(refused)).isTrue();
+        assertThat(chain.subList(refusedPosition + 1, chain.size())).allSatisfy(id -> {
+            assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
+            assertThat(attempts(id)).as("No attempt for a row never sent").isZero();
+        });
+
+        producer.refused = -1;
+        execute("UPDATE tandem_outbox SET next_attempt_at = now() WHERE id = " + refused);
+        assertThat(worker.cycle(true).claimed()).isEqualTo(chain.size() - refusedPosition);
+        assertThat(worker.flushDone()).isEqualTo(chain.size() - refusedPosition);
+        assertThat(producer.broker.dispatchedIds()).as("Every row once, in the chain's order").containsExactlyElementsOf(chain);
+    }
+
+    @Test
+    void GIVEN_a_run_whose_sender_no_longer_takes_work_WHEN_a_row_is_acknowledged_THEN_the_run_ends_there_and_its_unsent_rows_are_released() {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 3);
+        RecordingDispatcher broker = new RecordingDispatcher().manualCompletion();
+        ExecutorService sender = Executors.newSingleThreadExecutor();
+        RelayWorker worker = runWorker(store, broker, WORKER, sender);
+        assertThat(worker.cycle(true).claimed()).isEqualTo(3);
+
+        sender.shutdown();
+        broker.completeNext();
+
+        assertThat(broker.dispatchedIds()).containsExactly(chain.get(0));
+        assertThat(worker.inFlight()).isZero();
+        assertThat(worker.flushDone()).isEqualTo(1);
+        assertThat(worker.flushFailures()).isEqualTo(2);
+        assertThat(status(chain.get(0))).isEqualTo(OutboxStatus.DONE.code());
+        assertThat(chain.subList(1, 3)).allSatisfy(id -> {
+            assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
+            assertThat(attempts(id)).isZero();
+        });
+
+        RecordingDispatcher next = new RecordingDispatcher();
+        RelayWorker successor = runWorker(store, next, OTHER_WORKER, Runnable::run);
+        assertThat(successor.cycle(true).claimed()).isEqualTo(2);
+        assertThat(next.dispatchedIds()).containsExactlyElementsOf(chain.subList(1, 3));
+    }
+
+    @Test
+    void GIVEN_unsent_rows_whose_release_fails_WHEN_the_release_is_retried_THEN_they_go_back_to_pending_and_the_chain_resumes_in_order()
+            throws SQLException {
+        // A database that gives up on a row lock after 300 ms: the release waits on rows another session holds.
+        DataSource impatient = dataSourceWith("options=-c%20lock_timeout%3D300");
+        JdbcOutboxStore store = new JdbcOutboxStore(impatient, 10);
+        List<Long> chain = insertChain(HOT, 3);
+        RecordingDispatcher broker = new RecordingDispatcher().failRecord(chain.get(0), true, 1);
+        RelayWorker worker = runWorker(store, broker, WORKER, Runnable::run);
+        assertThat(worker.cycle(true).claimed()).isEqualTo(3);
+
+        try (Connection holder = DATA_SOURCE.getConnection()) {
+            holder.setAutoCommit(false);
+            try (Statement lock = holder.createStatement()) {
+                lock.execute("SELECT id FROM tandem_outbox WHERE id IN (" + chain.get(1) + ", " + chain.get(2)
+                        + ") FOR UPDATE");
+            }
+            assertThatThrownBy(worker::flushFailures).isInstanceOf(RuntimeException.class);
+            assertThat(chain.subList(1, 3)).as("Not released, not lost: still leased to the worker")
+                    .allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.IN_FLIGHT.code()));
+            holder.rollback();
+        }
+
+        assertThat(worker.flushFailures()).as("The failed row was written already; only the release is retried")
+                .isEqualTo(2);
+        assertThat(attempts(chain.get(0))).isEqualTo(1);
+        assertThat(chain.subList(1, 3)).allSatisfy(id -> {
+            assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
+            assertThat(attempts(id)).isZero();
+        });
+        execute("UPDATE tandem_outbox SET next_attempt_at = now() WHERE id = " + chain.get(0));
+        assertThat(worker.cycle(true).claimed()).isEqualTo(3);
+        assertThat(broker.dispatchedIds()).containsExactly(chain.get(0), chain.get(0), chain.get(1), chain.get(2));
+    }
+
+    @Test
+    void GIVEN_a_run_with_a_send_in_flight_WHEN_the_worker_stops_and_that_send_is_acknowledged_THEN_the_acknowledged_rows_are_marked_done_and_the_rest_released()
+            throws InterruptedException {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 4);
+        RecordingDispatcher broker = new RecordingDispatcher().manualCompletion();
+        RelayWorker worker = runWorker(store, broker, WORKER, Runnable::run);
+        worker.cycle(true);
+        broker.completeNext();   // the first row is acknowledged and the second is sent
+        Thread acknowledgesLate = new Thread(() -> {
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            broker.completeNext();
+        });
+        acknowledgesLate.start();
+
+        assertThat(worker.stopSending(Duration.ofSeconds(5))).isTrue();
+        // The final flush follows the stop at once, as it does in the worker's loop.
+        assertThat(worker.flushDone()).as("Both acknowledged rows are written, none waits for its lease").isEqualTo(2);
+        assertThat(worker.flushFailures()).isEqualTo(2);
+        acknowledgesLate.join();
+
+        assertThat(broker.dispatchedIds()).containsExactly(chain.get(0), chain.get(1));
+        assertThat(chain.subList(0, 2)).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.DONE.code()));
+        assertThat(chain.subList(2, 4)).allSatisfy(id -> {
+            assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
+            assertThat(attempts(id)).isZero();
+        });
+    }
+
+    @Test
+    void GIVEN_a_run_whose_send_never_gets_an_outcome_WHEN_the_worker_stops_THEN_it_waits_no_longer_than_its_bound_and_the_rows_keep_their_lease() {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 3);
+        RecordingDispatcher broker = new RecordingDispatcher().manualCompletion();
+        ExecutorService sender = Executors.newSingleThreadExecutor();
+        RelayWorker worker = runWorker(store, broker, WORKER, sender);
+        worker.cycle(true);
+
+        long start = System.nanoTime();
+        assertThat(worker.stopSending(Duration.ofMillis(200))).isFalse();
+
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
+        assertThat(worker.flushDone()).isZero();
+        assertThat(worker.flushFailures()).isZero();
+        assertThat(chain).as("The reclaim of their lease returns them, as for any row in flight at stop")
+                .allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.IN_FLIGHT.code()));
+        assertThat(sender.isShutdown()).as("A stopped worker leaves no sending thread behind").isTrue();
+    }
+
+    @Test
+    void GIVEN_a_send_scheduled_before_the_worker_stops_WHEN_it_comes_to_run_after_the_stop_THEN_the_row_is_not_sent_and_is_released()
+            throws Exception {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 3);
+        RecordingDispatcher broker = new RecordingDispatcher().manualCompletion();
+        Deque<Runnable> scheduled = new ArrayDeque<>();   // a sending thread that has not picked its task up yet
+        RelayWorker worker = runWorker(store, broker, WORKER, scheduled::add);
+        worker.cycle(true);
+        broker.completeNext();
+        assertThat(scheduled).hasSize(1);
+
+        assertThat(worker.stopSending(Duration.ZERO)).isFalse();
+        scheduled.poll().run();
+
+        assertThat(broker.dispatchedIds()).containsExactly(chain.get(0));
+        assertThat(worker.inFlight()).isZero();
+        assertThat(worker.flushDone()).isEqualTo(1);
+        assertThat(worker.flushFailures()).isEqualTo(2);
+        assertThat(chain.subList(1, 3)).allSatisfy(id -> {
+            assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
+            assertThat(attempts(id)).isZero();
+        });
+    }
+
+    @Test
+    void GIVEN_metrics_wired_WHEN_a_run_is_delivered_THEN_each_of_its_rows_counts_as_published_once() {
+        JdbcOutboxStore store = store();
+        insertChain(HOT, 3);
+        RecordingMetrics metrics = new RecordingMetrics();
+        RelayWorker worker = new RelayWorker(store, new RecordingDispatcher().failRecord(
+                queryLong("SELECT max(id) FROM tandem_outbox"), true, 1), config(), attempts -> Duration.ofHours(1),
+                metrics, Clock.systemUTC(), WORKER, RunClaimIT::allBuckets);
+        worker.claimRun(MAX_RUN, Runnable::run);
+
+        worker.cycle(true);
+
+        assertThat(metrics.published()).as("The two acknowledged rows; the failed one is not published").isEqualTo(2);
+        assertThat(metrics.publishLatencies()).hasSize(2);
+    }
+
+    @Test
+    void GIVEN_a_completion_signal_WHEN_a_run_is_delivered_THEN_the_worker_is_woken_once_when_the_run_is_ready_to_be_written() {
+        JdbcOutboxStore store = store();
+        insertChain(HOT, 3);
+        RecordingDispatcher broker = new RecordingDispatcher().manualCompletion();
+        RelayWorker worker = runWorker(store, broker, WORKER, Runnable::run);
+        List<Integer> inFlightAtSignal = new ArrayList<>();
+        worker.onSettled(() -> inFlightAtSignal.add(worker.inFlight()));
+        worker.cycle(true);
+
+        broker.completeNext();
+        broker.completeNext();
+        assertThat(inFlightAtSignal).as("No wake while the run is still sending").isEmpty();
+        broker.completeNext();
+
+        assertThat(inFlightAtSignal).containsExactly(0);
+        assertThat(worker.flushDone()).isEqualTo(3);
+    }
+}

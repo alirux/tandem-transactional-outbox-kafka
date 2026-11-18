@@ -10,31 +10,44 @@ import java.lang.System.Logger.Level;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 
 /**
- * The poll/dispatch/mark logic for one worker (LLD-jdbc §3.3/§3.4), extracted from the threading so it
- * can be unit-tested deterministically against {@code InMemoryOutbox} + {@code RecordingDispatcher}.
+ * The cycle of one relay worker (LLD-jdbc §3.3/§3.4), extracted from the threading so it can be unit-tested
+ * deterministically against {@code InMemoryOutbox} + {@code RecordingDispatcher}.
  *
- * <p>Per-aggregate ordering and the poison gate hold <b>structurally</b> (§3.4): the head-of-chain
- * claim returns at most one row per aggregate, and {@code seq(N+1)} only becomes claimable once
- * {@code seq(N)} is {@code DONE}. So the worker overlaps {@code batchSize} sends of <i>distinct</i>
- * aggregates on one async dispatcher without any per-record await.
+ * <p>One {@link #cycle} marks DONE the rows acknowledged since the last one and then claims, both in one transaction
+ * when the store is a {@link JdbcOutboxStore}, so the claim already sees the next row each of those acks freed: a busy
+ * aggregate's next row goes out in the cycle that writes its predecessor's ack. A send that settles wakes the worker's
+ * loop ({@link #onSettled}), so that cycle comes as soon as the ack does.
  *
- * <p><b>Completions never touch the database.</b> The dispatcher settles its futures on its own I/O
- * thread (for Kafka, the producer's single sender thread, which every worker's sends share), so the
- * completion handler only enqueues — acks into {@code acked}, failures into {@code failures} — and
- * both queues are drained by the worker's own loop ({@link #flushDone()} / {@link #flushFailures()}),
- * where the JDBC writes happen. A slow store can then never stall the dispatcher's I/O thread and,
- * with it, every other in-flight send. The ordering detector (§3.9) lives on the same side of
- * that line, which is what lets it issue a database lookup and keeps its watermarks unsynchronized.
+ * <p>Per-aggregate ordering and the poison gate hold <b>structurally</b> (§3.4): the claim starts every aggregate's
+ * rows at its chain's head and takes a run of consecutive rows from there (the head alone unless {@link #claimRun}
+ * allows more; {@link WorkerPool} allows a run of 16 by default); a run's rows are sent one after another, each once
+ * the previous one was acknowledged; and the aggregate's next row becomes claimable only once every row of the run has left IN_FLIGHT. So the worker overlaps up to
+ * {@code batchSize} rows of <i>distinct</i> aggregates on one async dispatcher without any per-record await.
+ *
+ * <p><b>Completions never touch the database.</b> The dispatcher settles its futures on its own I/O thread (for Kafka,
+ * the producer's single sender thread, which every worker's sends share), so the completion handler only enqueues
+ * (acks into {@code acked}, failures into {@code failures}, rows a run never sent into {@code unsent}), and the queues
+ * are drained by the worker's own loop ({@link #cycle} / {@link #flushFailures()}), where the JDBC writes happen. A
+ * slow store can then never stall the dispatcher's I/O thread and, with it, every other in-flight send. The ordering
+ * detector (§3.9) lives on the same side of that line, which is what lets it issue a database lookup and keeps its
+ * watermarks unsynchronized.
  */
 final class RelayWorker {
 
@@ -49,31 +62,42 @@ final class RelayWorker {
     private final String workerId;
     private final Supplier<Set<Integer>> ownedBuckets;
 
+    // Rows claimed and not yet settled: a run's rows count from its claim until the run ends.
     private final AtomicInteger inFlight = new AtomicInteger();
     private final ConcurrentLinkedQueue<OutboxRecord> acked = new ConcurrentLinkedQueue<>();
     private final ConcurrentLinkedQueue<FailedDispatch> failures = new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<OutboxRecord> unsent = new ConcurrentLinkedQueue<>();
 
     // Outcomes taken off the queues but not yet written. Worker-thread only, like the queues' consumer
     // side: a failed write keeps them for the next cycle instead of losing them (§3.4.1). The suspected
     // list belongs to the same batch: those rows were judged once and must not be judged again.
     private final List<OutboxRecord> unwrittenDone = new ArrayList<>();
     private final List<OutboxRecord> unreportedSuspects = new ArrayList<>();
+    private final List<OutboxRecord> unreleased = new ArrayList<>();
 
-    // Null when ordering detection is off (RelayConfig.orderViolationDetection) — nothing is
+    // Null when ordering detection is off (RelayConfig.orderViolationDetection): nothing is
     // allocated in that case. Otherwise touched only from this worker's own loop, never from a
     // completion thread, so it needs no synchronization (§3.9).
     private final PublishOrderWatermarks watermarks;
 
-    // Coarse-grained throughput visibility independent of any metrics adapter — see recordProgress().
+    // Coarse-grained throughput visibility independent of any metrics adapter, see recordProgress().
     private final AtomicLong outcomeCount = new AtomicLong();
     private final AtomicLong okCount = new AtomicLong();
     private final AtomicLong koCount = new AtomicLong();
+
+    // Set once by the pool before the worker thread starts (and so before any dispatch), never changed afterwards.
+    private Runnable settledSignal;
+    private int maxRun = 1;
+    private Executor runSender;
+    private long sendBudgetNanos;
+
+    private volatile boolean stopping;
 
     /** A failed publish, captured on the completion thread and processed by {@link #flushFailures()}. */
     private record FailedDispatch(OutboxRecord record, Throwable error) {
     }
 
-    // Backoff still stays *relative*, handed to the store to anchor on the DB clock (§3.2/§3.6) — the
+    // Backoff still stays *relative*, handed to the store to anchor on the DB clock (§3.2/§3.6). The
     // Clock below is used for exactly one thing, timestamping the ack instant for recordPublishLatency,
     // and must never be used to compute a locally-anchored retry deadline.
     RelayWorker(OutboxStore store, OutboxDispatcher dispatcher, RelayConfig cfg, BackoffStrategy backoff,
@@ -90,61 +114,265 @@ final class RelayWorker {
     }
 
     /**
-     * Claim up to the remaining in-flight capacity and dispatch each head asynchronously, wiring the
-     * completion handler. Returns the number of rows claimed (0 means no work was available).
+     * Run on the completion thread each time a run ends (with the default run of one row, each time a send settles),
+     * after its outcomes are enqueued: the pool's wake of this worker's loop. It must not block.
      */
-    int claimAndDispatch() {
-        int capacity = cfg.batchSize() - inFlight.get();
-        if (capacity <= 0) {
-            return 0;
-        }
-        Set<Integer> buckets = ownedBuckets.get();
-        if (buckets.isEmpty()) {
-            return 0;
-        }
-        List<OutboxRecord> batch = store.claimBatch(buckets, workerId, cfg.rowLease(), capacity);
-        for (OutboxRecord record : batch) {
-            inFlight.incrementAndGet();
-            CompletableFuture<Void> ack;
-            try {
-                ack = dispatcher.dispatch(record);
-                if (ack == null) {
-                    throw new NullPointerException("The dispatcher returned no future for rowId:" + record.id());
-                }
-            } catch (RuntimeException synchronousFailure) {
-                onComplete(record, synchronousFailure);
-                continue;
-            } catch (Error fatal) {
-                // Still fatal to this thread (§3.1), but the supervisor restarts it on this same worker,
-                // which would otherwise carry the slot of a publish that can never complete.
-                onComplete(record, fatal);
-                throw fatal;
-            }
-            ack.whenComplete((ignored, error) -> onComplete(record, error));
-        }
-        return batch.size();
+    void onSettled(Runnable signal) {
+        this.settledSignal = signal;
     }
 
     /**
-     * Runs on the dispatcher's completion thread — <b>must not block</b> (see the class doc): it only
-     * enqueues the outcome; the store writes happen in {@link #flushDone()} / {@link #flushFailures()}.
+     * Claims up to {@code maxRun} consecutive rows of an aggregate at once and sends them one after another, each only
+     * once the previous one was acknowledged. Takes effect with a {@link JdbcOutboxStore}; any other store claims one
+     * row per aggregate. After a crash, the rows of a run that were acknowledged but not yet marked DONE are delivered
+     * again: up to {@code maxRun} rows per aggregate, where a run of one leaves at most one.
+     *
+     * @param sender runs the send of a run's next row after an ack, off the dispatcher's completion thread
      */
-    private void onComplete(OutboxRecord record, Throwable error) {
+    void claimRun(int maxRun, Executor sender) {
+        this.maxRun = maxRun;
+        this.runSender = sender;
+        long deliveryTimeoutMs = dispatcher.deliveryTimeoutMillis().orElse(cfg.deliveryTimeoutMs());
+        // A row of a run is sent only while the lease leaves room for its whole delivery timeout, so every send of
+        // the run settles before its lease can expire, and no row of a run is sent once the lease may have been
+        // reclaimed and the run claimed again by another worker.
+        this.sendBudgetNanos = cfg.rowLease().toNanos() - Duration.ofMillis(deliveryTimeoutMs).toNanos();
+    }
+
+    /** What one cycle did: rows claimed, the capacity they were claimed with (0 if it did not claim), acks written. */
+    record Cycle(int claimed, int capacity, int written) {
+    }
+
+    /**
+     * One cycle: the acks received since the last one are marked DONE, then the worker claims up to its free capacity
+     * and dispatches what it claimed. With a {@link JdbcOutboxStore} the two are one transaction
+     * ({@link JdbcOutboxStore#markDoneAndClaim}); any other store gets the two calls in that order, one transaction
+     * each. If the mark DONE throws, the acked rows stay for the next cycle and nothing is claimed (on a
+     * {@link JdbcOutboxStore} the claim rolls back with it); the ordering detector runs strictly after the mark DONE
+     * committed.
+     *
+     * <p>A cycle with acks to write claims even when the draining ramp says the claim is not due yet: the ramp exists
+     * for claims that nothing has freed, and an ack is what frees its aggregate's next row (the same reason
+     * {@link PollBackoff} makes the claim due after any settled outcome).
+     *
+     * @param claimDue whether this cycle claims, as {@link PollBackoff#claimDue()} told it
+     */
+    Cycle cycle(boolean claimDue) {
+        long start = System.nanoTime();
+        drainAcked();
+        int capacity = claimDue || !unwrittenDone.isEmpty() ? cfg.batchSize() - inFlight.get() : 0;
+        Set<Integer> buckets = capacity > 0 ? ownedBuckets.get() : Set.of();
+        if (buckets.isEmpty()) {
+            return new Cycle(0, 0, writeDone());
+        }
+        if (!(store instanceof JdbcOutboxStore jdbcStore)) {
+            int written = writeDone();
+            long claimStart = System.nanoTime();
+            List<OutboxRecord> batch = store.claimBatch(buckets, workerId, cfg.rowLease(), capacity);
+            dispatch(batch, claimStart);
+            return new Cycle(batch.size(), capacity, written);
+        }
+        List<OutboxRecord> batch = jdbcStore.markDoneAndClaim(unwrittenDone, buckets, workerId, cfg.rowLease(), capacity,
+                maxRun);
+        int written = unwrittenDone.size();
+        List<OutboxRecord> suspected = written();
+        dispatch(batch, start);
+        reportRegressions(suspected);
+        return new Cycle(batch.size(), capacity, written);
+    }
+
+    /**
+     * Flush the acked rows accumulated across aggregates in one batched mark-DONE (§3.4.1), without claiming: the
+     * stopping worker's last write. Judges the {@code seq} order they went out in on the way through (§3.9).
+     *
+     * <p>The queue is FIFO over the completion order, so draining it <i>is</i> the publish sequence,
+     * which is the only place that sequence is ever observable, since the rows themselves are left
+     * perfectly ordered in the table (HLD §8).
+     *
+     * <p>If the write throws, the batch is kept and written again, with any newer acks, on the next
+     * call; the exception still propagates. Safe because each ack is fenced to its claim's lease
+     * (§3.4.1): a write that arrives after the row was reclaimed updates nothing. Each row is judged by
+     * the detector once, when it leaves the queue, never again on a retried write.
+     */
+    int flushDone() {
+        drainAcked();
+        return writeDone();
+    }
+
+    /** Takes the acks off the queue into the unwritten batch, judging their order once on the way (§3.9). */
+    private void drainAcked() {
+        OutboxRecord record;
+        while ((record = acked.poll()) != null) {
+            unwrittenDone.add(record);
+            if (watermarks != null && watermarks.record(record) == PublishOrderWatermarks.Verdict.REGRESSED) {
+                unreportedSuspects.add(record);
+            }
+        }
+    }
+
+    /** Marks the unwritten batch DONE on its own; returns how many rows it wrote. */
+    private int writeDone() {
+        int count = unwrittenDone.size();
+        if (count == 0) {
+            return 0;
+        }
+        store.markDoneBatch(unwrittenDone);
+        reportRegressions(written());
+        return count;
+    }
+
+    /** After a successful mark DONE: clears the batch and returns the rows the detector suspected. */
+    private List<OutboxRecord> written() {
+        List<OutboxRecord> suspected = List.copyOf(unreportedSuspects);
+        unwrittenDone.clear();
+        unreportedSuspects.clear();
+        return suspected;
+    }
+
+    /**
+     * The detector's lookups run strictly after the mark DONE: the detector is a diagnostic and must never be able to
+     * leave a delivered row IN_FLIGHT waiting for a lease to expire. Normally an empty list, so they cost nothing on
+     * the hot path.
+     */
+    private void reportRegressions(List<OutboxRecord> suspected) {
+        for (OutboxRecord suspect : suspected) {
+            reportIfRegression(suspect);
+        }
+    }
+
+    /** A run being sent: its rows in chain order, the next to send, and the rows acknowledged so far. */
+    private static final class Run {
+        final List<OutboxRecord> rows;
+        final long sendDeadlineNanos;
+        final List<OutboxRecord> acked = new ArrayList<>();
+        int next;
+
+        Run(List<OutboxRecord> rows, long sendDeadlineNanos) {
+            this.rows = rows;
+            this.sendDeadlineNanos = sendDeadlineNanos;
+        }
+    }
+
+    /**
+     * A claimed batch split into runs: the rows of each aggregate in {@code id} order (the chain's order), the
+     * aggregates in the order of their first row.
+     */
+    static List<List<OutboxRecord>> runsOf(List<OutboxRecord> batch) {
+        List<OutboxRecord> sorted = new ArrayList<>(batch);
+        sorted.sort(Comparator.comparingLong(OutboxRecord::id));
+        Map<String, List<OutboxRecord>> byAggregate = new LinkedHashMap<>();
+        for (OutboxRecord record : sorted) {
+            byAggregate.computeIfAbsent(record.aggregateId().value(), a -> new ArrayList<>()).add(record);
+        }
+        return new ArrayList<>(byAggregate.values());
+    }
+
+    private void dispatch(List<OutboxRecord> batch, long claimStartNanos) {
+        // The database stamped the lease at or after claimStartNanos, so the lease ends no earlier than this.
+        long sendDeadline = claimStartNanos + sendBudgetNanos;
+        for (List<OutboxRecord> rows : runsOf(batch)) {
+            inFlight.addAndGet(rows.size());
+            sendNext(new Run(rows, sendDeadline));
+        }
+    }
+
+    /**
+     * Sends the run's next row, on the worker's thread for the first and on {@link #runSender} after each ack. The
+     * run ends without sending when the worker is stopping or the lease no longer covers a whole delivery timeout.
+     */
+    private void sendNext(Run run) {
+        if (run.next > 0 && (stopping || System.nanoTime() - run.sendDeadlineNanos >= 0)) {
+            endRun(run, null);
+            return;
+        }
+        OutboxRecord record = run.rows.get(run.next++);
+        CompletableFuture<Void> ack;
         try {
-            if (error == null) {
-                acked.add(record);
-                if (metrics.isEnabled()) {
-                    metrics.incrementPublished(1);
-                    metrics.recordPublishLatency(Duration.between(record.createdAt(), clock.instant()));
-                }
-                recordProgress(true);
-            } else {
-                failures.add(new FailedDispatch(record, error));
-                recordProgress(false);
+            ack = dispatcher.dispatch(record);
+            if (ack == null) {
+                throw new NullPointerException("The dispatcher returned no future for rowId:" + record.id());
+            }
+        } catch (RuntimeException synchronousFailure) {
+            onOutcome(run, record, synchronousFailure);
+            return;
+        } catch (Error fatal) {
+            // Still fatal to the thread that sent (§3.1), but the run ends first: the worker's thread is restarted
+            // on this same worker, and the run's slots would otherwise belong to a publish that can never complete.
+            onOutcome(run, record, fatal);
+            throw fatal;
+        }
+        ack.whenComplete((ignored, error) -> onOutcome(run, record, error));
+    }
+
+    /**
+     * Runs on the dispatcher's completion thread, so it <b>must not block</b> (see the class doc): it only records
+     * the outcome and hands the next send of a run to {@link #runSender}; no database write, no send of its own.
+     */
+    private void onOutcome(Run run, OutboxRecord record, Throwable error) {
+        if (error != null) {
+            recordProgress(false);
+            endRun(run, new FailedDispatch(record, error));
+            return;
+        }
+        run.acked.add(record);
+        if (metrics.isEnabled()) {
+            metrics.incrementPublished(1);
+            metrics.recordPublishLatency(Duration.between(record.createdAt(), clock.instant()));
+        }
+        recordProgress(true);
+        if (run.next < run.rows.size() && !stopping) {
+            try {
+                runSender.execute(() -> sendNext(run));
+                return;
+            } catch (RejectedExecutionException stopped) {
+                // The sender was shut down by stopSending: the run ends here.
+            }
+        }
+        endRun(run, null);
+    }
+
+    /**
+     * A run is over: its acked rows go to the mark DONE together, in chain order; a failed row goes to the failure
+     * handling as any failed row does; the rows after it, or after the last one sent, are released unsent.
+     */
+    private void endRun(Run run, FailedDispatch failure) {
+        acked.addAll(run.acked);
+        if (failure != null) {
+            failures.add(failure);
+        }
+        unsent.addAll(run.rows.subList(run.next, run.rows.size()));
+        inFlight.addAndGet(-run.rows.size());
+        if (settledSignal != null) {
+            settledSignal.run();
+        }
+    }
+
+    /**
+     * No further row of a run is sent: the worker is stopping. Each run ends at the outcome of its current send, and
+     * this waits up to {@code settle} for every send in flight to settle, so the final flush that follows writes the
+     * rows acknowledged meanwhile and releases the rows a run never sent. A send still without an outcome then keeps
+     * its rows IN_FLIGHT until their lease, as a row in flight at stop always has.
+     *
+     * @return whether every send settled within {@code settle}
+     */
+    boolean stopSending(Duration settle) {
+        stopping = true;
+        if (runSender instanceof ExecutorService service) {
+            service.shutdown();
+        }
+        long deadline = System.nanoTime() + settle.toNanos();
+        // The pool interrupts a stopping worker, and parking returns at once while the flag is set.
+        boolean interrupted = Thread.interrupted();
+        try {
+            while (inFlight.get() > 0 && deadline - System.nanoTime() > 0) {
+                LockSupport.parkNanos(Duration.ofMillis(1).toNanos());
             }
         } finally {
-            inFlight.decrementAndGet();
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
+        return inFlight.get() == 0;
     }
 
     /**
@@ -191,44 +419,6 @@ final class RelayWorker {
             // via OutboxStore.failedCount()), not a tally of failure events — a row can later leave
             // FAILED (moved to DISCARDED by an operator), and only a fresh read reflects that.
         }
-    }
-
-    /**
-     * Flush the acked rows accumulated across aggregates in one batched mark-DONE (§3.4.1), judging the
-     * {@code seq} order they went out in on the way through (§3.9).
-     *
-     * <p>The queue is FIFO over the completion order, so draining it <i>is</i> the publish sequence —
-     * which is the only place that sequence is ever observable, since the rows themselves are left
-     * perfectly ordered in the table (HLD §8).
-     *
-     * <p>If the write throws, the batch is kept and written again, with any newer acks, on the next
-     * call; the exception still propagates. Safe because each ack is fenced to its claim's lease
-     * (§3.4.1): a write that arrives after the row was reclaimed updates nothing. Each row is judged by
-     * the detector once, when it leaves the queue, never again on a retried write.
-     */
-    int flushDone() {
-        OutboxRecord record;
-        while ((record = acked.poll()) != null) {
-            unwrittenDone.add(record);
-            if (watermarks != null && watermarks.record(record) == PublishOrderWatermarks.Verdict.REGRESSED) {
-                unreportedSuspects.add(record);
-            }
-        }
-        if (unwrittenDone.isEmpty()) {
-            return 0;
-        }
-        store.markDoneBatch(unwrittenDone);
-        int written = unwrittenDone.size();
-        List<OutboxRecord> suspected = List.copyOf(unreportedSuspects);
-        unwrittenDone.clear();
-        unreportedSuspects.clear();
-        // Strictly after the mark-DONE: the detector is a diagnostic and must never be able to leave a
-        // delivered row IN_FLIGHT waiting for a lease to expire. Normally an empty list, so the lookups
-        // below cost nothing on the hot path.
-        for (OutboxRecord suspect : suspected) {
-            reportIfRegression(suspect);
-        }
-        return written;
     }
 
     /**
@@ -302,21 +492,33 @@ final class RelayWorker {
             failures.poll();
             processed++;
         }
-        return processed;
+        return processed + releaseUnsent();
+    }
+
+    /** Releases the rows of ended runs that were never sent, kept for the next call if the write fails. */
+    private int releaseUnsent() {
+        OutboxRecord record;
+        while ((record = unsent.poll()) != null) {
+            unreleased.add(record);
+        }
+        if (unreleased.isEmpty()) {
+            return 0;
+        }
+        // Only a run of more than one row leaves rows unsent, and only a JdbcOutboxStore claims such runs.
+        int released = ((JdbcOutboxStore) store).releaseUnsent(unreleased);
+        if (LOG.isLoggable(Level.DEBUG)) {
+            LOG.log(Level.DEBUG, "Released the unsent rows of a run workerId:" + workerId + ", rows:" + unreleased.size()
+                    + ", released:" + released);
+        }
+        int count = unreleased.size();
+        unreleased.clear();
+        return count;
     }
 
     int inFlight() {
         return inFlight.get();
     }
 
-    /**
-     * Whether an outcome is queued that no flush has written yet. Read after {@link #inFlight()}: a
-     * completion queues its outcome before it leaves the in-flight count, so one that the count no longer
-     * shows is always seen here.
-     */
-    boolean hasUnflushedOutcomes() {
-        return !acked.isEmpty() || !failures.isEmpty();
-    }
 
     long okCount() {
         return okCount.get();

@@ -23,6 +23,11 @@ import java.time.Duration;
  * @param pollBackoffFactor  how fast the idle backoff climbs from the floor to the interval, one step
  *                           per empty claim; default {@code 2.0}
  * @param batchSize          per-shard in-flight window; default {@code 100}
+ * @param maxRowsPerAggregate up to how many consecutive rows of one aggregate a claim takes, sent one
+ *                           after another; default {@code 16}, at least 1. Also the crash duplicate
+ *                           bound: after a relay crash up to this many rows per aggregate may be
+ *                           delivered again. {@code 1} falls far behind an aggregate taking most of
+ *                           the traffic
  * @param rowLease           per-row claim lease; default {@code 60s} (must exceed the delivery timeout)
  * @param maxAttempts        delivery attempts before a row is quarantined; default {@code 10}
  * @param retention          how long DONE rows are kept before cleanup; default {@code 14d}
@@ -50,6 +55,7 @@ record TandemRelayProperties(
         Duration pollIntervalFloor,
         Double pollBackoffFactor,
         Integer batchSize,
+        Integer maxRowsPerAggregate,
         Duration rowLease,
         Integer maxAttempts,
         Duration retention,

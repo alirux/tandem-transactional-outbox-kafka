@@ -566,7 +566,7 @@ binding its own connection) rather than duplicating the no-close connection prox
 
 **A fourth fault, on a different axis entirely, was needed for `workers.cycle_age_seconds` (LLD-jdbc
 §3.8) — and none of the three above could reach it.** Every `Fault` above acts on the *dispatch* path,
-which `WorkerPool` calls asynchronously: `claimAndDispatch` hands off a `CompletableFuture` and returns
+which `WorkerPool` calls asynchronously: `RelayWorker.cycle` hands off a `CompletableFuture` and returns
 immediately, so even `STALL` leaves the worker's claim/flush cycle completing normally forever —
 `workers.cycle_age_seconds` would read a flat zero no matter how long a dispatch hangs. The gauge exists
 for a worker stuck *before* dispatch, synchronously, inside the claim call itself (the JDBC-call-that-
@@ -603,7 +603,7 @@ passing assertion:
   panel is where the distinction is read. (First observed at a ~10× larger offered rate, with the same
   shape and the same straight line — the effect is structural, not a function of volume.)
 - **Backlog drain time is governed by depth-per-aggregate, not `batchSize`.** The claim already returns
-  at most one row per aggregate (structural per-aggregate ordering), so a shallow backlog drains in a
+  at most one run per aggregate (structural per-aggregate ordering), so a shallow backlog drains in a
   single claim cycle regardless of how small `batchSize` is — the original demo config (20 events/s for
   20s, depth ~25 across 16 aggregates) fell from ~400 to ~0 within a single 1s scrape sample, too fast to
   read on the panel. Cutting `batchSize` from 20 to 4 barely helped (402 → 14 within one second, still a
@@ -631,7 +631,7 @@ passing assertion:
   what a dying process does, and makes "relay instances reporting" drop from 2 to 1.
 - **Every meter's `# HELP` is empty**, because `MicrometerTandemMetrics` never calls
   `.description(...)`. Cosmetic, additive, not yet done.
-- **`publish.latency` spikes to tens of seconds during the backlog-heavy phases, and that is correct,
+- **`publish.latency` jumps to tens of seconds during the backlog-heavy phases, and that is correct,
   not a bug.** A run showed p99 climbing past 22s right after the initial no-relay backlog drained, and
   again past 29s after the crash/recovery phase — because a row published at that instant had been
   sitting `PENDING` since before any relay existed, or since before the survivor took over the crashed
@@ -999,7 +999,7 @@ sharply as intended:
   pending count from 0 to 72 before it drained. The `maxConnections` semaphore (16 in `toDemo()`)
   throttles real submission so aggressively that the relay comfortably kept up — a mild positive
   signal about graceful degradation, but it also means this scenario isn't demonstrating a dramatic
-  backlog spike at these settings.
+  backlog surge at these settings.
 - **S5's interesting case (`reclaimed > 0`) has not fired in three separate runs.** `reclaimed=0` every
   time — no row happened to be genuinely `IN_FLIGHT` at the exact moment the pool was stopped, at
   `duration=20s`/`150s` and a 50/s offered rate. The assertion (`duplicates ≤ bound`) still passes
