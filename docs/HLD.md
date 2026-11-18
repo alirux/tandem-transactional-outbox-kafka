@@ -273,6 +273,8 @@ Instances are assigned buckets by the coordination mode (`SINGLE` or `LEASE`, §
 
 Duplicates are a known, managed outcome. Data loss is not.
 
+**A duplicate is not always adjacent to its original.** First deliveries of an aggregate always reach the broker in order (§4.3), but a copy of an event already delivered can arrive *after* later events of the same aggregate: a relay paused between its claim and its send (a long GC, a frozen VM) sends its copy when it resumes, after another relay has reclaimed the row and moved on. Consumers therefore deduplicate on the event id (`ce_id`) or drop any `seq` at or below the last one applied; a check against the previous message only, or a short time window, lets such a copy through.
+
 ### 4.6 Poison Messages Block the Aggregate, Not the Relay
 
 **Decision:** If an event fails after N retry attempts, its `status` is set to `FAILED`. The relay stops processing subsequent events for that `aggregate_id` until the failed message is resolved.
@@ -405,14 +407,14 @@ tables and never a domain table** (§9 records the same rule for the causal-orde
 The write-side (application thread) and the relay communicate only through committed outbox rows, so the relay portion runs embedded or standalone (§3.2) with no change to the steps:
 
 1. **Write.** In the domain transaction, the application serializes writes per aggregate, updates its own state and INSERTs the outbox row (the bucket is computed by `tandem-jdbc`), then commits.
-2. **Claim.** Each worker, owning a subset of the buckets (§4.3), claims **in one statement** the head of each aggregate's pending chain in its buckets: a row is claimable only when no earlier row of the same aggregate is `PENDING`, `IN_FLIGHT` or `FAILED`, using `FOR UPDATE SKIP LOCKED`. Per-aggregate order is therefore structural.
-3. **Dispatch.** The claimed rows are one per aggregate, hence independent: they are sent concurrently on one async producer.
+2. **Claim.** Each worker, owning a subset of the buckets (§4.3), claims **in one statement** the head of each aggregate's pending chain in its buckets, with a run of the `PENDING` rows that follow it, up to `maxRowsPerAggregate` rows (LLD-jdbc §3.3): a head is claimable only when no earlier row of the same aggregate is `PENDING`, `IN_FLIGHT` or `FAILED`, using `FOR UPDATE SKIP LOCKED`. Per-aggregate order is therefore structural.
+3. **Dispatch.** The claimed rows form one run per aggregate, hence independent runs: the runs are sent concurrently on one async producer, and the rows of a run one after another, each once the previous one was acked.
 4. **Ack.** A row is marked `DONE` only after the broker acks (§4.5).
 5. **Failure.** A failed row is retried with backoff (`PENDING` plus `next_attempt_at`) until `max_attempts`, then becomes `FAILED`, which blocks that aggregate (and only that aggregate) until it is resolved (§4.6).
 
 ### 6.1 Lease Failover
 
-If a worker crashes while holding `IN_FLIGHT` rows, a periodic reclaim job returns the rows whose lease (`locked_until`) has expired to `PENDING` (or to `FAILED` once attempts are exhausted). A reclaim counts as an attempt. Delivery stays at-least-once, at the cost of possible duplicates for the reclaimed batch.
+If a worker crashes while holding `IN_FLIGHT` rows, a periodic reclaim job returns the rows whose lease (`locked_until`) has expired to `PENDING` (or to `FAILED` once attempts are exhausted). A reclaim counts as an attempt. Delivery stays at-least-once, at the cost of possible duplicates for the reclaimed batch (up to one claimed run per aggregate, `maxRowsPerAggregate` rows, 16 by default; LLD-jdbc §3.3). If the original worker was only paused, its own copy can still reach the broker after the reclaimed row and later events of the aggregate (§4.5).
 
 The claim statement, the poll loop and the reclaim SQL are in [HLD-relay-engine.md](HLD-relay-engine.md) §3.
 

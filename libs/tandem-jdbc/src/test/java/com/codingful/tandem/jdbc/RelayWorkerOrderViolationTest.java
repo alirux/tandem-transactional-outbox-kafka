@@ -139,10 +139,10 @@ class RelayWorkerOrderViolationTest {
         dispatcher.manualCompletion();
         insert(ORDER_1, 1);
         RelayWorker worker = worker(outbox);
-        worker.claimAndDispatch();                 // in flight, ack outstanding
+        worker.cycle(true);                 // in flight, ack outstanding
         clock.advance(Duration.ofMinutes(5));
         assertThat(outbox.reclaimExpiredLeases()).isEqualTo(1);
-        worker.claimAndDispatch();                 // the same row, claimed and sent a second time
+        worker.cycle(true);                 // the same row, claimed and sent a second time
         dispatcher.completeAll();
 
         worker.flushDone();
@@ -300,7 +300,7 @@ class RelayWorkerOrderViolationTest {
     private void drain(RelayWorker worker) {
         int guard = 0;
         while (true) {
-            int claimed = worker.claimAndDispatch();
+            int claimed = worker.cycle(true).claimed();
             worker.flushDone();
             worker.flushFailures();
             if (claimed == 0 && worker.inFlight() == 0) {
@@ -318,9 +318,9 @@ class RelayWorkerOrderViolationTest {
         insert(ORDER_1, 1);
         MarkDoneFailsOnDemandStore store = new MarkDoneFailsOnDemandStore(outbox);
         RelayWorker worker = worker(store);
-        worker.claimAndDispatch();
+        worker.cycle(true);
         worker.flushDone();                        // seq 2 goes out first and is recorded
-        worker.claimAndDispatch();                 // seq 1 goes out behind it
+        worker.cycle(true);                 // seq 1 goes out behind it
         store.failNextMarkDone = true;
 
         assertThatThrownBy(worker::flushDone).isInstanceOf(IllegalStateException.class);
@@ -342,9 +342,9 @@ class RelayWorkerOrderViolationTest {
         insert(order2, 1);
         MarkDoneFailsOnDemandStore store = new MarkDoneFailsOnDemandStore(outbox);
         RelayWorker worker = worker(store);
-        worker.claimAndDispatch();
+        worker.cycle(true);
         worker.flushDone();                        // seq 2 of both aggregates goes out first
-        worker.claimAndDispatch();                 // seq 1 of both goes out behind it
+        worker.cycle(true);                        // seq 1 of both goes out behind it
         store.failNextReplaysLookup = true;
 
         worker.flushDone();                        // a diagnostic that fails must not fail the flush

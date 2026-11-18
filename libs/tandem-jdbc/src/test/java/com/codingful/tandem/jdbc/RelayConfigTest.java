@@ -142,6 +142,17 @@ class RelayConfigTest {
     }
 
     @Test
+    void GIVEN_a_zero_or_negative_run_length_per_aggregate_WHEN_built_THEN_it_is_rejected() {
+        assertThatThrownBy(() -> RelayConfig.builder().maxRowsPerAggregate(0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("maxRowsPerAggregate must be positive");
+        assertThatThrownBy(() -> RelayConfig.builder().maxRowsPerAggregate(-1))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("maxRowsPerAggregate must be positive");
+        assertThatCode(() -> RelayConfig.builder().maxRowsPerAggregate(1)).doesNotThrowAnyException();
+    }
+
+    @Test
     void GIVEN_a_zero_bucket_count_WHEN_built_THEN_it_is_rejected() {
         assertThatThrownBy(() -> RelayConfig.builder().bucketCount(0))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -276,6 +287,7 @@ class RelayConfigTest {
                 .bucketLease(Duration.ofSeconds(45))
                 .workersPerInstance(2)
                 .batchSize(50)
+                .maxRowsPerAggregate(4)
                 .pollInterval(Duration.ofMillis(200))
                 .pollIntervalFloor(Duration.ofMillis(25))
                 .pollBackoffFactor(1.5)
@@ -295,6 +307,7 @@ class RelayConfigTest {
         assertThat(cfg.bucketLease()).isEqualTo(Duration.ofSeconds(45));
         assertThat(cfg.workersPerInstance()).isEqualTo(2);
         assertThat(cfg.batchSize()).isEqualTo(50);
+        assertThat(cfg.maxRowsPerAggregate()).isEqualTo(4);
         assertThat(cfg.pollInterval()).isEqualTo(Duration.ofMillis(200));
         assertThat(cfg.pollIntervalFloor()).isEqualTo(Duration.ofMillis(25));
         assertThat(cfg.pollBackoffFactor()).isEqualTo(1.5);

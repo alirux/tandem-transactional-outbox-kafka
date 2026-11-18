@@ -258,15 +258,19 @@ operator copies in full from the inbound request still finds its rows.
   ceiling.
 - **All four waits live in one place** (`PollBackoff`): the loop reports what each cycle did (rows
   claimed, publishes still in flight, or an exception) and is told how long to wait, so no timing
-  policy sits in the worker loop itself. The four are: nothing at all while work remains, 5 ms while
-  the worker's own publishes drain, the idle backoff below, and the failure backoff further down.
+  policy sits in the worker loop itself. The four are: nothing at all after a claim that filled its
+  capacity, 5 ms while the worker's own publishes drain, the idle backoff below, and the failure backoff
+  further down. A claim that found rows but left room took every row claimable at that moment, so while
+  its sends are in flight the next cycle waits the 5 ms draining pause instead of claiming at once; a
+  send that settles ends that pause early (below).
 - **While draining, the 5 ms pause paces the flush, not the claim.** A claim that found nothing while
   nothing settled is repeated on a ramp of its own, from `pollIntervalFloor` to `pollInterval` like the
   idle backoff below, and the cycles in between only flush, which costs no query when no outcome is
   waiting. A send held by a slow or unreachable broker (up to `delivery.timeout.ms`) therefore leaves
   its worker querying no more often than an idle one, instead of every 5 ms for the whole outage. Any
   outcome written, a claim that returns rows, a wakeup or a failed cycle makes the next cycle claim:
-  an ack is what makes its aggregate's next row claimable. The ramp is separate from the idle one, so
+  an ack is what makes its aggregate's next row claimable. A cycle that writes acks claims in any case,
+  in the same transaction (§3.4.1). The ramp is separate from the idle one, so
   a drain still does not count as idleness.
 - **The idle backoff is adaptive**: it starts at `pollIntervalFloor` (default 10 ms)
   after any claim that returned rows, and grows by `pollBackoffFactor` (default 2.0) on each
@@ -277,17 +281,20 @@ operator copies in full from the inbound request still finds its rows.
   floor, while **the idle query load and the worst case** stay bounded by `pollInterval`, which is
   why the ceiling remains the value an operator sizes against. Setting the floor equal to the ceiling
   restores a fixed interval exactly.
-- **The idle wait is never taken over an unwritten outcome.** The last publish can complete after the
-  cycle's flush and before the loop reads the in-flight count, which then reads zero: the worker would
-  wait idle with that ack unwritten, its row `IN_FLIGHT` and its aggregate held for up to
-  `pollInterval`. So with nothing in flight the loop checks the outcome queues once more (a completion
-  queues its outcome before it leaves the count) and runs another cycle instead of waiting. The
-  draining pause is left alone: it is what batches the acks of publishes still in flight.
+- **The idle wait is never taken over an unwritten outcome.** The last run can end after the cycle's
+  flush and before the loop reads the in-flight count, which then reads zero. The run's end signals its
+  worker (below), after its outcomes are queued, and the signal flag stays set until the next wait reads
+  it: that wait returns at once, and the cycle after it writes the outcome instead of holding its row
+  `IN_FLIGHT`, and its aggregate with it, for up to `pollInterval`.
 - **The idle wait is a bounded wait, not a bare sleep** (§3.10). A worker waits on a signal flag of
   its own with exactly the timeout the backoff computed, so a wakeup for one of its buckets ends the
-  wait immediately; with the default `WakeupSource.NONE` nothing ever signals and the wait behaves as
-  the sleep it always was. **The signal ends the wait but does not reset the ramp** — the claim that
-  follows does, and only if it finds something. A wake that claims nothing therefore leaves the worker
+  wait immediately. The worker's own sends signal it too: a run that ends (with the default run, a send
+  that settles) wakes its worker, so the cycle that writes the ack and claims the aggregate's next row
+  comes as soon as the ack does, not after the remaining pause. With the default `WakeupSource.NONE` and
+  nothing in flight nothing signals, and the wait behaves as a plain sleep. A settled send does not count
+  as an empty claim for the idle ramp either: the cycle it causes comes a few milliseconds after the
+  claim that found rows, and counting it would bring the long waits forward by as much. **The signal
+  ends the wait but does not reset the ramp**: the claim that follows does, and only if it finds something. A wake that claims nothing therefore leaves the worker
   where it was instead of pinning it at the floor, which is what keeps a burst of signals for rows this
   worker has already taken from turning its backoff off altogether. `pollInterval` therefore
   stays the ceiling on discovery latency in **every** configuration, wakeup or not, which is the
@@ -318,14 +325,17 @@ operator copies in full from the inbound request still finds its rows.
   outcomes are harmless, being fenced to their claims (§3.4.1, §3.4.2).
 - **Supervised threads (coverage must not be silently lost).** Each worker's poll loop runs inside a
   `try/catch` that never lets an uncaught exception kill the thread silently: a per-iteration error is
-  logged and the loop continues (after a short idle backoff). The three steps of a cycle (claim, record
-  deliveries, record failures) are each attempted whatever the others do, so a claim that keeps failing
-  on its own never leaves delivered rows `IN_FLIGHT` for their lease to hand back, nor a refused write
-  of acks the failures behind it; any failed step makes the cycle a failed one for the backoff. A fatal/unexpected death **restarts the
+  logged and the loop continues (after a short idle backoff). The steps of a cycle (record
+  deliveries and claim, then record failures) are each attempted whatever the others do. With a
+  `JdbcOutboxStore` the deliveries and the claim are one transaction (§3.4.1), so when it fails the
+  deliveries are written again on their own: a claim that keeps failing never leaves delivered rows
+  `IN_FLIGHT` for their lease to hand back, nor a refused write of acks the failures behind it; a failed
+  step makes the cycle a failed one for the backoff. A fatal/unexpected death **restarts the
   worker thread** so its buckets are not abandoned. The restart reuses the same `RelayWorker`, so a
   publish the failure interrupted must not keep its in-flight slot: a dispatcher that throws an `Error`,
   or returns no future, has the row handed to the failure path first, retried like any other failed
-  publish, and only then does the `Error` end the thread. This matters most under the **`SINGLE`** coordination
+  publish, and its run ended, the rows it never sent returned to `PENDING`; only then does the `Error` end
+  the thread (the worker's, or the run sender's for a run's later row, which its executor replaces). This matters most under the **`SINGLE`** coordination
   mode (§3.2), which has no `tandem_bucket_lease` table to self-heal — a worker thread that died without
   restart would leave its buckets permanently uncovered, visible only as rising `lag.age_seconds`. (Under
   **`LEASE`** a dead *instance* still self-heals via lease expiry, §3.2; the `bucket.uncovered` metric is
@@ -334,13 +344,15 @@ operator copies in full from the inbound request still finds its rows.
   independent recovery layers: within an instance, supervised restart covers a dead *thread*; across
   instances, `LEASE` covers a dead *instance*.) If a worker cannot be restarted, the pool escalates by
   failing the process rather than running with a coverage gap.
-- **Graceful shutdown:** stop polling, let in-flight publishes finish (or let their row lease expire),
-  write the acks and the failures each worker still holds (each attempted whatever the other does, a
-  refusal logged as a `WARN`, never taken for a worker death), wait for a bucket heartbeat already running (bounded, like the worker join: the interrupt does not stop
+- **Graceful shutdown:** stop polling; no further row of a claimed run is sent, and each worker waits
+  **up to 5 s** for its sends in flight to settle, then writes the acks it holds as `DONE`, the failures
+  as retry or `FAILED`, and returns the rows its runs never sent to `PENDING` (the acks and the rest each
+  attempted whatever the other does, a refusal logged as a `WARN`, never taken for a worker death). Then
+  wait for a bucket heartbeat already running (bounded, like the worker join: the interrupt does not stop
   a JDBC call blocked in I/O, and a heartbeat finishing after the release would register the stopped
   instance again and claim buckets nobody serves until their lease expires), release owned buckets
-  (`LEASE` mode; no-op under `SINGLE`), then close. In-flight rows left
-  `IN_FLIGHT` are recovered by the lease reclaim (§3.5) — no event is lost.
+  (`LEASE` mode; no-op under `SINGLE`), then close. A send still without an outcome after the 5 s keeps
+  its row `IN_FLIGHT`, and the lease reclaim (§3.5) recovers it: no event is lost.
 - **Connections:** plain pooled connections (HikariCP or the app's `DataSource`). **No dedicated/affined
   connection** is required (the bucket-lease design removed the advisory-lock connection-affinity of the
   rejected claim model).
@@ -350,8 +362,10 @@ operator copies in full from the inbound request still finds its rows.
   autocommit off (a common setting where Hibernate manages transactions) the relay commits each
   operation, and rolls it back if it fails: otherwise the pool would roll the work back on return, and
   every claimed event would be published again on every cycle without ever reaching `DONE`. The relay
-  never switches the connection's autocommit itself, since the setting belongs to the application's
-  pool. An operator's actions are transactions of their own too, and commit the same way: replay
+  leaves the connection's autocommit as the pool configured it, since the setting belongs to the
+  application's pool, with one exception: the worker's mark `DONE` and claim are two statements of one
+  transaction (§3.4.1), so on a connection in autocommit mode it turns autocommit off for them and
+  restores it before the connection goes back to the pool. An operator's actions are transactions of their own too, and commit the same way: replay
   (`JdbcReplayService`), discard (`JdbcDiscardService`), pause and release (`JdbcRelayControl`), and the
   bucket-count seeding at startup (`BucketCountGuard`). Their javadoc says not to call them inside a
   transaction of the application's, since on a `DataSource` that hands back that transaction's
@@ -500,31 +514,40 @@ interface BucketSource {
 
 ### 3.3 Poll & claim (`OutboxStore.claimBatch`) — Q9 tx1, Q11, E2
 
-One transaction: select the **head of each aggregate's pending chain** in the worker's buckets and
-mark it `IN_FLIGHT`. The head-of-chain predicate subsumes the poison gate and prevents backoff
+One statement, in its own short transaction: select the **head of each aggregate's pending chain** in
+the worker's buckets, extend each head with a **run** of the rows that follow it in its chain, and mark
+them all `IN_FLIGHT`. The head-of-chain predicate subsumes the poison gate and prevents backoff
 leapfrog (E2).
 
 ```sql
 -- tx1 (claim): runs in its own short transaction, then COMMIT
-WITH claimed AS (
-  SELECT o.id
+WITH claimed AS (                                       -- the heads
+  SELECT o.id, o.aggregate_id
     FROM tandem_outbox o
    WHERE o.bucket IN (:my_buckets)
      AND o.status = 0                                   -- PENDING
      AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= now())
-     AND NOT EXISTS (                                   -- only the earliest unfinished row per aggregate
-         SELECT 1 FROM tandem_outbox e
-          WHERE e.aggregate_id = o.aggregate_id
-            AND e.id < o.id
-            AND e.status IN (0, 1, 3) )                 -- PENDING / IN_FLIGHT / FAILED
+     AND (SELECT e.aggregate_id FROM tandem_outbox e    -- the unfinished row just before o, in
+           WHERE e.status IN (0, 1, 3)                  -- (aggregate_id, id) order, is another
+             AND (e.aggregate_id, e.id) < (o.aggregate_id, o.id)   -- aggregate's, or there is none
+           ORDER BY e.aggregate_id DESC, e.id DESC LIMIT 1) IS DISTINCT FROM o.aggregate_id
    ORDER BY o.id
    FOR UPDATE SKIP LOCKED
    LIMIT :batch_size
-)
+),
+runs AS (                                               -- each head, then up to :run - 1 rows after it
+  SELECT c.id AS head_id, 0 AS pos, c.id FROM claimed c
+  UNION ALL
+  SELECT c.id, r.pos, r.id FROM claimed c CROSS JOIN LATERAL (
+    -- the next :run - 1 unfinished rows after the head in (aggregate_id, id) order, kept while
+    -- every one so far is the head's aggregate, PENDING and due
+  ) r
+),
+picked AS (SELECT id FROM runs ORDER BY pos, head_id LIMIT :batch_size)
 UPDATE tandem_outbox o
    SET status = 1, locked_by = :me, locked_until = now() + :row_lease
-  FROM claimed c
- WHERE o.id = c.id
+  FROM picked p
+ WHERE o.id = p.id
 RETURNING o.*;                                          -- the claimed OutboxRecords
 ```
 - `FOR UPDATE SKIP LOCKED` guards the brief membership-change window (§3.2).
@@ -537,17 +560,65 @@ RETURNING o.*;                                          -- the claimed OutboxRec
   claim then spends its time crossing delivered rows: measured at 877 ms discarding 84 195 rows on an
   outbox recovering from an outage. `idx_tandem_outbox_pending_id (id) WHERE status = 0` (v5) is that
   same `id` order over pending rows only, so the optimiser keeps the sort-free path and stops paying
-  for the delivered ones: 15 ms discarding 404 rows on the same table. The `NOT EXISTS` uses
-  `idx_tandem_outbox_aggregate (aggregate_id, id) WHERE status IN (0,1,3)` throughout.
+  for the delivered ones: 15 ms discarding 404 rows on the same table.
+- **The head gate looks backwards**, and both of its probes go through
+  `idx_tandem_outbox_aggregate (aggregate_id, id) WHERE status IN (0,1,3)`. A descending scan from
+  `(o.aggregate_id, o.id)` finds the unfinished row just before `o`: for a row behind its head that is the
+  previous row of its chain, one entry away. A `NOT EXISTS` gate would instead scan the aggregate's range
+  upwards from its first entry, through every entry of a `DONE` row vacuum has not removed yet, once per
+  `PENDING` row: on a hot aggregate that is the claim's cost. The gate and the run's probe are written as
+  row comparisons on `(aggregate_id, id)` so that only that index can serve them; with statistics taken
+  before an aggregate turned hot, a plain equality let the planner pick the unique `(aggregate_id, seq)`
+  index and a sort, reading the whole aggregate once per probe.
 - **The `ORDER BY o.id` is load-bearing and must not be relaxed to help the index choice.** Ids grow
   with time, so an aggregate's oldest row has its lowest id, and that is precisely the row the
   head-of-chain gate admits: `id` order meets the heads first. Ordering by `(bucket, id)` instead was
   measured on the same outbox and is worse, not better (105 ms against 37 ms), because a bucket-major
   walk works through rows the gate then rejects.
-- **Each claimed row is the head of a _distinct_ aggregate** — the `NOT EXISTS` excludes any aggregate
-  that has an earlier unfinished row, so a batch is up to `batch_size` distinct aggregates. These are
+- **Each head is a _distinct_ aggregate**: the gate excludes any aggregate that has an earlier
+  unfinished row, so a claim holds up to `batch_size` rows of distinct aggregates' runs. The runs are
   independent and are dispatched with **overlapping in-flight sends** in §3.4; `batch_size` is therefore
   the per-shard concurrency window, not just a fetch size.
+- **A run is a prefix of the chain, never a gap.** It takes the rows after the head in `id` order while
+  they are `PENDING` and due, and stops at the first that is not (`IN_FLIGHT`, `FAILED`, or backing off).
+  The chain is the aggregate's unfinished rows, the same rows the head gate reads, so a run never skips a
+  row the gate would wait for. The rows after a head need no lock of their own: no other claim can take
+  them while their head is `PENDING` or `IN_FLIGHT`, and the `UPDATE` locks them. `picked` fills the
+  capacity breadth first (every head, then every run's second row, and so on), so a hot aggregate's run
+  never crowds the other aggregates' heads out of a claim.
+- **The run length is 16 rows, head included** (`RelayConfig.maxRowsPerAggregate`, Spring key
+  `tandem.relay.max-rows-per-aggregate`, §6; a length of 1 claims the heads alone). It is **headroom for recovery, not the usual
+  claim size**: while the relay keeps up, a claim takes about two rows of a busy aggregate whatever the
+  length, because only the rows written since the previous cycle are there. The length matters once a
+  hot aggregate's chain has grown (a broker that stalled, a cycle that ran slow): the claim's cost
+  grows with the chain, so below some length one slow cycle lets the chain grow faster than a cycle
+  drains it, and the relay cannot catch up while the writes go on. Measured with 8 workers and one
+  aggregate taking 80% of 400 events/s (about 320 rows/s on that aggregate,
+  [benchmark results](benchmark-results/2026-11-15-hot-aggregate-cycle/README.md)):
+  - a length of 1 delivers the hot aggregate at 5 to 6 rows/s and never catches up;
+  - lengths of 4, 8 and 10 fall 11 000 to 23 000 rows behind during the load, and catch a 20 s
+    backlog up only once the writes stop;
+  - 16 holds the load (hot p50 6 ms, p99 22 to 25 ms) and catches a 20 s backlog up in 18 to 22 s
+    while the writes go on;
+  - 24 and 32 hold the load exactly as 16 does and catch the same backlog up faster (12 to 13 s and
+    10 s), but cost more while another session holds a snapshot open (mean latency over a 45 s hold of
+    94 ms at 16, 113 ms at 24, 131 ms at 32: every row of a run is one more probe that steps over the
+    row versions the snapshot keeps alive), and each extra row raises the crash duplicate bound below.
+
+  Without a hot aggregate the length makes no difference (400 events/s spread over many aggregates:
+  the same latency and claim cost at every length from 4 to 32). 16 is the shortest length measured that holds the hot
+  load on that setup, and lengths between 10 and 16 were not measured. **It is a default sized on one
+  setup, not a property of the design.** A run's rows are sent one after another, so one aggregate drains
+  at about `length / (claim time + length × send time)` rows/s: the threshold rises with the hot
+  aggregate's write rate, with the claim's cost (the database's speed, the chain's length, snapshots held
+  open) and with the broker's acknowledgement time. A faster hot aggregate, a slower database or a slower
+  broker may need a longer run; nothing here measured how much.
+- **The price of a run is the crash duplicate bound.** A run's rows are sent one after another, and the
+  acknowledged ones are marked `DONE` with the next cycle (§3.4.1). A relay that dies in between leaves
+  them `IN_FLIGHT`, and the lease reclaim (§3.5) sends them again: **up to `maxRowsPerAggregate` rows per
+  aggregate** (16 by default) are delivered twice after a crash, where a claim of heads alone would
+  repeat at most one. Duplicates, never
+  a loss or a reorder: the reclaimed rows go out again in their chain's order.
 - **Commit immediately** — the row lock is held only for this short tx; exclusivity during publish is
   carried by `status = IN_FLIGHT` + the `locked_until` lease, **not** an open transaction (Q9).
 - **Reading a claimed row must not fail on what another writer stored.** The claim has already marked
@@ -558,9 +629,9 @@ RETURNING o.*;                                          -- the claimed OutboxRec
 
 ### 3.4 Publish & mark (Q9 tx2, Q10/E6) — driven by the relay loop
 
-Because the claim (§3.3) returns the **head of each aggregate** — at most one row per aggregate — a
-batch is a set of **independent rows of distinct aggregates**. The relay **dispatches the whole batch
-with overlapping in-flight sends** on the single async producer (`dispatch` returns a future,
+Because the claim (§3.3) starts every aggregate's rows at its **head** and takes at most one run per
+aggregate, a batch is a set of **independent runs of distinct aggregates**. The relay **dispatches the
+runs with overlapping in-flight sends**, each run's rows one after another (below), on the single async producer (`dispatch` returns a future,
 LLD-kafka §2), up to `batch_size` in flight. It does **not** publish one row at a time:
 
 ```
@@ -585,10 +656,13 @@ clock-skew offset — both documented as caveats on the port method, not hidden 
 
 Per-aggregate ordering and the poison gate hold **structurally**, not via an inner await-loop:
 
-- **One row in flight per aggregate.** The head-of-chain claim already guarantees a batch holds at
-  most one row per aggregate; the successor `seq(N+1)` only *becomes* a claimable head once `seq(N)`
-  is `DONE`. So `seq(N+1)` is never even claimed — let alone sent — before `seq(N)`'s ack (E6). No
-  per-record await is needed in the relay.
+- **One row in flight per aggregate.** A claim holds at most one run per aggregate, and the run's rows
+  are sent one at a time: the next is sent only once the previous one was acknowledged, from the
+  completion's ack, never in parallel. A row after the run only *becomes* claimable once every row of
+  the run has left `IN_FLIGHT`. So `seq(N+1)` is never sent before `seq(N)`'s ack (E6), and no
+  per-record await is needed in the relay. A run whose send fails stops there: the failed row goes to
+  retry or `FAILED` (§3.4.2) and the run's rows not yet sent go back to `PENDING` as they were claimed,
+  without an attempt, fenced to their lease.
 - **Stop on failure (E2/Q10).** A failed row goes to retry/`FAILED` (§3.4.2) and stays non-DONE, so
   the aggregate's later rows remain blocked by the head-of-chain predicate next cycle — the aggregate
   stops with no explicit `break`, and the worker keeps its bucket ownership throughout.
@@ -602,6 +676,20 @@ UPDATE tandem_outbox o SET status = 2, locked_by = NULL, locked_until = NULL   -
 The batch accumulates **acked rows across different aggregates** (mark-DONE is order-independent), so
 batching is safe and cuts DB round-trips at high rates. A crash before the flush re-publishes those
 rows (duplicate, dedup'd) — never a reorder.
+
+**The mark `DONE` and the claim are one cycle and one transaction** (`RelayWorker.cycle`,
+`JdbcOutboxStore.markDoneAndClaim`). Each cycle of the worker first marks `DONE` the rows acknowledged
+since the previous one, then claims (§3.3), as two statements of one transaction that commits once. Under
+READ COMMITTED each statement takes a new snapshot that sees the transaction's own earlier writes, so the
+claim already finds the next row of every aggregate the first statement just completed: a busy
+aggregate's next row is claimed, and its send started, in the cycle that writes its predecessor's ack.
+Two statements, not one: a data-modifying CTE's claim would read the snapshot taken before the update and
+miss those rows. If either statement fails the transaction rolls back whole, nothing is marked and
+nothing is claimed, and the worker keeps its acks for the next cycle. A cycle with nothing acknowledged
+is the claim alone, and one with acks claims even when the draining ramp (§3.1) would skip the claim,
+since the ack is what freed its aggregate's next row. A run that ends wakes its worker (§3.1), so that
+cycle follows the ack within milliseconds. The ordering check (§3.9) runs after the transaction commits.
+The stopping worker's last write (§3.1) marks `DONE` without claiming.
 A flush whose write fails (a brief database outage) does not drop the outcomes: the worker keeps the
 batch and writes it again, with newer acks, on its next cycle. The fence below makes that safe: if the
 row was reclaimed meanwhile, the late write updates nothing. Failures (§3.4.2) are kept and retried
@@ -670,7 +758,9 @@ worker, not a healthy in-flight publish.
 **Lease vs producer timeout — a hard invariant.** A row stays `IN_FLIGHT` for the whole publish, so its
 lease must outlast the producer's own retry window; otherwise the reclaim resets a row whose send is
 still in progress and another worker re-publishes it (duplicates). With the async model an aggregate has
-exactly **one row in flight**, so its max publish time is the producer's `delivery.timeout.ms`. Hence:
+exactly **one row in flight**, so its max publish time is the producer's `delivery.timeout.ms`. A run's
+rows share their claim's lease, so a run sends its next row only while the lease leaves room for a whole
+delivery timeout; the rows it cannot send in time go back to `PENDING` unsent. Hence:
 
 ```
 rowLease > delivery.timeout.ms        (defaults 60 s > 30 s; recommended rowLease ≥ 2 × delivery.timeout.ms)
@@ -819,11 +909,11 @@ witnesses the sequence that actually went out. Pinned end to end by `CommitOrder
 shows the result is identical at `bucketCount` 1 and 256 — one aggregate always hashes to one bucket, so
 serialising the *relay* does not compensate for an unserialised *write side*.
 
-**Where the check runs.** In `RelayWorker.flushDone()`, on the worker's own thread, never in the
+**Where the check runs.** Where the worker drains its acks (`RelayWorker.cycle`, and `flushDone` on stop), on the worker's own thread, never in the
 dispatch completion handler. That placement is forced rather than chosen: completions must not touch the
 database (§3.4), and the disambiguation below issues a query. It pays twice over — the acked queue is
 FIFO over completion order, so draining it *is* the publish sequence, and the watermarks are reached
-from one thread only and need no synchronization. The check runs strictly **after** `markDoneBatch`, so
+from one thread only and need no synchronization. The check runs strictly **after** the mark `DONE` commits (§3.4.1), so
 a diagnostic can never leave a delivered row `IN_FLIGHT` waiting out a lease.
 
 **The verdict.** Against the last `seq` published for that aggregate: greater (or first seen) advances
@@ -1070,7 +1160,9 @@ UPDATE SKIP LOCKED`, collect the ids, then `UPDATE … WHERE id IN (:selected_id
 … WHERE locked_by=:me AND status=1` instead: it also returns prior-cycle rows still `IN_FLIGHT`,
 causing double dispatch. The locking read returns the row data *before* the update, so the adapter
 synthesises the post-claim state (`status`, `locked_by`, `locked_until`) onto the returned
-`OutboxRecord` rather than reading it back.
+`OutboxRecord` rather than reading it back. The run (§3.3) belongs to the claim and ports with it: the
+locked heads' following rows are read in the same transaction, before the `UPDATE`, with the same stop
+rule; the port, like the rest of this section, has not been measured with runs.
 
 `BucketLeaseManager` (§3.2) is the other substantial rewrite: **four** of its statements depend on
 `UPDATE … RETURNING bucket` (claim-deficit, release-excess, release-all, member prune), and two also
@@ -1131,6 +1223,7 @@ The defaults the basic round needs (the full property reference is the `tandem.*
 | `pollIntervalFloor` | 10 ms | where that backoff restarts after a claim that returned rows, so what a row of a live stream waits (§3.1). Capped to `pollInterval`; equal to it means a fixed interval |
 | `pollBackoffFactor` | 2.0 | growth per consecutive empty claim, from the floor to the ceiling (§3.1). Must be `> 1` |
 | `batchSize` | 100 | claim batch = **per-shard in-flight concurrency window** (§3.4) |
+| `maxRowsPerAggregate` | 16 | consecutive rows of one aggregate a claim takes, head included, within `batchSize`; also the crash duplicate bound (§3.3) |
 | `rowLease` | 60 s | row IN_FLIGHT lease; **hard invariant `rowLease > delivery.timeout.ms`** (default = 2×); relay fail-fasts otherwise (§3.5) |
 | backoff | base 1 s, ×2, cap ~5 min, max 10 attempts | full jitter (§3.6) |
 | `retention` | 14 days | cleanup of DONE/DISCARDED (§3.7) |

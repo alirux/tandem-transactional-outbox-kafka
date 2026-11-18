@@ -307,6 +307,12 @@ added to a 1.3 ms write transaction and no throughput cost the host could resolv
 on the ratios). The design, and what it costs the write path, is in
 [dispatch-latency.md](dispatch-latency.md) §3.4.
 
+**The hot aggregate.** One aggregate's rows go through one bucket and therefore one worker, so neither
+more workers nor a shorter interval move what a single aggregate can take. That is set by the claim's
+run length (`maxRowsPerAggregate`: up to 16 consecutive rows of an aggregate per claim by default, sent
+one after another), whose sizing
+and measurements are in [LLD-jdbc.md](LLD-jdbc.md) §3.3.
+
 ---
 
 ## 6. Measuring it yourself

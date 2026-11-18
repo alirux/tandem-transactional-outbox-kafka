@@ -218,12 +218,19 @@ public final class WorkerPool {
                 + ", pollIntervalFloorMs:" + cfg.pollIntervalFloor().toMillis()
                 + ", pollBackoffFactor:" + cfg.pollBackoffFactor()
                 + ", wakeup:" + wakeupName()
+                + ", maxRowsPerAggregate:" + cfg.maxRowsPerAggregate()
                 + ", maxAttempts:" + cfg.maxAttempts() + ", rowLeaseMs:" + cfg.rowLease().toMillis());
         for (int i = 0; i < workerCount; i++) {
             int index = i;
             String workerId = workerId(instanceId, index);
             workers[i] = new RelayWorker(store, dispatcher, cfg, backoff, metrics, clock, workerId,
                     () -> sliceFor(index));
+            workers[i].onSettled(() -> wakeups.wakeWorker(index));
+            int claimRun = cfg.maxRowsPerAggregate();
+            if (claimRun > 1) {
+                workers[i].claimRun(claimRun, Executors.newSingleThreadExecutor(
+                        r -> daemon(r, "tandem-relay-" + instanceId + "-w" + index + "-runs")));
+            }
             startWorkerThread(index, run);
         }
         startWakeups();
@@ -301,11 +308,13 @@ public final class WorkerPool {
         t.start();
     }
 
-    /** Logs one failed step of a worker's cycle; always {@code true}, so the cycle counts as failed. */
-    private boolean stepFailed(int index, String step, Exception failure) {
+    /** How long a stopping worker waits for its sends in flight to settle before its final flush. */
+    static final Duration SETTLE_ON_STOP = Duration.ofSeconds(5);
+
+    /** Logs one failed step of a worker's cycle. */
+    private void stepFailed(int index, String step, Exception failure) {
         LOG.log(Level.ERROR, "Relay worker iteration failed workerIndex:" + index + ", instanceId:" + instanceId
                 + ", step:" + step, failure);
-        return true;
     }
 
     private void runWorker(int index, long workerRun) {
@@ -317,59 +326,53 @@ public final class WorkerPool {
         while (isCurrent(workerRun)) {
             try {
                 // Only a draining worker ever skips the claim, and then only until its ramp says the
-                // next one is due: its flush keeps the short pause either way (§3.1).
-                boolean claimRan = backoff.claimDue();
-                // Each step is attempted whatever the others do: a claim that fails on its own (a timeout
-                // on the heavier query) must not hold delivered rows IN_FLIGHT until their lease hands
-                // them back for a second publish, nor a refused ack hold the failures behind it (§3.1).
-                int claimed = 0;
+                // next one is due or an ack frees a row: its flush keeps the short pause either way (§3.1).
+                boolean claimDue = backoff.claimDue();
+                // Each step is attempted whatever the others do. With a JdbcOutboxStore the cycle writes the acks
+                // and claims in one transaction, so a claim that fails on its own (a timeout on the heavier query)
+                // takes the write with it: the acks are then written alone, or delivered rows would sit IN_FLIGHT
+                // until their lease hands them back for a second publish. Nor does a refused ack hold the failures
+                // behind it (§3.1).
+                RelayWorker.Cycle cycle;
                 int settled = 0;
-                boolean failed = false;
-                if (claimRan) {
-                    try {
-                        claimed = worker.claimAndDispatch();
-                    } catch (Exception claimFailure) {
-                        failed = stepFailed(index, "claim", claimFailure);
-                    }
-                }
                 try {
-                    settled += worker.flushDone();
-                } catch (Exception doneFailure) {
-                    failed = stepFailed(index, "recordDeliveries", doneFailure);
-                }
-                // Last, so a failure here simply takes the catch below like any failed cycle.
-                settled += worker.flushFailures();
-                if (failed) {
+                    cycle = worker.cycle(claimDue);
+                    settled += cycle.written();
+                } catch (Exception cycleFailure) {
+                    stepFailed(index, "cycle", cycleFailure);
+                    try {
+                        worker.flushDone();
+                    } catch (Exception doneFailure) {
+                        stepFailed(index, "recordDeliveries", doneFailure);
+                    }
+                    // Last, so a failure here simply takes the catch below like any failed cycle.
+                    worker.flushFailures();
                     // Growing wait, not a fixed pollInterval: a database that is down would otherwise have
                     // every worker re-querying and logging a stack trace ten times a second (§3.1).
                     sleep(backoff.waitAfterFailedCycle());
                     continue;
                 }
+                settled += worker.flushFailures();
                 // Progress, deliberately marked only on a cycle that completed without throwing: a
                 // worker whose every iteration fails is not making progress, and status() must say so
-                // (§3.8). Claiming nothing is still progress — an idle relay is a working relay.
+                // (§3.8). Claiming nothing is still progress: an idle relay is a working relay.
                 if (!isCurrent(workerRun)) {
                     break;   // before marking progress: a worker of an earlier run must not freshen the current one's
                 }
                 lastCycleAtMillis.set(index, clock.millis());
-                if (claimed > 0 && LOG.isLoggable(Level.DEBUG)) {
-                    LOG.log(Level.DEBUG, "Worker claimed rows workerIndex:" + index + ", claimed:" + claimed);
+                if (cycle.claimed() > 0 && LOG.isLoggable(Level.DEBUG)) {
+                    LOG.log(Level.DEBUG, "Worker claimed rows workerIndex:" + index + ", claimed:" + cycle.claimed());
                 }
                 // The loop reports what the cycle did and is told how long to wait; which of the three
                 // waits that is, and how the idle one grows, belongs to PollBackoff (§3.1).
-                int inFlight = worker.inFlight();
-                long wait = backoff.waitAfterCycle(claimRan, claimed, settled, inFlight);
-                // The last outcome can arrive after the flush and before the count above: with nothing left
-                // in flight the idle wait would hold it unwritten, its row IN_FLIGHT and its aggregate
-                // with it. Only the idle wait: the draining one is short, and it is what batches the acks.
-                boolean lastOutcomeUnwritten = inFlight == 0 && worker.hasUnflushedOutcomes();
-                if (wait > 0 && !lastOutcomeUnwritten) {
-                    // A signal ends this wait early; it does not reset the ramp. The claim that follows
-                    // does, but only if it finds something (waitAfterCycle above), which is the whole
-                    // difference: a wake that claims nothing leaves the worker where it was instead of
-                    // pinning it at the floor, so a burst of signals for rows this worker has already
-                    // taken cannot turn its backoff off. With no WakeupSource wired nothing ever
-                    // signals, and this is the plain sleep it has always been.
+                long wait = backoff.waitAfterCycle(claimDue, cycle.claimed(), cycle.capacity(), settled,
+                        worker.inFlight());
+                if (wait > 0) {
+                    // A signal ends this wait early: a send of this worker settling, or a WakeupSource's
+                    // write. It does not reset the ramp. The claim that follows does, but only if it finds
+                    // something (waitAfterCycle above), which is the whole difference: a wake that claims
+                    // nothing leaves the worker where it was instead of pinning it at the floor, so a burst
+                    // of signals for rows this worker has already taken cannot turn its backoff off.
                     if (awaitWakeup(index, wait)) {
                         backoff.signalled();
                     }
@@ -382,9 +385,11 @@ public final class WorkerPool {
                 sleep(backoff.waitAfterFailedCycle());
             }
         }
-        // Best-effort drain of the acks and the failures still held, each attempted whatever the other
-        // does: what stays unwritten is handed back by the lease, and a failure the database refused is
-        // no reason to let the thread die as if the loop had crashed.
+        // No further row of a run is sent; the sends in flight settle (up to SETTLE_ON_STOP). Then a best-effort
+        // drain of the acks, and of the failures and unsent rows still held, each attempted whatever the other does:
+        // what stays unwritten is handed back by the lease, and a write the database refused is no reason to let the
+        // thread die as if the loop had crashed.
+        worker.stopSending(SETTLE_ON_STOP);
         try {
             worker.flushDone();
         } catch (Exception e) {

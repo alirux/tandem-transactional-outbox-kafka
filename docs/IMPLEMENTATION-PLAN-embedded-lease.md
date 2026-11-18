@@ -152,7 +152,7 @@ fail-fast + metric + one-line log pattern):
   1. after heartbeats converge, the two instances' owned-bucket sets are **disjoint** and cover `[0,B)`;
   2. every event is published, per-aggregate order preserved (reuse the correlation-style assertions);
   3. killing one instance ⇒ survivor reclaims its buckets (coverage self-heals);
-  4. duplicates, if any, are redeliveries only (never a reorder) — the `SINGLE`-vs-`LEASE` guarantee parity.
+  4. duplicates, if any, are redeliveries only (first deliveries never reordered), the `SINGLE`-vs-`LEASE` guarantee parity.
 - Keep an `@Tag("integration")` smoke variant tiny for CI.
 
 ---
@@ -165,7 +165,7 @@ Independently tracked, not required for this feature:
   could reverse or pre-empt a peer's attempt and reorder the aggregate, or cancel a replay.)* `markDone`/`markForRetry`/`markFailed` originally updated by `id` with no
   `locked_by`/`locked_until` guard, so a stale writer (a late flush after a peer reclaim) can stomp a row
   another instance now owns. Adding `AND locked_by = :me` makes the late write a safe no-op. The HLD
-  already deems the transient double-ownership "harmless" (at most a duplicate, never a reorder), so this
+  already deems the transient double-ownership "harmless" (at most a duplicate, first deliveries never reordered), so this
   is a nice-to-have that blinds the last edge, not a blocker.
 - **Scope the reclaim to owned buckets** (optional efficiency). `reclaimExpiredLeases` scans the whole
   table from every instance; under `LEASE` it could filter to owned buckets. Redundancy, not correctness.

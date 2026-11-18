@@ -29,27 +29,72 @@ import javax.sql.DataSource;
  */
 public final class JdbcOutboxStore implements OutboxStore {
 
-    // Head-of-chain claim (§3.3): the earliest PENDING+due row of each aggregate with no earlier
-    // unfinished (0/1/3) row, locked with SKIP LOCKED, marked IN_FLIGHT, returned via RETURNING.
+    // The claim (§3.3), one statement in two parts. The first, the CTE "claimed" in CLAIM_SQL, locks the heads: the
+    // PENDING and due rows of the worker's buckets with no earlier unfinished (0/1/3) row of their aggregate, oldest
+    // first, with SKIP LOCKED. The second, RUN_TAIL, gives each head up to "rows after the head" rows that follow it in
+    // its aggregate's chain, in id order, while they are PENDING and due, stopping at the first row that is not
+    // (IN_FLIGHT, FAILED, PENDING but not due). The chain is the aggregate's unfinished rows, the same rows the head
+    // gate looks at, so a run never skips a row the gate would wait for. A head's following rows need no lock of their
+    // own: no other claim can take them while their head is PENDING or IN_FLIGHT, and the UPDATE below locks them.
+    // "picked" keeps the whole claim within its capacity breadth first (every head, then every run's second row, and
+    // so on), so each aggregate gets a prefix of its run. With no rows after the head the claim takes the heads alone,
+    // one row per aggregate. The run length is RelayConfig.maxRowsPerAggregate, sized in LLD-jdbc §3.3.
+    // Parameters: buckets, heads limit, rows after the head, total limit, workerId, leaseMs.
+    private static final String RUN_TAIL =
+            " runs AS ("
+                    + "  SELECT c.id AS head_id, 0::bigint AS pos, c.id FROM claimed c"
+                    + "  UNION ALL"
+                    + "  SELECT c.id, r.pos, r.id"
+                    + "    FROM claimed c"
+                    + "    CROSS JOIN LATERAL ("
+                    + "      SELECT q.id, q.pos FROM ("
+                    + "        SELECT n.id, row_number() OVER w AS pos,"
+                    + "               bool_and(n.aggregate_id = c.aggregate_id AND n.status = 0"
+                    + "                        AND (n.next_attempt_at IS NULL OR n.next_attempt_at <= now()))"
+                    + "                 OVER w AS unbroken"
+                    + "          FROM (SELECT t.aggregate_id, t.id, t.status, t.next_attempt_at FROM tandem_outbox t"
+                    + "                 WHERE t.status IN (0, 1, 3) AND (t.aggregate_id, t.id) > (c.aggregate_id, c.id)"
+                    + "                 ORDER BY t.aggregate_id, t.id LIMIT ?) n"
+                    + "        WINDOW w AS (ORDER BY n.aggregate_id, n.id)) q"
+                    + "       WHERE q.unbroken) r),"
+                    + " picked AS (SELECT id FROM runs ORDER BY pos, head_id LIMIT ?)"
+                    + " UPDATE tandem_outbox o"
+                    + "    SET status = 1, locked_by = ?, locked_until = now() + (? * interval '1 millisecond')"
+                    + "   FROM picked p"
+                    + "  WHERE o.id = p.id"
+                    + " RETURNING " + OutboxRowMapper.COLUMNS;
+
+    // The heads in id order. The head gate looks backwards: o is a head when the unfinished row just before it in
+    // (aggregate_id, id) order belongs to another aggregate, or there is none. A descending scan of
+    // idx_tandem_outbox_aggregate from (o.aggregate_id, o.id) finds that row: for a row behind its head it is the
+    // previous row of its chain, one entry away. A NOT EXISTS gate would scan the aggregate's range upwards from its
+    // first entry instead, through every entry of a row already DONE that vacuum has not removed yet, once per PENDING row. Both
+    // probes, here and in RUN_TAIL, are written as row comparisons so that only that index can serve them: with
+    // statistics taken before an aggregate turned hot the planner estimated one row for it and chose the unique
+    // (aggregate_id, seq) index and a sort, reading the whole aggregate, DONE rows included, once per probe (15 s for
+    // one claim in a benchmark run, 21 million buffers).
     private static final String CLAIM_SQL =
             "WITH claimed AS ("
-                    + "  SELECT o.id FROM tandem_outbox o"
+                    + "  SELECT o.id, o.aggregate_id FROM tandem_outbox o"
                     + "   WHERE o.bucket = ANY(?)"
                     + "     AND o.status = 0"
                     + "     AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= now())"
-                    + "     AND NOT EXISTS ("
-                    + "         SELECT 1 FROM tandem_outbox e"
-                    + "          WHERE e.aggregate_id = o.aggregate_id"
-                    + "            AND e.id < o.id"
-                    + "            AND e.status IN (0, 1, 3))"
+                    + "     AND (SELECT e.aggregate_id FROM tandem_outbox e"
+                    + "           WHERE e.status IN (0, 1, 3)"
+                    + "             AND (e.aggregate_id, e.id) < (o.aggregate_id, o.id)"
+                    + "           ORDER BY e.aggregate_id DESC, e.id DESC LIMIT 1) IS DISTINCT FROM o.aggregate_id"
                     + "   ORDER BY o.id"
                     + "   FOR UPDATE SKIP LOCKED"
-                    + "   LIMIT ?)"
-                    + " UPDATE tandem_outbox o"
-                    + "    SET status = 1, locked_by = ?, locked_until = now() + (? * interval '1 millisecond')"
-                    + "   FROM claimed c"
-                    + "  WHERE o.id = c.id"
-                    + " RETURNING " + OutboxRowMapper.COLUMNS;
+                    + "   LIMIT ?),"
+                    + RUN_TAIL;
+
+    // The rows of a run that were never sent go back to PENDING as they were claimed, without an attempt and without a
+    // retry delay: no publish of theirs failed. Fenced to their claim's lease like every other way out of IN_FLIGHT, so
+    // a release that arrives after the lease was reclaimed (and the row perhaps claimed again) updates nothing.
+    private static final String RELEASE_UNSENT_SQL =
+            "UPDATE tandem_outbox o SET status = 0, locked_by = NULL, locked_until = NULL"
+                    + "  FROM unnest(?::bigint[], ?::timestamptz[]) AS unsent(id, lease)"
+                    + " WHERE o.id = unsent.id AND o.locked_until = unsent.lease";
 
     // Also clears the lease columns: a DONE row keeping a stale locked_by/locked_until would read as
     // still-owned in the table (and later in the Admin API), and clearing keeps parity with InMemoryOutbox.
@@ -108,8 +153,8 @@ public final class JdbcOutboxStore implements OutboxStore {
     // reading must reflect that — a running total of failure events would never go back down.
     private static final String FAILED_COUNT_SQL = "SELECT count(*) FROM tandem_outbox WHERE status = 3";
 
-    // PENDING rows a FAILED row of the same aggregate stands in front of — the complement of CLAIM_SQL's
-    // head-of-chain NOT EXISTS, narrowed to the one status that never resolves on its own. Ordered by id
+    // PENDING rows a FAILED row of the same aggregate stands in front of: the complement of the claim's
+    // head gate, narrowed to the one status that never resolves on its own. Ordered by id
     // for the same reason the claim is (§3.3), not by seq.
     //
     // Driven from the FAILED rows rather than from the backlog: grouping them first (there are normally
@@ -132,7 +177,7 @@ public final class JdbcOutboxStore implements OutboxStore {
                     + " WHERE o.status = 0";
 
     // The ordering-violation discriminator (HLD §8), read by primary key and only after the relay has
-    // already seen a seq go backwards — never part of CLAIM_SQL's projection, which is what keeps this
+    // already seen a seq go backwards, never part of the claim's projection, which is what keeps this
     // column off the hot path and a pre-column relay working against a migrated database (§1.4).
     private static final String REPLAYS_SQL = "SELECT replays FROM tandem_outbox WHERE id = ?";
 
@@ -168,27 +213,91 @@ public final class JdbcOutboxStore implements OutboxStore {
         this.maxAttempts = maxAttempts;
     }
 
+    /** The head-of-chain claim (§3.3): a run of one row per aggregate. */
     @Override
     public List<OutboxRecord> claimBatch(Set<Integer> buckets, String workerId, Duration lease, int batchSize) {
+        return claimRuns(buckets, workerId, lease, batchSize, 1);
+    }
+
+    /**
+     * The head-of-chain claim where each head also brings up to {@code maxRun - 1} rows that follow it in its
+     * aggregate's chain (see {@code RUN_TAIL}), all leased to {@code workerId} with the same lease. At most
+     * {@code batchSize} rows in all, every head first. The rows come back in no particular order; within an aggregate
+     * their {@code id} order is the order they must be sent in.
+     *
+     * @param maxRun the longest run, head included; 1 claims the heads alone
+     */
+    List<OutboxRecord> claimRuns(Set<Integer> buckets, String workerId, Duration lease, int batchSize, int maxRun) {
         Objects.requireNonNull(buckets, "buckets");
         Objects.requireNonNull(workerId, "workerId");
         if (buckets.isEmpty() || batchSize <= 0) {
             return List.of();
         }
-        return Jdbc.runCommitted(dataSource, "claimBatch failed", conn ->
-                Jdbc.withStatement(conn, CLAIM_SQL, ps -> {
-                    Array bucketArray = conn.createArrayOf("integer", buckets.toArray());
-                    ps.setArray(1, bucketArray);
-                    ps.setInt(2, batchSize);
-                    ps.setString(3, workerId);
-                    ps.setLong(4, lease.toMillis());
-                    return Jdbc.withResultSet(ps, rs -> {
-                        List<OutboxRecord> claimed = new ArrayList<>();
-                        while (rs.next()) {
-                            claimed.add(OutboxRowMapper.map(rs));
-                        }
-                        return claimed;
-                    });
+        return Jdbc.runCommitted(dataSource, "claimBatch failed",
+                conn -> claimOn(conn, buckets, workerId, lease, batchSize, maxRun));
+    }
+
+    /**
+     * The relay worker's cycle on the database: the acknowledged rows marked {@code DONE}, then
+     * {@link #claimRuns}, as two statements of one transaction, so a cycle that frees an aggregate's next row claims
+     * it and commits once. Two statements, not one: under READ COMMITTED each statement takes a new snapshot that sees
+     * the transaction's own earlier writes, so the claim finds the successor of a row the first statement just marked
+     * DONE, which a data-modifying CTE's claim, reading the snapshot taken before its update, would not. The mark DONE
+     * keeps its lease fence. If either statement fails the whole transaction rolls back: nothing is marked and
+     * nothing is claimed, and the caller keeps its acked rows for the next cycle. With nothing acknowledged it is the
+     * claim alone, in a transaction of its own.
+     */
+    List<OutboxRecord> markDoneAndClaim(Collection<OutboxRecord> done, Set<Integer> buckets, String workerId,
+                                        Duration lease, int batchSize, int maxRun) {
+        if (done.isEmpty()) {
+            return claimRuns(buckets, workerId, lease, batchSize, maxRun);
+        }
+        Object[] ids = done.stream().map(OutboxRecord::id).toArray();
+        Object[] leases = done.stream().map(JdbcOutboxStore::leaseOf).toArray();
+        return Jdbc.runInTransaction(dataSource, "markDoneAndClaim failed", conn -> {
+            Jdbc.exec(conn, MARK_DONE_SQL, ps -> {
+                ps.setArray(1, conn.createArrayOf("bigint", ids));
+                ps.setArray(2, conn.createArrayOf("timestamptz", leases));
+                ps.executeUpdate();
+            });
+            return claimOn(conn, buckets, workerId, lease, batchSize, maxRun);
+        });
+    }
+
+    private static List<OutboxRecord> claimOn(java.sql.Connection conn, Set<Integer> buckets, String workerId,
+                                              Duration lease, int batchSize, int maxRun) throws java.sql.SQLException {
+        return Jdbc.withStatement(conn, CLAIM_SQL, ps -> {
+            int i = 1;
+            ps.setArray(i++, conn.createArrayOf("integer", buckets.toArray()));
+            ps.setInt(i++, batchSize);
+            ps.setInt(i++, maxRun - 1);
+            ps.setInt(i++, batchSize);
+            ps.setString(i++, workerId);
+            ps.setLong(i, lease.toMillis());
+            return Jdbc.withResultSet(ps, rs -> {
+                List<OutboxRecord> claimed = new ArrayList<>();
+                while (rs.next()) {
+                    claimed.add(OutboxRowMapper.map(rs));
+                }
+                return claimed;
+            });
+        });
+    }
+
+    /**
+     * Returns claimed rows that were never sent to PENDING, with their attempts and due time as they were, in one
+     * statement fenced to each row's lease (see {@code RELEASE_UNSENT_SQL}).
+     *
+     * @return the rows released; fewer than given when a lease was reclaimed first
+     */
+    int releaseUnsent(Collection<OutboxRecord> unsent) {
+        Object[] ids = unsent.stream().map(OutboxRecord::id).toArray();
+        Object[] leases = unsent.stream().map(JdbcOutboxStore::leaseOf).toArray();
+        return Jdbc.runCommitted(dataSource, "releaseUnsent failed", conn ->
+                Jdbc.withStatement(conn, RELEASE_UNSENT_SQL, ps -> {
+                    ps.setArray(1, conn.createArrayOf("bigint", ids));
+                    ps.setArray(2, conn.createArrayOf("timestamptz", leases));
+                    return ps.executeUpdate();
                 }));
     }
 

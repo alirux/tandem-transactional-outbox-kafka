@@ -85,8 +85,9 @@ CompletableFuture<Void> dispatch(OutboxRecord record) {
 - The future completes **exceptionally** with `OutboxDispatchException`, which **carries the
   retriable/permanent verdict** so `tandem-jdbc` routes it to `markForRetry` (backoff) or
   `markFailed` (§4) and stops that aggregate (Q10).
-- **No in-aggregate reordering to guard here:** the relay only ever dispatches one row per aggregate
-  (its head, LLD-jdbc §3.3), so the producer's per-partition ordering + idempotence are sufficient.
+- **No in-aggregate reordering to guard here:** the relay only ever has one row per aggregate in
+  flight (a claimed run's rows are sent one after another, each after the previous one's ack, LLD-jdbc
+  §3.3/§3.4), so the producer's per-partition ordering + idempotence are sufficient.
 
 ---
 
