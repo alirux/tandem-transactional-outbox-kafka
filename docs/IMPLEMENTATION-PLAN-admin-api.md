@@ -686,7 +686,7 @@ repeated here; this section is the implementation that followed from them.
   desired pause state, deliberately separate from `RelayControl` (admin write side) and from
   `BucketSource` (bucket ownership): pause must work under `SINGLE`, which `BucketSource` does not
   touch at all. Cached — `refresh()` runs on `WorkerPool`'s existing `reclaimInterval` cadence, so
-  the claim hot path (`RelayWorker.claimAndDispatch`, called continuously while busy) is never a
+  the claim hot path (`RelayWorker.cycle`, called continuously while busy) is never a
   database call for this. `RelayControlSource.NOOP` is the default for `WorkerPool`'s
   no-`DataSource` convenience constructor, which structurally cannot check control state.
 - **`WorkerPool`** — a new 8-argument constructor overload (`RelayControlSource` added; the

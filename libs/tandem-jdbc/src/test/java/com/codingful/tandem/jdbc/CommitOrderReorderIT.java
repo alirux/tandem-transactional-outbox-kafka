@@ -126,12 +126,12 @@ class CommitOrderReorderIT extends AbstractPostgresIT {
             repositoryOn(later, 256).insert(message(2));
             later.commit();
 
-            worker.claimAndDispatch();          // only seq=2 is visible
+            worker.cycle(true);          // only seq=2 is visible
             worker.flushDone();
 
             earlier.commit();
 
-            worker.claimAndDispatch();          // seq=1, behind an already-published seq=2
+            worker.cycle(true);          // seq=1, behind an already-published seq=2
             worker.flushDone();
         }
 
@@ -166,12 +166,12 @@ class CommitOrderReorderIT extends AbstractPostgresIT {
             repositoryOn(later, 256).insert(unsequencedMessage());
             later.commit();
 
-            worker.claimAndDispatch();          // only the later-written row is visible
+            worker.cycle(true);          // only the later-written row is visible
             worker.flushDone();
 
             earlier.commit();
 
-            worker.claimAndDispatch();          // the earlier row, behind an already-published later one
+            worker.cycle(true);          // the earlier row, behind an already-published later one
             worker.flushDone();
         }
 
@@ -215,7 +215,7 @@ class CommitOrderReorderIT extends AbstractPostgresIT {
 
     private static void drain(RelayWorker worker) {
         for (int i = 0; i < 100; i++) {
-            int claimed = worker.claimAndDispatch();
+            int claimed = worker.cycle(true).claimed();
             worker.flushDone();
             worker.flushFailures();
             if (claimed == 0 && worker.inFlight() == 0) {

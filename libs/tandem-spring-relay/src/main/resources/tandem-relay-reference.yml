@@ -66,6 +66,13 @@ tandem:
     # tandem.relay.batch-size — per-shard in-flight window. Default: 100.
     # batch-size: 100
 
+    # tandem.relay.max-rows-per-aggregate: up to how many consecutive rows of one aggregate a claim
+    # takes, sent one after another; batch-size stays the claim's overall cap. Must be >= 1.
+    # Also the crash duplicate bound: after a relay crash up to this many rows per aggregate may be
+    # delivered again, in order. 1 falls far behind an aggregate taking most of the traffic.
+    # Default: 16.
+    # max-rows-per-aggregate: 16
+
     # tandem.relay.row-lease — per-row claim lease. Default: 60s.
     # Hard invariant: must exceed the producer's effective delivery.timeout.ms (2x recommended),
     # or a row's lease could expire mid-send and the row be delivered twice. Checked at startup.

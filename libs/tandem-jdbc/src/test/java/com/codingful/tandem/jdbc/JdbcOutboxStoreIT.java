@@ -31,13 +31,27 @@ class JdbcOutboxStoreIT extends AbstractPostgresIT {
     private static final int BUCKETS = 256;
     private static final String WORKER = "worker-1";
     private static final Duration LEASE = Duration.ofSeconds(60);
+    // Longer than any batch, so a claim that read rows in id order would have to cross it to reach what follows.
+    private static final int LONG_CHAIN = 400;
 
     private final JdbcOutboxRepository repository = new JdbcOutboxRepository(DATA_SOURCE, BUCKETS);
     private final JdbcOutboxStore store = new JdbcOutboxStore(DATA_SOURCE, 10);
 
     private void insert(String aggregateId, long seq) {
-        repository.insert(OutboxMessage.builder()
-                .aggregateId(aggregateId).aggregateType("Order").seq(seq).payload("{}".getBytes()).build());
+        repository.insert(message(aggregateId, seq));
+    }
+
+    private void insertChain(String aggregateId, long firstSeq, long lastSeq) {
+        List<OutboxMessage> chain = new ArrayList<>();
+        for (long s = firstSeq; s <= lastSeq; s++) {
+            chain.add(message(aggregateId, s));
+        }
+        repository.insertAll(chain);
+    }
+
+    private static OutboxMessage message(String aggregateId, long seq) {
+        return OutboxMessage.builder()
+                .aggregateId(aggregateId).aggregateType("Order").seq(seq).payload("{}".getBytes()).build();
     }
 
     @Test
@@ -408,7 +422,7 @@ class JdbcOutboxStoreIT extends AbstractPostgresIT {
             throws Exception {
         // Models the transient membership-change window (LLD-jdbc §3.2): during a bucket handover two
         // instances can momentarily both believe they own the same bucket, so both poll it. Row-level
-        // exclusivity is carried by the outbox row's status + FOR UPDATE SKIP LOCKED (CLAIM_SQL), NOT by
+        // exclusivity is carried by the outbox row's status + FOR UPDATE SKIP LOCKED (the claim), NOT by
         // bucket ownership — so even when every worker passes the identical full bucket set (the maximal
         // "everyone owns bucket X" overlap), each row must be claimed by exactly one worker.
         int aggregates = 400;
@@ -452,7 +466,7 @@ class JdbcOutboxStoreIT extends AbstractPostgresIT {
             throws Exception {
         // Deterministic counterpart to the racing test above: rather than hoping two claims overlap, we
         // hold real row locks from a separate still-open transaction, then claim. This forces the exact
-        // interleaving the transient handover window relies on (LLD-jdbc §3.2) — CLAIM_SQL's FOR UPDATE
+        // interleaving the transient handover window relies on (LLD-jdbc §3.2): the claim's FOR UPDATE
         // SKIP LOCKED must hand the claimer only the un-locked rows, never a row another holds.
         for (int a = 0; a < 10; a++) {
             insert("order-" + a, 1);   // heads, ids 1..10, one per aggregate → all independently claimable
@@ -480,7 +494,146 @@ class JdbcOutboxStoreIT extends AbstractPostgresIT {
         assertThat(claim(100)).extracting(OutboxRecord::id).containsExactlyInAnyOrder(1L, 3L, 5L, 7L, 9L);
     }
 
+    @Test
+    void GIVEN_a_long_chain_with_its_head_in_flight_WHEN_the_relay_claims_THEN_the_head_of_an_aggregate_queued_behind_it_is_claimed() {
+        JdbcOutboxStore claims = store;
+        int chain = LONG_CHAIN + 10;
+        insertChain("hot", 1, chain);   // ids 1..chain
+        insert("cold", 1);      // id chain + 1: queued behind the whole chain
+        assertThat(claims.claimBatch(allBuckets(), WORKER, LEASE, 1)).extracting(OutboxRecord::id)
+                .containsExactly(1L);   // the hot head goes in flight
+
+        assertThat(claims.claimBatch(allBuckets(), WORKER, LEASE, 10)).extracting(OutboxRecord::id)
+                .containsExactly(chain + 1L);
+    }
+
+    @Test
+    void GIVEN_a_long_chain_WHEN_the_relay_claims_THEN_heads_queued_behind_it_still_respect_their_chain() {
+        JdbcOutboxStore claims = store;
+        insert("cold", 1);      // id 1
+        int chain = LONG_CHAIN + 10;
+        insertChain("hot", 1, chain);   // ids 2..chain + 1
+        insert("cold", 2);      // id chain + 2, gated by id 1
+        insert("gated", 1);     // id chain + 3, FAILED: gates its successor
+        insert("gated", 2);     // id chain + 4
+        insert("retrying", 1);  // id chain + 5, due only in an hour
+        insert("retrying", 2);  // id chain + 6
+        setStatus(chain + 3L, OutboxStatus.FAILED.code());
+        OutboxRecord retrying = claims.claimBatch(allBuckets(), WORKER, LEASE, 10).stream()
+                .filter(r -> r.id() == chain + 5L).findFirst().orElseThrow();
+        claims.markForRetry(retrying, "transient", Duration.ofHours(1));
+        // In flight now: the cold head (1) and the hot head (2).
+
+        assertThat(claims.claimBatch(allBuckets(), WORKER, LEASE, 10)).isEmpty();
+    }
+
+    @Test
+    void GIVEN_heads_in_several_buckets_WHEN_a_worker_claims_its_own_buckets_THEN_only_their_heads_are_claimed() {
+        JdbcOutboxStore claims = store;
+        for (int a = 0; a < 40; a++) {
+            insert("order-" + a, 1);
+        }
+        Set<Integer> evenBuckets = new HashSet<>();
+        for (int b = 0; b < BUCKETS; b += 2) {
+            evenBuckets.add(b);
+        }
+
+        List<OutboxRecord> claimed = claims.claimBatch(evenBuckets, WORKER, LEASE, 100);
+
+        assertThat(claimed).isNotEmpty().allSatisfy(r -> assertThat(evenBuckets).contains(bucketOf(r.id())));
+        assertThat(claimed).hasSize(countInBuckets(evenBuckets));
+    }
+
+    @Test
+    void GIVEN_long_interleaved_chains_and_workers_racing_on_the_same_buckets_WHEN_they_deliver_everything_THEN_each_aggregate_is_delivered_once_and_in_order() throws Exception {
+        JdbcOutboxStore claims = store;
+        int aggregates = 20;
+        int perAggregate = 60;   // 1200 interleaved rows
+        List<OutboxMessage> rows = new ArrayList<>();
+        for (int s = 1; s <= perAggregate; s++) {
+            for (int a = 0; a < aggregates; a++) {
+                rows.add(message("agg-" + a, s));
+            }
+        }
+        for (int s = 1; s <= LONG_CHAIN; s++) {
+            rows.add(message("agg-0", perAggregate + s));   // a long tail on one aggregate, ahead of later rows
+        }
+        for (int a = 1; a < aggregates; a++) {
+            rows.add(message("agg-" + a, perAggregate + 1));
+        }
+        repository.insertAll(rows);
+        int total = aggregates * perAggregate + LONG_CHAIN + (aggregates - 1);
+
+        int workers = 4;
+        ExecutorService pool = Executors.newFixedThreadPool(workers);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Long> delivered = java.util.Collections.synchronizedList(new ArrayList<>());
+        List<Future<?>> futures = new ArrayList<>();
+        for (int w = 0; w < workers; w++) {
+            String workerId = "worker-" + w;
+            futures.add(pool.submit(() -> {
+                start.await();
+                int idle = 0;
+                while (idle < 20) {
+                    List<OutboxRecord> batch = claims.claimBatch(allBuckets(), workerId, LEASE, 7);
+                    if (batch.isEmpty()) {
+                        idle++;
+                        Thread.sleep(5);
+                        continue;
+                    }
+                    idle = 0;
+                    // Recorded before the ack: a successor can only be claimed after this mark-DONE commits.
+                    batch.forEach(r -> delivered.add(r.id()));
+                    claims.markDoneBatch(batch);
+                }
+                return null;
+            }));
+        }
+        start.countDown();
+        for (Future<?> f : futures) {
+            f.get(120, TimeUnit.SECONDS);
+        }
+        pool.shutdown();
+
+        assertThat(delivered).hasSize(total).doesNotHaveDuplicates();
+        java.util.Map<String, List<Long>> byAggregate = aggregateOfEachRow();
+        byAggregate.forEach((aggregate, ids) -> assertThat(delivered.stream().filter(ids::contains).toList())
+                .as("delivery order of %s", aggregate)
+                .isSorted());
+    }
+
     // --- helpers ---
+
+    private static int bucketOf(long id) {
+        return intColumn("SELECT bucket FROM tandem_outbox WHERE id = ?", id);
+    }
+
+    private static int countInBuckets(Set<Integer> buckets) {
+        try (Connection conn = DATA_SOURCE.getConnection();
+             PreparedStatement ps = conn.prepareStatement("SELECT count(*) FROM tandem_outbox WHERE bucket = ANY(?)")) {
+            ps.setArray(1, conn.createArrayOf("integer", buckets.toArray()));
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static java.util.Map<String, List<Long>> aggregateOfEachRow() {
+        java.util.Map<String, List<Long>> rows = new java.util.HashMap<>();
+        try (Connection conn = DATA_SOURCE.getConnection();
+             PreparedStatement ps = conn.prepareStatement("SELECT aggregate_id, id FROM tandem_outbox");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                rows.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add(rs.getLong(2));
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+        return rows;
+    }
 
     private long repoFirstId() {
         try (Connection conn = DATA_SOURCE.getConnection();

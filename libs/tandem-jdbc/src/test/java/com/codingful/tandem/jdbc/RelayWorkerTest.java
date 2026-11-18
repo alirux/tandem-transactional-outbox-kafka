@@ -65,7 +65,7 @@ class RelayWorkerTest {
     private void drain(RelayWorker worker) {
         int guard = 0;
         while (true) {
-            int claimed = worker.claimAndDispatch();
+            int claimed = worker.cycle(true).claimed();
             worker.flushDone();
             worker.flushFailures();
             if (claimed == 0 && worker.inFlight() == 0) {
@@ -103,7 +103,7 @@ class RelayWorkerTest {
         insert("order-2", 1);   // id 3 — head
 
         RelayWorker worker = worker();
-        worker.claimAndDispatch();
+        worker.cycle(true);
         worker.flushDone();
 
         // Only the two heads were published in the first cycle; the blocked successor was not.
@@ -167,7 +167,7 @@ class RelayWorkerTest {
         dispatcher.manualCompletion();
 
         RelayWorker worker = worker();
-        int claimed = worker.claimAndDispatch();
+        int claimed = worker.cycle(true).claimed();
 
         // All three distinct aggregates are in flight at once (the per-shard concurrency window).
         assertThat(claimed).isEqualTo(3);
@@ -191,20 +191,20 @@ class RelayWorkerTest {
         dispatcher.manualCompletion();
         RelayWorker worker = worker();
 
-        assertThat(worker.claimAndDispatch()).isEqualTo(2);
-        assertThat(worker.claimAndDispatch()).isZero();
+        assertThat(worker.cycle(true).claimed()).isEqualTo(2);
+        assertThat(worker.cycle(true).claimed()).isZero();
         assertThat(worker.inFlight()).isEqualTo(2);
         assertThat(outbox.byStatus(OutboxStatus.PENDING)).hasSize(1);
 
         dispatcher.completeNext();
-        assertThat(worker.claimAndDispatch()).isEqualTo(1);
+        assertThat(worker.cycle(true).claimed()).isEqualTo(1);
     }
 
     @Test
     void GIVEN_acked_rows_already_recorded_as_delivered_WHEN_the_next_cycle_has_no_new_acks_THEN_nothing_is_recorded_again() {
         insert("order-1", 1);
         RelayWorker worker = worker();
-        worker.claimAndDispatch();
+        worker.cycle(true);
 
         assertThat(worker.flushDone()).isEqualTo(1);
         assertThat(worker.flushDone()).isZero();
@@ -217,7 +217,7 @@ class RelayWorkerTest {
         RecordingMetrics metrics = new RecordingMetrics();
         RelayWorker worker = worker(attempts -> Duration.ofSeconds(10), metrics);
 
-        worker.claimAndDispatch();
+        worker.cycle(true);
         worker.flushFailures();
 
         assertThat(metrics.retries()).isEqualTo(1);
@@ -230,7 +230,7 @@ class RelayWorkerTest {
         RelayWorker worker = new RelayWorker(outbox, unexpected, cfg, attempts -> Duration.ofSeconds(10),
                 TandemMetrics.NOOP, clock, "worker-1", outbox::allBuckets);
 
-        worker.claimAndDispatch();
+        worker.cycle(true);
         worker.flushFailures();
 
         OutboxRecord row = outbox.byId(1);
@@ -247,7 +247,7 @@ class RelayWorkerTest {
         RelayWorker worker = new RelayWorker(outbox, broken, cfg, attempts -> Duration.ofSeconds(10),
                 TandemMetrics.NOOP, clock, "worker-1", outbox::allBuckets);
 
-        worker.claimAndDispatch();
+        worker.cycle(true);
         worker.flushFailures();
 
         assertThat(worker.inFlight()).isZero();
@@ -268,7 +268,7 @@ class RelayWorkerTest {
         RelayWorker worker = new RelayWorker(outbox, broken, cfg, attempts -> Duration.ofSeconds(10),
                 TandemMetrics.NOOP, clock, "worker-1", outbox::allBuckets);
 
-        assertThatThrownBy(worker::claimAndDispatch).isSameAs(fatal);
+        assertThatThrownBy(() -> worker.cycle(true)).isSameAs(fatal);
         worker.flushFailures();
 
         assertThat(worker.inFlight()).isZero();
@@ -287,7 +287,7 @@ class RelayWorkerTest {
         RelayWorker worker = new RelayWorker(outbox, wrapping, cfg, attempts -> Duration.ofSeconds(10),
                 TandemMetrics.NOOP, clock, "worker-1", outbox::allBuckets);
 
-        worker.claimAndDispatch();
+        worker.cycle(true);
         worker.flushFailures();
 
         OutboxRecord row = outbox.byId(1);
@@ -303,7 +303,7 @@ class RelayWorkerTest {
         dispatcher.failRecord(1, true);
 
         RelayWorker worker = worker();
-        worker.claimAndDispatch();   // auto mode settles the future (exceptionally) synchronously
+        worker.cycle(true);   // auto mode settles the future (exceptionally) synchronously
 
         assertThat(worker.inFlight()).isZero();                                  // completion already ran…
         assertThat(outbox.byId(1).status()).isEqualTo(OutboxStatus.IN_FLIGHT);   // …but wrote nothing yet
@@ -413,7 +413,7 @@ class RelayWorkerTest {
         RelayWorker worker = new RelayWorker(store, dispatcher, cfg, attempts -> Duration.ofSeconds(10),
                 TandemMetrics.NOOP, clock, "worker-1", outbox::allBuckets);
 
-        worker.claimAndDispatch();
+        worker.cycle(true);
         assertThatThrownBy(worker::flushDone).isInstanceOf(IllegalStateException.class);
         worker.flushDone();
 
@@ -430,7 +430,7 @@ class RelayWorkerTest {
         RelayWorker worker = new RelayWorker(store, dispatcher, cfg, attempts -> Duration.ofSeconds(10),
                 TandemMetrics.NOOP, clock, "worker-1", outbox::allBuckets);
 
-        worker.claimAndDispatch();
+        worker.cycle(true);
         assertThatThrownBy(worker::flushFailures).isInstanceOf(IllegalStateException.class);
         assertThat(outbox.byId(id).status()).isEqualTo(OutboxStatus.IN_FLIGHT);
         assertThat(worker.flushFailures()).isEqualTo(1);

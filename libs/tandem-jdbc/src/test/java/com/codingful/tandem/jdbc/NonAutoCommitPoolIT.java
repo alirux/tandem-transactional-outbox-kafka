@@ -70,6 +70,22 @@ class NonAutoCommitPoolIT extends AbstractPostgresIT {
     }
 
     @Test
+    void GIVEN_a_pool_without_autocommit_WHEN_the_relay_acks_an_event_and_claims_the_next_in_one_cycle_THEN_both_are_committed()
+            throws SQLException {
+        insertEvent();
+        insertEvent();
+        JdbcOutboxStore store = new JdbcOutboxStore(pool, 10);
+        Set<Integer> buckets = IntStream.range(0, BUCKETS).boxed().collect(Collectors.toSet());
+        List<OutboxRecord> first = store.claimBatch(buckets, "worker", Duration.ofSeconds(60), 10);
+
+        List<OutboxRecord> next = store.markDoneAndClaim(first, buckets, "worker", Duration.ofSeconds(60), 10, 1);
+
+        assertThat(statusOf(first.get(0).id())).as("the ack is committed").isEqualTo(OutboxStatus.DONE.code());
+        assertThat(next).hasSize(1);
+        assertThat(statusOf(next.get(0).id())).as("the claim is committed").isEqualTo(OutboxStatus.IN_FLIGHT.code());
+    }
+
+    @Test
     void GIVEN_a_pool_without_autocommit_WHEN_a_lease_coordinated_relay_beats_THEN_its_bucket_ownership_is_committed() {
         BucketLeaseManager leases = new BucketLeaseManager(pool, "instance-a", BUCKETS, Duration.ofSeconds(30));
 

@@ -285,9 +285,10 @@ warning.
 
 On `SIGTERM` the relay stops in two steps:
 
-1. It stops taking work, waits for each worker to finish its current cycle (up to 10 seconds per worker
-   still busy), records what Kafka has acknowledged and, under `LEASE`, releases its buckets so another
-   replica takes them at once.
+1. It stops taking work, waits for each worker to finish its current cycle and for its sends in flight
+   to be acknowledged (up to 10 seconds per worker still busy, of which at most 5 for the sends), records
+   what Kafka has acknowledged, puts back in the queue what it claimed but never sent and, under `LEASE`,
+   releases its buckets so another replica takes them at once.
 2. The Kafka producer closes, which waits for the sends still in flight, up to the producer's
    `delivery.timeout.ms` (30 seconds by default). Those rows are delivered again later, by whichever
    replica claims them after their lease: a duplicate, never a loss.

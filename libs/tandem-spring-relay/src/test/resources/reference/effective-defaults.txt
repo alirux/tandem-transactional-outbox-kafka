@@ -16,6 +16,7 @@ tandem.relay.enabled=true
 tandem.relay.instance-id=<derived: tandem-{host}-{pid}-{random hex}>
 tandem.relay.log-every-rows=10000
 tandem.relay.max-attempts=10
+tandem.relay.max-rows-per-aggregate=16
 tandem.relay.metrics-interval=10s
 tandem.relay.order-violation-detection=true
 tandem.relay.poll-backoff-factor=2.0

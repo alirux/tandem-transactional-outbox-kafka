@@ -36,6 +36,7 @@ public final class RelayConfig {
     private final Duration pollIntervalFloor;
     private final double pollBackoffFactor;
     private final int batchSize;
+    private final int maxRowsPerAggregate;
     private final Duration rowLease;
     private final int maxAttempts;
     private final Duration retention;
@@ -65,6 +66,7 @@ public final class RelayConfig {
         this.pollIntervalFloor = b.pollIntervalFloor;
         this.pollBackoffFactor = b.pollBackoffFactor;
         this.batchSize = b.batchSize;
+        this.maxRowsPerAggregate = b.maxRowsPerAggregate;
         this.rowLease = b.rowLease;
         this.maxAttempts = b.maxAttempts;
         this.retention = b.retention;
@@ -130,6 +132,10 @@ public final class RelayConfig {
 
     public int batchSize() {
         return batchSize;
+    }
+
+    public int maxRowsPerAggregate() {
+        return maxRowsPerAggregate;
     }
 
     public Duration rowLease() {
@@ -277,6 +283,7 @@ public final class RelayConfig {
         private Duration pollIntervalFloor = Duration.ofMillis(10);
         private double pollBackoffFactor = 2.0;
         private int batchSize = 100;
+        private int maxRowsPerAggregate = 16;
         private Duration rowLease = Duration.ofSeconds(60);
         private int maxAttempts = 10;
         private Duration retention = Duration.ofDays(14);
@@ -404,6 +411,20 @@ public final class RelayConfig {
         /** Max rows claimed per poll. Default 100. */
         public Builder batchSize(int batchSize) {
             this.batchSize = positive(batchSize, "batchSize");
+            return this;
+        }
+
+        /**
+         * Up to how many consecutive rows of one aggregate a claim takes, head included, sent one after
+         * another; {@link #batchSize} stays the claim's overall cap, filled every head first. Default 16, at
+         * least 1. It is also the crash duplicate bound: after a relay crash up to this many rows per aggregate
+         * may be delivered again, in order. A value of 1 claims one row per aggregate, which falls far behind
+         * an aggregate taking most of the traffic (LLD-jdbc §3.3).
+         *
+         * @throws IllegalArgumentException if not positive
+         */
+        public Builder maxRowsPerAggregate(int maxRowsPerAggregate) {
+            this.maxRowsPerAggregate = positive(maxRowsPerAggregate, "maxRowsPerAggregate");
             return this;
         }
 

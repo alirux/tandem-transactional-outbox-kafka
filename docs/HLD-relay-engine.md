@@ -73,7 +73,7 @@ Ordering and all delivery guarantees are **identical regardless of topology** �
 
 **Instance → bucket assignment (the coordination mode, §1 axis 2):**
 - **`SINGLE` (single relay instance):** the instance owns **all** `B` buckets; its N worker threads split them in-process (`bucket % workerCount`). No coordination table, no lock; coverage is all-or-nothing (process liveness). Correct only when exactly one relay instance runs.
-- **`LEASE` (multi-instance):** instances claim bucket ownership via a **`tandem_bucket_lease` table** — each bucket is a row owned under a renewable lease; a dead instance's lease expires and another instance claims the bucket, so **coverage self-heals**. Instances additionally **self-register presence** in `tandem_relay_member`, and the fair-share divisor counts live members rather than bucket owners — so a newly-scaled-up instance that starts with zero buckets is still visible to the incumbent, which releases its excess and the fleet rebalances (without this, an incumbent holding every bucket would never see the newcomer and starve it — LLD-jdbc §3.2). Within an instance, its owned buckets are still split across its worker threads (`bucket % workerCount`). Ownership is queryable (the Admin API reads it for relay status) and needs no per-worker dedicated connection. A brief membership-change window where two instances transiently own a bucket is rare and harmless (head-of-chain + `SKIP LOCKED` → at most a duplicate, never a reorder; §3). `LEASE` is available in **either** deployment location — co-located in a horizontally-scaled client (embedded) or across standalone relay processes (§1).
+- **`LEASE` (multi-instance):** instances claim bucket ownership via a **`tandem_bucket_lease` table** — each bucket is a row owned under a renewable lease; a dead instance's lease expires and another instance claims the bucket, so **coverage self-heals**. Instances additionally **self-register presence** in `tandem_relay_member`, and the fair-share divisor counts live members rather than bucket owners — so a newly-scaled-up instance that starts with zero buckets is still visible to the incumbent, which releases its excess and the fleet rebalances (without this, an incumbent holding every bucket would never see the newcomer and starve it — LLD-jdbc §3.2). Within an instance, its owned buckets are still split across its worker threads (`bucket % workerCount`). Ownership is queryable (the Admin API reads it for relay status) and needs no per-worker dedicated connection. A brief membership-change window where two instances transiently own a bucket is rare and harmless (head-of-chain + `SKIP LOCKED` → first deliveries stay in order, at worst an event is delivered twice, and the second copy may arrive after later events of the aggregate; HLD §4.5, §3). `LEASE` is available in **either** deployment location — co-located in a horizontally-scaled client (embedded) or across standalone relay processes (§1).
 
 Because `B` is fixed, **changing the worker count never requires a schema migration** — only the bucket→worker assignment changes.
 
@@ -120,7 +120,9 @@ The flow below is shown as a single sequence for clarity. The boundary after `CO
     │   the bucket it wrote inside its own transaction and the wait ends there instead.
     │
     ├── Claim, in ONE statement, the HEAD of each aggregate's pending chain in this worker's
-    │   buckets (E2: never leapfrog a not-yet-DONE earlier row; this also subsumes the poison gate):
+    │   buckets (E2: never leapfrog a not-yet-DONE earlier row; this also subsumes the poison gate),
+    │   plus a RUN of up to maxRowsPerAggregate - 1 PENDING rows that follow each head in its
+    │   chain (LLD-jdbc §3.3). Head gate shown in its simplest form:
     │   WITH claimed AS (
     │   SELECT o.id
     │     FROM tandem_outbox o
@@ -142,8 +144,9 @@ The flow below is shown as a single sequence for clarity. The boundary after `CO
     │
     ▼
 [KafkaRelay]
-    ├── The claimed batch is ONE row per aggregate (heads) → independent rows.
-    │   Dispatch them with OVERLAPPING in-flight sends on one ASYNC producer
+    ├── The claimed batch is ONE run per aggregate (head first) → independent runs.
+    │   A run's rows go out one after another, each after the previous one's ack.
+    │   Dispatch the runs with OVERLAPPING in-flight sends on one ASYNC producer
     │   (up to batch_size in flight = the per-shard concurrency window, HLD §10):
     │     -- wrap each row as a CloudEvent (binary mode) → ce_* headers + body (HLD §4.8)
     │     future = producer.send(                       ← async; ack on producer I/O thread
@@ -161,8 +164,8 @@ The flow below is shown as a single sequence for clarity. The boundary after `CO
     │     Else:                       status=3 (FAILED)   ← this aggregate is now blocked
     │
     └── Per-aggregate order is STRUCTURAL, not an inner loop: the head-of-chain claim keeps
-        at most one row per aggregate in flight, and the next row (by id) only becomes a claimable
-        head once the previous one is DONE (E6). A failed/retrying row stays non-DONE, so the aggregate's
+        at most one run per aggregate claimed, its rows sent one at a time, and the rows after
+        the run only become claimable once the whole run has left IN_FLIGHT (E6). A failed/retrying row stays non-DONE, so the aggregate's
         later rows stay blocked next cycle (E2/Q10) — the aggregate stops with no explicit
         break, and the worker keeps its bucket ownership.
 ```
@@ -181,5 +184,5 @@ UPDATE tandem_outbox
    AND locked_until < now();
 ```
 
-This ensures at-least-once delivery even across worker crashes, at the cost of potential duplicates for the reclaimed batch. A reclaim counts as an attempt, so a row whose publication keeps stalling its worker ends `FAILED` instead of cycling for ever.
+This ensures at-least-once delivery even across worker crashes, at the cost of potential duplicates for the reclaimed batch (up to one claimed run per aggregate, `maxRowsPerAggregate` rows, 16 by default; LLD-jdbc §3.3). If the original worker was only paused, its own copy can still reach the broker after the reclaimed row and later events of the aggregate (HLD §4.5). A reclaim counts as an attempt, so a row whose publication keeps stalling its worker ends `FAILED` instead of cycling for ever.
 

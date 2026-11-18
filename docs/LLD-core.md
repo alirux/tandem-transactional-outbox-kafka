@@ -213,7 +213,8 @@ public interface OutboxDispatcher {
 ```
 
 `dispatch` is non-blocking by contract: per-aggregate ordering is enforced *upstream* (the relay
-ever has only one row per aggregate — its head — in flight; LLD-jdbc §3.3/§3.4), not by blocking
+ever has only one row per aggregate in flight, the next sent after the previous one's ack; LLD-jdbc
+§3.3/§3.4), not by blocking
 here. `CompletableFuture` is `java.util.concurrent` (JDK), so the zero-dependency rule holds.
 
 ### 2.4 Serialization, routing & message format

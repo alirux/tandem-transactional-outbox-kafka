@@ -18,6 +18,7 @@ class PollBackoffTest {
     private static final double FACTOR = 2.0;
     private static final Duration CAP = Duration.ofSeconds(5);
     private static final int SAMPLES = 200;
+    private static final int CAPACITY = 100;
 
     @Test
     void GIVEN_a_two_hundred_millisecond_poll_interval_WHEN_the_database_fails_for_many_cycles_THEN_retry_waits_remain_schedulable() {
@@ -36,9 +37,9 @@ class PollBackoffTest {
     void GIVEN_a_bucket_under_a_live_stream_WHEN_a_worker_waits_after_delivering_rows_THEN_it_waits_the_floor() {
         PollBackoff backoff = backoff();
         for (int i = 0; i < SAMPLES; i++) {
-            backoff.waitAfterCycle(true, 20, 0, 0);
+            backoff.waitAfterCycle(true, 20, CAPACITY, 0, 0);
 
-            assertThat(backoff.waitAfterCycle(true, 0, 0, 0)).isBetween(8L, 12L);
+            assertThat(backoff.waitAfterCycle(true, 0, CAPACITY, 0, 0)).isBetween(8L, 12L);
         }
     }
 
@@ -50,7 +51,7 @@ class PollBackoffTest {
 
         List<Long> climbing = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
-            climbing.add(backoff.waitAfterCycle(true, 0, 0, 0));   // 10, 20, 40, 80, all below the ceiling
+            climbing.add(backoff.waitAfterCycle(true, 0, CAPACITY, 0, 0));   // 10, 20, 40, 80, all below the ceiling
         }
 
         // ±20% jitter stays under the doubling factor, so the climb is strictly monotonic.
@@ -58,7 +59,7 @@ class PollBackoffTest {
         assertThat(climbing.get(0)).isBetween(8L, 12L);
         List<Long> settled = new ArrayList<>();
         for (int i = 0; i < SAMPLES; i++) {
-            settled.add(backoff.waitAfterCycle(true, 0, 0, 0));
+            settled.add(backoff.waitAfterCycle(true, 0, CAPACITY, 0, 0));
         }
         assertThat(settled).allSatisfy(wait -> assertThat(wait).isBetween(80L, 120L));
     }
@@ -67,12 +68,12 @@ class PollBackoffTest {
     void GIVEN_a_worker_that_had_gone_quiet_WHEN_a_claim_finally_returns_rows_THEN_the_next_wait_is_the_floor_again() {
         PollBackoff backoff = backoff();
         for (int i = 0; i < 20; i++) {
-            backoff.waitAfterCycle(true, 0, 0, 0);   // climb to the ceiling and stay there
+            backoff.waitAfterCycle(true, 0, CAPACITY, 0, 0);   // climb to the ceiling and stay there
         }
 
-        backoff.waitAfterCycle(true, 20, 0, 0);
+        backoff.waitAfterCycle(true, 20, CAPACITY, 0, 0);
 
-        assertThat(backoff.waitAfterCycle(true, 0, 0, 0)).isBetween(8L, 12L);
+        assertThat(backoff.waitAfterCycle(true, 0, CAPACITY, 0, 0)).isBetween(8L, 12L);
     }
 
     @Test
@@ -80,10 +81,10 @@ class PollBackoffTest {
         // The ceiling is what an operator sizes the idle load against, so it wins over a floor set
         // carelessly above it rather than silently multiplying that load.
         PollBackoff backoff = new PollBackoff(Duration.ofMillis(500), POLL, FACTOR, CAP);
-        backoff.waitAfterCycle(true, 20, 0, 0);
+        backoff.waitAfterCycle(true, 20, CAPACITY, 0, 0);
 
         for (int i = 0; i < SAMPLES; i++) {
-            assertThat(backoff.waitAfterCycle(true, 0, 0, 0)).isBetween(80L, 120L);
+            assertThat(backoff.waitAfterCycle(true, 0, CAPACITY, 0, 0)).isBetween(80L, 120L);
         }
     }
 
@@ -93,7 +94,7 @@ class PollBackoffTest {
         PollBackoff backoff = new PollBackoff(POLL, POLL, FACTOR, CAP);
 
         for (int i = 0; i < SAMPLES; i++) {
-            assertThat(backoff.waitAfterCycle(true, 0, 0, 0)).isBetween(80L, 120L);
+            assertThat(backoff.waitAfterCycle(true, 0, CAPACITY, 0, 0)).isBetween(80L, 120L);
         }
     }
 
@@ -103,7 +104,7 @@ class PollBackoffTest {
 
         long third = 0;
         for (int i = 0; i < 3; i++) {
-            third = backoff.waitAfterCycle(true, 0, 0, 0);   // 10, 15, 23
+            third = backoff.waitAfterCycle(true, 0, CAPACITY, 0, 0);   // 10, 15, 23
         }
 
         // Deliberately no monotonicity assertion here: at 1.5 the jitter windows of consecutive steps
@@ -117,7 +118,38 @@ class PollBackoffTest {
         // per-cycle sleep here would cap a worker at batchSize/wait rows per second.
         PollBackoff backoff = backoff();
 
-        assertThat(backoff.waitAfterCycle(true, 20, 0, 0)).isZero();
+        assertThat(backoff.waitAfterCycle(true, CAPACITY, CAPACITY, 0, CAPACITY)).isZero();
+    }
+
+    @Test
+    void GIVEN_a_claim_that_left_room_in_its_batch_WHEN_its_rows_are_in_flight_THEN_the_worker_pauses_briefly_and_then_claims() {
+        // A claim that left room returned everything claimable: a claim at once could only come back empty behind
+        // the worker's own in-flight heads, so it takes the draining pause, with the claim still due afterwards.
+        AtomicLong nowMillis = new AtomicLong();
+        PollBackoff backoff = backoff(nowMillis);
+
+        assertThat(backoff.waitAfterCycle(true, 1, CAPACITY, 0, 1)).isEqualTo(5L);
+
+        assertThat(backoff.claimDue()).isTrue();
+    }
+
+    @Test
+    void GIVEN_a_claim_that_left_room_in_its_batch_WHEN_every_row_it_claimed_has_already_settled_THEN_the_worker_claims_again_without_waiting() {
+        // Nothing in flight: no completion is coming to end a pause, and the rows just settled may have freed more.
+        PollBackoff backoff = backoff();
+
+        assertThat(backoff.waitAfterCycle(true, 3, CAPACITY, 3, 0)).isZero();
+    }
+
+    @Test
+    void GIVEN_a_cycle_that_writes_acks_and_claims_nothing_WHEN_the_worker_waits_THEN_the_backoff_grows_only_from_the_next_empty_claim() {
+        // Writing the last acks and finding no successor is not a sign of a quiet bucket: the wait after it and the
+        // one after the first claim that finds nothing are both the floor, and only then does the backoff grow.
+        PollBackoff backoff = backoff();
+
+        assertThat(backoff.waitAfterCycle(true, 0, CAPACITY, 1, 0)).isBetween(8L, 12L);
+        assertThat(backoff.waitAfterCycle(true, 0, CAPACITY, 0, 0)).isBetween(8L, 12L);
+        assertThat(backoff.waitAfterCycle(true, 0, CAPACITY, 0, 0)).isBetween(16L, 24L);
     }
 
     @Test
@@ -128,10 +160,10 @@ class PollBackoffTest {
         PollBackoff backoff = backoff();
 
         for (int i = 0; i < SAMPLES; i++) {
-            assertThat(backoff.waitAfterCycle(true, 0, 0, 3)).isEqualTo(5L);
+            assertThat(backoff.waitAfterCycle(true, 0, CAPACITY, 0, 3)).isEqualTo(5L);
         }
 
-        assertThat(backoff.waitAfterCycle(true, 0, 0, 0)).isBetween(8L, 12L);
+        assertThat(backoff.waitAfterCycle(true, 0, CAPACITY, 0, 0)).isBetween(8L, 12L);
     }
 
     private static PollBackoff backoff(AtomicLong nowMillis) {
@@ -159,7 +191,7 @@ class PollBackoffTest {
         List<Long> gaps = new ArrayList<>();
         for (int claim = 0; claim < 6; claim++) {
             assertThat(backoff.claimDue()).isTrue();
-            assertThat(backoff.waitAfterCycle(true, 0, 0, 1)).isEqualTo(5L);
+            assertThat(backoff.waitAfterCycle(true, 0, CAPACITY, 0, 1)).isEqualTo(5L);
             gaps.add(millisUntilClaimDue(backoff, nowMillis));
         }
 
@@ -176,14 +208,14 @@ class PollBackoffTest {
         // the claim further out nor bring it forward.
         AtomicLong nowMillis = new AtomicLong();
         PollBackoff backoff = backoff(nowMillis);
-        backoff.waitAfterCycle(true, 0, 0, 1);
+        backoff.waitAfterCycle(true, 0, CAPACITY, 0, 1);
         long due = millisUntilClaimDue(backoff, nowMillis);
         nowMillis.addAndGet(-due);   // back to the instant of that empty claim
 
         for (long elapsed = 0; elapsed + 5 < due; elapsed += 5) {
             nowMillis.addAndGet(5);
             assertThat(backoff.claimDue()).isFalse();
-            backoff.waitAfterCycle(false, 0, 0, 1);
+            backoff.waitAfterCycle(false, 0, CAPACITY, 0, 1);
         }
 
         assertThat(millisUntilClaimDue(backoff, nowMillis)).isBetween(1L, 5L);
@@ -196,16 +228,16 @@ class PollBackoffTest {
         AtomicLong nowMillis = new AtomicLong();
         PollBackoff backoff = backoff(nowMillis);
         for (int claim = 0; claim < 4; claim++) {
-            backoff.waitAfterCycle(true, 0, 0, 2);
+            backoff.waitAfterCycle(true, 0, CAPACITY, 0, 2);
             millisUntilClaimDue(backoff, nowMillis);
         }
-        backoff.waitAfterCycle(true, 0, 0, 2);
+        backoff.waitAfterCycle(true, 0, CAPACITY, 0, 2);
         assertThat(backoff.claimDue()).isFalse();
 
-        assertThat(backoff.waitAfterCycle(false, 0, 1, 1)).isEqualTo(5L);
+        assertThat(backoff.waitAfterCycle(false, 0, CAPACITY, 1, 1)).isEqualTo(5L);
 
         assertThat(backoff.claimDue()).isTrue();
-        backoff.waitAfterCycle(true, 0, 0, 1);
+        backoff.waitAfterCycle(true, 0, CAPACITY, 0, 1);
         assertThat(millisUntilClaimDue(backoff, nowMillis)).isBetween(8L, 12L);
     }
 
@@ -213,9 +245,9 @@ class PollBackoffTest {
     void GIVEN_a_draining_worker_waiting_for_its_next_claim_WHEN_its_last_publish_settles_THEN_it_claims_after_the_idle_wait() {
         AtomicLong nowMillis = new AtomicLong();
         PollBackoff backoff = backoff(nowMillis);
-        backoff.waitAfterCycle(true, 0, 0, 1);
+        backoff.waitAfterCycle(true, 0, CAPACITY, 0, 1);
 
-        assertThat(backoff.waitAfterCycle(false, 0, 1, 0)).isBetween(8L, 12L);
+        assertThat(backoff.waitAfterCycle(false, 0, CAPACITY, 1, 0)).isBetween(8L, 12L);
 
         assertThat(backoff.claimDue()).isTrue();
     }
@@ -224,7 +256,7 @@ class PollBackoffTest {
     void GIVEN_a_draining_worker_waiting_for_its_next_claim_WHEN_a_wakeup_arrives_THEN_it_claims_on_the_next_cycle() {
         AtomicLong nowMillis = new AtomicLong();
         PollBackoff backoff = backoff(nowMillis);
-        backoff.waitAfterCycle(true, 0, 0, 1);
+        backoff.waitAfterCycle(true, 0, CAPACITY, 0, 1);
         assertThat(backoff.claimDue()).isFalse();
 
         backoff.signalled();
@@ -236,7 +268,7 @@ class PollBackoffTest {
     void GIVEN_a_draining_worker_waiting_for_its_next_claim_WHEN_a_cycle_fails_THEN_the_cycle_after_the_failure_wait_claims() {
         AtomicLong nowMillis = new AtomicLong();
         PollBackoff backoff = backoff(nowMillis);
-        backoff.waitAfterCycle(true, 0, 0, 1);
+        backoff.waitAfterCycle(true, 0, CAPACITY, 0, 1);
         assertThat(backoff.claimDue()).isFalse();
 
         backoff.waitAfterFailedCycle();
@@ -252,7 +284,7 @@ class PollBackoffTest {
 
         Set<Long> distinctWaits = new HashSet<>();
         for (int i = 0; i < SAMPLES; i++) {
-            distinctWaits.add(backoff.waitAfterCycle(true, 0, 0, 0));
+            distinctWaits.add(backoff.waitAfterCycle(true, 0, CAPACITY, 0, 0));
         }
 
         assertThat(distinctWaits).hasSizeGreaterThan(1);
@@ -299,7 +331,7 @@ class PollBackoffTest {
             backoff.waitAfterFailedCycle();
         }
 
-        backoff.waitAfterCycle(true, 0, 0, 0);   // one cycle completes, however little it found
+        backoff.waitAfterCycle(true, 0, CAPACITY, 0, 0);   // one cycle completes, however little it found
 
         assertThat(backoff.waitAfterFailedCycle()).isBetween(80L, 120L);
     }
@@ -319,7 +351,7 @@ class PollBackoffTest {
     void GIVEN_a_sub_millisecond_poll_interval_WHEN_a_worker_waits_THEN_it_still_yields_rather_than_spinning() {
         PollBackoff backoff = new PollBackoff(Duration.ZERO, Duration.ZERO, FACTOR, Duration.ZERO);
 
-        assertThat(backoff.waitAfterCycle(true, 0, 0, 0)).isEqualTo(1);
+        assertThat(backoff.waitAfterCycle(true, 0, CAPACITY, 0, 0)).isEqualTo(1);
         assertThat(backoff.waitAfterFailedCycle()).isEqualTo(1);
     }
 }

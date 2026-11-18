@@ -103,6 +103,7 @@ How the relay looks for work and how much it takes at a time. The defaults suit 
 | `tandem.relay.poll-interval-floor` | `10ms` | Where that wait restarts after a poll that found rows, so what a row of a live stream waits. Set it equal to `poll-interval` for a fixed interval. | `.pollIntervalFloor(...)` |
 | `tandem.relay.poll-backoff-factor` | `2.0` | How fast the wait climbs from the floor to `poll-interval`, one step per empty poll. Must be greater than 1. | `.pollBackoffFactor(...)` |
 | `tandem.relay.batch-size` | `100` | How many rows a worker claims and keeps in flight at once for its share of the buckets. | `.batchSize(...)` |
+| `tandem.relay.max-rows-per-aggregate` | `16` | Up to how many consecutive rows of one aggregate a claim takes, sent one after another; `batch-size` stays the claim's overall cap. At least 1. It is also how many rows of one aggregate a relay crash can deliver a second time (in order, never lost). A value of 1 falls far behind an aggregate that takes most of the traffic. See [Performance and sizing](performance-and-sizing.md#71-one-aggregate-taking-most-of-the-traffic). | `.maxRowsPerAggregate(...)` |
 
 ---
 

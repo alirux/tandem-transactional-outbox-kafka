@@ -39,7 +39,7 @@ class RelayWorkerStaleOutcomeIT extends AbstractPostgresIT {
         expireLeasesAndReclaim();
 
         RelayWorker successor = deliveringWorker("successor");
-        assertThat(successor.claimAndDispatch()).isEqualTo(1);
+        assertThat(successor.cycle(true).claimed()).isEqualTo(1);
         assertThat(successor.flushDone()).isEqualTo(1);
 
         stalled.flushFailures();
@@ -57,7 +57,7 @@ class RelayWorkerStaleOutcomeIT extends AbstractPostgresIT {
         expireLeasesAndReclaim();
 
         RelayWorker successor = deliveringWorker("successor");
-        assertThat(successor.claimAndDispatch()).isEqualTo(1);   // acked, not yet written
+        assertThat(successor.cycle(true).claimed()).isEqualTo(1);   // acked, not yet written
 
         stalled.flushFailures();
 
@@ -75,7 +75,7 @@ class RelayWorkerStaleOutcomeIT extends AbstractPostgresIT {
         RelayWorker stalled = workerWhoseAttemptFails(retriable);
         expireLeasesAndReclaim();
         RelayWorker successor = deliveringWorker("successor");
-        successor.claimAndDispatch();
+        successor.cycle(true);
         successor.flushDone();
 
         // A replay starts the row over with no attempts behind it, the count the stalled attempt was
@@ -83,7 +83,7 @@ class RelayWorkerStaleOutcomeIT extends AbstractPostgresIT {
         new JdbcReplayService(DATA_SOURCE).replay(
                 new ReplayCriteria(AggregateId.of(AGGREGATE), null, null, null, Set.of(), false));
         RelayWorker newest = deliveringWorker("newest");
-        assertThat(newest.claimAndDispatch()).isEqualTo(1);
+        assertThat(newest.cycle(true).claimed()).isEqualTo(1);
 
         stalled.flushFailures();
 
@@ -105,11 +105,11 @@ class RelayWorkerStaleOutcomeIT extends AbstractPostgresIT {
             throws SQLException {
         long head = insertHead();
         RelayWorker stalled = deliveringWorker("stalled");
-        assertThat(stalled.claimAndDispatch()).isEqualTo(1);
+        assertThat(stalled.cycle(true).claimed()).isEqualTo(1);
         expireLeasesAndReclaim();
 
         RelayWorker successor = deliveringWorker("successor");
-        assertThat(successor.claimAndDispatch()).isEqualTo(1);
+        assertThat(successor.cycle(true).claimed()).isEqualTo(1);
         assertThat(successor.flushDone()).isEqualTo(1);
         var replay = new JdbcReplayService(DATA_SOURCE).replay(
                 new ReplayCriteria(AggregateId.of(AGGREGATE), null, null, null, Set.of(), false));
@@ -121,7 +121,7 @@ class RelayWorkerStaleOutcomeIT extends AbstractPostgresIT {
 
         assertThat(statusOf(head)).as("An earlier delivery must not cancel a requested replay")
                 .isEqualTo(OutboxStatus.PENDING.code());
-        assertThat(deliveringWorker("replay-worker").claimAndDispatch()).isEqualTo(1);
+        assertThat(deliveringWorker("replay-worker").cycle(true).claimed()).isEqualTo(1);
     }
 
     @Test
@@ -130,15 +130,15 @@ class RelayWorkerStaleOutcomeIT extends AbstractPostgresIT {
         long head = insertHead();
         insertEvent(2);
         RelayWorker stalled = deliveringWorker("stalled");
-        assertThat(stalled.claimAndDispatch()).isEqualTo(1);
+        assertThat(stalled.cycle(true).claimed()).isEqualTo(1);
         expireLeasesAndReclaim();
         RelayWorker successor = deliveringWorker("successor");
-        assertThat(successor.claimAndDispatch()).isEqualTo(1);   // acked, not yet written
+        assertThat(successor.cycle(true).claimed()).isEqualTo(1);   // acked, not yet written
 
         stalled.flushDone();
 
         assertThat(statusOf(head)).isEqualTo(OutboxStatus.IN_FLIGHT.code());
-        assertThat(deliveringWorker("next").claimAndDispatch())
+        assertThat(deliveringWorker("next").cycle(true).claimed())
                 .as("The next event must not go out while the newer attempt may still publish the head")
                 .isZero();
     }
@@ -152,7 +152,7 @@ class RelayWorkerStaleOutcomeIT extends AbstractPostgresIT {
     /** A worker that claimed the head and got the broker's failure, but has not written it yet. */
     private RelayWorker workerWhoseAttemptFails(boolean retriable) {
         RelayWorker worker = worker("stalled", new RecordingDispatcher().failAll(retriable));
-        assertThat(worker.claimAndDispatch()).isEqualTo(1);
+        assertThat(worker.cycle(true).claimed()).isEqualTo(1);
         return worker;
     }
 

@@ -11,6 +11,7 @@ RelayConfig.deliveryTimeoutMs=30000
 RelayConfig.instanceId=<derived: tandem-{host}-{pid}-{random hex}>
 RelayConfig.logEveryRows=10000
 RelayConfig.maxAttempts=10
+RelayConfig.maxRowsPerAggregate=16
 RelayConfig.metricsInterval=10s
 RelayConfig.orderViolationDetection=true
 RelayConfig.pollBackoffFactor=2.0

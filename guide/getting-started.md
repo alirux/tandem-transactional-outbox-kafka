@@ -449,8 +449,11 @@ So a consumer must be **idempotent**. The simplest way is to remember the CloudE
 of what it has processed and skip one it has seen. That id is unique per event and is the same on
 every redelivery of that event.
 
-Within one aggregate, events arrive in the order they were written. Across aggregates there is no
-order, and there should not be: that is what lets them travel in parallel.
+Within one aggregate, events arrive in the order they were written. A repeat is the one exception:
+it can arrive after later events of the same aggregate (a relay that froze before sending resumes and
+sends its copy late). Skipping ids already seen handles it; comparing only with the previous message
+does not. Across aggregates there is no order, and there should not be: that is what lets them
+travel in parallel.
 
 ---
 

@@ -345,6 +345,7 @@ programmatic builder never drift:
 | `tandem.relay.poll-interval-floor` | Duration | `10ms` |
 | `tandem.relay.poll-backoff-factor` | double | `2.0` |
 | `tandem.relay.batch-size` | int | `100` |
+| `tandem.relay.max-rows-per-aggregate` | int | `16` |
 | `tandem.relay.row-lease` | Duration | `60s` |
 | `tandem.relay.max-attempts` | int | `10` |
 | `tandem.relay.retention` | Duration | `14d` |

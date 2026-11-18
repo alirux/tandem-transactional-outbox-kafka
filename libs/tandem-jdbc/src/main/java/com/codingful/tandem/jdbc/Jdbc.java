@@ -137,6 +137,28 @@ final class Jdbc {
         runCommitted(dataSource, toOperation(action), exceptionMapper);
     }
 
+    /**
+     * Runs {@code operation}'s statements as one transaction whatever the pool's autocommit setting, committing at
+     * the end and rolling back if anything fails; the connection's autocommit is restored before it goes back to the
+     * pool. For an operation of several statements that must commit or fail together, such as the relay worker's
+     * mark DONE and claim (LLD-jdbc §3.4.1).
+     */
+    static <T> T runInTransaction(DataSource dataSource, String failureMessage, SqlOperation<T> operation) {
+        return run(dataSource, connection -> {
+            boolean autoCommit = connection.getAutoCommit();
+            if (autoCommit) {
+                connection.setAutoCommit(false);
+            }
+            try {
+                return committed(operation).run(connection);
+            } finally {
+                if (autoCommit) {
+                    connection.setAutoCommit(true);
+                }
+            }
+        }, e -> new TandemException(failureMessage, e));
+    }
+
     /** Commits {@code operation}'s work when the connection does not, and rolls it back if it fails. */
     private static <T> SqlOperation<T> committed(SqlOperation<T> operation) {
         return connection -> {

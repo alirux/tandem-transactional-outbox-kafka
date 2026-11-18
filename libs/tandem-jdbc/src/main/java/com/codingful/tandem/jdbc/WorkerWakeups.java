@@ -39,6 +39,14 @@ final class WorkerWakeups implements WakeupSource.Listener {
     }
 
     /**
+     * Wakes the worker at {@code index} itself, whichever buckets it owns: one of its sends settled, and the ack it
+     * writes may free the next row of that aggregate for the claim that writes it.
+     */
+    void wakeWorker(int index) {
+        slots[index].signal();
+    }
+
+    /**
      * Waits out this worker's idle backoff, returning as soon as a signal for its slice arrives.
      *
      * @param index   the worker's index in the pool

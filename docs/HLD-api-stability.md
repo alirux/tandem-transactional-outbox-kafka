@@ -185,7 +185,7 @@ file** (below) compares it instead with a file committed in the repository.
 | Other names | Review | n/a |
 
 The Spring metadata reports a default only where the property record declares one: all 5 in
-`tandem-spring-producer` and 6 of 27 in `tandem-spring-relay`, where the rest come from `RelayConfig`,
+`tandem-spring-producer` and 6 of 28 in `tandem-spring-relay`, where the rest come from `RelayConfig`,
 `MicrometerTandemMetrics` or nowhere (a property with no default). The 2 of `tandem-admin` come from
 metadata written by hand, which states what the code is meant to do rather than what it does. The
 metadata diff therefore guards keys and types, and the effective defaults have a gate of their own.

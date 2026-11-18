@@ -92,7 +92,9 @@ relay needs more capacity (see [section 4](#4-when-you-need-more-throughput)).
 
 ## 3. The settings, and which ones matter
 
-Four settings shape the relay's polling. None does quite what its name suggests.
+Four settings shape the relay's polling. None does quite what its name suggests. A fifth,
+`tandem.relay.max-rows-per-aggregate` (default 16), matters only when one aggregate takes most of the
+traffic ([§7.1](#71-one-aggregate-taking-most-of-the-traffic)).
 
 | Setting | Default | What it really controls |
 |---|---|---|
@@ -144,9 +146,10 @@ divides the bucket count. The bucket count itself is set once and never changed
 !!! note "One aggregate is one lane"
     Events of one aggregate go out in order, so they are handled one after another by a single
     worker. Many aggregates spread over many buckets in parallel; **one very hot aggregate does not**.
-    In the hot-partition scenario, 80% of the traffic went to one aggregate and its bucket queued a
-    backlog behind it while every other aggregate kept flowing. If one aggregate carries most of your
-    volume, that is the limit to plan around, and adding workers will not lift it.
+    The relay held about 320 events/s on one aggregate in the measurements of
+    [section 7.1](#71-one-aggregate-taking-most-of-the-traffic), with every other aggregate flowing
+    alongside. If one aggregate carries most of your volume, that is the limit to plan around, and
+    adding workers will not lift it.
 
 ---
 
@@ -243,6 +246,45 @@ rate at twice the backlog. Nothing was lost, reordered or duplicated.
 
 While the backlog drains, the relay competes with new writes for the same CPU, which is one more
 reason to keep headroom (about half the sustained rate, [section 4](#4-when-you-need-more-throughput)).
+
+### 7.1 One aggregate taking most of the traffic
+
+Events of one aggregate are delivered in order, so they cannot be spread over workers the way
+different aggregates are. When one aggregate takes most of the traffic (a busy account, a shared
+counter, a single tenant), the relay keeps up by **claiming up to 16 consecutive events of that
+aggregate at once** (`tandem.relay.max-rows-per-aggregate`) and sending them one after another, each once the previous one was acknowledged.
+
+The 16 is a default sized on the setup below, not a guarantee for yours. How many events a pass must be
+able to take depends on how fast that aggregate is written and on how fast your database answers the
+claim and your broker acknowledges a send: a busier aggregate, a slower database or a slower broker may
+need more.
+
+The symptom of a run that is too short is one aggregate's lag growing while every other aggregate stays
+current. Then raise `max-rows-per-aggregate`, minding its two costs below (the duplicate bound and the
+cost of a long-open transaction both grow with it), and measure the result on your own infrastructure
+([§9](#9-measuring-it-on-your-own-hardware)). Lowering it is rarely worth it: on the setup below, runs of
+4 to 10 fell behind the hot aggregate and caught up only once its writes stopped, and 1 (one event per
+aggregate per pass) never caught up at all.
+
+Measured on a developer machine (PostgreSQL 17 and one Kafka broker in containers, 8 workers), with
+400 events/s of which 80% went to one aggregate, about 320 events/s on that aggregate alone:
+
+| What | Measured |
+|---|---|
+| The hot aggregate's latency, while written | median **6 ms**, p99 22 to 25 ms |
+| Kafka stalled 20 s (at 200 events/s, 160 on the hot aggregate) | caught up **18 to 22 s** after it came back, while the writes went on |
+
+While the relay keeps up, a pass usually takes only two or so events of the hot aggregate: the 16 is
+headroom for catching up after a stall, not the normal batch. It has two costs:
+
+- **More duplicates after a crash**: up to `max-rows-per-aggregate` (16) events per aggregate instead of one
+  ([Reliability](reliability.md#25-a-relay-that-crashes-mid-send)).
+- **Long-open transactions hurt more.** A session that keeps a transaction open (a long report on the
+  primary, a connection left idle in a transaction) keeps old row versions alive, and every claim has to
+  step over them; claiming several events of an aggregate means stepping over them more often. With such
+  a transaction held open for 45 s at 400 events/s, the mean delivery latency over those 45 s went from
+  about 15 ms to over 90 ms. Keep transactions short, and consider PostgreSQL's
+  `idle_in_transaction_session_timeout` for connections that might be left open.
 
 ---
 

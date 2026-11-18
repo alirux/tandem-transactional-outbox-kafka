@@ -123,7 +123,7 @@ CompletableFuture<Void> dispatch(OutboxRecord record) {
 ## 3. The confirm timeout, and why it is not optional
 
 The relay wires the dispatch future with `whenComplete` and imposes **no deadline of its own**
-(`RelayWorker.claimAndDispatch`). On Kafka the deadline is the producer's `delivery.timeout.ms`,
+(`RelayWorker.cycle`). On Kafka the deadline is the producer's `delivery.timeout.ms`,
 which `deliveryTimeoutMillis()` reports so the `rowLease > deliveryTimeout` invariant is checked
 against the real value (LLD-jdbc §3.5). AMQP has no equivalent: a confirm that never arrives leaves
 the future pending forever.

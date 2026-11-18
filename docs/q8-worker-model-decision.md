@@ -95,7 +95,8 @@ Both poll bucket 12:
   - FOR UPDATE SKIP LOCKED → they never grab the SAME row
   - head-of-chain: if A holds seq5 IN_FLIGHT, seq6's NOT-EXISTS sees seq5 (status 1) → seq6
     is NOT a head → B cannot take seq6 while seq5 is unfinished
-  → no concurrent processing of one aggregate → at most a DUPLICATE (lease reclaim), never reorder
+  → no concurrent processing of one aggregate → first deliveries stay in order; at worst a DUPLICATE
+    (lease reclaim), and A's late copy of seq5 may land after B's seq6 (dedup on ce_id or seq hides it)
 ```
 Crucially, the guard here is **deterministic** (row `FOR UPDATE` + the head-of-chain
 predicate + lease), not a best-effort lock — which is why buckets are *safer* than claim under
@@ -110,7 +111,7 @@ lease expires, reclaimed, republished, dedup'd.
 |---|---|---|---|
 | **B1** | **Coverage stall** — a bucket with PENDING rows but no live owner | medium, **loud** | Its aggregates stall; `lag.age_seconds` / `bucket.uncovered` climb → alertable. Liveness, not safety. Self-heals via `tandem_bucket_lease` reassignment (standalone) or process restart (embedded). |
 | **B2** | **Hot bucket / skew** | low, throughput | `B` large (256) spreads aggregates; a single very-hot aggregate is inherently one-worker in *any* model (per-aggregate ordering). Not a correctness issue. |
-| **B3** | **Slot-handoff split-brain** | low, safe | §4.2 — head-of-chain + `SKIP LOCKED` + lease → duplicates only, never reorder. |
+| **B3** | **Slot-handoff split-brain** | low, safe | §4.2: head-of-chain + `SKIP LOCKED` + lease → first deliveries in order; duplicates only, but a stale copy can arrive after newer events. |
 | **B4** | **Workers > B** | low | Excess workers idle. `B=256` ≫ realistic worker counts. |
 | **B5** | **Changing `B` after deploy** | **operational hazard** | If `B` changes, an aggregate's old/new events can land in different buckets → split across workers → reorder. `B` must be **immutable** (like a Kafka topic's partition count); changing it requires a controlled drain (process all PENDING under old `B`, then switch). |
 

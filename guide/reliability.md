@@ -108,6 +108,12 @@ default). If the relay dies, the lease expires, the row is reclaimed and goes ba
 it is sent again. That is where duplicates come from, and it is what `tandem.outbox.lease_expired.count`
 counts.
 
+How many can repeat: the relay claims up to `tandem.relay.max-rows-per-aggregate` **consecutive events of
+one aggregate** at once (16 by default) and sends them one after another, marking the acknowledged ones
+`DONE` on its next pass. A crash in between can therefore send **up to `max-rows-per-aggregate` (16 by
+default) events per aggregate** again, in their original order. That is the bound to
+size your consumer's deduplication for; it is never a loss and never a reorder of first deliveries.
+
 There is one hard rule tying this to Kafka: **the row lease must be longer than the producer's
 `delivery.timeout.ms`**. Otherwise a lease could expire while its send is still legitimately in
 progress and the row would be delivered twice for no reason. Tandem checks this at startup, refuses to
@@ -115,12 +121,30 @@ run if it is violated, and the error tells you the values and a recommended mini
 timeout). It reads the timeout the producer will actually use, including one Tandem raised itself to
 satisfy Kafka's own floor, so a client upgrade cannot silently break it.
 
+**Recovering faster after a crash.** The events of an aggregate that a crashed relay was sending stay
+held until their row lease expires, and the aggregate's later events wait behind them. With the default
+60 second lease that is about a minute. A shorter lease frees them sooner: with
+`tandem.relay.row-lease: 35s` (`.rowLease(Duration.ofSeconds(35))`) and the producer's
+`delivery.timeout.ms` at its default of 30 seconds, the aggregates a killed relay held were free again
+after about 37 seconds, against 60 to 62 seconds with the default lease (measured with the benchmark's
+crash scenario, S5: 1 000 events/s, the relay process killed with `SIGKILL`, two runs each). The lease must still be longer than the delivery timeout,
+and the startup check enforces it.
+
+The price is paid when a relay is not dead but paused (a long garbage collection, a frozen VM) for longer
+than the lease. Its rows are reclaimed and sent again by another relay; when the paused one resumes it
+can still send its own copy, which then arrives **after newer events of the same aggregate**. A consumer
+that deduplicates on the event id, or drops any `seq` at or below the last one it applied, is not
+affected; one that does not deduplicate sees an old event again after newer ones. The default lease has
+the same risk for pauses longer than 60 seconds, so the choice is how long a pause you want to cover
+against how long a crash holds its aggregates.
+
 ### 2.6 Stopping cleanly
 
 A normal shutdown (`relay.stop()` in plain Java, the application shutdown in Spring) stops taking new
-work, and under `LEASE` coordination releases the buckets the instance owned so that others take them
-over at once. Rows in flight at that moment are recovered by their lease, as in a crash. Either way the
-worst outcome is a duplicate.
+work, waits up to 5 seconds for the sends in flight to be acknowledged and records them, puts back in
+the queue the events it had claimed but not yet sent, and under `LEASE` coordination releases the
+buckets the instance owned so that others take them over at once. A send still unanswered after those
+5 seconds is recovered by its lease, as in a crash. Either way the worst outcome is a duplicate.
 
 ---
 

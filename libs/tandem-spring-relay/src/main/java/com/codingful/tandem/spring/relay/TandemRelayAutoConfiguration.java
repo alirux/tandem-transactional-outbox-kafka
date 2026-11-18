@@ -101,6 +101,9 @@ public class TandemRelayAutoConfiguration {
         if (relay.batchSize() != null) {
             builder.batchSize(relay.batchSize());
         }
+        if (relay.maxRowsPerAggregate() != null) {
+            builder.maxRowsPerAggregate(relay.maxRowsPerAggregate());
+        }
         if (relay.rowLease() != null) {
             builder.rowLease(relay.rowLease());
         }
