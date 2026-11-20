@@ -1,0 +1,20 @@
+# The configuration of the billing service: Spring Kafka as a consumer of byte arrays, and nothing else.
+# The consumer group is on the listener, and Tandem Inbox needs nothing more.
+spring:
+  main:
+    banner-mode: "off"
+  kafka:
+    consumer:
+      auto-offset-reset: earliest
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+  autoconfigure:
+    # [DEMO-ONLY] Both services share a classpath here; two deployments would each have only their
+    # own libraries, and no exclusion.
+    exclude:
+      - com.codingful.tandem.spring.producer.TandemProducerAutoConfiguration
+      - com.codingful.tandem.spring.producer.TandemDataSourceDiagnosticsAutoConfiguration
+      - com.codingful.tandem.spring.relay.TandemRelayAutoConfiguration
+      - com.codingful.tandem.spring.relay.TandemKafkaAutoConfiguration
+      - com.codingful.tandem.spring.relay.TandemMicrometerAutoConfiguration
+# The database (spring.datasource.*) and the Kafka servers (spring.kafka.bootstrap-servers) come from
+# the containers [DEMO-ONLY]; a real service sets them here.

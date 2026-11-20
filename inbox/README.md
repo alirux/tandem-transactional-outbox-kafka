@@ -62,6 +62,7 @@ See [docs/HLD.md](docs/HLD.md).
 | [`tandem-inbox-spring-kafka`](libs/tandem-inbox-spring-kafka/README.md) | `@KafkaListener` support and the default error handler. |
 | [`tandem-inbox-test`](libs/tandem-inbox-test/README.md) | Test support for applications and adapter authors. |
 | [`tandem-inbox-sample`](examples/tandem-inbox-sample/README.md) | A runnable example with Tandem, not published. |
+| [`tandem-inbox-sample-spring`](examples/tandem-inbox-sample-spring/README.md) | The same example on Spring Boot, not published. |
 
 Each module's README says what is inside it, its dependencies and how to run its tests.
 

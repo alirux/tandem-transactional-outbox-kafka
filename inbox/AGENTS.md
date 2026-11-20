@@ -45,6 +45,12 @@ move it to an `AGENTS.md` in that module's folder.
   The JDBC driver is never a compile or runtime dependency.
 - `tandem-inbox-kafka`: production code never uses Tandem's classes. Its tests produce events with a
   released Tandem from Maven Central, never with `../tandem` as a project or a local snapshot.
+- `tandem-inbox-spring`, `tandem-inbox-spring-kafka`: one artifact for Boot 3 and 4, Spring always
+  `compileOnly`; other-generation autoconfigurations named by `afterName`/`beforeName` with both
+  coordinates; optional types named as strings on `@Bean` conditions. `check` reruns the unit tests on
+  the three Boot lines of the catalog (`bootLatestThreeTest`, `bootFourTest`). Never replace an
+  application's own `CommonErrorHandler`. After a change to `TandemInboxProperties` regenerate
+  `guide/configuration.md` with `-Ptandem.inbox.updateReference=true`.
 - `tandem-inbox-test`: test support only. No production module depends on it outside test scope.
 - `examples/*` (`tandem-inbox-sample*`): not published, out of the BOM and of the libraries' publishing
   and javadoc conventions. The only place where Tandem's classes are used outside tests, always a

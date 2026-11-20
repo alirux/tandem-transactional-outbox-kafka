@@ -85,3 +85,10 @@ expected one. Above it, two consumers racing on one mark can end with a serializ
 If the work returns normally but the transaction was marked rollback only (for example your code caught
 a handler's exception and went on), `run` rolls back and throws `TransactionRolledBackException`. It is
 a sign of code that swallows a failure: fix the code, do not catch the exception.
+
+## 6. On Spring
+
+The three rules hold unchanged; the transaction is Spring's. Your writes go through the `DataSource` of
+the transaction (`JdbcTemplate`, jOOQ, JPA) instead of a connection you are handed, a listener method
+under `@TransactionalInbox` is the handler, and a `@Transactional` listener that calls `inbox.apply`
+passes the handler as a lambda. See [Getting Started with Spring](getting-started-spring.md).

@@ -221,6 +221,7 @@ What the loop does, and why each part is there:
 
 ## 8. Next
 
+- [Getting Started with Spring](getting-started-spring.md): the same, on Spring Boot and `@KafkaListener`.
 - [Tandem and Tandem Inbox Together](with-tandem.md): the whole chain on a runnable example. With Docker
   running, `examples/tandem-inbox-sample/run.sh` starts it (`run.cmd` on Windows).
 - [Prerequisites](prerequisites.md): what must hold outside your code.

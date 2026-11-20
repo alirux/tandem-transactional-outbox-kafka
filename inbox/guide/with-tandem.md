@@ -179,9 +179,76 @@ Each line is tagged with who owns it: `[PRODUCER]` and `[CONSUMER]` are the appl
 and `[TANDEM INBOX]` the libraries (configured and started, never called inside), `[DEMO-ONLY]` the
 containers and the narration.
 
-## 7. Next
+## 7. The same story on Spring
+
+`examples/tandem-inbox-sample-spring` tells the same story with the same five steps and the same
+balances: sections 2, 5 and 6 hold unchanged, and so do the producer's two choices of section 3 (the
+order and its event in one transaction, `lockedWrite()`). Only the integration differs. The tier it uses
+is the one of [Getting Started with Spring](getting-started-spring.md), which explains the annotation and
+its defaults; this section shows where the example puts them.
+
+```bash
+examples/tandem-inbox-sample-spring/run.sh        # run.cmd on Windows
+```
+
+The code is in `examples/tandem-inbox-sample-spring`, in the same two packages, `...sample.spring.orders`
+and `...sample.spring.billing`. The billing package imports no Tandem class here either, and a test checks
+it.
+
+### The orders side
+
+The service uses Tandem's Spring modules (`tandem-spring-producer` and `tandem-spring-relay`), which
+[Tandem's guide](https://github.com/alirux/tandem-transactional-outbox-kafka) covers. `OrderService`
+writes the order and its event inside `TransactionalOutboxTemplate.executeWithoutResult`, one
+transaction, and the event is the same `OutboxMessage` with `lockedWrite()`. The relay starts itself from
+`orders.yml`, whose two settings that matter here are the same as in section 3:
+
+```yaml
+tandem:
+  kafka:
+    # ce_source of every event: the producer's identity, part of the mark's key on the consumer side.
+    source: /orders
+```
+
+### The billing side
+
+One listener is the whole use of Tandem Inbox, `billing.BalanceListener`:
+
+```java
+@KafkaListener(topics = "order-topic", groupId = "billing")
+@TransactionalInbox
+public void on(ConsumerRecord<String, byte[]> record) {
+    credit(jdbc, "balance", record);
+}
+```
+
+`@TransactionalInbox` runs the method in a transaction, only for an event the inbox has not seen; for a
+duplicate the method does not run. The mark and the balance commit together, as in section 4, and a
+thrown exception rolls both back and retries the record in place. `billing.yml` configures Spring Kafka
+as a consumer of byte arrays and nothing else: the group is on the listener, and the inbox is named after
+it (`billing`).
+
+### Steps 3 to 5 on Spring
+
+The plain example drives the failures from inside its poll loop. Here the listener is the application's,
+so the story drives the billing context from outside, as an operator would:
+
+| Step | How the example produces it |
+|---|---|
+| 3 | The billing context is stopped after it caught up. The admin client moves the group's committed offsets back by one record on each partition, the state a crash between the transaction and the offset commit leaves, and the context starts again. Those records come again as `DUPLICATE`. |
+| 4 | The same, with the committed offsets moved to the beginning of every partition. |
+| 5 | `ContrastListener` has the same effect on a table of its own, no `@TransactionalInbox`, and a group of its own (`billing-contrast`), so it reads the whole topic. The balances double. |
+
+The annotated method does not run on a duplicate, so the example counts the outcomes through the
+inbox's metrics port (a `[DEMO-ONLY]` bean) to print `APPLIED` and `DUPLICATE`.
+
+The two services are two Spring Boot contexts in one process, each with the beans of its own service
+and its own configuration file (`orders.yml`, `billing.yml`), so the billing context can be stopped and
+started without touching the orders one. Two deployments would need no such arrangement.
+
+## 8. Next
 
 - [Prerequisites](prerequisites.md): the conditions on the producer and the consumer, with a checklist.
 - [The Handler Contract](handler-contract.md): what the effect in `BalanceHandler.credit` may and may not do.
-- The README of the example, `examples/tandem-inbox-sample/README.md`: what is inside and how to run its
-  tests.
+- The READMEs of the examples, `examples/tandem-inbox-sample/README.md` and
+  `examples/tandem-inbox-sample-spring/README.md`: what is inside and how to run their tests.
