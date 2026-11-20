@@ -59,6 +59,7 @@ See [docs/HLD.md](docs/HLD.md).
 | [`tandem-inbox-jdbc`](libs/tandem-inbox-jdbc/README.md) | The store of the mark, on PostgreSQL. |
 | [`tandem-inbox-kafka`](libs/tandem-inbox-kafka/README.md) | The Kafka side. |
 | [`tandem-inbox-test`](libs/tandem-inbox-test/README.md) | Test support for applications and adapter authors. |
+| [`tandem-inbox-sample`](examples/tandem-inbox-sample/README.md) | A runnable example with Tandem, not published. |
 
 Each module's README says what is inside it, its dependencies and how to run its tests.
 

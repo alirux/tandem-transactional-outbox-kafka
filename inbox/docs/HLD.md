@@ -22,6 +22,7 @@ This file holds the core of the design and the plan of increments. Each topic ha
 | [HLD-api-stability.md](HLD-api-stability.md) | Frozen contracts, evolution rules, gates, supported versions. |
 | [HLD-testing.md](HLD-testing.md) | The library's tests and the `tandem-inbox-test` module. |
 | [HLD-tandem.md](HLD-tandem.md) | Boundaries with Tandem, its projection inbox, changes to propose to it. |
+| [HLD-examples.md](HLD-examples.md) | Runnable examples that use Tandem and Tandem Inbox together. |
 
 ## 1. Goal
 
@@ -214,6 +215,7 @@ public enum Outcome { APPLIED, DUPLICATE, ORDER_VIOLATION }
 | `tandem-inbox-test` | Test support for applications and adapter authors ([HLD-testing](HLD-testing.md)). | 1 |
 | `tandem-inbox-spring`, `tandem-inbox-spring-kafka` | Spring Boot integration ([HLD-spring](HLD-spring.md)). | 2 |
 | `tandem-inbox-micrometer`, `tandem-inbox-tracing-otel` | Observability adapters ([HLD-observability](HLD-observability.md)). | 4 |
+| `tandem-inbox-sample`, `tandem-inbox-sample-spring` | Examples with Tandem on the producer side, not published ([HLD-examples](HLD-examples.md)). | 1, 2 |
 | `tandem-inbox-benchmark` | Benchmarks, not published ([HLD-benchmark](HLD-benchmark.md)). | 5 |
 | `tandem-inbox-bom` | The bill of materials, no code. | 5 |
 | `tandem-inbox-rabbitmq`, `tandem-inbox-spring-rabbit` | The RabbitMQ transport ([HLD-rabbitmq](HLD-rabbitmq.md)). | 8 |
@@ -301,13 +303,14 @@ Tandem's convention, each starts with its LLD, one file per module, which later 
 ([Why](background.md#18-why-the-design-stops-at-the-first-release))
 
 **Done means**, for every increment: its LLD, its tests, the Javadoc of its public types, its chapter
-of the user guide ([HLD-documentation §2](HLD-documentation.md#2-user-guide)), and a benchmark
-scenario when it touches the path of an event.
+of the user guide ([HLD-documentation §2](HLD-documentation.md#2-user-guide)), a benchmark
+scenario when it touches the path of an event, and its example when it adds an integration tier
+([HLD-examples §2](HLD-examples.md#2-the-modules)).
 
 | # | Increment | Design | Usable when |
 |---|---|---|---|
-| 1 | **Plain tier on PostgreSQL**: core and `tandem-inbox-jdbc` (mark store, separate shape, conditional write), `Inbox.apply` inside the application's transaction, plain JDBC transactions, the mapping of a Kafka record, diagnosis of §3.2, metrics port (no-op) and logs, `tandem-inbox-test`. | §1 to §5, [HLD-modes §1](HLD-modes.md#1-inline-default), [HLD-stores §2](HLD-stores.md#2-two-shapes-of-mark), [HLD-data-model](HLD-data-model.md), [HLD-testing](HLD-testing.md), [HLD-observability §2](HLD-observability.md#2-logs) | A plain Java consumer, with its own poll loop and `JdbcTransactions`, applies Tandem's events once by calling `Inbox.apply`, through redelivery and crashes. |
-| 2 | **Spring Kafka**: both usage tiers, the transaction join, the default error handler, the detection of unrecorded skips. | [HLD-spring](HLD-spring.md), [HLD-observability §1](HLD-observability.md#1-metrics) | A Spring Boot listener gets deduplication with one annotation. |
+| 1 | **Plain tier on PostgreSQL**: core and `tandem-inbox-jdbc` (mark store, separate shape, conditional write), `Inbox.apply` inside the application's transaction, plain JDBC transactions, the mapping of a Kafka record, diagnosis of §3.2, metrics port (no-op) and logs, `tandem-inbox-test`, the plain example with Tandem (`tandem-inbox-sample`). | §1 to §5, [HLD-modes §1](HLD-modes.md#1-inline-default), [HLD-stores §2](HLD-stores.md#2-two-shapes-of-mark), [HLD-data-model](HLD-data-model.md), [HLD-testing](HLD-testing.md), [HLD-observability §2](HLD-observability.md#2-logs), [HLD-examples](HLD-examples.md) | A plain Java consumer, with its own poll loop and `JdbcTransactions`, applies Tandem's events once by calling `Inbox.apply`, through redelivery and crashes. |
+| 2 | **Spring Kafka**: both usage tiers, the transaction join, the default error handler, the detection of unrecorded skips, the Spring example with Tandem (`tandem-inbox-sample-spring`). | [HLD-spring](HLD-spring.md), [HLD-observability §1](HLD-observability.md#1-metrics), [HLD-examples](HLD-examples.md) | A Spring Boot listener gets deduplication with one annotation. |
 | 3 | **Operations** as a Java API: get, reset, skip, delete; the skip record; `InboxSkipRecoverer` for Spring. | [HLD-recovery §2, §3](HLD-recovery.md#2-operations) | A poison event can be skipped and a range reprocessed without hand written SQL. |
 | 4 | **Observability adapters**: Micrometer, OpenTelemetry, MDC. | [HLD-observability](HLD-observability.md) | The critical signals reach dashboards and traces. |
 | 5 | **First release**: the guide on Read the Docs, the benchmarks alone and end to end with Tandem, the adoption skill, the site section prepared for Tandem's site. | [HLD-documentation](HLD-documentation.md), [HLD-benchmark](HLD-benchmark.md) | A team can adopt Tandem Inbox from the guide or the skill, with measured costs; the stability gates of [HLD-api-stability](HLD-api-stability.md) start; the changes of [HLD-tandem §3](HLD-tandem.md#3-changes-to-propose-to-tandem) are proposed to Tandem. |

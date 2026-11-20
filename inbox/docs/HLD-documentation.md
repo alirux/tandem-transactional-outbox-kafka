@@ -28,6 +28,7 @@ window, the skill for integrating. None of them repeats another; each links to t
 | Chapter | Increment |
 |---|---|
 | Getting started: plain Java, then Spring, then Quarkus | 1, 2, 9 |
+| Tandem and Tandem Inbox together: the whole chain on the examples ([HLD-examples §5](HLD-examples.md#5-documentation)) | 1, 2 |
 | Prerequisites: serialized writers and ids that never go back on the producer, no partitions added under lag, one consumer per aggregate on RabbitMQ | 1, 8 |
 | The handler contract | 1 |
 | Errors, poison events and unrecorded skips | 1, 2 |

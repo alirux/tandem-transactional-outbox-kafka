@@ -221,6 +221,8 @@ What the loop does, and why each part is there:
 
 ## 8. Next
 
+- [Tandem and Tandem Inbox Together](with-tandem.md): the whole chain on a runnable example. With Docker
+  running, `examples/tandem-inbox-sample/run.sh` starts it (`run.cmd` on Windows).
 - [Prerequisites](prerequisites.md): what must hold outside your code.
 - [The Handler Contract](handler-contract.md): the rules for the handler.
 - [Errors and Poison Events](errors.md): failures, retries and what to watch.

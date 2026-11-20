@@ -32,6 +32,7 @@ consumer. Read them before you go live.
 | Page | Question it answers |
 |---|---|
 | [Getting Started](getting-started.md) | What do I add to a plain Java Kafka consumer, in what order? |
+| [Tandem and Tandem Inbox Together](with-tandem.md) | How do the producer and the consumer fit, on a runnable example, and what happens at each failure? |
 | [Prerequisites](prerequisites.md) | What must be true on the producer and on the consumer for the mark to be sound? |
 | [The Handler Contract](handler-contract.md) | What may my handler do, and what stays my job? |
 | [Errors and Poison Events](errors.md) | What happens when something fails, and what do I watch? |
