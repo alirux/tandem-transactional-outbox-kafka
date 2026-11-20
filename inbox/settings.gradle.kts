@@ -19,10 +19,13 @@ val modulesByDirectory = mapOf(
         "tandem-inbox-jdbc",
         "tandem-inbox-kafka",
         "tandem-inbox-test",
+        "tandem-inbox-spring",
+        "tandem-inbox-spring-kafka",
     ),
     // Runnable examples: not published (docs/HLD-examples.md).
     "examples" to listOf(
         "tandem-inbox-sample",
+        "tandem-inbox-sample-spring",
     ),
 )
 

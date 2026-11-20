@@ -12,6 +12,11 @@ testcontainers = "1.21.4"
 tandem = "1.0.0-rc.3"
 # Build-time only: renders the schema changelog to the flat baseline SQL, as in Tandem.
 liquibase = "4.32.0"
+# The Spring modules compile once against the lowest supported Boot line and rerun their unit tests
+# on the latest 3.x and on 4.x, the same three lines as Tandem's Spring modules (docs/LLD-spring.md §1).
+spring-boot = "3.3.13"
+spring-boot-v3-latest = "3.5.16"
+spring-boot-v4 = "4.1.1"
 commons-lang3 = "3.18.0"
 
 [libraries]
@@ -35,6 +40,23 @@ tandem-bom = { module = "com.codingful:tandem-bom", version.ref = "tandem" }
 tandem-core = { module = "com.codingful:tandem-core" }
 tandem-jdbc = { module = "com.codingful:tandem-jdbc" }
 tandem-kafka = { module = "com.codingful:tandem-kafka" }
+tandem-spring-producer = { module = "com.codingful:tandem-spring-producer" }
+tandem-spring-relay = { module = "com.codingful:tandem-spring-relay" }
+
+# Spring: the BOM of each line aligns the version-less coordinates below.
+spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
+spring-boot-dependencies-v3-latest = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot-v3-latest" }
+spring-boot-dependencies-v4 = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot-v4" }
+spring-boot-autoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure" }
+spring-boot-configuration-processor = { module = "org.springframework.boot:spring-boot-configuration-processor" }
+spring-boot-test = { module = "org.springframework.boot:spring-boot-test" }
+# Boot 4 moved the JDBC, transaction and Kafka autoconfigurations out of spring-boot-autoconfigure.
+spring-boot-jdbc = { module = "org.springframework.boot:spring-boot-jdbc" }
+spring-boot-transaction = { module = "org.springframework.boot:spring-boot-transaction" }
+spring-boot-kafka = { module = "org.springframework.boot:spring-boot-kafka" }
+spring-tx = { module = "org.springframework:spring-tx" }
+spring-jdbc = { module = "org.springframework:spring-jdbc" }
+spring-kafka = { module = "org.springframework.kafka:spring-kafka" }
 
 liquibase-core = { module = "org.liquibase:liquibase-core", version.ref = "liquibase" }
 # liquibase-core declares picocli optional, so its command-line entry point does not resolve without

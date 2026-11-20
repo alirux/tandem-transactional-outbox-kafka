@@ -58,6 +58,8 @@ See [docs/HLD.md](docs/HLD.md).
 | [`tandem-inbox-core`](libs/tandem-inbox-core/README.md) | The deduplication decision and the ports. |
 | [`tandem-inbox-jdbc`](libs/tandem-inbox-jdbc/README.md) | The store of the mark, on PostgreSQL. |
 | [`tandem-inbox-kafka`](libs/tandem-inbox-kafka/README.md) | The Kafka side. |
+| [`tandem-inbox-spring`](libs/tandem-inbox-spring/README.md) | The join with Spring's transaction, `@TransactionalInbox` and the autoconfiguration. |
+| [`tandem-inbox-spring-kafka`](libs/tandem-inbox-spring-kafka/README.md) | `@KafkaListener` support and the default error handler. |
 | [`tandem-inbox-test`](libs/tandem-inbox-test/README.md) | Test support for applications and adapter authors. |
 | [`tandem-inbox-sample`](examples/tandem-inbox-sample/README.md) | A runnable example with Tandem, not published. |
 

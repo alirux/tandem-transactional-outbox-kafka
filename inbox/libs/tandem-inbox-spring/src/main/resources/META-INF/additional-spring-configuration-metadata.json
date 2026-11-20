@@ -1,0 +1,34 @@
+{
+  "properties": [
+    {
+      "name": "tandem.inbox.consumer",
+      "type": "java.lang.String",
+      "description": "The consumer name of the Inbox bean of the plain tier, the first part of every mark's key. Without it there is no Inbox bean; the annotation tier takes the consumer group of the listener unless the annotation names one. Not blank, at most 255 characters."
+    },
+    {
+      "name": "tandem.inbox.window",
+      "description": "How many recent event ids each mark keeps, to tell a duplicate from an ordering violation. At least 1.",
+      "defaultValue": 8
+    },
+    {
+      "name": "tandem.inbox.order-violation-policy",
+      "description": "What to do with a probable ordering violation: discard the record and acknowledge it, or fail, which rolls back and retries it so that its partition stops until an operator acts. Either way it is counted and logged at ERROR.",
+      "defaultValue": "discard"
+    },
+    {
+      "name": "tandem.inbox.retry.initial-interval",
+      "description": "The first pause of the default error handler of the transport modules, before a failed record is retried in place.",
+      "defaultValue": "1s"
+    },
+    {
+      "name": "tandem.inbox.retry.multiplier",
+      "description": "How much the pause of the default error handler grows after each failed attempt of the same record. At least 1.",
+      "defaultValue": "2.0"
+    },
+    {
+      "name": "tandem.inbox.retry.max-interval",
+      "description": "The longest pause of the default error handler. Keep it below the consumer's max.poll.interval.ms.",
+      "defaultValue": "1m"
+    }
+  ]
+}

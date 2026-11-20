@@ -14,7 +14,7 @@ val junitLauncher = libs.junit.platform.launcher
 // Modules that are applications, not libraries: not published, out of the BOM. They keep the Java
 // toolchain, the test/integrationTest split and `check`, but build no sources or javadoc jar and
 // run no javadoc (as Tandem's `unpublishedModules`, docs/HLD-examples.md section 1).
-val unpublishedModules = setOf("tandem-inbox-sample")
+val unpublishedModules = setOf("tandem-inbox-sample", "tandem-inbox-sample-spring")
 
 subprojects {
     val published = name !in unpublishedModules

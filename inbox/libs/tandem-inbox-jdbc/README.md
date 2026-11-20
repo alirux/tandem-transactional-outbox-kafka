@@ -13,7 +13,7 @@ advances it in the same transaction as the handler's effect.
 
 | Type | Role |
 |---|---|
-| `JdbcMarkStore` | The `MarkStore` port: one conditional upsert per event, and the read of the mark it found when the event is a duplicate. |
+| `JdbcMarkStore` | The `MarkStore` port: one conditional upsert per event, and the read of the mark it found when the event is a duplicate. `checkSchema()` runs the schema check at once, so an application can fail at startup. |
 | `JdbcTransactions` | The `TransactionContext` port on a plain `DataSource`: it opens the transaction in which the mark and the effect are written, and hands its connection to the handler. |
 | `ConnectionSource` | Where the store takes the connection of the current transaction; `JdbcTransactions` is one. |
 | `TransactionRolledBackException` | A transaction that completed without committing. |

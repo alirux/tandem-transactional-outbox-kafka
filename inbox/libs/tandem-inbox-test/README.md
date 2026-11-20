@@ -18,6 +18,7 @@ scope only.
 | `MarkStoreContract` | The suite a store adapter runs, ours or a third party's: the conditional write, what it reports, and no write outside the caller's transaction. |
 | `ContractTransactions` | What a store adapter gives the contract suite to open and end its transactions. |
 | `EnvelopeReaderContract` | The suite a custom envelope reader runs. |
+| `Redelivery` | Drives a handler through a crash before the commit, an offset rewind, a republish, an unserialized producer and a reset, and reports how many times each effect was invoked and committed. |
 | `TandemInboxTestContainer` | PostgreSQL with the schema applied, and Kafka, shared by a test run. |
 
 The PostgreSQL image is `postgres:16-alpine` unless the `tandem.inbox.test.postgres.image` system
@@ -29,7 +30,7 @@ See [Testing](../../guide/testing.md) in the guide.
 
 ## Tests
 
-The in-memory store is run against the contract suite the module ships; no Docker.
+The in-memory store is run against the contract suite the module ships, and `Redelivery` against three handlers; no Docker.
 
 ```bash
 ./gradlew :tandem-inbox-test:test
