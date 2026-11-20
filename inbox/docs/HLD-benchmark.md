@@ -23,6 +23,7 @@ test applies them to PostgreSQL.
 |---|---|
 | Baseline: the same handler with no deduplication | The reference for every other row. |
 | Inline mode, separate mark | Overhead per event (throughput, `handle.latency` p50 and p99) against the baseline. |
+| Spring Kafka tier: the annotation tier and the plain tier, on the same handler | The cost of the proxy and of the per record lookup of the annotation tier, against the inline mode above. |
 | Duplicate ratio 0%, 10%, 100% (a full re read of the topic) | The cost of discarding, and that a re read raises no `order_violation.count`. Run with the plain and with the guarded form of the conditional write ([HLD-data-model §5](HLD-data-model.md#5-open-questions)), to choose between them. |
 | Aggregate count from 10 thousand to 10 million | Growth of the mark table and of its index, and its effect on latency. |
 | A processed messages table, the classic inbox | The same load on the alternative: table growth, cleanup cost, latency over time. |

@@ -1153,3 +1153,72 @@ Tandem's samples each show one idea and do it in a few minutes; the examples fol
 events, recovery and observability are tasks with their own chapters, and need operations that come
 with increments 3 and 4. The unserialized producer is left to the end to end benchmark, which injects
 it on purpose and counts it; in an example it would show a warning in a log, not a lesson.
+
+## 22. The low-level design of increment 2
+
+The reasons behind the choices of [LLD-spring](LLD-spring.md) and of `Redelivery`
+([LLD-test §5](LLD-test.md#5-redelivery)) that the HLD did not already settle.
+
+### 22.1 Why a failed attempt rolls back through `beforeCommit`
+
+Spring offers no general way to mark the current transaction rollback only from outside the code that
+opened it: `TransactionAspectSupport.currentTransactionStatus()` exists only inside a `@Transactional`
+call, and a holder's rollback flag is read by some transaction managers and not by others (JPA reads
+its own). A synchronization whose `beforeCommit` throws works under every transaction manager, in a
+`@Transactional` method and in a `TransactionTemplate` alike, because every commit runs it. It also
+turns the case HLD §4.1 warns about, a caller that catches the inbox's exception and returns, into an
+exception from the commit: the record is retried, as with `JdbcTransactions`, instead of acknowledged
+with its effect undone. Marking the status alone would have rolled back in silence, and the offset
+would have moved on.
+
+The annotation tier does mark the status as well, before rethrowing: there the inbox is inside the
+transaction interceptor, and a rollback only status makes the interceptor roll back without calling
+`beforeCommit`, so the method's own exception, checked or not, reaches the container unchanged instead
+of being replaced by the commit's.
+
+### 22.2 Why the startup check looks at the proxy
+
+The annotation works only if a proxy intercepts the method, and a proxy that is missing fails in the
+worst way: the listener runs, the effect is applied, no mark is written, and nothing is reported. A
+private or final method, a bean that is not proxied, or an advisor that ends up outside the
+transaction are all mistakes of configuration that no test of the handler would see. Checking each
+annotated method once, at startup, against the proxy Spring actually built, turns each of them into a
+context that does not start, with the method named. The same check holds the claim that one jar works
+on Boot 3 and 4: if a line orders its advisors differently, the matrix fails.
+
+### 22.3 Why an advisor and not an aspect
+
+An `@Aspect` needs AspectJ's weaver on the classpath, which Boot 3 brings with `spring-boot-starter-aop`
+and Boot 4 under another starter's name. An application that consumes Kafka has no reason to add
+either. An advisor with the infrastructure role is picked up by the proxy creator that
+`@EnableTransactionManagement` already registers, so the annotation works with what a transactional
+application has. Its place inside the transaction advisor follows the order in which the two are
+registered, which the startup check of §22.2 verifies rather than assumes.
+
+### 22.4 Why the annotation reads the record through a binder
+
+HLD-spring places `@TransactionalInbox` in the module without a broker, so that the Rabbit integration
+can reuse it. The annotation needs two things only the transport knows: where the record is among the
+method's arguments, and the default consumer name. A small SPI that each transport implements keeps the
+annotation, the interceptor and the startup checks in one place, and lets each transport add its own
+refusals (share groups and retry topics for Kafka, a requeue for RabbitMQ).
+
+### 22.5 Why `Redelivery` runs fixed steps
+
+The question an application asks is whether its handler is right, and the steps that answer it are the
+same for every handler: a crash before the commit, a rewind, a republish, an event out of order, a
+reset. Running them all, in one order, on one store, gives one report that an application asserts with
+a single line, and that names the step that broke. The invocations that did not commit are counted
+rather than failed: an effect outside the transaction is allowed when it carries an idempotency key
+(HLD §4.2), and only the application knows whether it does. A skip by the framework is not the
+handler's behaviour, so it stays with the integration tests of each tier.
+
+### 22.6 Why the Spring example runs two contexts in one process
+
+Two databases mean two `DataSource`s, and both Tandem's Spring modules and Tandem Inbox's configure
+themselves on a single one, as a real service has. One context per service keeps each autoconfiguration
+in its ordinary case, and keeps the example close to two deployments, while one process keeps the single
+command and the self check of HLD-examples §4. The crash of step 3 is reproduced by moving the group's
+offsets back while the billing context is stopped: it leaves the broker and the database in the state a
+crash between the commit and the offset commit leaves, without a hook in the listener that a reader
+would mistake for something to copy.

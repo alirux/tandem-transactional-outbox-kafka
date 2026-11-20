@@ -75,7 +75,26 @@ One story for every example, so that they differ only in the integration:
 - Getting Started ends with the command that runs the example of its tier.
 - Each example has its README, as every module.
 
-## 6. Open questions
+## 6. The Spring example
 
-- Whether the Spring example is one application with both services or two applications started
-  together: settled in the LLD of increment 2.
+`tandem-inbox-sample-spring` keeps the story of §3 and the conventions of §4, with these choices of
+its own ([Why](background.md#226-why-the-spring-example-runs-two-contexts-in-one-process)):
+
+- **One process, two Spring Boot contexts**: the orders service (Tandem's `tandem-spring-producer` and
+  `tandem-spring-relay`, its own `DataSource` on `orders`) and the billing service (Tandem Inbox's
+  Spring Kafka tier, its own `DataSource` on `billing`). Each context has the beans of one service
+  only, as two deployments would.
+- **The billing listener uses the annotation tier**: `@KafkaListener` and `@TransactionalInbox` on one
+  method, the default error handler of Tandem Inbox, nothing else configured but the consumer group.
+- **The steps drive the contexts from outside**: step 3 stops the billing context after it caught up and
+  moves the group's committed offsets back with Kafka's admin client, the state a crash between the
+  transaction and the offset commit leaves; step 4 moves them to the beginning; step 5 starts a second
+  listener without the inbox, on a group of its own, writing to the contrast table.
+- **The outcomes are counted through the metrics port**: a `[DEMO-ONLY]` `InboxMetrics` bean counts the
+  applied events and the duplicates for the narration, since the annotated method does not run on a
+  duplicate.
+- The billing package (`...sample.spring.billing`) imports no Tandem class, as in §4.
+
+## 7. Open questions
+
+- None.

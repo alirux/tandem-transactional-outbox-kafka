@@ -5,7 +5,7 @@
 **Depends on:** `tandem-inbox-core`, `tandem-inbox-jdbc`, Testcontainers (`postgresql`, `kafka`),
 `kafka-clients` and the PostgreSQL driver, all `api` or `implementation`: the module is meant for test
 scope only ([HLD-testing §2](HLD-testing.md#2-tandem-inbox-test))  
-**Increment:** 1 (`Redelivery` with increment 2)  
+**Increment:** 1; `Redelivery` with increment 2  
 **Implements:** [HLD-testing §2](HLD-testing.md#2-tandem-inbox-test)
 
 Decisions only; the reasoning is in [background.md §20](background.md#20-the-low-level-design-of-increment-1).
@@ -78,9 +78,46 @@ EnvelopeReaderContract.of(reader)
 
 The built in readers run it in core's tests.
 
-## 5. Not in increment 1
+## 5. `Redelivery`
 
-`Redelivery` (increment 2), with the Spring tier it drives.
+Increment 2. Answers the question of [HLD-testing §2](HLD-testing.md#2-tandem-inbox-test): is my
+handler correct under redelivery and reset, including its effects outside the transaction. Plain Java,
+no test framework, any store.
+
+```java
+Redelivery.Report report = Redelivery.of(markStore, transactionContext, unitOfWork)
+        .handler(event -> () -> balances.credit(event))   // the application's effect for one event
+        .events(events)                                  // InboxEvents with positions, producer order
+        .state(() -> balances.all())                     // optional: the state the effect writes
+        .reset(markStore::reset)                         // optional: lowers a mark, for the last step
+        .run();
+report.assertCorrect();
+```
+
+- `UnitOfWork` is its own functional interface, `void inTransaction(Runnable work) throws Exception`:
+  runs `work` in a new transaction of the store (`InMemoryTransactions::run`, a `JdbcTransactions` unit
+  of work, a Spring `TransactionTemplate`). A `MarkResetter` is `void reset(String consumer, MarkKey key,
+  long mark)`.
+- It builds its own `MarkInbox` (consumer `redelivery`, the window 8, `RecordingMetrics`) on the given
+  store and context, and runs the steps below in order, on one store. The handler's invocations are
+  counted per event, and those whose transaction committed.
+
+| # | Step | Expected of a correct handler |
+|---|---|---|
+| 1 | Every event once, the first attempt of each one failing after the handler returned (a crash before the commit), then retried. | Each event committed once. |
+| 2 | Every event again at the same positions (an offset rewind). | Nothing committed; the state unchanged. |
+| 3 | Every event again at new offsets (a republish). | Nothing committed; no ordering violation; the state unchanged. |
+| 4 | One event per aggregate with an id below its first, at a new offset (an unserialized producer). | Not applied; an ordering violation each. |
+| 5 | With `reset`: every mark lowered below its first id, every event again (a reprocessing). | Each event committed once more; the state equal to the one after step 1. |
+
+- `Report` holds per event the invocations and the committed applications, per step the outcomes and
+  whether the state changed, and the metrics. `assertCorrect()` throws one `AssertionError` listing
+  every departure from the table, naming the step and the event's ids, never a value of the state.
+- An invocation that did not commit (step 1) is the sign of an effect outside the transaction: the
+  report counts it, and the guide says what it means
+  ([HLD §4.2](HLD.md#42-three-rules-for-the-handler)). It is not a failure of `assertCorrect()`.
+- Framework skips are not driven by `Redelivery`: they are the framework's behaviour, not the
+  handler's, and the integration tests of each tier cover them.
 
 ## 6. `TandemInboxTestContainer`
 
@@ -95,7 +132,9 @@ The built in readers run it in core's tests.
 ## 7. Tests
 
 `InMemoryMarkStoreContractTest` runs §3 on §1; `TandemInboxTestContainerIT` checks the schema version
-of the started database. The kits are exercised by every adapter and reader that runs them.
+of the started database; `RedeliveryTest` runs §5 on the in memory store with a correct handler, one
+that increments without the inbox's protection on reset, and one with an effect outside the
+transaction. The kits are exercised by every adapter and reader that runs them.
 
 ## 8. Open questions
 
