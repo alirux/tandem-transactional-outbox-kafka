@@ -12,12 +12,38 @@ mark on `ce_id`. Design: [docs/HLD.md](docs/HLD.md).
   `gradle/libs.versions.toml`) to produce real events.
 - Follow Tandem's conventions (`../tandem/AGENTS.md`): Pareto's law, Ports & Adapters with a
   dependency-free core, design docs before code, additive-only evolution of every contract (DB schema
-  included), tolerant readers.
+  included), tolerant readers, and its Javadoc rules (section "Javadoc" there).
+- An increment is done only with its LLD, tests, Javadoc, user guide chapter and, when it touches the
+  path of an event, a benchmark scenario (docs/HLD.md §6).
 
 ## Build
 
 - Gradle Kotlin DSL, Java 17 toolchain, JUnit + AssertJ, Testcontainers for integration tests.
 - Modules live under `libs/` with flat project paths; root package `com.codingful.tandem.inbox.<module>`.
+- Every module has a `README.md` in its folder: what it is, artifact and dependencies, what is inside
+  (main types), how it is used (short, with links to the guide and its LLD), how to run its tests. A new
+  module gets one in the same increment, and a change to a module's public types or dependencies
+  updates it. No dash as sentence punctuation there either.
+- No information twice across the READMEs: the root `README.md` is the overview (what the project is,
+  modes, prerequisites, build, status) and an index of the modules with a few words each; a module's
+  README holds only what is specific to that module and links to the root, to another module's README
+  or to the guide for anything stated there. Usage walkthroughs live in the guide, not in a README.
+
+## Module constraints
+
+Constraints that are easy to break and not visible from the code. Keep each to a line or two; when a
+module's entry outgrows about ten lines, or a module brings a world of its own (a framework adapter),
+move it to an `AGENTS.md` in that module's folder.
+
+- `tandem-inbox-core`: no runtime dependency, JDK only. Anything that needs a library belongs in an
+  adapter module.
+- `tandem-inbox-jdbc`: a released changeset under `schema/postgres/changelog` is immutable, evolution
+  is a new additive changeset. After any change to the changelog run
+  `./gradlew :tandem-inbox-jdbc:generateBaselineSql` and commit the baseline (`check` fails on drift).
+  The JDBC driver is never a compile or runtime dependency.
+- `tandem-inbox-kafka`: production code never uses Tandem's classes. Its tests produce events with a
+  released Tandem from Maven Central, never with `../tandem` as a project or a local snapshot.
+- `tandem-inbox-test`: test support only. No production module depends on it outside test scope.
 
 ## Writing style
 

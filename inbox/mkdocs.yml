@@ -1,0 +1,52 @@
+site_name: Tandem Inbox User Guide
+site_description: "Consuming Tandem events exactly once: task-oriented guides, separate from the HLD/LLD design documents"
+docs_dir: guide
+# Not the default 'site/', and under build/ so that Gradle's clean and .gitignore already cover it.
+site_dir: build/guide
+
+exclude_docs: |
+  requirements.txt
+
+copyright: >
+  Maintained by <a href="https://www.linkedin.com/in/alberto-lirussi/">Alberto Lirussi</a> ·
+  Tandem Inbox under the Apache License 2.0 ·
+  this documentation under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+
+theme:
+  name: material
+  favicon: assets/favicon.svg
+  logo: assets/logo.svg
+  palette:
+    - scheme: default
+      primary: indigo
+  features:
+    - navigation.top
+    - toc.integrate
+    - content.code.copy
+
+# A chapter that links to a heading another chapter has renamed is the way a guide breaks as it
+# grows: make it a build failure. Paired with fail_on_warning in .readthedocs.yaml.
+validation:
+  links:
+    not_found: warn
+    anchors: warn
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+strict: true
+
+nav:
+  - Home: index.md
+  - Start:
+      - Getting Started: getting-started.md
+      - Prerequisites: prerequisites.md
+  - Use:
+      - The Handler Contract: handler-contract.md
+      - Errors and Poison Events: errors.md
+      - Testing: testing.md

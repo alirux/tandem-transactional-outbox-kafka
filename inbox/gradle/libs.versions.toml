@@ -10,6 +10,9 @@ testcontainers = "1.21.4"
 # published message format (CloudEvents headers), never Tandem's classes, so it does not depend on a
 # Tandem version at runtime.
 tandem = "1.0.0-rc.3"
+# Build-time only: renders the schema changelog to the flat baseline SQL, as in Tandem.
+liquibase = "4.32.0"
+commons-lang3 = "3.18.0"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -27,3 +30,12 @@ testcontainers-postgresql = { module = "org.testcontainers:postgresql" }
 testcontainers-kafka = { module = "org.testcontainers:kafka" }
 
 tandem-bom = { module = "com.codingful:tandem-bom", version.ref = "tandem" }
+tandem-core = { module = "com.codingful:tandem-core" }
+tandem-jdbc = { module = "com.codingful:tandem-jdbc" }
+tandem-kafka = { module = "com.codingful:tandem-kafka" }
+
+liquibase-core = { module = "org.liquibase:liquibase-core", version.ref = "liquibase" }
+# liquibase-core declares picocli optional, so its command-line entry point does not resolve without
+# it. Version left to liquibase-core's own POM, which pins the line its CLI is built against.
+picocli = { module = "info.picocli:picocli" }
+commons-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "commons-lang3" }

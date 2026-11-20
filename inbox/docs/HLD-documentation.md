@@ -1,0 +1,72 @@
+# Tandem Inbox: Documentation and Adoption
+
+Status: draft. Part of the [HLD](HLD.md); decisions only, the reasoning is in
+[background.md](background.md#10-documentation-and-adoption).
+
+Four channels, each with one job: Javadoc for the API, the user guide for tasks, the site as a shop
+window, the skill for integrating. None of them repeats another; each links to the source.
+
+## 1. Javadoc
+
+- Published with every module, as Tandem does: the javadoc jar comes back as soon as a module has a
+  public type, and a javadoc error fails `check`.
+- Tandem's Javadoc rules apply unchanged (`../tandem/AGENTS.md`, section Javadoc): every public type
+  documented, no javadoc on self explanatory members, public constructors always documented, the
+  kind of every public interface stated (SPI or provided), a pointer to the HLD or LLD section it
+  implements.
+- The README links each published module to its javadoc on javadoc.io.
+
+## 2. User guide
+
+- MkDocs Material in `guide/`, published on Read the Docs, separate from the design documents in
+  `docs/`: the guide says how to do things, the HLD says what was decided.
+- Same build rules as Tandem's guide: `fail_on_warning`, broken links and anchors fail the build, the
+  output directory is not `site/`.
+- Versioned with the releases. Each increment ships its chapter: a feature without its chapter is not
+  done.
+
+| Chapter | Increment |
+|---|---|
+| Getting started: plain Java, then Spring, then Quarkus | 1, 2, 9 |
+| Prerequisites: serialized writers and ids that never go back on the producer, no partitions added under lag, one consumer per aggregate on RabbitMQ | 1, 8 |
+| The handler contract | 1 |
+| Errors, poison events and unrecorded skips | 1, 2 |
+| Recovery runbooks: redelivery, restore of either database, rebuild, reprocess, skip | 3 |
+| Observability: metrics, alerts, traces | 4 |
+| Configuration reference, generated from the configuration metadata | 2 |
+| Modes, stores, RabbitMQ, Quarkus (roadmap) | 6 to 11 |
+| Troubleshooting and compatibility | 5 |
+
+## 3. Site
+
+- No site of its own. Tandem Inbox becomes a section of Tandem's site (`tandem.codingful.com`): one
+  family, one shop window, with a consumer side "how it works" panel in the style of Tandem's.
+- Tandem's site lives in Tandem's repository, which is frozen during its release candidate. The
+  section is prepared here (copy and diagram) and proposed to Tandem once it leaves the release
+  candidate; until then the README is the landing page.
+- Tandem's rule holds: the site cites, it does not re-document.
+- In the same change, Tandem's guide chapter on consuming events links to Tandem Inbox where it
+  describes remembering processed events.
+
+## 4. Adoption skill
+
+- One skill, `tandem-inbox-adoption`, on the model of Tandem's `tandem-adoption`: a thin procedure
+  written by hand, over references generated from the guide and committed, with a build check that
+  fails when they are stale.
+- It inspects the consumer (framework, listeners, store, existing deduplication, error handling),
+  takes the guide's decisions from what it finds, writes the integration and a test that proves it.
+- Decisions it surfaces rather than guesses: whether the producer serializes its writers; the
+  framework defaults that skip silently (Spring Kafka's error handler, Quarkus' `ignore`, a requeue
+  on RabbitMQ); the consumer name and the streams it reads; for a brownfield consumer, the cutover from
+  an existing processed table.
+- It never acts on a running system: no migration applied, no offset moved, no mark written.
+- Shipped from this repository as a Claude Code plugin, with the library's version, first against the
+  first release (increment 5).
+- The producer side stays with Tandem's skill.
+
+## 5. Open questions
+
+- The Read the Docs project name and domain.
+- One marketplace for the Tandem and Tandem Inbox skills, or one each.
+- Seeding the marks from an existing processed table during a brownfield cutover: a skill step, or a
+  library operation.

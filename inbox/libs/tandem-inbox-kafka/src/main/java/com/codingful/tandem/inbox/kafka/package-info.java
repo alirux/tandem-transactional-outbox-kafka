@@ -1,5 +1,5 @@
 /**
- * The Kafka adapter of Tandem Inbox: reads the CloudEvents records Tandem publishes and commits the
- * offset only after the transaction that applied them.
+ * The Kafka adapter of Tandem Inbox (LLD-kafka): maps a Kafka record to the delivery an envelope reader
+ * works on. The library's own consumer loop comes later (HLD §6.1).
  */
 package com.codingful.tandem.inbox.kafka;
