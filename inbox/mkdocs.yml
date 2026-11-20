@@ -45,6 +45,7 @@ nav:
   - Home: index.md
   - Start:
       - Getting Started: getting-started.md
+      - Tandem and Tandem Inbox Together: with-tandem.md
       - Prerequisites: prerequisites.md
   - Use:
       - The Handler Contract: handler-contract.md

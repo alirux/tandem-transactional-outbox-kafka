@@ -1117,3 +1117,39 @@ no startup phase the library owns: the application builds a `JdbcMarkStore` and 
 call runs inside the caller's transaction anyway, so checking there costs one read per instance and
 needs no `DataSource`, no extra connection and nothing the application must remember to call. The
 Spring tier will run the same check at startup, where a context exists to fail.
+
+## 21. Examples
+
+### 21.1 Why the examples live here
+
+An example that uses both libraries could sit in Tandem's repository, in this one, or in a third.
+Tandem's repository is frozen during its release candidate, and an example there would depend on a
+library still at 0.x: the example would hold back Tandem's releases or lag behind Tandem Inbox's. A
+third repository is one more build to keep aligned by hand. Here, the example changes in the same
+commit as the API it shows, and its Tandem side moves only when the catalog moves to a new Tandem
+release, which is how a real application sees Tandem. The end to end benchmark lives here for the same
+reasons, and borrows the examples' story so that a reader recognizes it. If the two projects later
+share a repository, the examples are among the parts they share, and move with their names unchanged.
+
+### 21.2 Why two services and an effect that is not idempotent
+
+A single process that writes and reads its own table would hide the point: the consumer side matters
+because it is another service, with its own database, that sees only what the broker hands it. Two
+databases in one container keep the boundary real at the cost of one line of setup. The effect adds to
+a balance, because an idempotent effect (an upsert of the order's status) would absorb a duplicate on
+its own and the example would prove nothing. Step 5 shows the same re read without the inbox for the
+same reason: a reader sees the wrong balance once, and knows what the library is for.
+
+### 21.3 Why the consumer imports no Tandem class
+
+Tandem Inbox depends on Tandem's message format, not on its classes, and a real consumer usually lives
+in another codebase that has no Tandem dependency at all. An example whose consumer reached for
+`CloudEventsHeaders` would teach the opposite. Splitting the two services into packages, and checking
+the imports in a test, keeps the example honest as it evolves.
+
+### 21.4 Why the story stops at deduplication
+
+Tandem's samples each show one idea and do it in a few minutes; the examples follow them. Poison
+events, recovery and observability are tasks with their own chapters, and need operations that come
+with increments 3 and 4. The unserialized producer is left to the end to end benchmark, which injects
+it on purpose and counts it; in an example it would show a warning in a log, not a lesson.

@@ -35,6 +35,7 @@ Collected here, proposed once Tandem leaves its release candidate:
 |---|---|---|
 | Point the causal ordering design's `tandem-projection` to Tandem Inbox | `docs/HLD-causal-ordering.md` | One consumer side inbox, not two (§2). |
 | Link Tandem Inbox from the chapter on consuming events | `guide/consuming-events.md` | It is the answer to "remember the events you processed" ([HLD-documentation §3](HLD-documentation.md#3-site)). |
+| Link the examples of Tandem Inbox from the list of samples in Getting Started | `guide/getting-started.md` | They are the runnable form of the whole chain ([HLD-examples](HLD-examples.md)). |
 | A Tandem Inbox section on the site | `site/` | One family, one shop window. |
 | State and freeze, in the published message contract, that `ce_id` is numeric and increasing per aggregate under serialized writers | `docs/HLD-api-stability.md`, `docs/HLD-cloudevents.md`, `guide/consuming-events.md` | Tandem freezes the header names and states that `ce_id` is stable and is the outbox row id, not that it grows; the mark relies on it ([HLD §2](HLD.md#2-event-identity)). |
 | A header marking a replay from the relay, and one marking writers serialized with `lockedWrite()` | Relay, write side | Open questions of [HLD §7](HLD.md#7-open-questions); the replay header removes the last false positive of the diagnosis ([HLD §3.2](HLD.md#32-diagnosing-an-unserialized-producer)). |

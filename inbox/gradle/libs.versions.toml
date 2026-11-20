@@ -23,6 +23,8 @@ assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+# A real binding for the runnable examples only (a leaf application, never a library).
+slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
 
 testcontainers-bom = { module = "org.testcontainers:testcontainers-bom", version.ref = "testcontainers" }
 testcontainers-junit = { module = "org.testcontainers:junit-jupiter" }

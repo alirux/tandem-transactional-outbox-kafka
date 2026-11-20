@@ -1,0 +1,174 @@
+# Tandem and Tandem Inbox Together
+
+This page follows one event through the whole chain, from the transaction that creates it to the effect
+that consumes it, on a runnable example. It shows what each side configures, what joins the two, and what
+happens at each failure.
+
+!!! question "The question this page answers"
+    **How do Tandem and Tandem Inbox fit together, and what keeps an event's effect from being applied
+    twice?**
+
+## 1. Run it
+
+Docker is the only prerequisite. From any directory of the repository:
+
+```bash
+examples/tandem-inbox-sample/run.sh        # run.cmd on Windows
+```
+
+The example starts PostgreSQL and Kafka in containers and runs five steps, printing each as it goes. It
+ends with a check of the balances and exits with a non zero code if one is wrong. The code is in
+`examples/tandem-inbox-sample`, in two packages that stand for two services:
+
+| Package | Service | Uses |
+|---|---|---|
+| `...sample.orders` | Writes orders and their events | Tandem |
+| `...sample.billing` | Adds each paid order to a customer's balance | Tandem Inbox, the Kafka client, JDBC |
+
+The two services have their own databases (`orders` and `billing`, in one PostgreSQL container) and
+neither reads the other's. The billing package imports no Tandem class, and a test of the example checks
+it: Tandem Inbox reads the message format Tandem publishes, not its classes.
+
+The balance is **not idempotent on purpose**. Each `OrderPaid` adds its amount, so an event applied twice
+would show as a wrong balance.
+
+## 2. The chain
+
+```text
+orders service                     Kafka                 billing service
+┌───────────────────────┐                              ┌────────────────────────────┐
+│ BEGIN                 │                              │ poll                       │
+│ write the order       │   Tandem's relay             │ BEGIN                      │
+│ write the event       │   publishes the   ┌───────┐  │ inbox.apply(event, effect) │
+│ COMMIT                │ ─ outbox rows ──► │ topic │ ►│ COMMIT                     │
+└───────────────────────┘                   └───────┘  │ commit the Kafka offset    │
+   Tandem: outbox table                                └────────────────────────────┘
+                                                          Tandem Inbox: one mark per aggregate
+```
+
+Every arrow can deliver twice: the relay can publish a row again after a crash before it recorded the
+publish, and Kafka can hand a record again after a crash before the offset was committed. Tandem's
+guarantee is **at least once**. The mark turns the second delivery into a no-op.
+
+## 3. What the producer configures
+
+Tandem's own guide covers the producer side
+([Tandem](https://github.com/alirux/tandem-transactional-outbox-kafka)): the outbox, the relay, the
+buckets, the envelope. The example uses it as is. Two choices matter to the consumer.
+
+**The order and its event commit together.** `OrderService.place` is one transaction with two writes:
+
+```java
+inTransaction(orderId, (connection, outbox) -> {
+    // INSERT INTO orders ...
+    outbox.insert(event(orderId, "OrderPlaced", customer, amount));
+});
+```
+
+**Every event is written with `lockedWrite()`:**
+
+```java
+OutboxMessage.builder()
+        .aggregateId(orderId)
+        .aggregateType("Order")
+        .type(type)
+        .unsequenced()
+        .lockedWrite()    // serialized writers: what the mark of Tandem Inbox relies on
+        .payload(json)
+        .build();
+```
+
+The relay is configured and started once (`OrdersRelay`), in the same process here. Its `ce_source` is
+`/orders`, which becomes part of the mark's key on the consumer side. The relay keys each Kafka record by
+the aggregate, so the events of one order stay on one partition, in order.
+
+## 4. What the consumer configures
+
+The billing service is the plain Java consumer of [Getting Started](getting-started.md): the schema of
+Tandem Inbox in its own database, a `MarkInbox` named `billing`, and a poll loop. Its whole use of the
+library is one call per record, in a transaction:
+
+```java
+InboxEvent event = reader.read(KafkaDelivery.of(record));
+Outcome outcome = transactions.call(connection ->
+        inbox.apply(event, () -> credit(connection, "balance", record)));
+```
+
+`credit` adds the amount of an `OrderPaid` to the customer's balance, through the connection of the
+transaction. The mark is written in that transaction too, so the balance and the mark commit or fail
+together. The loop commits the Kafka offsets **after** the transactions, and on a failure it seeks back to
+the failed record and tries it again before any later one.
+
+## 5. What joins the two sides
+
+The mark is one number per aggregate: the highest `ce_id` applied. It means something only when three
+things hold. The [prerequisites](prerequisites.md) page lists them for any producer; here is where each one
+sits in the example.
+
+| Prerequisite | In the example |
+|---|---|
+| **Serialized writers**: the ids of an aggregate follow the order of the commits | The producer writes with `lockedWrite()`. Without it, two transactions on one order could commit in the opposite order of their ids, and the consumer would discard the event that arrives late and report an [ordering violation](errors.md#4-ordering-violations). |
+| **Ids that never go back** | `ce_id` is Tandem's outbox id, a sequence of the orders database. The example never restores that database. After a restore the ids would start again below the marks, and billing would discard new events. |
+| **One consumer at a time per aggregate** | The record key is the order, so an order stays on one partition, and the billing service is one consumer group, which hands a partition to one member at a time. |
+
+Nothing checks these for you at startup. The ordering ones are the producer team's settings.
+
+## 6. What happens at each failure
+
+The example's five steps are the failures, one by one.
+
+| Step | What happens | What the example shows |
+|---|---|---|
+| 1 | Orders are placed and paid, interleaved. | Each order and its event commit together. Had a transaction failed, neither would exist, and nothing would be published. |
+| 2 | The events arrive for the first time. | Every event is `APPLIED`, the balances are right. |
+| 3 | Billing dies after a transaction commits and before its offset is committed, then starts again in the same consumer group (`subscribe`). | Each partition resumes from the offset the group committed on the broker, so the record not yet committed comes again. The mark says `DUPLICATE`: the balance does not change. |
+| 4 | The whole topic is read again from the start. The example takes the partitions without joining the group (`assign`) and seeks to the beginning, so the committed offsets do not count; in production the same comes from a reset of the offsets or a new consumer group. | Every record is `DUPLICATE`. A full re read is safe, however old the events. |
+| 5 | The same re read, with a handler that does not use the inbox. | The balances double. This is what the mark prevents. |
+
+Why one record in step 3: the loop commits the offsets once per poll, after the transactions of its
+records (see [Getting Started](getting-started.md)), so a crash sends back the records of the last
+poll. The example reads one record per poll (`max.poll.records=1`, a demo setting) so that exactly
+one comes back; with Kafka's default of 500 a crash sends back up to a whole batch, and the mark
+discards them all the same. How often the offsets are committed changes how many records come back,
+never how many times an effect is applied.
+
+Two failures are not in the story because they need no example: a handler that throws leaves the offset
+where it was and the loop retries the record in place (see [Errors](errors.md)), and an event whose id
+is not above the mark with no sign of a redelivery or a republish is an `ORDER_VIOLATION`, logged and
+counted (see [ordering violations](errors.md#4-ordering-violations)). The example's producer serializes
+its writers, so it never sees one.
+
+The output of steps 3 to 5:
+
+```text
+Step 3: billing starts again after the stop
+[CONSUMER] billing starts again in the same group 'billing': Kafka resumes each partition from the offset the group committed
+[CONSUMER] that offset is before the last record applied, so Kafka delivers that record again
+  [TANDEM INBOX]  order-4  ce_id=8   OrderPaid  DUPLICATE
+[CONSUMER] balances: {alice=70, bob=75} (unchanged)
+
+Step 4: billing reads the whole topic again from the start
+[CONSUMER] a new consumer takes the partitions without joining the group 'billing' and seeks to the beginning,
+[CONSUMER] not to the group's committed offsets as in step 3: every record comes back
+  [TANDEM INBOX]  order-2  ce_id=2   OrderPlaced DUPLICATE
+  ... every record DUPLICATE ...
+[CONSUMER] balances: {alice=70, bob=75} (unchanged)
+
+Step 5: for contrast, the same re read without the inbox
+  [CONSUMER]      order-2  ce_id=2   OrderPlaced HANDLED AGAIN
+  [CONSUMER]      order-3  ce_id=4   OrderPlaced HANDLED AGAIN
+  [CONSUMER]      order-2  ce_id=5   OrderPaid  ADDED AGAIN
+  ... every record handled again, every OrderPaid added again ...
+[CONSUMER] balances without the inbox: {alice=140, bob=150} (doubled)
+```
+
+Each line is tagged with who owns it: `[PRODUCER]` and `[CONSUMER]` are the applications' code, `[TANDEM]`
+and `[TANDEM INBOX]` the libraries (configured and started, never called inside), `[DEMO-ONLY]` the
+containers and the narration.
+
+## 7. Next
+
+- [Prerequisites](prerequisites.md): the conditions on the producer and the consumer, with a checklist.
+- [The Handler Contract](handler-contract.md): what the effect in `credit` may and may not do.
+- The README of the example, `examples/tandem-inbox-sample/README.md`: what is inside and how to run its
+  tests.

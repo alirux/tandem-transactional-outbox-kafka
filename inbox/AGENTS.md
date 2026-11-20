@@ -14,12 +14,14 @@ mark on `ce_id`. Design: [docs/HLD.md](docs/HLD.md).
   dependency-free core, design docs before code, additive-only evolution of every contract (DB schema
   included), tolerant readers, and its Javadoc rules (section "Javadoc" there).
 - An increment is done only with its LLD, tests, Javadoc, user guide chapter and, when it touches the
-  path of an event, a benchmark scenario (docs/HLD.md §6).
+  path of an event, a benchmark scenario, and when it adds an integration tier (Spring, RabbitMQ,
+  Quarkus), its example under `examples/` (docs/HLD.md §6, docs/HLD-examples.md).
 
 ## Build
 
 - Gradle Kotlin DSL, Java 17 toolchain, JUnit + AssertJ, Testcontainers for integration tests.
-- Modules live under `libs/` with flat project paths; root package `com.codingful.tandem.inbox.<module>`.
+- Modules live under `libs/` (published) and `examples/` (not published) with flat project paths; root
+  package `com.codingful.tandem.inbox.<module>`.
 - Every module has a `README.md` in its folder: what it is, artifact and dependencies, what is inside
   (main types), how it is used (short, with links to the guide and its LLD), how to run its tests. A new
   module gets one in the same increment, and a change to a module's public types or dependencies
@@ -44,6 +46,11 @@ move it to an `AGENTS.md` in that module's folder.
 - `tandem-inbox-kafka`: production code never uses Tandem's classes. Its tests produce events with a
   released Tandem from Maven Central, never with `../tandem` as a project or a local snapshot.
 - `tandem-inbox-test`: test support only. No production module depends on it outside test scope.
+- `examples/*` (`tandem-inbox-sample*`): not published, out of the BOM and of the libraries' publishing
+  and javadoc conventions. The only place where Tandem's classes are used outside tests, always a
+  released Tandem from Maven Central (catalog `tandem`), never `../tandem`. The consumer side package
+  (`...sample.billing`) imports no `com.codingful.tandem.*` class outside `com.codingful.tandem.inbox`;
+  a test of the module checks it. Every example keeps the story of docs/HLD-examples.md §3.
 
 ## Writing style
 

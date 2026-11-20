@@ -35,7 +35,9 @@ README's claim, "an inbox that stores no messages", and of the price it states.
 ## 3. End to end with Tandem
 
 A producer writes with Tandem's outbox, Tandem's relay publishes, a consumer with Tandem Inbox applies.
-Tandem is a released artifact from Maven Central, never its repository.
+Tandem is a released artifact from Maven Central, never its repository. The harness lives in this
+repository, as the examples do, and uses their story (orders and billing,
+[HLD-examples §3](HLD-examples.md#3-the-story)) under load.
 
 | Scenario | Measures |
 |---|---|
@@ -57,5 +59,3 @@ the parallel per aggregate mode against inline under a slow handler (increment 6
 ## 5. Open questions
 
 - The reference host: the same as Tandem's, so that the two sets of numbers compare.
-- Whether the end to end harness belongs here or, later, in a repository of examples shared with
-  Tandem.

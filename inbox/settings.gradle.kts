@@ -20,6 +20,10 @@ val modulesByDirectory = mapOf(
         "tandem-inbox-kafka",
         "tandem-inbox-test",
     ),
+    // Runnable examples: not published (docs/HLD-examples.md).
+    "examples" to listOf(
+        "tandem-inbox-sample",
+    ),
 )
 
 modulesByDirectory.forEach { (directory, modules) ->

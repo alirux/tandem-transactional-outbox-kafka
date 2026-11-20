@@ -11,7 +11,14 @@ val junitJupiter = libs.junit.jupiter
 val assertjCore = libs.assertj.core
 val junitLauncher = libs.junit.platform.launcher
 
+// Modules that are applications, not libraries: not published, out of the BOM. They keep the Java
+// toolchain, the test/integrationTest split and `check`, but build no sources or javadoc jar and
+// run no javadoc (as Tandem's `unpublishedModules`, docs/HLD-examples.md section 1).
+val unpublishedModules = setOf("tandem-inbox-sample")
+
 subprojects {
+    val published = name !in unpublishedModules
+
     // Every module is a Java library on a Java 17 toolchain with JUnit + AssertJ, like Tandem.
     apply(plugin = "java-library")
 
@@ -20,8 +27,10 @@ subprojects {
             languageVersion.set(JavaLanguageVersion.of(17))
         }
         // Sources and javadoc jars, required by Maven Central; `check` also runs javadoc.
-        withSourcesJar()
-        withJavadocJar()
+        if (published) {
+            withSourcesJar()
+            withJavadocJar()
+        }
     }
 
     tasks.withType<JavaCompile>().configureEach {
@@ -65,5 +74,10 @@ subprojects {
         inputs.property("postgresImage", postgresImage.orElse("default"))
         postgresImage.orNull?.let { systemProperty("tandem.inbox.test.postgres.image", it) }
     }
-    tasks.named("check") { dependsOn(integrationTest, tasks.named("javadoc")) }
+    tasks.named("check") {
+        dependsOn(integrationTest)
+        if (published) {
+            dependsOn(tasks.named("javadoc"))
+        }
+    }
 }
