@@ -1,17 +1,9 @@
 package com.codingful.tandem.inbox.sample.billing;
 
-import com.codingful.tandem.inbox.core.InboxEvent;
-import com.codingful.tandem.inbox.core.MarkInbox;
 import com.codingful.tandem.inbox.core.Outcome;
-import com.codingful.tandem.inbox.core.envelope.CloudEventsReader;
-import com.codingful.tandem.inbox.core.port.EnvelopeReader;
-import com.codingful.tandem.inbox.core.port.Inbox;
-import com.codingful.tandem.inbox.jdbc.JdbcMarkStore;
 import com.codingful.tandem.inbox.jdbc.JdbcTransactions;
-import com.codingful.tandem.inbox.kafka.KafkaDelivery;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -21,8 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Consumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -34,21 +24,13 @@ import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 
 /**
- * <b>[CONSUMER]</b> The billing service: it reads the order events from Kafka and adds each paid order's
- * amount to its customer's balance, in its own database.
+ * <b>[CONSUMER]</b> The billing service around its handler: the Kafka poll loop, the offset commits,
+ * and what the story needs to show (the replays, the contrast without the inbox, the balances).
  *
- * <p>Nothing here imports a Tandem class. Billing knows Kafka, JDBC and Tandem Inbox, as a service of
- * another team would: it never sees how the events were written. A test of the module checks the imports.
- *
- * <p>The effect is not idempotent on purpose: it adds to the balance, so an event applied twice would show
- * as a wrong balance. What keeps it right is the inbox, one call in {@link #applyWithInbox}:
- *
- * <pre>{@code
- * transactions.call(connection -> inbox.apply(event, () -> credit(connection, "balance", record)));
- * }</pre>
- *
- * <p>The poll loop is the application's, as in the user guide's Getting Started: one transaction per
- * record, the offsets committed after the transactions, a failed record retried in place.
+ * <p>This is plain Kafka client code. The use of Tandem Inbox is all in {@link BalanceHandler}; the
+ * loop only calls {@link BalanceHandler#handle} once per record, as in the user guide's Getting Started:
+ * one transaction per record, the offsets committed after the transactions, a failed record retried in
+ * place.
  */
 public final class BillingService {
 
@@ -62,15 +44,12 @@ public final class BillingService {
 
     private static final String GROUP = "billing";
     private static final Duration DEADLINE = Duration.ofSeconds(60);
-    private static final Pattern CUSTOMER = Pattern.compile("\"customer\"\\s*:\\s*\"([^\"]+)\"");
-    private static final Pattern AMOUNT = Pattern.compile("\"amount\"\\s*:\\s*(\\d+)");
 
     private final String bootstrapServers;
     private final String topic;
     private final Consumer<Observed> observer;
-    private final JdbcTransactions transactions;
-    private final Inbox inbox;
-    private final EnvelopeReader reader = new CloudEventsReader();
+    private final BalanceHandler handler;
+    private final JdbcTransactions transactions;   // for the demo's own queries, not for the inbox
 
     /**
      * @param dataSource       the billing database, where the balances and the marks are
@@ -82,9 +61,8 @@ public final class BillingService {
         this.bootstrapServers = bootstrapServers;
         this.topic = topic;
         this.observer = observer;
+        this.handler = new BalanceHandler(dataSource);
         this.transactions = new JdbcTransactions(dataSource);
-        // The consumer name "billing" owns the marks: choose it once, renaming it starts over.
-        this.inbox = MarkInbox.builder("billing", new JdbcMarkStore(transactions), transactions).build();
     }
 
     /**
@@ -256,45 +234,22 @@ public final class BillingService {
         return assigned.stream().allMatch(partition -> consumer.position(partition) >= ends.get(partition));
     }
 
-    // ------------------------------------------------------------------ the effect
+    // ------------------------------------------------------------------ with and without the inbox
 
-    /** The handler of the example, with the inbox: the effect is applied once per event. */
+    /** The handler with the inbox: see {@link BalanceHandler}. */
     private Outcome applyWithInbox(ConsumerRecord<String, byte[]> record) throws Exception {
-        InboxEvent event = reader.read(KafkaDelivery.of(record));
-        Outcome outcome = transactions.call(connection ->
-                inbox.apply(event, () -> credit(connection, "balance", record)));
-        observer.accept(new Observed(true, event.aggregateId(), event.id(), type(record), outcome.name()));
+        Outcome outcome = handler.handle(record);
+        observer.accept(new Observed(true, record.key(), ceId(record), type(record), outcome.name()));
         return outcome;
     }
 
     /** The same effect without the inbox, for the contrast of step 5. */
     private Outcome applyWithoutInbox(ConsumerRecord<String, byte[]> record) throws Exception {
-        transactions.run(connection -> credit(connection, "balance_contrast", record));
+        transactions.run(connection -> BalanceHandler.credit(connection, "balance_contrast", record));
         // Only an OrderPaid moves money; an OrderPlaced is handled again but adds nothing.
-        String what = type(record).endsWith("OrderPaid") ? "ADDED AGAIN" : "HANDLED AGAIN";
+        String what = BalanceHandler.isPaid(record) ? "ADDED AGAIN" : "HANDLED AGAIN";
         observer.accept(new Observed(false, record.key(), ceId(record), type(record), what));
         return Outcome.APPLIED;
-    }
-
-    /** Adds the amount of a paid order to its customer's balance. Not idempotent. */
-    private static void credit(Connection connection, String table, ConsumerRecord<String, byte[]> record)
-            throws SQLException {
-        if (!type(record).endsWith("OrderPaid")) {
-            return;   // an OrderPlaced event moves no money
-        }
-        String payload = new String(record.value(), StandardCharsets.UTF_8);
-        Matcher customer = CUSTOMER.matcher(payload);
-        Matcher amount = AMOUNT.matcher(payload);
-        if (!customer.find() || !amount.find()) {
-            throw new IllegalStateException("not an OrderPaid payload: " + payload);
-        }
-        try (PreparedStatement statement = connection.prepareStatement(
-                "INSERT INTO " + table + " (customer, amount) VALUES (?, ?)"
-                        + " ON CONFLICT (customer) DO UPDATE SET amount = " + table + ".amount + EXCLUDED.amount")) {
-            statement.setString(1, customer.group(1));
-            statement.setLong(2, Long.parseLong(amount.group(1)));
-            statement.executeUpdate();
-        }
     }
 
     private Map<String, Long> read(String table) throws SQLException {

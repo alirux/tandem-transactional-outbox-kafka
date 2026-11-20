@@ -86,13 +86,26 @@ the aggregate, so the events of one order stay on one partition, in order.
 
 The billing service is the plain Java consumer of [Getting Started](getting-started.md): the schema of
 Tandem Inbox in its own database, a `MarkInbox` named `billing`, and a poll loop. Its whole use of the
-library is one call per record, in a transaction:
+library is in one class, `billing.BalanceHandler`, in two pieces.
+
+**Setup, once:**
+
+```java
+transactions = new JdbcTransactions(dataSource);
+reader = new CloudEventsReader();
+inbox = MarkInbox.builder("billing", new JdbcMarkStore(transactions), transactions).build();
+```
+
+**One call per record, in a transaction:**
 
 ```java
 InboxEvent event = reader.read(KafkaDelivery.of(record));
-Outcome outcome = transactions.call(connection ->
+return transactions.call(connection ->
         inbox.apply(event, () -> credit(connection, "balance", record)));
 ```
+
+Everything else in the billing package (`BillingService`: the poll loop, the offset commits, the
+narration) is plain Kafka client code.
 
 `credit` adds the amount of an `OrderPaid` to the customer's balance, through the connection of the
 transaction. The mark is written in that transaction too, so the balance and the mark commit or fail
@@ -169,6 +182,6 @@ containers and the narration.
 ## 7. Next
 
 - [Prerequisites](prerequisites.md): the conditions on the producer and the consumer, with a checklist.
-- [The Handler Contract](handler-contract.md): what the effect in `credit` may and may not do.
+- [The Handler Contract](handler-contract.md): what the effect in `BalanceHandler.credit` may and may not do.
 - The README of the example, `examples/tandem-inbox-sample/README.md`: what is inside and how to run its
   tests.
