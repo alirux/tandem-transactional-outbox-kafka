@@ -70,6 +70,25 @@ public final class JdbcMarkStore implements MarkStore {
         }
     }
 
+    /**
+     * Runs the schema check of the first use now, on the connection of the transaction current on the
+     * calling thread, so an application can fail at startup instead of at its first record (HLD-data-model
+     * §4). Idempotent: once the schema is accepted, later calls (and the first use) do not touch the database.
+     *
+     * @throws IllegalStateException when the schema is missing or older than this release needs
+     * @throws MarkStoreException    when the database cannot be reached
+     */
+    public void checkSchema() {
+        try {
+            connections.withConnection(connection -> {
+                checkSchema(connection);
+                return null;
+            });
+        } catch (SQLException e) {
+            throw new MarkStoreException("schema check failed: the database could not be read", e);
+        }
+    }
+
     @Override
     public Optional<Mark> find(String consumer, MarkKey key) {
         Objects.requireNonNull(consumer, "consumer");

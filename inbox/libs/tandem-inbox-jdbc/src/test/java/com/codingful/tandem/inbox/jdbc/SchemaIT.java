@@ -62,6 +62,39 @@ class SchemaIT extends AbstractPostgresIT {
         }
     }
 
+    @Test
+    void checkSchemaAcceptsTheBaselineAndIsIdempotent() throws Exception {
+        try (Connection connection = begin()) {
+            JdbcMarkStore store = new JdbcMarkStore(new FixedConnection(connection));
+
+            store.checkSchema();
+            store.checkSchema();
+            connection.rollback();
+        }
+    }
+
+    @Test
+    void checkSchemaFailsOnADatabaseWithoutTheTablesAndOnAnOlderVersion() throws Exception {
+        execute("CREATE SCHEMA IF NOT EXISTS empty_two");
+        try (Connection connection = connect()) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("SET search_path TO empty_two");
+            }
+            assertThatThrownBy(() -> new JdbcMarkStore(new FixedConnection(connection)).checkSchema())
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("schema");
+        }
+        try (Connection connection = begin()) {
+            try (Statement statement = connection.createStatement()) {
+                statement.executeUpdate("UPDATE tandem_inbox_meta SET value = '0' WHERE key = 'schema_version'");
+            }
+            assertThatThrownBy(() -> new JdbcMarkStore(new FixedConnection(connection)).checkSchema())
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("version 0");
+            connection.rollback();
+        }
+    }
+
     private static InboxEvent event() {
         return InboxEvent.of("s", 1, "a", "t", new Position(0, 1));
     }
