@@ -32,15 +32,17 @@ consumer. Read them before you go live.
 | Page | Question it answers |
 |---|---|
 | [Getting Started](getting-started.md) | What do I add to a plain Java Kafka consumer, in what order? |
+| [Getting Started with Spring](getting-started-spring.md) | What do I add to a Spring Boot Kafka listener, as an annotation or as a call? |
 | [Tandem and Tandem Inbox Together](with-tandem.md) | How do the producer and the consumer fit, on a runnable example, and what happens at each failure? |
 | [Prerequisites](prerequisites.md) | What must be true on the producer and on the consumer for the mark to be sound? |
 | [The Handler Contract](handler-contract.md) | What may my handler do, and what stays my job? |
 | [Errors and Poison Events](errors.md) | What happens when something fails, and what do I watch? |
-| [Testing](testing.md) | How do I test a handler, an adapter or an envelope reader? |
+| [Testing](testing.md) | How do I test a handler, an adapter or an envelope reader, and prove a handler survives redelivery? |
+| [Configuration Reference](configuration.md) | Which `tandem.inbox` properties exist on Spring Boot, and what are their defaults? |
 
-This is the first increment: plain Java, PostgreSQL, Kafka and the CloudEvents envelope Tandem
-publishes. Spring, Quarkus, RabbitMQ, operator tools and metrics adapters come later and will get
-their own pages.
+This covers plain Java and Spring Boot on Kafka, with PostgreSQL and the CloudEvents envelope Tandem
+publishes. Quarkus, RabbitMQ, operator tools and metrics adapters come later and will get their own
+pages.
 
 !!! note "Nothing is published yet"
     No release of Tandem Inbox is on Maven Central at the time of writing. The coordinates in this

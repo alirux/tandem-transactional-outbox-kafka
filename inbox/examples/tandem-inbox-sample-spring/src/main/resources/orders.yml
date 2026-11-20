@@ -1,0 +1,21 @@
+# The configuration of the orders service: Tandem's producer and relay, and nothing else.
+spring:
+  main:
+    banner-mode: "off"
+  autoconfigure:
+    # [DEMO-ONLY] Both services share a classpath here; two deployments would each have only their
+    # own libraries, and no exclusion.
+    exclude:
+      - com.codingful.tandem.inbox.spring.TandemInboxAutoConfiguration
+      - com.codingful.tandem.inbox.spring.kafka.TandemInboxKafkaAutoConfiguration
+      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+
+tandem:
+  kafka:
+    # ce_source of every event: the producer's identity, part of the mark's key on the consumer side.
+    source: /orders
+  relay:
+    poll-interval: 50ms
+    workers-per-instance: 2
+# The database (spring.datasource.*) and the Kafka servers (tandem.kafka.producer[bootstrap.servers])
+# come from the containers [DEMO-ONLY]; a real service sets them here.

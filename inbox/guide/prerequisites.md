@@ -64,6 +64,8 @@ first, and the failed one then falls below the mark and is discarded.
 
 The loop in [Getting Started](getting-started.md#6-the-poll-loop) retries in place. If you use a
 framework that has non-blocking retries or a dead letter publisher, turn them off for these listeners.
+On Spring Kafka the default error handler of Tandem Inbox does this, and `@RetryableTopic` is refused at
+startup: see [Errors](errors.md#9-spring-kafka).
 
 A record that can never succeed (a poison event) is a decision for a person, not a loop. See
 [Errors and Poison Events](errors.md).

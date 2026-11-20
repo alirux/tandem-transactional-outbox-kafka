@@ -32,6 +32,9 @@ aggregate.
 A failure that happens after the handler returned (a deferred constraint at commit, a connection lost)
 is a failed attempt too. It is counted once and the record is retried the same way.
 
+On Spring the container and its error handler play the part of the loop: the transaction rolls back and
+the record is retried in place, as [section 9](#9-spring-kafka) describes.
+
 ## 2. An unreadable record
 
 When the envelope reader cannot read a record (a missing `ce_id`, `ce_source` or `ce_subject`, an id
@@ -135,7 +138,8 @@ Limits, so you do not rely on it more than it can give:
 - A record with no position (not read from a partition of a Kafka topic) is not remembered.
 
 The usual cause is a framework default that skips on failure after a few attempts. Check the error
-handling of any framework you put around the consumer.
+handling of any framework you put around the consumer. Spring Kafka's own default is exactly that, and
+[section 9](#9-spring-kafka) shows how the detection reports it.
 
 ## 7. Logs
 
@@ -173,6 +177,51 @@ default is a no-op that costs nothing. Pass your own with `.metrics(...)`:
 `applied` and the latencies are recorded when the transaction commits, not when the handler returns.
 `isEnabled()` lets the core skip the timing work when nothing listens.
 
-Adapters for Micrometer and OpenTelemetry come with a later increment. In tests, use `RecordingMetrics`
+On Spring, a bean of type `InboxMetrics` is the one used. Adapters for Micrometer and OpenTelemetry come
+with a later increment. In tests, use `RecordingMetrics`
 (see [Testing](testing.md#2-metrics-in-tests)). Consumer lag is Kafka's own metric; this library does not
 repeat it.
+
+## 9. Spring Kafka
+
+What changes when Spring's listener container owns the loop ([Getting Started with
+Spring](getting-started-spring.md)). Everything above still holds; the container and its error handler
+do what your loop does there.
+
+**The default error handler retries without limit.** Unless the application defines a
+`CommonErrorHandler`, Tandem Inbox provides one that retries the failed record in place, forever, with
+exponential back off (`tandem.inbox.retry.initial-interval`, `multiplier`, `max-interval`; 1 second,
+doubled, up to 1 minute). Every exception is retried, an unreadable record included, so a record that
+always fails keeps its partition stopped and its lag grows: the behaviour of
+[section 1](#1-handler-failures) and [section 2](#2-an-unreadable-record), and still a person's
+decision to end. Keep the maximum interval below the consumer's `max.poll.interval.ms`.
+
+**Spring Kafka's own handler skips.** Its `DefaultErrorHandler`, which Spring Kafka uses when you give it
+nothing else, makes 10 delivery attempts in all, with no pause, and then skips the record with a log line. If you define one (or a
+`DeadLetterPublishingRecoverer` that gives up on a record) and it skips, the record's effect is lost. The
+inbox detects it as described in [section 6](#6-unrecorded-skips): when the next record of that
+partition arrives and the mark of the skipped one never advanced, `unrecordedSkip` is called and a `WARN`
+is logged. Alert on it. To stop after a number of attempts, the skip must be a recorded decision of a
+person; the operator tools come with a later increment, and until then do not configure one that skips.
+
+**Checked exceptions roll back.** In the annotation tier the method's own exception is rethrown
+unchanged, checked ones included, after the transaction is marked rollback only. In the plain tier a
+checked exception comes out of `apply` wrapped in `InboxHandlerException`, unchecked, so `@Transactional`
+rolls back for it. No `rollbackFor` is needed in either.
+
+**Do not swallow the inbox's exception.** A listener that catches what `apply` threw and returns normally
+gets, at the commit, a `TransactionRolledBackException`: the transaction was already rollback only. The
+record is retried; it is never acknowledged with its effect undone.
+
+**Dead letter records.** A record that Spring's `DeadLetterPublishingRecoverer` (or a retry topic)
+published carries the `kafka_dlt-original-topic` header. `SpringKafkaDelivery` reads it under the stream
+of that **origin topic** and without a position, so a record re-driven from a dead letter topic is
+compared with the marks of the topic it came from. If the aggregate has moved on, it falls below the mark
+and is discarded or reported, never applied out of order. Listen to a dead letter topic with the same
+listener methods, and the same consumer name.
+
+**Retry topics are refused.** `@RetryableTopic` on a `@TransactionalInbox` listener fails the startup:
+a retried record arrives after the later events of its aggregate were applied on the main topic, so it
+could only come back below the mark. Retry blocking, in place, which is what the default handler does.
+Retry topics configured by a `RetryTopicConfiguration` bean are not detected at startup; their records
+are reported as ordering violations.
