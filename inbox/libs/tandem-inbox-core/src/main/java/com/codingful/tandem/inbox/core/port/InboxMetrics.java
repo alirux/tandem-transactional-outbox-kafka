@@ -1,0 +1,87 @@
+package com.codingful.tandem.inbox.core.port;
+
+import java.time.Duration;
+
+/**
+ * Metrics of the inbox (HLD-observability §1, LLD-core §3.6). The default is a no-op:
+ * {@link #isEnabled()} is {@code false} and the inbox then skips the timing work. The metric names are
+ * bound by the adapter. Every call carries the consumer name and {@code ce_source}, never the aggregate.
+ *
+ * <p><b>SPI:</b> the application or a third party implements this interface and Tandem Inbox calls it.
+ * A method added in a minor version is always {@code default}, so an existing implementation keeps
+ * working (HLD-api-stability §2).
+ */
+public interface InboxMetrics {
+
+    /** The no-op default. */
+    InboxMetrics NOOP = new InboxMetrics() {
+    };
+
+    /** @return {@code true} once a real adapter is wired */
+    default boolean isEnabled() {
+        return false;
+    }
+
+    /**
+     * An event applied, on commit.
+     *
+     * @param consumer the consumer name
+     * @param source   the producer
+     */
+    default void applied(String consumer, String source) {
+    }
+
+    /**
+     * An event discarded by the mark as a redelivery or a republish.
+     *
+     * @param consumer the consumer name
+     * @param source   the producer
+     */
+    default void duplicate(String consumer, String source) {
+    }
+
+    /**
+     * A probable ordering violation, under either policy.
+     *
+     * @param consumer the consumer name
+     * @param source   the producer
+     */
+    default void orderViolation(String consumer, String source) {
+    }
+
+    /**
+     * An attempt that failed, counted once.
+     *
+     * @param consumer       the consumer name
+     * @param source         the producer
+     * @param exceptionClass the fully qualified class of the exception, or {@code none} when the
+     *                       transaction ended without committing and no exception passed through the inbox
+     */
+    default void handlerFailed(String consumer, String source, String exceptionClass) {
+    }
+
+    /**
+     * A failed record that the framework passed over without the recorded skip.
+     *
+     * @param consumer the consumer name
+     * @param source   the producer of the skipped record
+     */
+    default void unrecordedSkip(String consumer, String source) {
+    }
+
+    /**
+     * @param consumer the consumer name
+     * @param source   the producer
+     * @param latency  from the start of {@code apply} to the commit
+     */
+    default void handleLatency(String consumer, String source, Duration latency) {
+    }
+
+    /**
+     * @param consumer the consumer name
+     * @param source   the producer
+     * @param latency  from the event's {@code ce_time} to the commit, across two clocks
+     */
+    default void endToEndLatency(String consumer, String source, Duration latency) {
+    }
+}

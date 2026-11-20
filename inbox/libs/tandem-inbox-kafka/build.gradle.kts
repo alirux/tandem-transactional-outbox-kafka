@@ -3,9 +3,17 @@ description = "Tandem Inbox Kafka adapter: reads Tandem's CloudEvents records an
 dependencies {
     api(project(":tandem-inbox-core"))
     api(libs.kafka.clients)
-    api(libs.slf4j.api)
 
+    testImplementation(project(":tandem-inbox-jdbc"))
+    testImplementation(project(":tandem-inbox-test"))
+    // Real Tandem events, produced by a released Tandem from Maven Central.
+    testImplementation(platform(libs.tandem.bom))
+    testImplementation(libs.tandem.jdbc)
+    testImplementation(libs.tandem.kafka)
+    // Tandem's own schema (tandem/schema/postgres/tandem-baseline.sql), applied next to the inbox schema.
+    testImplementation("com.codingful:tandem-test")
     testImplementation(platform(libs.testcontainers.bom))
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.testcontainers.kafka)
+    testRuntimeOnly(libs.postgresql)
 }

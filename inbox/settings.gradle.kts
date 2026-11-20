@@ -18,6 +18,7 @@ val modulesByDirectory = mapOf(
         "tandem-inbox-core",
         "tandem-inbox-jdbc",
         "tandem-inbox-kafka",
+        "tandem-inbox-test",
     ),
 )
 

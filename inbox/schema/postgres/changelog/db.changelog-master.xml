@@ -1,0 +1,26 @@
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+      Tandem Inbox: PostgreSQL schema changelog (LLD-jdbc section 7).
+
+      This changelog is the SOURCE OF TRUTH for the schema. The flat, ready-to-apply
+      ../tandem-inbox-baseline.sql is GENERATED from it (`./gradlew generateBaselineSql`) for
+      operators who do not run Liquibase; CI fails if the two drift apart, so never edit the
+      generated file by hand.
+
+      The library never runs migrations itself: Tandem Inbox ships this changelog, the application
+      applies it. Liquibase is a build-time tool here and is not a dependency of any published
+      module.
+
+      A changeset that has shipped is immutable, because a database's DATABASECHANGELOG already
+      records its checksum; a schema change appends a new file. These SQL files are also the Flyway
+      scripts an application copies into its own migrations, under its own version numbers.
+    -->
+
+    <include file="v1-baseline.sql" relativeToChangelogFile="true"/>
+
+</databaseChangeLog>

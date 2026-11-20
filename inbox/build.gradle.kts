@@ -19,8 +19,9 @@ subprojects {
         toolchain {
             languageVersion.set(JavaLanguageVersion.of(17))
         }
-        // The javadoc jar comes with publishing: javadoc refuses a module with no public class yet.
+        // Sources and javadoc jars, required by Maven Central; `check` also runs javadoc.
         withSourcesJar()
+        withJavadocJar()
     }
 
     tasks.withType<JavaCompile>().configureEach {
@@ -42,7 +43,27 @@ subprojects {
         "testRuntimeOnly"(junitLauncher)
     }
 
-    tasks.withType<Test>().configureEach {
-        useJUnitPlatform()
+    // `test` runs the Docker-free unit tests; `integrationTest` runs the @Tag("integration")
+    // Testcontainers tests, as in Tandem. `check` runs both; skip the integration tests locally with
+    // `./gradlew check -x integrationTest`.
+    tasks.named<Test>("test") {
+        useJUnitPlatform { excludeTags("integration") }
     }
+
+    val testSourceSet = the<SourceSetContainer>()["test"]
+    val integrationTest = tasks.register<Test>("integrationTest") {
+        description = "Runs @Tag(\"integration\") tests (require Docker)."
+        group = "verification"
+        testClassesDirs = testSourceSet.output.classesDirs
+        classpath = testSourceSet.runtimeClasspath
+        useJUnitPlatform { includeTags("integration") }
+        shouldRunAfter(tasks.named("test"))
+    }
+    // Another PostgreSQL major, for every test task: -Ptandem.inbox.test.postgres.image=postgres:18-alpine
+    tasks.withType<Test>().configureEach {
+        val postgresImage = providers.gradleProperty("tandem.inbox.test.postgres.image")
+        inputs.property("postgresImage", postgresImage.orElse("default"))
+        postgresImage.orNull?.let { systemProperty("tandem.inbox.test.postgres.image", it) }
+    }
+    tasks.named("check") { dependsOn(integrationTest, tasks.named("javadoc")) }
 }

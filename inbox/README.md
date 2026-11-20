@@ -17,32 +17,50 @@
 The consumer side of [Tandem](https://github.com/alirux/tandem-transactional-outbox-kafka): it turns Tandem's at-least-once
 delivery into an effect applied exactly once.
 
-**An inbox without the costs of an inbox.** The default mode does not store the messages it receives.
+**An inbox that stores no messages.** The default mode does not store the messages it receives.
 It keeps one number per aggregate: the highest `ce_id` applied, written in the same transaction as the
 handler's effect. A redelivered event has a `ce_id` that is not higher, and is discarded. The state
-grows with the number of aggregates, not of messages: no retention window, no cleanup, and a full
-re-read of the topic is safe.
+grows with the number of aggregates, not of messages: a redelivery is recognized however old it is,
+and a full re-read of the topic is safe.
+
+The price is one row per aggregate ever seen, which is never removed. It suits aggregates that
+receive many events; with short lived aggregates the rows can outgrow a table of processed messages
+that has a retention window.
 
 ## Modes
 
 | Mode | What it does | When |
 |---|---|---|
 | **Inline** (default) | Deduplicates with the high-water mark inside the transaction of the effect, then commits the Kafka offset. | You only need deduplication. |
+| **Parallel per aggregate** (later) | The same, with the aggregates of one partition processed in parallel. | A slow or failing event must not hold back the other aggregates of its partition. |
 | **Durable** (opt-in, later) | Stores each message in a table and commits the offset; a worker applies it in its own transaction. | You need per-aggregate blocking, retries with backoff, slow handlers or an operator console. |
 
-## Prerequisite
+## Prerequisites
 
-The high-water mark relies on `ce_id` growing within each aggregate, which holds only when the
-producer's writers are **serialized per aggregate** (Tandem's `lockedWrite()` or an explicit flush on
-the aggregate root). See [docs/HLD.md](docs/HLD.md).
+The high-water mark relies on `ce_id` growing within each aggregate, and on the events of an
+aggregate reaching one consumer at a time, in order. An event that arrives late is discarded and
+reported, not applied. That holds when:
+
+- the producer's writers are **serialized per aggregate** (Tandem's `lockedWrite()` or an explicit
+  flush on the aggregate root);
+- the producer's ids **never go back** (a restore of its database, or a failover that loses its last
+  transactions, needs an operator's action on the consumer);
+- the consumer is an ordinary Kafka consumer group, not a share group, and **partitions are added to
+  a topic only once its consumers have no lag**;
+- a failed event is **retried in place**, never moved to a retry topic.
+
+See [docs/HLD.md](docs/HLD.md).
 
 ## Modules
 
-| Module | Content |
+| Module | Role |
 |---|---|
-| `tandem-inbox-core` | The deduplication decision, the ports and the handler contract. JDK only. |
-| `tandem-inbox-jdbc` | The high-water mark store on PostgreSQL. |
-| `tandem-inbox-kafka` | The Kafka consumer loop: reads Tandem's CloudEvents records, commits offsets after the transaction. |
+| [`tandem-inbox-core`](libs/tandem-inbox-core/README.md) | The deduplication decision and the ports. |
+| [`tandem-inbox-jdbc`](libs/tandem-inbox-jdbc/README.md) | The store of the mark, on PostgreSQL. |
+| [`tandem-inbox-kafka`](libs/tandem-inbox-kafka/README.md) | The Kafka side. |
+| [`tandem-inbox-test`](libs/tandem-inbox-test/README.md) | Test support for applications and adapter authors. |
+
+Each module's README says what is inside it, its dependencies and how to run its tests.
 
 Tandem Inbox reads the message format Tandem publishes (CloudEvents headers on Kafka records). It does
 not depend on Tandem's classes, so it works with any Tandem release that keeps that format.
@@ -57,7 +75,8 @@ Requires JDK 17 or later (the toolchain is provisioned automatically).
 
 ## Status
 
-Early design. Nothing is published yet.
+Increment 1 (the plain tier on PostgreSQL) is implemented: see the user guide in [guide/](guide/index.md)
+and the design in [docs/](docs/HLD.md). Nothing is published yet.
 
 ## License
 
