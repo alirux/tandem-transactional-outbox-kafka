@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="540" viewBox="0 0 980 540" role="img" font-family="Helvetica,Arial,sans-serif">
+  <title>I3: throughput by duplicate ratio</title>
+  <desc>Drain throughput with 0, 10 and 100 percent duplicates and a full re-read, plain against guarded form of the conditional write, with the range over three runs.</desc>
+  <rect x="0" y="0" width="980" height="540" fill="#FFFFFF"/>
+  <text x="32.0" y="38.0" font-size="20" fill="#1B2430" text-anchor="start" font-weight="bold">What a duplicate costs (I3)</text>
+  <text x="32.0" y="60.0" font-size="13" fill="#5A6678" text-anchor="start">Throughput of a drain by share of duplicates; bars are the mean of 3 runs, whiskers the min to max</text>
+  <rect x="32.0" y="82.0" width="12.0" height="12.0" rx="2" fill="#0072B2"/>
+  <text x="50.0" y="92.0" font-size="12.5" fill="#1B2430" text-anchor="start">plain form (kept)</text>
+  <rect x="191.0" y="82.0" width="12.0" height="12.0" rx="2" fill="#CC79A7"/>
+  <text x="209.0" y="92.0" font-size="12.5" fill="#1B2430" text-anchor="start">guarded form</text>
+  <line x1="100.0" y1="410.0" x2="940.0" y2="410.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="414.0" font-size="11.5" fill="#5A6678" text-anchor="end">0</text>
+  <line x1="100.0" y1="352.0" x2="940.0" y2="352.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="356.0" font-size="11.5" fill="#5A6678" text-anchor="end">500</text>
+  <line x1="100.0" y1="294.0" x2="940.0" y2="294.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="298.0" font-size="11.5" fill="#5A6678" text-anchor="end">1,000</text>
+  <line x1="100.0" y1="236.0" x2="940.0" y2="236.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="240.0" font-size="11.5" fill="#5A6678" text-anchor="end">1,500</text>
+  <line x1="100.0" y1="178.0" x2="940.0" y2="178.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="182.0" font-size="11.5" fill="#5A6678" text-anchor="end">2,000</text>
+  <line x1="100.0" y1="120.0" x2="940.0" y2="120.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="124.0" font-size="11.5" fill="#5A6678" text-anchor="end">2,500</text>
+  <line x1="100.0" y1="410.0" x2="940.0" y2="410.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="42.0" y="265.0" font-size="12" fill="#5A6678" text-anchor="middle" transform="rotate(-90 42.0 265.0)">throughput, events per second</text>
+  <rect x="136.0" y="229.6" width="60.0" height="180.4" rx="0" fill="#0072B2"/>
+  <line x1="166.0" y1="235.1" x2="166.0" y2="223.4" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="161.0" y1="235.1" x2="171.0" y2="235.1" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="161.0" y1="223.4" x2="171.0" y2="223.4" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="166.0" y="215.4" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,555</text>
+  <rect x="214.0" y="242.5" width="60.0" height="167.5" rx="0" fill="#CC79A7"/>
+  <line x1="244.0" y1="257.6" x2="244.0" y2="234.8" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="239.0" y1="257.6" x2="249.0" y2="257.6" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="239.0" y1="234.8" x2="249.0" y2="234.8" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="244.0" y="226.8" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,444</text>
+  <text x="205.0" y="432.0" font-size="12.5" fill="#1B2430" text-anchor="middle">0% duplicates</text>
+  <rect x="346.0" y="230.9" width="60.0" height="179.1" rx="0" fill="#0072B2"/>
+  <line x1="376.0" y1="246.9" x2="376.0" y2="219.3" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="371.0" y1="246.9" x2="381.0" y2="246.9" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="371.0" y1="219.3" x2="381.0" y2="219.3" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="376.0" y="211.3" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,544</text>
+  <rect x="424.0" y="246.6" width="60.0" height="163.4" rx="0" fill="#CC79A7"/>
+  <line x1="454.0" y1="258.5" x2="454.0" y2="229.4" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="449.0" y1="258.5" x2="459.0" y2="258.5" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="449.0" y1="229.4" x2="459.0" y2="229.4" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="454.0" y="221.4" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,409</text>
+  <text x="415.0" y="432.0" font-size="12.5" fill="#1B2430" text-anchor="middle">10% duplicates</text>
+  <rect x="556.0" y="211.8" width="60.0" height="198.2" rx="0" fill="#0072B2"/>
+  <line x1="586.0" y1="222.2" x2="586.0" y2="203.2" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="581.0" y1="222.2" x2="591.0" y2="222.2" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="581.0" y1="203.2" x2="591.0" y2="203.2" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="586.0" y="195.2" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,709</text>
+  <rect x="634.0" y="204.9" width="60.0" height="205.1" rx="0" fill="#CC79A7"/>
+  <line x1="664.0" y1="206.0" x2="664.0" y2="203.9" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="659.0" y1="206.0" x2="669.0" y2="206.0" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="659.0" y1="203.9" x2="669.0" y2="203.9" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="664.0" y="195.9" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,768</text>
+  <text x="625.0" y="432.0" font-size="12.5" fill="#1B2430" text-anchor="middle">100% duplicates</text>
+  <rect x="766.0" y="169.5" width="60.0" height="240.5" rx="0" fill="#0072B2"/>
+  <line x1="796.0" y1="172.1" x2="796.0" y2="167.5" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="791.0" y1="172.1" x2="801.0" y2="172.1" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="791.0" y1="167.5" x2="801.0" y2="167.5" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="796.0" y="159.5" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">2,074</text>
+  <rect x="844.0" y="166.9" width="60.0" height="243.1" rx="0" fill="#CC79A7"/>
+  <line x1="874.0" y1="168.8" x2="874.0" y2="164.6" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="869.0" y1="168.8" x2="879.0" y2="168.8" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="869.0" y1="164.6" x2="879.0" y2="164.6" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="874.0" y="156.6" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">2,095</text>
+  <text x="835.0" y="432.0" font-size="12.5" fill="#1B2430" text-anchor="middle">100%, a second group re-reads</text>
+  <line x1="32.0" y1="490.0" x2="948.0" y2="490.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="32.0" y="510.0" font-size="11.5" fill="#5A6678" text-anchor="start">Source: docs/benchmark-results/2026-11-21-first-release/run1 to run3 (results.csv, scenario I3).</text>
+  <text x="32.0" y="526.0" font-size="11.5" fill="#5A6678" text-anchor="start">Host: laptop (Intel i7-8850H, Docker Desktop), not a reference host.</text>
+</svg>

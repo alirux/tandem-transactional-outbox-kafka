@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
@@ -47,6 +48,9 @@ public final class BenchmarkEnvironment implements AutoCloseable {
     private final KafkaContainer kafka;
     private HikariDataSource billing;
     private HikariDataSource orders;
+    private final Timeline timeline = new Timeline();
+    private ContainerCpu postgresCpu;
+    private ContainerCpu kafkaCpu;
 
     private BenchmarkEnvironment(int connections) {
         this.connections = connections;
@@ -66,6 +70,8 @@ public final class BenchmarkEnvironment implements AutoCloseable {
         try {
             environment.postgres.start();
             environment.kafka.start();
+            environment.postgresCpu = new ContainerCpu(environment.postgres.getContainerId());
+            environment.kafkaCpu = new ContainerCpu(environment.kafka.getContainerId());
             try (HikariDataSource admin = pool(environment.postgres, environment.postgres.getDatabaseName(), 2)) {
                 execute(admin, "CREATE DATABASE orders");
                 execute(admin, "CREATE DATABASE billing");
@@ -127,6 +133,50 @@ public final class BenchmarkEnvironment implements AutoCloseable {
     /** @return the bootstrap servers of the Kafka container */
     public String bootstrapServers() {
         return kafka.getBootstrapServers();
+    }
+
+    /** @return the labels and the counter of the time series ({@link Timeline}) */
+    public Timeline timeline() {
+        return timeline;
+    }
+
+    /**
+     * Marks an instant of the run: the harness's CPU and the records handled, to be resolved against the
+     * containers' counters by {@link #window}.
+     *
+     * @param events the records handled so far by what is measured
+     * @return the mark
+     */
+    public CpuUsage.Mark mark(long events) {
+        return new CpuUsage.Mark(System.nanoTime(), CpuUsage.processCpuNanos(), events);
+    }
+
+    /**
+     * The CPU between two marks. Waits up to a few seconds for the container statistics that follow the
+     * second one (they arrive every second).
+     *
+     * @param from the first mark
+     * @param to   the second mark
+     * @return what the harness, PostgreSQL and Kafka used between them
+     * @throws InterruptedException when interrupted
+     */
+    public CpuUsage.Window window(CpuUsage.Mark from, CpuUsage.Mark to) throws InterruptedException {
+        Duration wait = Duration.ofSeconds(5);
+        return CpuUsage.between(
+                new CpuUsage.Snapshot(from.wallNanos(), from.harnessNanos(), postgresCpu.usageAt(from.wallNanos(), wait),
+                        kafkaCpu.usageAt(from.wallNanos(), wait), from.events()),
+                new CpuUsage.Snapshot(to.wallNanos(), to.harnessNanos(), postgresCpu.usageAt(to.wallNanos(), wait),
+                        kafkaCpu.usageAt(to.wallNanos(), wait), to.events()));
+    }
+
+    /** @return the cores PostgreSQL used in the last second */
+    public double postgresCores() {
+        return postgresCpu.latestCores();
+    }
+
+    /** @return the cores Kafka used in the last second */
+    public double kafkaCores() {
+        return kafkaCpu.latestCores();
     }
 
     /** @return the id of the Kafka container, for {@code docker pause} */
@@ -242,6 +292,13 @@ public final class BenchmarkEnvironment implements AutoCloseable {
 
     @Override
     public void close() {
+        timeline.close();
+        if (postgresCpu != null) {
+            postgresCpu.close();
+        }
+        if (kafkaCpu != null) {
+            kafkaCpu.close();
+        }
         if (billing != null) {
             billing.close();
         }

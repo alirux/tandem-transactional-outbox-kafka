@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="540" viewBox="0 0 980 540" role="img" font-family="Helvetica,Arial,sans-serif">
+  <title>I4: the mark table by number of marks</title>
+  <desc>Size of the mark table and its index in MiB and the 99th percentile service time, by number of pre-seeded marks from ten thousand to ten million.</desc>
+  <rect x="0" y="0" width="980" height="540" fill="#FFFFFF"/>
+  <text x="32.0" y="38.0" font-size="20" fill="#1B2430" text-anchor="start" font-weight="bold">The growth of the marks (I4)</text>
+  <text x="32.0" y="60.0" font-size="13" fill="#5A6678" text-anchor="start">Mark table pre-seeded to N rows, then a drain over it (one run); the x axis is logarithmic</text>
+  <rect x="32.0" y="82.0" width="12.0" height="12.0" rx="2" fill="#0072B2"/>
+  <text x="50.0" y="92.0" font-size="12.5" fill="#1B2430" text-anchor="start">table</text>
+  <rect x="107.0" y="82.0" width="12.0" height="12.0" rx="2" fill="#56B4E9"/>
+  <text x="125.0" y="92.0" font-size="12.5" fill="#1B2430" text-anchor="start">index</text>
+  <line x1="100.0" y1="410.0" x2="440.0" y2="410.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="414.0" font-size="11.5" fill="#5A6678" text-anchor="end">0</text>
+  <line x1="100.0" y1="313.3" x2="440.0" y2="313.3" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="317.3" font-size="11.5" fill="#5A6678" text-anchor="end">1,000</text>
+  <line x1="100.0" y1="216.7" x2="440.0" y2="216.7" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="220.7" font-size="11.5" fill="#5A6678" text-anchor="end">2,000</text>
+  <line x1="100.0" y1="120.0" x2="440.0" y2="120.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="124.0" font-size="11.5" fill="#5A6678" text-anchor="end">3,000</text>
+  <line x1="100.0" y1="410.0" x2="440.0" y2="410.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="42.0" y="265.0" font-size="12" fill="#5A6678" text-anchor="middle" transform="rotate(-90 42.0 265.0)">table and index size, MiB</text>
+  <rect x="108.0" y="409.9" width="44.0" height="0.1" rx="0" fill="#0072B2"/>
+  <rect x="108.0" y="409.8" width="44.0" height="0.1" rx="0" fill="#56B4E9"/>
+  <text x="130.0" y="401.8" font-size="11.5" fill="#1B2430" text-anchor="middle" font-weight="bold">2.0</text>
+  <text x="130.0" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">10k</text>
+  <rect x="201.3" y="408.5" width="44.0" height="1.5" rx="0" fill="#0072B2"/>
+  <rect x="201.3" y="407.5" width="44.0" height="1.0" rx="0" fill="#56B4E9"/>
+  <text x="223.3" y="399.5" font-size="11.5" fill="#1B2430" text-anchor="middle" font-weight="bold">25.7</text>
+  <text x="223.3" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">100k</text>
+  <rect x="294.7" y="397.0" width="44.0" height="13.0" rx="0" fill="#0072B2"/>
+  <rect x="294.7" y="387.5" width="44.0" height="9.5" rx="0" fill="#56B4E9"/>
+  <text x="316.7" y="379.5" font-size="11.5" fill="#1B2430" text-anchor="middle" font-weight="bold">233</text>
+  <text x="316.7" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">1M</text>
+  <rect x="388.0" y="285.3" width="44.0" height="124.7" rx="0" fill="#0072B2"/>
+  <rect x="388.0" y="188.9" width="44.0" height="96.4" rx="0" fill="#56B4E9"/>
+  <text x="410.0" y="180.9" font-size="11.5" fill="#1B2430" text-anchor="middle" font-weight="bold">2,287</text>
+  <text x="410.0" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">10M</text>
+  <text x="270.0" y="454.0" font-size="12" fill="#5A6678" text-anchor="middle">marks in the table (log scale)</text>
+  <line x1="570.0" y1="410.0" x2="930.0" y2="410.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="562.0" y="414.0" font-size="11.5" fill="#5A6678" text-anchor="end">0</text>
+  <line x1="570.0" y1="352.0" x2="930.0" y2="352.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="562.0" y="356.0" font-size="11.5" fill="#5A6678" text-anchor="end">1</text>
+  <line x1="570.0" y1="294.0" x2="930.0" y2="294.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="562.0" y="298.0" font-size="11.5" fill="#5A6678" text-anchor="end">2</text>
+  <line x1="570.0" y1="236.0" x2="930.0" y2="236.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="562.0" y="240.0" font-size="11.5" fill="#5A6678" text-anchor="end">3</text>
+  <line x1="570.0" y1="178.0" x2="930.0" y2="178.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="562.0" y="182.0" font-size="11.5" fill="#5A6678" text-anchor="end">4</text>
+  <line x1="570.0" y1="120.0" x2="930.0" y2="120.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="562.0" y="124.0" font-size="11.5" fill="#5A6678" text-anchor="end">5</text>
+  <line x1="570.0" y1="410.0" x2="930.0" y2="410.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="512.0" y="265.0" font-size="12" fill="#5A6678" text-anchor="middle" transform="rotate(-90 512.0 265.0)">service time of one record, ms</text>
+  <polyline points="600.0,215.6 700.0,219.2 800.0,210.7 900.0,169.4" fill="none" stroke="#D55E00" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="600.0" cy="215.6" r="4.5" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="600.0" y="204.6" font-size="11.5" fill="#D55E00" text-anchor="middle" font-weight="bold">3.35</text>
+  <circle cx="700.0" cy="219.2" r="4.5" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="700.0" y="208.2" font-size="11.5" fill="#D55E00" text-anchor="middle" font-weight="bold">3.29</text>
+  <circle cx="800.0" cy="210.7" r="4.5" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="800.0" y="199.7" font-size="11.5" fill="#D55E00" text-anchor="middle" font-weight="bold">3.44</text>
+  <circle cx="900.0" cy="169.4" r="4.5" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="900.0" y="158.4" font-size="11.5" fill="#D55E00" text-anchor="middle" font-weight="bold">4.15</text>
+  <polyline points="600.0,267.4 700.0,271.6 800.0,269.4 900.0,274.9" fill="none" stroke="#009E73" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="600.0" cy="267.4" r="4.5" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="600.0" y="256.4" font-size="11.5" fill="#009E73" text-anchor="middle" font-weight="bold">2.46</text>
+  <circle cx="700.0" cy="271.6" r="4.5" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="700.0" y="260.6" font-size="11.5" fill="#009E73" text-anchor="middle" font-weight="bold">2.39</text>
+  <circle cx="800.0" cy="269.4" r="4.5" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="800.0" y="258.4" font-size="11.5" fill="#009E73" text-anchor="middle" font-weight="bold">2.42</text>
+  <circle cx="900.0" cy="274.9" r="4.5" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="900.0" y="263.9" font-size="11.5" fill="#009E73" text-anchor="middle" font-weight="bold">2.33</text>
+  <text x="600.0" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">10k</text>
+  <text x="700.0" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">100k</text>
+  <text x="800.0" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">1M</text>
+  <text x="900.0" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">10M</text>
+  <rect x="570.0" y="98.0" width="12.0" height="12.0" rx="2" fill="#D55E00"/>
+  <text x="588.0" y="108.0" font-size="12.5" fill="#1B2430" text-anchor="start">p99</text>
+  <rect x="631.0" y="98.0" width="12.0" height="12.0" rx="2" fill="#009E73"/>
+  <text x="649.0" y="108.0" font-size="12.5" fill="#1B2430" text-anchor="start">p50</text>
+  <text x="750.0" y="454.0" font-size="12" fill="#5A6678" text-anchor="middle">marks in the table (log scale)</text>
+  <line x1="32.0" y1="490.0" x2="948.0" y2="490.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="32.0" y="510.0" font-size="11.5" fill="#5A6678" text-anchor="start">Source: docs/benchmark-results/2026-11-21-first-release/run1 (results.csv, scenario I4); one run.</text>
+  <text x="32.0" y="526.0" font-size="11.5" fill="#5A6678" text-anchor="start">Host: laptop (Intel i7-8850H, Docker Desktop), not a reference host.</text>
+</svg>

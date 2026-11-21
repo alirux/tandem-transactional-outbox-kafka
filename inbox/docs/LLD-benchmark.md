@@ -65,6 +65,16 @@ its results kept as rules (§7). The other half of increment 5: [LLD-release](LL
   `build/benchmark/<timestamp>/`): `scenario,variant,metric,value,unit`. Runs that back a published number
   are copied to `docs/benchmark-results/<date>-<topic>/` with the log, the CSV and a README stating the
   host and the command.
+- **CPU rows**: every drain and `E1` adds, over its measured window (warm up excluded), `cpu.harness`,
+  `cpu.postgres`, `cpu.kafka` in core seconds (`core-s`), the same per thousand events
+  (`cpu.<x>.per_1k`, milliseconds of CPU per 1000 events, unit `ms/1k events`), `cpu.total.per_1k`, and
+  the window it was measured over (`cpu.window`, `cpu.events`). The harness is the JVM's
+  `getProcessCpuTime`; the two containers are read from the Docker API (`statsCmd` stream of
+  Testcontainers' `DockerClient`, `cpuStats.cpuUsage.totalUsage`), interpolated at the instants of the
+  window, so the window is that of the records and not of a call.
+- **`timeseries.csv`**: besides `results.csv`, a sampler writes one line per second for the whole run:
+  `elapsed_s,scenario,variant,harness_cpu_cores,postgres_cpu_cores,kafka_cpu_cores,records_done`. The
+  scenarios only label it; it feeds the CPU charts of the guide (`docs/benchmark-results/render-charts.py`).
 
 ## 4. Scenarios
 
@@ -84,6 +94,10 @@ Ids `I*` for the inbox alone ([HLD-benchmark §2](HLD-benchmark.md#2-the-inbox-a
   intended time `t0 = start + n / rate`, and the latency of the event is `commit on the consumer - t0`,
   recorded in an HdrHistogram. A late send counts its delay: no coordinated omission. The rate is below
   the ceiling measured by the drain, stated with the result.
+- **CPU** is measured in the same windows as throughput, per variant. In a drain the topic was filled before
+  the window, so the harness's CPU is the consumer's (the handler, the driver threads, the Kafka client);
+  in a paced run (`E1`) the harness also holds the load driver and Tandem's relay. The containers' CPU
+  covers the whole Docker VM's share of PostgreSQL and Kafka, including their background work.
 - Warm up: the first `--warmup` seconds (default 20, smoke 1) of every run are recorded into a histogram
   that is discarded.
 
@@ -168,3 +182,6 @@ Taken during the LLD of increment 5 without the user's confirmation:
    is compared with an injected one (`I7`, `E*`), since it keeps every latency in memory.
 9. The reference host for the first results is the maintainer's Mac, stated as not a reference host;
    the open question of [HLD-benchmark §5](HLD-benchmark.md#5-open-questions) stays open.
+10. CPU from a statistics stream per container, interpolated at the window's instants, instead of a
+    `docker stats` call per sample: a one-shot call takes about a second to answer, which would put a hole
+    in the window. `I2` (a Spring context runs its own listener), `I6` (simulated time), `I7` and `E2` to `E4` have no CPU rows.

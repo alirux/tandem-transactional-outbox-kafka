@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="560" viewBox="0 0 980 560" role="img" font-family="Helvetica,Arial,sans-serif">
+  <title>I1: the overhead of the inbox</title>
+  <desc>Drain throughput and service time at p50 and p99 of the baseline, the inline inbox and the inline inbox with observability, with the range over three runs.</desc>
+  <rect x="0" y="0" width="980" height="560" fill="#FFFFFF"/>
+  <text x="32.0" y="38.0" font-size="20" fill="#1B2430" text-anchor="start" font-weight="bold">What the inbox costs per event (I1)</text>
+  <text x="32.0" y="60.0" font-size="13" fill="#5A6678" text-anchor="start">Drain of 60 thousand records, the handler is two statements; bars are the mean of 3 runs, whiskers the min to max</text>
+  <rect x="32.0" y="82.0" width="12.0" height="12.0" rx="2" fill="#7A8799"/>
+  <text x="50.0" y="92.0" font-size="12.5" fill="#1B2430" text-anchor="start">baseline (no inbox)</text>
+  <rect x="205.0" y="82.0" width="12.0" height="12.0" rx="2" fill="#0072B2"/>
+  <text x="223.0" y="92.0" font-size="12.5" fill="#1B2430" text-anchor="start">inline</text>
+  <rect x="287.0" y="82.0" width="12.0" height="12.0" rx="2" fill="#E69F00"/>
+  <text x="305.0" y="92.0" font-size="12.5" fill="#1B2430" text-anchor="start">inline, observed</text>
+  <line x1="100.0" y1="420.0" x2="430.0" y2="420.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="424.0" font-size="11.5" fill="#5A6678" text-anchor="end">0</text>
+  <line x1="100.0" y1="320.0" x2="430.0" y2="320.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="324.0" font-size="11.5" fill="#5A6678" text-anchor="end">1,000</text>
+  <line x1="100.0" y1="220.0" x2="430.0" y2="220.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="224.0" font-size="11.5" fill="#5A6678" text-anchor="end">2,000</text>
+  <line x1="100.0" y1="120.0" x2="430.0" y2="120.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="124.0" font-size="11.5" fill="#5A6678" text-anchor="end">3,000</text>
+  <line x1="100.0" y1="420.0" x2="430.0" y2="420.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="42.0" y="270.0" font-size="12" fill="#5A6678" text-anchor="middle" transform="rotate(-90 42.0 270.0)">throughput, events per second</text>
+  <rect x="125.0" y="209.7" width="60.0" height="210.3" rx="0" fill="#7A8799"/>
+  <line x1="155.0" y1="228.7" x2="155.0" y2="186.7" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="150.0" y1="228.7" x2="160.0" y2="228.7" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="150.0" y1="186.7" x2="160.0" y2="186.7" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="155.0" y="178.7" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">2,103</text>
+  <text x="155.0" y="440.0" font-size="12" fill="#5A6678" text-anchor="middle">baseline</text>
+  <rect x="235.0" y="269.1" width="60.0" height="150.9" rx="0" fill="#0072B2"/>
+  <line x1="265.0" y1="279.2" x2="265.0" y2="262.0" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="260.0" y1="279.2" x2="270.0" y2="279.2" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="260.0" y1="262.0" x2="270.0" y2="262.0" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="265.0" y="254.0" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,509</text>
+  <text x="265.0" y="440.0" font-size="12" fill="#5A6678" text-anchor="middle">inline</text>
+  <rect x="345.0" y="271.5" width="60.0" height="148.5" rx="0" fill="#E69F00"/>
+  <line x1="375.0" y1="282.8" x2="375.0" y2="264.2" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="370.0" y1="282.8" x2="380.0" y2="282.8" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="370.0" y1="264.2" x2="380.0" y2="264.2" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="375.0" y="256.2" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,485</text>
+  <text x="375.0" y="440.0" font-size="12" fill="#5A6678" text-anchor="middle">observed</text>
+  <text x="265.0" y="464.0" font-size="11.5" fill="#5A6678" text-anchor="middle">higher is better</text>
+  <line x1="570.0" y1="420.0" x2="940.0" y2="420.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="562.0" y="424.0" font-size="11.5" fill="#5A6678" text-anchor="end">0</text>
+  <line x1="570.0" y1="360.0" x2="940.0" y2="360.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="562.0" y="364.0" font-size="11.5" fill="#5A6678" text-anchor="end">1</text>
+  <line x1="570.0" y1="300.0" x2="940.0" y2="300.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="562.0" y="304.0" font-size="11.5" fill="#5A6678" text-anchor="end">2</text>
+  <line x1="570.0" y1="240.0" x2="940.0" y2="240.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="562.0" y="244.0" font-size="11.5" fill="#5A6678" text-anchor="end">3</text>
+  <line x1="570.0" y1="180.0" x2="940.0" y2="180.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="562.0" y="184.0" font-size="11.5" fill="#5A6678" text-anchor="end">4</text>
+  <line x1="570.0" y1="120.0" x2="940.0" y2="120.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="562.0" y="124.0" font-size="11.5" fill="#5A6678" text-anchor="end">5</text>
+  <line x1="570.0" y1="420.0" x2="940.0" y2="420.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="512.0" y="270.0" font-size="12" fill="#5A6678" text-anchor="middle" transform="rotate(-90 512.0 270.0)">service time of one record, ms</text>
+  <rect x="597.5" y="313.6" width="38.0" height="106.4" rx="0" fill="#7A8799"/>
+  <line x1="616.5" y1="324.1" x2="616.5" y2="304.7" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="611.5" y1="324.1" x2="621.5" y2="324.1" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="611.5" y1="304.7" x2="621.5" y2="304.7" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="616.5" y="296.7" font-size="11.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1.77</text>
+  <rect x="643.5" y="269.2" width="38.0" height="150.8" rx="0" fill="#0072B2"/>
+  <line x1="662.5" y1="276.5" x2="662.5" y2="258.3" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="657.5" y1="276.5" x2="667.5" y2="276.5" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="657.5" y1="258.3" x2="667.5" y2="258.3" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="662.5" y="250.3" font-size="11.5" fill="#1B2430" text-anchor="middle" font-weight="bold">2.51</text>
+  <rect x="689.5" y="266.2" width="38.0" height="153.8" rx="0" fill="#E69F00"/>
+  <line x1="708.5" y1="274.9" x2="708.5" y2="252.7" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="703.5" y1="274.9" x2="713.5" y2="274.9" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="703.5" y1="252.7" x2="713.5" y2="252.7" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="708.5" y="244.7" font-size="11.5" fill="#1B2430" text-anchor="middle" font-weight="bold">2.56</text>
+  <text x="662.5" y="440.0" font-size="12.5" fill="#1B2430" text-anchor="middle">p50</text>
+  <rect x="782.5" y="254.9" width="38.0" height="165.1" rx="0" fill="#7A8799"/>
+  <line x1="801.5" y1="283.9" x2="801.5" y2="213.4" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="796.5" y1="283.9" x2="806.5" y2="283.9" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="796.5" y1="213.4" x2="806.5" y2="213.4" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="801.5" y="205.4" font-size="11.5" fill="#1B2430" text-anchor="middle" font-weight="bold">2.75</text>
+  <rect x="828.5" y="211.3" width="38.0" height="208.7" rx="0" fill="#0072B2"/>
+  <line x1="847.5" y1="222.7" x2="847.5" y2="193.1" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="842.5" y1="222.7" x2="852.5" y2="222.7" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="842.5" y1="193.1" x2="852.5" y2="193.1" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="847.5" y="185.1" font-size="11.5" fill="#1B2430" text-anchor="middle" font-weight="bold">3.48</text>
+  <rect x="874.5" y="200.0" width="38.0" height="220.0" rx="0" fill="#E69F00"/>
+  <line x1="893.5" y1="220.8" x2="893.5" y2="163.7" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="888.5" y1="220.8" x2="898.5" y2="220.8" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="888.5" y1="163.7" x2="898.5" y2="163.7" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="893.5" y="155.7" font-size="11.5" fill="#1B2430" text-anchor="middle" font-weight="bold">3.67</text>
+  <text x="847.5" y="440.0" font-size="12.5" fill="#1B2430" text-anchor="middle">p99</text>
+  <text x="755.0" y="464.0" font-size="11.5" fill="#5A6678" text-anchor="middle">lower is better</text>
+  <line x1="32.0" y1="510.0" x2="948.0" y2="510.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="32.0" y="530.0" font-size="11.5" fill="#5A6678" text-anchor="start">Source: docs/benchmark-results/2026-11-21-first-release/run1 to run3 (results.csv, scenario I1).</text>
+  <text x="32.0" y="546.0" font-size="11.5" fill="#5A6678" text-anchor="start">Host: laptop (Intel i7-8850H, Docker Desktop), not a reference host.</text>
+</svg>

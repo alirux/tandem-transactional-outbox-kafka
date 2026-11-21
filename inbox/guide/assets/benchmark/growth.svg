@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="540" viewBox="0 0 980 540" role="img" font-family="Helvetica,Arial,sans-serif">
+  <title>I6: marks against the processed table</title>
+  <desc>Size in MiB of the mark table and of a processed messages table with 7 days retention, per simulated week, with short lived aggregates of four events; the marks overtake the processed table in week 6.</desc>
+  <rect x="0" y="0" width="980" height="540" fill="#FFFFFF"/>
+  <text x="32.0" y="38.0" font-size="20" fill="#1B2430" text-anchor="start" font-weight="bold">Marks against a processed table, short lived aggregates (I6)</text>
+  <text x="32.0" y="60.0" font-size="13" fill="#5A6678" text-anchor="start">Orders of 4 events, 20 thousand new orders a day, 7 day retention on the processed table (one run)</text>
+  <rect x="32.0" y="82.0" width="12.0" height="12.0" rx="2" fill="#0072B2"/>
+  <text x="50.0" y="92.0" font-size="12.5" fill="#1B2430" text-anchor="start">marks (one row per order, never removed)</text>
+  <rect x="352.0" y="82.0" width="12.0" height="12.0" rx="2" fill="#E69F00"/>
+  <text x="370.0" y="92.0" font-size="12.5" fill="#1B2430" text-anchor="start">processed table (7 days kept)</text>
+  <line x1="100.0" y1="410.0" x2="940.0" y2="410.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="414.0" font-size="11.5" fill="#5A6678" text-anchor="end">0</text>
+  <line x1="100.0" y1="337.5" x2="940.0" y2="337.5" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="341.5" font-size="11.5" fill="#5A6678" text-anchor="end">100</text>
+  <line x1="100.0" y1="265.0" x2="940.0" y2="265.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="269.0" font-size="11.5" fill="#5A6678" text-anchor="end">200</text>
+  <line x1="100.0" y1="192.5" x2="940.0" y2="192.5" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="196.5" font-size="11.5" fill="#5A6678" text-anchor="end">300</text>
+  <line x1="100.0" y1="120.0" x2="940.0" y2="120.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="124.0" font-size="11.5" fill="#5A6678" text-anchor="end">400</text>
+  <line x1="100.0" y1="410.0" x2="940.0" y2="410.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="42.0" y="265.0" font-size="12" fill="#5A6678" text-anchor="middle" transform="rotate(-90 42.0 265.0)">table size, MiB</text>
+  <line x1="140.0" y1="410.0" x2="140.0" y2="415.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="140.0" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">1</text>
+  <line x1="248.6" y1="410.0" x2="248.6" y2="415.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="248.6" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">2</text>
+  <line x1="357.1" y1="410.0" x2="357.1" y2="415.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="357.1" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">3</text>
+  <line x1="465.7" y1="410.0" x2="465.7" y2="415.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="465.7" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">4</text>
+  <line x1="574.3" y1="410.0" x2="574.3" y2="415.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="574.3" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">5</text>
+  <line x1="682.9" y1="410.0" x2="682.9" y2="415.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="682.9" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">6</text>
+  <line x1="791.4" y1="410.0" x2="791.4" y2="415.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="791.4" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">7</text>
+  <line x1="900.0" y1="410.0" x2="900.0" y2="415.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="900.0" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">8</text>
+  <text x="520.0" y="454.0" font-size="12" fill="#5A6678" text-anchor="middle">simulated week</text>
+  <polyline points="140.0,386.1 248.6,361.5 357.1,336.5 465.7,311.5 574.3,286.5 682.9,261.5 791.4,236.5 900.0,211.5" fill="none" stroke="#0072B2" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="140.0" cy="386.1" r="4.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="248.6" cy="361.5" r="4.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="357.1" cy="336.5" r="4.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="465.7" cy="311.5" r="4.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="574.3" cy="286.5" r="4.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="682.9" cy="261.5" r="4.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="791.4" cy="236.5" r="4.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="900.0" cy="211.5" r="4.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+  <polyline points="140.0,365.4 248.6,314.6 357.1,287.7 465.7,280.1 574.3,278.1 682.9,278.1 791.4,278.1 900.0,287.7" fill="none" stroke="#E69F00" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="140.0" cy="365.4" r="4.5" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="248.6" cy="314.6" r="4.5" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="357.1" cy="287.7" r="4.5" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="465.7" cy="280.1" r="4.5" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="574.3" cy="278.1" r="4.5" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="682.9" cy="278.1" r="4.5" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="791.4" cy="278.1" r="4.5" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="900.0" cy="287.7" r="4.5" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="904.0" y="199.5" font-size="12" fill="#0072B2" text-anchor="end" font-weight="bold">274</text>
+  <text x="904.0" y="307.7" font-size="12" fill="#E69F00" text-anchor="end" font-weight="bold">169</text>
+  <line x1="610.8" y1="120.0" x2="610.8" y2="410.0" stroke="#D55E00" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <circle cx="610.8" cy="278.1" r="7" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="600.8" y="140.0" font-size="12.5" fill="#D55E00" text-anchor="end" font-weight="bold">crossover near week 5.3:</text>
+  <text x="600.8" y="157.0" font-size="12.5" fill="#D55E00" text-anchor="end">the marks are larger from week 6</text>
+  <line x1="32.0" y1="490.0" x2="948.0" y2="490.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="32.0" y="510.0" font-size="11.5" fill="#5A6678" text-anchor="start">Source: docs/benchmark-results/2026-11-21-first-release/run1 (results.csv, scenario I6); sizes measured after VACUUM.</text>
+  <text x="32.0" y="526.0" font-size="11.5" fill="#5A6678" text-anchor="start">Host: laptop (Intel i7-8850H, Docker Desktop), not a reference host.</text>
+</svg>
