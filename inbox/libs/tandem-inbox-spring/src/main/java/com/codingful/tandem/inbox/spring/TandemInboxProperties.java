@@ -15,6 +15,7 @@ public class TandemInboxProperties {
     private int window = 8;
     private OrderViolationPolicy orderViolationPolicy = OrderViolationPolicy.DISCARD;
     private final Retry retry = new Retry();
+    private final Logging logging = new Logging();
 
     /** Creates the properties with their defaults. */
     public TandemInboxProperties() {
@@ -53,6 +54,31 @@ public class TandemInboxProperties {
     /** @return the back off of the default error handler of the transport modules */
     public Retry getRetry() {
         return retry;
+    }
+
+    /** @return the logging context the transport modules set around the handler */
+    public Logging getLogging() {
+        return logging;
+    }
+
+    /** The logging context around the handler. */
+    public static class Logging {
+
+        private boolean mdc = true;
+
+        /** Creates the settings with their defaults. */
+        public Logging() {
+        }
+
+        /** @return whether the ids of the event are put in the SLF4J MDC around the handler */
+        public boolean isMdc() {
+            return mdc;
+        }
+
+        /** @param mdc whether the ids of the event are put in the SLF4J MDC around the handler */
+        public void setMdc(boolean mdc) {
+            this.mdc = mdc;
+        }
     }
 
     /** The back off of the default error handler: a failed record is retried in place, with growing pauses. */

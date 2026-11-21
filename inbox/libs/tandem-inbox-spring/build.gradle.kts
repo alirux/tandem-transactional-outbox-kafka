@@ -13,6 +13,11 @@ dependencies {
     compileOnly(libs.spring.jdbc)
     // Spring Boot always ships SLF4J; declaring it compile-only adds nothing to the footprint.
     compileOnly(libs.slf4j.api)
+    // Optional, like Spring itself (docs/LLD-observability.md section 6): the Micrometer metrics when the
+    // application adds tandem-inbox-micrometer, the outcome on Spring Kafka's observation when it observes.
+    compileOnly(project(":tandem-inbox-micrometer"))
+    compileOnly(libs.micrometer.core)
+    compileOnly(libs.micrometer.observation)
 
     // Generates META-INF/spring-configuration-metadata.json for IDE completion and the reference page.
     annotationProcessor(platform(libs.spring.boot.dependencies))
@@ -25,6 +30,9 @@ dependencies {
     testImplementation(libs.spring.jdbc)
     testImplementation(libs.slf4j.api)
     testImplementation(project(":tandem-inbox-test"))
+    testImplementation(project(":tandem-inbox-micrometer"))
+    testImplementation(libs.micrometer.core)
+    testImplementation(libs.micrometer.observation)
     testImplementation(platform(libs.testcontainers.bom))
     testImplementation(libs.testcontainers.junit)
     testRuntimeOnly(libs.postgresql)
@@ -66,6 +74,9 @@ dependencies {
         configuration(project(":tandem-inbox-core"))
         configuration(project(":tandem-inbox-jdbc"))
         configuration(project(":tandem-inbox-test"))
+        configuration(project(":tandem-inbox-micrometer"))
+        configuration("io.micrometer:micrometer-core")
+        configuration("io.micrometer:micrometer-observation")
         configuration(platform(libs.junit.bom))
         configuration(libs.junit.jupiter)
         configuration(libs.junit.platform.launcher)

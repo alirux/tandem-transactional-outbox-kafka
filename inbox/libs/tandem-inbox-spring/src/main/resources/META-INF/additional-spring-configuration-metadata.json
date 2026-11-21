@@ -31,6 +31,11 @@
       "defaultValue": "1m"
     },
     {
+      "name": "tandem.inbox.logging.mdc",
+      "description": "Whether the transport modules put the ids of the event (ce_id, ce_subject, ce_source and, when the record has them, correlation_id and trace_id) in the SLF4J MDC around the handler, so the application's own log lines carry them.",
+      "defaultValue": true
+    },
+    {
       "name": "tandem.inbox.retry.skip-after-attempts",
       "description": "When set, the default error handler stops after that many attempts of a record in all and performs the recorded skip of the record: its mark is raised and the skip is recorded with its reason, so that it is never an unrecorded skip. Unset, a failed record is retried without limit. At least 1."
     }

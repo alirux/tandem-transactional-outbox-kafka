@@ -57,9 +57,11 @@ See [docs/HLD.md](docs/HLD.md).
 |---|---|
 | [`tandem-inbox-core`](libs/tandem-inbox-core/README.md) | The deduplication decision, the operations on the marks and the ports. |
 | [`tandem-inbox-jdbc`](libs/tandem-inbox-jdbc/README.md) | The store of the mark, on PostgreSQL. |
-| [`tandem-inbox-kafka`](libs/tandem-inbox-kafka/README.md) | The Kafka side. |
+| [`tandem-inbox-kafka`](libs/tandem-inbox-kafka/README.md) | The Kafka side, and the ids of the event in the logging context. |
 | [`tandem-inbox-spring`](libs/tandem-inbox-spring/README.md) | The join with Spring's transaction, `@TransactionalInbox` and the autoconfiguration. |
 | [`tandem-inbox-spring-kafka`](libs/tandem-inbox-spring-kafka/README.md) | `@KafkaListener` support, the default error handler and the recorded skip. |
+| [`tandem-inbox-micrometer`](libs/tandem-inbox-micrometer/README.md) | The metrics on a Micrometer `MeterRegistry`. |
+| [`tandem-inbox-tracing-otel`](libs/tandem-inbox-tracing-otel/README.md) | One OpenTelemetry span per record, child of the producer's trace. |
 | [`tandem-inbox-test`](libs/tandem-inbox-test/README.md) | Test support for applications and adapter authors. |
 | [`tandem-inbox-sample`](examples/tandem-inbox-sample/README.md) | A runnable example with Tandem, not published. |
 | [`tandem-inbox-sample-spring`](examples/tandem-inbox-sample-spring/README.md) | The same example on Spring Boot, not published. |
@@ -79,8 +81,9 @@ Requires JDK 17 or later (the toolchain is provisioned automatically).
 
 ## Status
 
-Increments 1 to 3 are implemented: the plain tier on PostgreSQL, the Spring Kafka tier, and the
-operations on the marks (skip, reset, delete, each recorded). See the user guide in
+Increments 1 to 4 are implemented: the plain tier on PostgreSQL, the Spring Kafka tier, the operations
+on the marks (skip, reset, delete, each recorded), and the observability adapters (Micrometer,
+OpenTelemetry, the MDC). See the user guide in
 [guide/](guide/index.md) and the design in [docs/](docs/HLD.md). Nothing is published yet.
 
 ## License

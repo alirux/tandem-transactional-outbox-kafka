@@ -1,1 +1,3 @@
 com.codingful.tandem.inbox.spring.TandemInboxAutoConfiguration
+com.codingful.tandem.inbox.spring.TandemInboxMicrometerAutoConfiguration
+com.codingful.tandem.inbox.spring.TandemInboxObservationAutoConfiguration

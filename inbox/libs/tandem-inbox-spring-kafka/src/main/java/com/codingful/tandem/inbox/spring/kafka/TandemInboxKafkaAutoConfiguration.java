@@ -2,6 +2,7 @@ package com.codingful.tandem.inbox.spring.kafka;
 
 import com.codingful.tandem.inbox.core.port.EnvelopeReader;
 import com.codingful.tandem.inbox.core.port.InboxAdmin;
+import com.codingful.tandem.inbox.kafka.MdcInboxSpanRecorder;
 import com.codingful.tandem.inbox.spring.TandemInboxAutoConfiguration;
 import com.codingful.tandem.inbox.spring.TandemInboxProperties;
 import java.util.Map;
@@ -11,6 +12,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.kafka.listener.DefaultErrorHandler;
@@ -23,7 +25,7 @@ import org.springframework.util.backoff.ExponentialBackOff;
 /**
  * The Spring Kafka beans of Tandem Inbox (LLD-spring §3.3), when {@code KafkaTemplate} is on the classpath
  * and {@link TandemInboxAutoConfiguration} is active: the {@link KafkaListenerBinder} of the annotation
- * tier and, unless the application has its own, a {@code CommonErrorHandler} that retries a failed record
+ * tier, the {@link MdcInboxSpanRecorder} unless {@code tandem.inbox.logging.mdc} is false, and, unless the application has its own, a {@code CommonErrorHandler} that retries a failed record
  * in place with the back off of {@code tandem.inbox.retry.*}: without limit, or, when
  * {@code tandem.inbox.retry.skip-after-attempts} is set, up to that many attempts followed by the recorded
  * skip of an {@link InboxSkipRecoverer}.
@@ -50,6 +52,14 @@ public final class TandemInboxKafkaAutoConfiguration {
     @ConditionalOnMissingBean
     KafkaListenerBinder tandemInboxKafkaListenerBinder(BeanFactory beanFactory) {
         return new KafkaListenerBinder(beanFactory);
+    }
+
+    /** The ids of the event in the SLF4J MDC around the handler (LLD-observability §5, §6.2). */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(prefix = "tandem.inbox.logging", name = "mdc", matchIfMissing = true)
+    MdcInboxSpanRecorder tandemInboxMdc() {
+        return new MdcInboxSpanRecorder();
     }
 
     @Bean

@@ -32,6 +32,8 @@ dependencies {
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.testcontainers.kafka)
     testRuntimeOnly(libs.postgresql)
+    // A real MDC adapter for the end to end test (docs/LLD-observability.md section 6.3); quiet by logback-test.xml.
+    testRuntimeOnly(libs.logback.classic)
 }
 
 // ---------------------------------------------------------------------------------------------------

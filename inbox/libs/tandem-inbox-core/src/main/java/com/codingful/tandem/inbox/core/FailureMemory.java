@@ -27,10 +27,36 @@ final class FailureMemory {
         PASSED
     }
 
+    /** Told when a partition stops on a record and when it moves on (LLD-observability §2.3). */
+    interface Listener {
+        Listener NONE = new Listener() {
+            @Override
+            public void stuck(String stream, int partition, Instant since) {
+            }
+
+            @Override
+            public void unstuck(String stream, int partition) {
+            }
+        };
+
+        void stuck(String stream, int partition, Instant since);
+
+        void unstuck(String stream, int partition);
+    }
+
     private record PartitionKey(String stream, int partition) {
     }
 
     private final ConcurrentMap<PartitionKey, Entry> entries = new ConcurrentHashMap<>();
+    private final Listener listener;
+
+    FailureMemory() {
+        this(Listener.NONE);
+    }
+
+    FailureMemory(Listener listener) {
+        this.listener = Objects.requireNonNull(listener, "listener");
+    }
 
     /**
      * Remembers a failed or held record. A record with no position is not remembered; an entry at the
@@ -41,9 +67,11 @@ final class FailureMemory {
         if (position == null) {
             return;
         }
+        Entry[] taken = new Entry[1];
         entries.compute(new PartitionKey(event.stream(), position.partition()), (k, current) -> {
             if (current == null || current.offset() > position.offset()) {
-                return new Entry(event.key(), event.id(), position.offset(), kind, Instant.now(), 1);
+                taken[0] = new Entry(event.key(), event.id(), position.offset(), kind, Instant.now(), 1);
+                return taken[0];
             }
             if (current.offset() == position.offset()) {
                 return new Entry(current.key(), current.id(), current.offset(), kind,
@@ -51,6 +79,9 @@ final class FailureMemory {
             }
             return current;
         });
+        if (taken[0] != null) {
+            listener.stuck(event.stream(), position.partition(), taken[0].firstFailedAt());
+        }
     }
 
     /** The entry of the event's partition, or {@code null}. */
@@ -81,8 +112,8 @@ final class FailureMemory {
     /** Drops the entry of the event's partition if it is still {@code entry}. */
     void forget(InboxEvent event, Entry entry) {
         Position position = event.position();
-        if (position != null) {
-            entries.remove(new PartitionKey(event.stream(), position.partition()), entry);
+        if (position != null && entries.remove(new PartitionKey(event.stream(), position.partition()), entry)) {
+            listener.unstuck(event.stream(), position.partition());
         }
     }
 

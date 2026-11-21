@@ -12,8 +12,8 @@ high-water mark of its aggregate, and defines the ports the adapters implement.
 
 | Package | Content |
 |---|---|
-| `core` | `MarkInbox`, the implementation of the inbox, with its builder; `MarkAdmin`, the implementation of the operations on the marks; the values they work on (`InboxEvent`, `MarkKey`, `Mark`, `Position`, `Delivery`, `Advance`, `Outcome`, `MarkSelector`, `Audit`); `OrderViolationPolicy`; the exceptions. |
-| `core.port` | The ports. Provided: `Inbox`, `InboxAdmin`. To implement: `InboxHandler` (the application), `MarkStore`, `MarkAdminStore` and `TransactionContext` (a store adapter), `EnvelopeReader` (a message format), `InboxMetrics` (no-op by default). |
+| `core` | `MarkInbox`, the implementation of the inbox, with its builder; `MarkAdmin`, the implementation of the operations on the marks; the values they work on (`InboxEvent`, `MarkKey`, `Mark`, `Position`, `Delivery`, `Advance`, `Outcome`, `MarkSelector`, `Audit`); `OrderViolationPolicy`; `InboxSpanAttributes`, the span name and attribute keys; the exceptions. |
+| `core.port` | The ports. Provided: `Inbox`, `InboxAdmin`. To implement: `InboxHandler` (the application), `MarkStore`, `MarkAdminStore` and `TransactionContext` (a store adapter), `EnvelopeReader` (a message format), `InboxMetrics` and `InboxSpanRecorder` (no-op by default). |
 | `core.envelope` | The built in envelope readers: `CloudEventsReader` for Tandem's CloudEvents headers, `TandemRawReader` for its raw envelope. |
 
 ## How it is used
@@ -27,6 +27,7 @@ Inbox inbox = MarkInbox.builder("billing", store, transactions)
         .window(8)                                          // ids kept per aggregate, default 8
         .orderViolationPolicy(OrderViolationPolicy.DISCARD) // or FAIL
         .metrics(metrics)                                   // default: no-op
+        .spans(spans)                                       // default: no-op
         .build();
 ```
 

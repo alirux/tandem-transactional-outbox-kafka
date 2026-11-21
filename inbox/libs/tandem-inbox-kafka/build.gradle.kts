@@ -3,9 +3,12 @@ description = "Tandem Inbox Kafka adapter: reads Tandem's CloudEvents records an
 dependencies {
     api(project(":tandem-inbox-core"))
     api(libs.kafka.clients)
+    // For the MDC around the handler (docs/LLD-observability.md section 5); kafka-clients already brings it.
+    implementation(libs.slf4j.api)
 
     testImplementation(project(":tandem-inbox-jdbc"))
     testImplementation(project(":tandem-inbox-test"))
+    testRuntimeOnly(libs.logback.classic)   // a real MDC adapter: slf4j-simple's MDC does nothing
     // Real Tandem events, produced by a released Tandem from Maven Central.
     testImplementation(platform(libs.tandem.bom))
     testImplementation(libs.tandem.jdbc)

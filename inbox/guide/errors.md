@@ -156,7 +156,9 @@ no configuration shipped. Route it to your logging system: the JDK default goes 
 
 Messages carry structural ids only: the consumer name, `ce_source`, `ce_id`, `ce_subject`, the stream,
 partition and offset, the mark found and the exception class. Never the payload. The wording is not a
-contract: alert on the level, not on the text.
+contract: alert on the level, not on the text. The operations on the marks (skip, reset, delete) log at
+`INFO` on the core's logger, with their operator and reason. To put the ids of the event in your own log
+lines, see [Observability](observability.md#4-the-ids-in-your-logs).
 
 ## 8. Metrics
 
@@ -170,14 +172,16 @@ default is a no-op that costs nothing. Pass your own with `.metrics(...)`:
 | `orderViolation` | An ordering violation was found. Alert on any. |
 | `handlerFailed` | An attempt failed; carries the exception class, or `none` if the transaction ended without committing and no exception passed through the inbox. |
 | `unrecordedSkip` | A record was passed over without a decision. Alert on any. |
+| `skipped` | An operator, or the `InboxSkipRecoverer`, skipped an event. |
+| `stuck`, `unstuck` | A partition stopped on a failed or held record, and moved on again. |
 | `handleLatency` | The time from the start of `apply` to the commit. |
 | `endToEndLatency` | From the event's `ce_time` to the commit, when the event has one. |
 
 `applied` and the latencies are recorded when the transaction commits, not when the handler returns.
 `isEnabled()` lets the core skip the timing work when nothing listens.
 
-On Spring, a bean of type `InboxMetrics` is the one used. Adapters for Micrometer and OpenTelemetry come
-with a later increment. In tests, use `RecordingMetrics`
+On Spring, a bean of type `InboxMetrics` is the one used. The Micrometer adapter, the metric names and
+the alerts on them are in [Observability](observability.md). In tests, use `RecordingMetrics`
 (see [Testing](testing.md#2-metrics-in-tests)). Consumer lag is Kafka's own metric; this library does not
 repeat it.
 

@@ -11,6 +11,7 @@ completion.
 | Property | Type | Default | Meaning |
 |---|---|---|---|
 | `tandem.inbox.consumer` | String | none | The consumer name of the Inbox bean of the plain tier, the first part of every mark's key. Without it there is no Inbox bean; the annotation tier takes the consumer group of the listener unless the annotation names one. Not blank, at most 255 characters. |
+| `tandem.inbox.logging.mdc` | Boolean | `true` | Whether the transport modules put the ids of the event (ce_id, ce_subject, ce_source and, when the record has them, correlation_id and trace_id) in the SLF4J MDC around the handler, so the application's own log lines carry them. |
 | `tandem.inbox.order-violation-policy` | OrderViolationPolicy | `discard` | What to do with a probable ordering violation: discard the record and acknowledge it, or fail, which rolls back and retries it so that its partition stops until an operator acts. Either way it is counted and logged at ERROR. |
 | `tandem.inbox.retry.initial-interval` | Duration | `1s` | The first pause of the default error handler of the transport modules, before a failed record is retried in place. |
 | `tandem.inbox.retry.max-interval` | Duration | `1m` | The longest pause of the default error handler. Keep it below the consumer's max.poll.interval.ms. |

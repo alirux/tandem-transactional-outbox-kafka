@@ -5,6 +5,8 @@ assertj = "3.27.7"
 postgresql = "42.7.12"
 kafka = "3.9.2"
 slf4j = "2.0.16"
+# Test only: a binding with a real MDC adapter (slf4j-simple has none). The line Spring Boot 3.3.13 manages.
+logback = "1.5.18"
 testcontainers = "1.21.4"
 # The Tandem release the integration tests produce events with. Test-only: tandem-inbox reads the
 # published message format (CloudEvents headers), never Tandem's classes, so it does not depend on a
@@ -18,6 +20,10 @@ spring-boot = "3.3.13"
 spring-boot-v3-latest = "3.5.16"
 spring-boot-v4 = "4.1.1"
 commons-lang3 = "3.18.0"
+# The observability adapters' own baselines, not tied to a Spring BOM: what Spring Boot 3.3.13 manages,
+# as Tandem's tandem-micrometer and tandem-tracing-otel (docs/LLD-observability.md section 1).
+micrometer = "1.13.15"
+opentelemetry = "1.38.0"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -30,6 +36,7 @@ kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafk
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 # A real binding for the runnable examples only (a leaf application, never a library).
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 
 testcontainers-bom = { module = "org.testcontainers:testcontainers-bom", version.ref = "testcontainers" }
 testcontainers-junit = { module = "org.testcontainers:junit-jupiter" }
@@ -57,6 +64,18 @@ spring-boot-kafka = { module = "org.springframework.boot:spring-boot-kafka" }
 spring-tx = { module = "org.springframework:spring-tx" }
 spring-jdbc = { module = "org.springframework:spring-jdbc" }
 spring-kafka = { module = "org.springframework.kafka:spring-kafka" }
+
+micrometer-core = { module = "io.micrometer:micrometer-core", version.ref = "micrometer" }
+micrometer-observation = { module = "io.micrometer:micrometer-observation", version.ref = "micrometer" }
+# Spring Boot 4 moved the Micrometer and observation autoconfigurations out of the actuator.
+spring-boot-actuator-autoconfigure = { module = "org.springframework.boot:spring-boot-actuator-autoconfigure" }
+spring-boot-micrometer-metrics = { module = "org.springframework.boot:spring-boot-micrometer-metrics" }
+spring-boot-micrometer-observation = { module = "org.springframework.boot:spring-boot-micrometer-observation" }
+opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api", version.ref = "opentelemetry" }
+# Test only: a real SDK exporting into memory, for the tests of tandem-inbox-tracing-otel.
+opentelemetry-bom = { module = "io.opentelemetry:opentelemetry-bom", version.ref = "opentelemetry" }
+opentelemetry-sdk = { module = "io.opentelemetry:opentelemetry-sdk" }
+opentelemetry-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testing" }
 
 liquibase-core = { module = "org.liquibase:liquibase-core", version.ref = "liquibase" }
 # liquibase-core declares picocli optional, so its command-line entry point does not resolve without

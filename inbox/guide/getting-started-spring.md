@@ -179,8 +179,10 @@ A record that comes back from a dead letter topic is read under the stream of th
 it is compared with the marks of that topic (see [Errors](errors.md#9-spring-kafka)).
 
 Other `tandem.inbox` settings (the window, the policy, the back off of the default error handler) are in
-the [configuration reference](configuration.md). To count what the inbox does, define a bean of type
-`InboxMetrics` and it is used; the default costs nothing.
+the [configuration reference](configuration.md). To count what the inbox does, add
+`tandem-inbox-micrometer` next to the actuator, or define a bean of type `InboxMetrics`; without either
+the default costs nothing. Metrics, traces and the ids in your logs are in
+[Observability](observability.md).
 
 ## 7. What is refused at startup
 
