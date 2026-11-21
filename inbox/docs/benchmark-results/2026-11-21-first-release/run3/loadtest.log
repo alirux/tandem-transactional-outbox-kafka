@@ -1,0 +1,8 @@
+tandem-inbox-benchmark smoke=false duration=60s warmup=20s rate=500/s aggregates=20000 connections=16 out=tools/tandem-inbox-benchmark/build/benchmark/full-3 ids=I1,I3,I5 drainRecords=60000
+--- Running I1 ---
+PASS I1: baseline 2063/s p50 1.80ms p99 2.54ms; inline 1538/s p50 2.45ms p99 3.36ms (throughput -25.5% against baseline); inline-observed 1558/s p50 2.42ms p99 3.32ms (throughput -24.5% against baseline)
+--- Running I3 ---
+PASS I3: dup0-plain 1608/s p50 2.40ms p99 3.18ms; dup0-guarded 1507/s p50 2.50ms p99 3.49ms; dup10-plain 1644/s p50 2.38ms p99 3.18ms; dup10-guarded 1557/s p50 2.50ms p99 3.40ms; dup100-plain 1724/s p50 2.27ms p99 3.28ms; dup100-plain-reread 2051/s p50 1.89ms p99 2.57ms; dup100-guarded 1777/s p50 2.22ms p99 3.28ms; dup100-guarded-reread 2091/s p50 1.85ms p99 2.58ms
+--- Running I5 ---
+PASS I5: marks 1267/s p50 2.48ms p99 20.74ms, processed 1662/s p50 2.35ms p99 3.33ms, cleanup 60000 rows in 0.07s
+results: tools/tandem-inbox-benchmark/build/benchmark/full-3/results.csv

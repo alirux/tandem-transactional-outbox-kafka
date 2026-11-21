@@ -1,0 +1,32 @@
+tandem-inbox-benchmark smoke=false duration=60s warmup=20s rate=500/s aggregates=20000 connections=16 out=tools/tandem-inbox-benchmark/build/benchmark/full-1 ids=I1,I2,I3,I4,I5,I6,I7,E1,E2,E3,E4 drainRecords=60000
+--- Running I1 ---
+PASS I1: baseline 2333/s p50 1.60ms p99 2.27ms; inline 1580/s p50 2.39ms p99 3.29ms (throughput -32.3% against baseline); inline-observed 1524/s p50 2.48ms p99 3.41ms (throughput -34.7% against baseline)
+--- Running I2 ---
+PASS I2: spring-plain 1562/s p50 2.46ms p99 3.36ms; spring-annotation 1545/s p50 2.50ms p99 3.43ms
+--- Running I3 ---
+PASS I3: dup0-plain 1550/s p50 2.44ms p99 3.54ms; dup0-guarded 1511/s p50 2.56ms p99 3.61ms; dup10-plain 1582/s p50 2.41ms p99 3.37ms; dup10-guarded 1306/s p50 2.87ms p99 4.66ms; dup100-plain 1783/s p50 2.22ms p99 3.24ms; dup100-plain-reread 2079/s p50 1.87ms p99 2.54ms; dup100-guarded 1759/s p50 2.24ms p99 3.40ms; dup100-guarded-reread 2080/s p50 1.86ms p99 2.56ms
+--- Running I4 ---
+PASS I4: marks-10000: table 1 MiB, index 1 MiB, 1560/s p50 2.46ms p99 3.35ms; marks-100000: table 15 MiB, index 10 MiB, 1613/s p50 2.39ms p99 3.29ms; marks-1000000: table 134 MiB, index 99 MiB, 1558/s p50 2.42ms p99 3.44ms; marks-10000000: table 1290 MiB, index 997 MiB, 1594/s p50 2.33ms p99 4.15ms
+--- Running I5 ---
+PASS I5: marks 1592/s p50 2.47ms p99 3.29ms, processed 1648/s p50 2.45ms p99 3.31ms, cleanup 60000 rows in 0.06s
+--- Running I6 ---
+PASS I6: week1 marks 32.9 MiB, processed 61.5 MiB; week2 marks 67.0 MiB, processed 131.6 MiB; week3 marks 101.4 MiB, processed 168.7 MiB; week4 marks 135.9 MiB, processed 179.2 MiB; week5 marks 170.3 MiB, processed 181.9 MiB; week6 marks 204.8 MiB, processed 181.9 MiB; week7 marks 239.3 MiB, processed 181.9 MiB; week8 marks 273.7 MiB, processed 168.7 MiB; marks overtake processed in bytes: week 6
+--- Running I7 ---
+PASS I7: 30000 events, 9 crashes, 8 duplicates discarded, 30000 effects
+--- Running E1 ---
+PASS E1: 40000 events at 500/s, latency p50 53.6ms p99 104.1ms p99.9 137.5ms, chain 499/s
+--- Running E2 ---
+11:26:31.585 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-91, groupId=bench-e2] Offset commit failed on partition bench-e2-42cylndcot-5 at offset 1505: This is not the correct coordinator.
+11:26:31.839 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-91, groupId=bench-e2] Offset commit failed on partition bench-e2-42cylndcot-5 at offset 1505: This is not the correct coordinator.
+11:26:31.884 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-92, groupId=bench-e2] Offset commit failed on partition bench-e2-42cylndcot-8 at offset 1501: This is not the correct coordinator.
+11:26:32.063 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-91, groupId=bench-e2] Offset commit failed on partition bench-e2-42cylndcot-5 at offset 1505: This is not the correct coordinator.
+11:26:32.109 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-92, groupId=bench-e2] Offset commit failed on partition bench-e2-42cylndcot-8 at offset 1501: This is not the correct coordinator.
+11:26:32.284 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-92, groupId=bench-e2] Offset commit failed on partition bench-e2-42cylndcot-8 at offset 1501: This is not the correct coordinator.
+11:26:32.416 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-91, groupId=bench-e2] Offset commit failed on partition bench-e2-42cylndcot-5 at offset 1505: This is not the correct coordinator.
+11:26:32.715 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-92, groupId=bench-e2] Offset commit failed on partition bench-e2-42cylndcot-8 at offset 1501: The coordinator is loading and hence can't process requests.
+PASS E2: 35000 events written, 35000 effects, 11 duplicates discarded, 0 order violations
+--- Running E3 ---
+PASS E3: 20 reorders injected, order_violation.count 20, 100 effects
+--- Running E4 ---
+PASS E4: 100 events, 100 one trace each, 3 spans in the example trace-example.json
+results: tools/tandem-inbox-benchmark/build/benchmark/full-1/results.csv

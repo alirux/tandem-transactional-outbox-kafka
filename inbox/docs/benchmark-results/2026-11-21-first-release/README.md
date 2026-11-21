@@ -1,0 +1,57 @@
+# 2026-11-21: first release
+
+The runs behind [Performance](../../../guide/performance.md) for `1.0.0-rc.1`. Commit `72dc101`, harness
+`tools/tandem-inbox-benchmark` ([LLD-benchmark](../../LLD-benchmark.md)).
+
+## Host
+
+**Not a reference host** ([HLD-benchmark §5](../../HLD-benchmark.md#5-open-questions)): the maintainer's
+laptop, so throughput is a property of this machine, not of the library. What travels is the overhead
+against the baseline of the same run, and the sizes.
+
+| What | Value |
+|---|---|
+| Machine | MacBook Pro, Intel Core i7-8850H (6 cores, 12 threads), 16 GB, macOS 15.8.3 |
+| Docker | Docker Desktop, server 29.5.3, VM with 12 CPUs and 8 GB |
+| PostgreSQL | `postgres:16-alpine`, default configuration, `synchronous_commit` on |
+| Kafka | `apache/kafka:3.9.1`, one broker, KRaft, 16 partitions per topic |
+| Harness JVM | OpenJDK 25.0.2, Kafka client 4.2.x (the line Spring Boot 4 manages) |
+| Load | 128 byte JSON payloads, 60 thousand records per drain (20 s warm up excluded), 4 drain threads, 16 connections; paced runs at 500 events per second for 60 s |
+| Producer (E*) | Tandem 1.0.0-rc.3, `lockedWrite()`, relay poll interval 50 ms, 2 workers |
+
+## Runs
+
+| Directory | Command | What it backs |
+|---|---|---|
+| `run1/` | `./gradlew :tandem-inbox-benchmark:loadTest --args="--out=<dir>"` | Every scenario, I1 to I7 and E1 to E4. `trace-example.json` is the trace of one event, E4. |
+| `run2/`, `run3/` | the same with `I1,I3,I5` | The spread of the overhead, duplicate and processed table rows. |
+
+Each directory holds the log (`loadtest.log`, the configuration on its first line, one `PASS|FAIL` line per
+scenario) and `results.csv` (`scenario,variant,metric,value,unit`). Every scenario passed in every run:
+each effect applied exactly once.
+
+## Headlines
+
+- **Overhead** (I1, three runs): the inbox costs 25.5% to 32.3% of the throughput of a handler that does
+  two statements and nothing else, and 0.65 to 0.79 ms at p50 per event: one more round trip to
+  PostgreSQL. The adapters (Micrometer, MDC, OpenTelemetry) add 0 to 2 points more.
+- **Spring** (I2): the annotation tier costs the same as the plain tier (1545 against 1562 per second).
+- **Duplicates** (I3): a duplicate is cheaper than a new event (a re read of the whole topic runs at 2051
+  to 2115 per second, against 1508 to 1644 for new events). The guarded form of the conditional write
+  gains at most 2% on a re read and loses 2.5% to 13% on new events: **the plain form stays**.
+- **Growth** (I4): 10 million marks take 1.29 GB of table and 1.0 GB of index; the throughput of the
+  write is unchanged from 10 thousand to 10 million marks, p99 rises from 3.4 to 4.1 ms.
+- **Against a processed table** (I5, I6): the same throughput. With orders of 4 events, 20 thousand
+  orders a day and a 7 day retention on the processed table, the marks overtake it in week 6.
+- **End to end** (E1): p50 54 ms, p99 104 ms at 500 events per second, most of it the relay's 50 ms poll
+  interval. Through a relay failover, a consumer crash and a 10 s broker pause (E2), 35 thousand events
+  had 35 thousand effects, 11 duplicates discarded. The 20 reorders injected in E3 gave an
+  `order_violation.count` of 20.
+
+## Reproduce
+
+From the repository root, Docker running:
+
+```bash
+./gradlew :tandem-inbox-benchmark:loadTest --args="--out=$PWD/build/benchmark/run"
+```

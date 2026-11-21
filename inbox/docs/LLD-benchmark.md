@@ -117,6 +117,8 @@ A producer writes with Tandem's `JdbcOutboxRepository` (`lockedWrite()`, as the 
 | `E3` | An unserialized producer, on purpose: for `K` aggregates (default 20), two transactions write without `lockedWrite()`, the first holds its commit until the second's event has been applied, then commits. | `order_violation.count` on the consumer equals `K` (policy `discard`); every other event once. |
 | `E4` | Tracing on: Tandem's span on the producer and `OtelInboxSpanRecorder` on the consumer, both on one SDK with an in memory exporter. | One trace id from the producer's write to the consumer's span; the spans of one event are written to `trace-example.json` in the output directory, as the published example. |
 
+- `E1` to `E4` shorten the relay's row lease (20 s) and delivery timeout (15 s), so that the failover of
+  `E2` takes seconds.
 - `E3` uses Tandem's outbox without `lockedWrite()` and two connections: the ids are allocated in the order
   of the inserts, the commits are reversed on purpose. The test holds the first commit with a latch on the
   consumer's ledger, so the reorder happens every time and is counted exactly.
@@ -158,5 +160,11 @@ Taken during the LLD of increment 5 without the user's confirmation:
 3. `I6` simulates time instead of running for weeks, and measures sizes after a `VACUUM`.
 4. The guarded form reached through a benchmark class in the package of `tandem-inbox-jdbc`.
 5. The Spring scenarios on the Boot 4 line only.
-6. The reference host for the first results is the maintainer's Mac, stated as not a reference host;
+6. The Spring Boot 4 BOM aligns the whole classpath of the harness, so every scenario runs with the
+   Kafka client Boot 4 manages (4.2.x), not the floor of the libraries (3.9).
+7. `E1` counts its latency from the intended time of the producer's write, carried in the payload, to the
+   consumer's commit: the producer's own commit is inside that interval, and a late write counts its delay.
+8. The drains count the outcomes returned by `apply`; `RecordingMetrics` only where a count of the inbox
+   is compared with an injected one (`I7`, `E*`), since it keeps every latency in memory.
+9. The reference host for the first results is the maintainer's Mac, stated as not a reference host;
    the open question of [HLD-benchmark §5](HLD-benchmark.md#5-open-questions) stays open.
