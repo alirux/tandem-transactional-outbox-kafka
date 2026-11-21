@@ -1,37 +1,59 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="980" height="480" viewBox="0 0 980 480" role="img" font-family="Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="520" viewBox="0 0 980 520" role="img" font-family="Helvetica,Arial,sans-serif">
   <title>E1: end to end latency</title>
-  <desc>Latency from the producer&#x27;s intended write time to the consumer&#x27;s commit at 500 events per second: p50, p99, p99.9 and maximum in milliseconds.</desc>
-  <rect x="0" y="0" width="980" height="480" fill="#FFFFFF"/>
+  <desc>Latency at 500 events per second, p50, p99 and p99.9 in milliseconds on a log scale: from the producer&#x27;s intended write time to the consumer&#x27;s commit, and from the relay&#x27;s publish to the consumer&#x27;s commit; the median of three runs with the range.</desc>
+  <rect x="0" y="0" width="980" height="520" fill="#FFFFFF"/>
   <text x="32.0" y="38.0" font-size="20" fill="#1B2430" text-anchor="start" font-weight="bold">End to end latency at 500 events per second (E1)</text>
-  <text x="32.0" y="60.0" font-size="13" fill="#5A6678" text-anchor="start">From the intended time of the producer&#x27;s write, through Tandem&#x27;s relay, to the consumer&#x27;s commit (one run)</text>
-  <line x1="100.0" y1="400.0" x2="940.0" y2="400.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="92.0" y="404.0" font-size="11.5" fill="#5A6678" text-anchor="end">0</text>
-  <line x1="100.0" y1="340.0" x2="940.0" y2="340.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="92.0" y="344.0" font-size="11.5" fill="#5A6678" text-anchor="end">50</text>
-  <line x1="100.0" y1="280.0" x2="940.0" y2="280.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="92.0" y="284.0" font-size="11.5" fill="#5A6678" text-anchor="end">100</text>
-  <line x1="100.0" y1="220.0" x2="940.0" y2="220.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="92.0" y="224.0" font-size="11.5" fill="#5A6678" text-anchor="end">150</text>
-  <line x1="100.0" y1="160.0" x2="940.0" y2="160.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="92.0" y="164.0" font-size="11.5" fill="#5A6678" text-anchor="end">200</text>
-  <line x1="100.0" y1="100.0" x2="940.0" y2="100.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="92.0" y="104.0" font-size="11.5" fill="#5A6678" text-anchor="end">250</text>
-  <line x1="100.0" y1="400.0" x2="940.0" y2="400.0" stroke="#8793A6" stroke-width="1"/>
-  <text x="42.0" y="250.0" font-size="12" fill="#5A6678" text-anchor="middle" transform="rotate(-90 42.0 250.0)">latency, ms</text>
-  <rect x="160.0" y="335.7" width="90.0" height="64.3" rx="0" fill="#0072B2"/>
-  <text x="205.0" y="327.7" font-size="13" fill="#1B2430" text-anchor="middle" font-weight="bold">54 ms</text>
-  <text x="205.0" y="422.0" font-size="13" fill="#1B2430" text-anchor="middle">p50</text>
-  <rect x="370.0" y="275.0" width="90.0" height="125.0" rx="0" fill="#0072B2"/>
-  <text x="415.0" y="267.0" font-size="13" fill="#1B2430" text-anchor="middle" font-weight="bold">104 ms</text>
-  <text x="415.0" y="422.0" font-size="13" fill="#1B2430" text-anchor="middle">p99</text>
-  <rect x="580.0" y="235.0" width="90.0" height="165.0" rx="0" fill="#0072B2"/>
-  <text x="625.0" y="227.0" font-size="13" fill="#1B2430" text-anchor="middle" font-weight="bold">137 ms</text>
-  <text x="625.0" y="422.0" font-size="13" fill="#1B2430" text-anchor="middle">p99.9</text>
-  <rect x="790.0" y="146.9" width="90.0" height="253.1" rx="0" fill="#7A8799"/>
-  <text x="835.0" y="138.9" font-size="13" fill="#1B2430" text-anchor="middle" font-weight="bold">211 ms</text>
-  <text x="835.0" y="422.0" font-size="13" fill="#1B2430" text-anchor="middle">max</text>
-  <text x="936.0" y="116.0" font-size="12" fill="#5A6678" text-anchor="end">most of it is the relay&#x27;s 50 ms poll interval</text>
-  <line x1="32.0" y1="430.0" x2="948.0" y2="430.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="32.0" y="450.0" font-size="11.5" fill="#5A6678" text-anchor="start">Source: docs/benchmark-results/2026-11-21-first-release/run1 (results.csv, scenario E1); one run.</text>
-  <text x="32.0" y="466.0" font-size="11.5" fill="#5A6678" text-anchor="start">Host: laptop (Intel i7-8850H, Docker Desktop), not a reference host.</text>
+  <text x="32.0" y="60.0" font-size="13" fill="#5A6678" text-anchor="start">Bars are the median of 3 runs, whiskers the min to max; log scale</text>
+  <rect x="32.0" y="82.0" width="12.0" height="12.0" rx="2" fill="#7A8799"/>
+  <text x="50.0" y="92.0" font-size="12.5" fill="#1B2430" text-anchor="start">end to end: producer&#x27;s write to consumer&#x27;s commit</text>
+  <rect x="415.0" y="82.0" width="12.0" height="12.0" rx="2" fill="#0072B2"/>
+  <text x="433.0" y="92.0" font-size="12.5" fill="#1B2430" text-anchor="start">consumer&#x27;s share: relay&#x27;s publish to consumer&#x27;s commit</text>
+  <line x1="100.0" y1="414.0" x2="940.0" y2="414.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="418.0" font-size="11.5" fill="#5A6678" text-anchor="end">1</text>
+  <line x1="100.0" y1="341.5" x2="940.0" y2="341.5" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="345.5" font-size="11.5" fill="#5A6678" text-anchor="end">10</text>
+  <line x1="100.0" y1="269.0" x2="940.0" y2="269.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="273.0" font-size="11.5" fill="#5A6678" text-anchor="end">100</text>
+  <line x1="100.0" y1="196.5" x2="940.0" y2="196.5" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="200.5" font-size="11.5" fill="#5A6678" text-anchor="end">1,000</text>
+  <line x1="100.0" y1="124.0" x2="940.0" y2="124.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="92.0" y="128.0" font-size="11.5" fill="#5A6678" text-anchor="end">10,000</text>
+  <line x1="100.0" y1="414.0" x2="940.0" y2="414.0" stroke="#8793A6" stroke-width="1"/>
+  <text x="42.0" y="269.0" font-size="12" fill="#5A6678" text-anchor="middle" transform="rotate(-90 42.0 269.0)">latency, ms (log)</text>
+  <rect x="168.0" y="306.7" width="64.0" height="107.3" rx="0" fill="#7A8799"/>
+  <line x1="200.0" y1="307.3" x2="200.0" y2="292.7" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="195.0" y1="307.3" x2="205.0" y2="307.3" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="195.0" y1="292.7" x2="205.0" y2="292.7" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="200.0" y="284.7" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">30 ms</text>
+  <rect x="248.0" y="328.7" width="64.0" height="85.3" rx="0" fill="#0072B2"/>
+  <line x1="280.0" y1="330.9" x2="280.0" y2="323.0" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="275.0" y1="330.9" x2="285.0" y2="330.9" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="275.0" y1="323.0" x2="285.0" y2="323.0" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="280.0" y="315.0" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">15 ms</text>
+  <text x="240.0" y="436.0" font-size="13" fill="#1B2430" text-anchor="middle">p50</text>
+  <rect x="448.0" y="197.4" width="64.0" height="216.6" rx="0" fill="#7A8799"/>
+  <line x1="480.0" y1="243.1" x2="480.0" y2="132.3" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="475.0" y1="243.1" x2="485.0" y2="243.1" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="475.0" y1="132.3" x2="485.0" y2="132.3" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="480.0" y="124.3" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">970 ms</text>
+  <rect x="528.0" y="253.4" width="64.0" height="160.6" rx="0" fill="#0072B2"/>
+  <line x1="560.0" y1="272.3" x2="560.0" y2="166.5" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="555.0" y1="272.3" x2="565.0" y2="272.3" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="555.0" y1="166.5" x2="565.0" y2="166.5" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="560.0" y="158.5" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">164 ms</text>
+  <text x="520.0" y="436.0" font-size="13" fill="#1B2430" text-anchor="middle">p99</text>
+  <rect x="728.0" y="190.4" width="64.0" height="223.6" rx="0" fill="#7A8799"/>
+  <line x1="760.0" y1="234.5" x2="760.0" y2="129.6" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="755.0" y1="234.5" x2="765.0" y2="234.5" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="755.0" y1="129.6" x2="765.0" y2="129.6" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="760.0" y="121.6" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">1,212 ms</text>
+  <rect x="808.0" y="232.8" width="64.0" height="181.2" rx="0" fill="#0072B2"/>
+  <line x1="840.0" y1="257.3" x2="840.0" y2="160.6" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="835.0" y1="257.3" x2="845.0" y2="257.3" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="835.0" y1="160.6" x2="845.0" y2="160.6" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="840.0" y="152.6" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">316 ms</text>
+  <text x="800.0" y="436.0" font-size="13" fill="#1B2430" text-anchor="middle">p99.9</text>
+  <line x1="32.0" y1="470.0" x2="948.0" y2="470.0" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="32.0" y="490.0" font-size="11.5" fill="#5A6678" text-anchor="start">Source: docs/benchmark-results/2026-11-21-first-release/run5-e1 a to c (results.csv, scenario E1).</text>
+  <text x="32.0" y="506.0" font-size="11.5" fill="#5A6678" text-anchor="start">Host: laptop (Intel i7-8850H, Docker Desktop), not a reference host.</text>
 </svg>

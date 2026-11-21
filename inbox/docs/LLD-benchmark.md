@@ -126,11 +126,15 @@ A producer writes with Tandem's `JdbcOutboxRepository` (`lockedWrite()`, as the 
 
 | Id | Measures | Passes when |
 |---|---|---|
-| `E1` | Paced load: latency from the producer's commit to the consumer's commit, p50, p99, p99.9; throughput of the chain. | Effects once. |
+| `E1` | Paced load: latency from the producer's commit to the consumer's commit, p50, p99, p99.9, and from the relay's publish (the record's timestamp) to the consumer's commit (`latency.from_publish`); throughput of the chain. | Effects once. |
 | `E2` | The same load through three faults, one after the other: the relay stopped and a second one started (a failover that republishes what was in flight); the consumer killed after a commit, before its offset; the broker paused (`docker pause`) for 10 s. | Effects counted at the end equal the events written, each once; duplicates are discarded. |
 | `E3` | An unserialized producer, on purpose: for `K` aggregates (default 20), two transactions write without `lockedWrite()`, the first holds its commit until the second's event has been applied, then commits. | `order_violation.count` on the consumer equals `K` (policy `discard`); every other event once. |
 | `E4` | Tracing on: Tandem's span on the producer and `OtelInboxSpanRecorder` on the consumer, both on one SDK with an in memory exporter. | One trace id from the producer's write to the consumer's span; the spans of one event are written to `trace-example.json` in the output directory, as the published example. |
 
+- The writers of `E1` and `E2` interleave 256 orders of 4 events: event `n` belongs to order
+  `(n / 1024) * 256 + n % 256`, so the events of an order are 256 writes apart and consecutive writes never
+  wait for each other on the lock of `lockedWrite()`. Writing an order's events back to back made the
+  driver its own bottleneck at 500 events per second.
 - `E1` to `E4` shorten the relay's row lease (20 s) and delivery timeout (15 s), so that the failover of
   `E2` takes seconds.
 - `E3` uses Tandem's outbox without `lockedWrite()` and two connections: the ids are allocated in the order

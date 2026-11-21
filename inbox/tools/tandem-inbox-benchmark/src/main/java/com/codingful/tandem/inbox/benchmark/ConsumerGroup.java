@@ -63,6 +63,7 @@ public final class ConsumerGroup implements AutoCloseable {
     private final Inbox inbox;
     private final JdbcTransactions transactions;
     private final Latency latency;
+    private volatile Latency fromPublish;
     private final Counts counts = new Counts();
     private final List<Worker> workers = new ArrayList<>();
     private final EnvelopeReader reader = new CloudEventsReader();
@@ -84,6 +85,16 @@ public final class ConsumerGroup implements AutoCloseable {
         this.inbox = inbox;
         this.transactions = transactions;
         this.latency = latency;
+    }
+
+    /**
+     * Also records the latency from the relay's publish (the record's timestamp, set by the producer when it
+     * sends) to the consumer's commit: the share of the chain that is the consumer's, Kafka included.
+     *
+     * @param fromPublish where to record it
+     */
+    public void recordFromPublish(Latency fromPublish) {
+        this.fromPublish = fromPublish;
     }
 
     /** @return the counts of the group */
@@ -234,6 +245,10 @@ public final class ConsumerGroup implements AutoCloseable {
             switch (outcome) {
                 case APPLIED -> {
                     counts.applied.increment();
+                    Latency published = fromPublish;
+                    if (published != null) {
+                        published.record((System.currentTimeMillis() - record.timestamp()) * 1_000_000L);
+                    }
                     if (latency != null) {
                         long t0 = Payloads.parse(record.value()).t0();
                         if (t0 != 0) {

@@ -1,0 +1,23 @@
+scenario,variant,metric,value,unit
+E1,paced,cpu.window,59.988,s
+E1,paced,cpu.events,30050,events
+E1,paced,cpu.harness,29.438,core-s
+E1,paced,cpu.postgres,110.910,core-s
+E1,paced,cpu.kafka,24.352,core-s
+E1,paced,cpu.harness.per_1k,979.628,ms/1k events
+E1,paced,cpu.postgres.per_1k,3690.862,ms/1k events
+E1,paced,cpu.kafka.per_1k,810.393,ms/1k events
+E1,paced,cpu.total.per_1k,5480.884,ms/1k events
+E1,paced,rate.target,500,events/s
+E1,paced,events.written,40000,events
+E1,paced,throughput.chain,499.332,events/s
+E1,paced,latency.count,30061,events
+E1,paced,latency.p50,47.120,ms
+E1,paced,latency.p99,7675.576,ms
+E1,paced,latency.p99.9,8367.636,ms
+E1,paced,latency.max,8900.313,ms
+E1,paced,latency.from_publish.count,30059,events
+E1,paced,latency.from_publish.p50,18.006,ms
+E1,paced,latency.from_publish.p99,2592.080,ms
+E1,paced,latency.from_publish.p99.9,3126.854,ms
+E1,paced,latency.from_publish.max,3644.850,ms

@@ -27,6 +27,23 @@ final class Chain implements AutoCloseable {
     /** The writer threads of the paced load. */
     static final int WRITERS = 6;
 
+    /**
+     * The orders written at the same time. Each order has 4 events; event {@code n} belongs to order
+     * {@link #orderOf}, so the 4 events of an order are {@code ORDERS_IN_FLIGHT} writes apart, as the events
+     * of one business object are in time. Consecutive writes then never wait for each other on the lock of
+     * {@code lockedWrite()}, and the writers are not the bottleneck of the chain they measure.
+     */
+    static final int ORDERS_IN_FLIGHT = 256;
+
+    /**
+     * @param n the index of a write
+     * @return the order it belongs to: 4 writes per order, {@link #ORDERS_IN_FLIGHT} orders interleaved
+     */
+    static long orderOf(long n) {
+        long block = n / (4L * ORDERS_IN_FLIGHT);
+        return block * ORDERS_IN_FLIGHT + n % ORDERS_IN_FLIGHT;
+    }
+
     private final ScenarioContext context;
     private final OpenTelemetry telemetry;
     private final String topic;
@@ -113,7 +130,7 @@ final class Chain implements AutoCloseable {
      */
     PacedWriters writers(String namespace, int rate, long total) {
         return new PacedWriters(WRITERS, rate, total, (n, intended) -> {
-            String aggregate = namespace + "-order-" + (n / 4);
+            String aggregate = namespace + "-order-" + orderOf(n);
             long amount = EventSource.amountOf(n);
             orders.write(aggregate, "bench.event", Payloads.json(Payloads.customerOf(aggregate), amount, intended));
             return amount;

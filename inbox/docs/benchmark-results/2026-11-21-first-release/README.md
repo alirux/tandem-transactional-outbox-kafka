@@ -25,7 +25,9 @@ against the baseline of the same run, and the sizes.
 |---|---|---|
 | `run1/` | `./gradlew :tandem-inbox-benchmark:loadTest --args="--out=<dir>"` | Every scenario, I1 to I7 and E1 to E4. `trace-example.json` is the trace of one event, E4. |
 | `run2/`, `run3/` | the same with `I1,I3,I5` | The spread of the overhead, duplicate and processed table rows. |
-| `run4-cpu/` | `./gradlew :tandem-inbox-benchmark:loadTest --args="--out=<dir> I1,I2,I3,I4,I5,E1"` (same host, same configuration, after the harness gained its CPU rows and `timeseries.csv`) | The CPU of the performance chapter: `cpu.*` rows per variant (harness JVM, PostgreSQL, Kafka) and `timeseries.csv`, one line per second for the whole run. Its throughput is close to run1 to run3. **Its `E1` rows are not representative**: the latency was seconds (p50 4.9 s), against 54 ms in run1; `E1` alone, repeated on the same host afterwards, with and without the CPU change, was just as slow (a later check: p50 10 s, chain 471 per second, PostgreSQL 4.9 s of CPU per thousand events against 0.7 s in the drains). The cause is under investigation, not yet attributed. The latency of the guide is run1's. |
+| `run4-cpu/` | `./gradlew :tandem-inbox-benchmark:loadTest --args="--out=<dir> I1,I2,I3,I4,I5,E1"` (same host, same configuration, after the harness gained its CPU rows and `timeseries.csv`) | The CPU of the performance chapter: `cpu.*` rows per variant (harness JVM, PostgreSQL, Kafka) and `timeseries.csv`, one line per second for the whole run. Its throughput is close to run1 to run3. **Its `E1` rows are not representative**: the load driver of `E1` then wrote the four events of an order back to back, so they waited for each other on the lock of `lockedWrite()`; at 500 events per second it was at its own limit and fell behind (p50 4.9 s). Fixed before `run5-e1/`. The latency of the guide is run5's. |
+
+| `run5-e1/a`, `b`, `c` | the same with `E1`, three times, after the fix of the load driver (the events of an order spread over 256 orders in flight) and with the second latency, from the relay's publish | The end to end latency of the guide. |
 
 Each directory holds the log (`loadtest.log`, the configuration on its first line, one `PASS|FAIL` line per
 scenario) and `results.csv` (`scenario,variant,metric,value,unit`). Every scenario passed in every run:
@@ -45,8 +47,11 @@ each effect applied exactly once. `run4-cpu/` also holds `timeseries.csv`
   write is unchanged from 10 thousand to 10 million marks, p99 rises from 3.4 to 4.1 ms.
 - **Against a processed table** (I5, I6): the same throughput. With orders of 4 events, 20 thousand
   orders a day and a 7 day retention on the processed table, the marks overtake it in week 6.
-- **End to end** (E1): p50 54 ms, p99 104 ms at 500 events per second, most of it the relay's 50 ms poll
-  interval. Through a relay failover, a consumer crash and a 10 s broker pause (E2), 35 thousand events
+- **End to end** (E1, run5): p50 30 to 47 ms at 500 events per second from the producer's write, 14 to
+  18 ms from the relay's publish; the p99 varies by more than ten times between runs (228 ms to 7.7 s end
+  to end). Most of PostgreSQL's CPU goes to the claim of Tandem's relay (about 3.6 s per thousand events,
+  against 0.7 to 0.8 s for the consumer's drains). The first measurement (run1, p50 54 ms) used the old
+  load driver. Through a relay failover, a consumer crash and a 10 s broker pause (E2), 35 thousand events
   had 35 thousand effects, 11 duplicates discarded. The 20 reorders injected in E3 gave an
   `order_violation.count` of 20.
 - **CPU** (run4): per thousand events the inbox costs 1078 ms of CPU against 803 ms for the baseline
