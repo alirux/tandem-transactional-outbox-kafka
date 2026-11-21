@@ -1,0 +1,123 @@
+tandem-inbox-benchmark smoke=false duration=60s warmup=20s rate=500/s aggregates=20000 connections=16 out=build/benchmark/durable-e-a ids=E1,E2,E3,E4 drainRecords=60000
+host start: docker 29.5.3 on Docker Desktop, 12 CPUs, 7935 MiB; vm.swapusage: total = 2048.00M  used = 837.75M  free = 1210.25M  (encrypted)
+postgres server_version=16.14 fsync=on synchronous_commit=on full_page_writes=on wal_level=replica wal_sync_method=fdatasync shared_buffers=128MB max_wal_size=1GB checkpoint_timeout=5min autovacuum_naptime=1min max_connections=100
+--- Running E1 ---
+Nov 21, 2026 10:28:10 PM com.codingful.tandem.jdbc.WorkerPool startThreadsAndJobs
+INFO: Starting relay instanceId:tandem-host-53775-2a6d, workers:2, coordination:SINGLE, bucketCount:16, batchSize:100, pollIntervalMs:50, pollIntervalFloorMs:10, pollBackoffFactor:2.0, wakeup:none, maxAttempts:10, rowLeaseMs:20000
+Nov 21, 2026 10:28:50 PM com.codingful.tandem.jdbc.RelayWorker recordProgress
+INFO: Relay worker progress workerId:tandem-relay-tandem-host-53775-2a6d-w0, processed:10000, ok:10000, ko:0
+Nov 21, 2026 10:28:50 PM com.codingful.tandem.jdbc.RelayWorker recordProgress
+INFO: Relay worker progress workerId:tandem-relay-tandem-host-53775-2a6d-w1, processed:10000, ok:10000, ko:0
+Nov 21, 2026 10:29:30 PM com.codingful.tandem.jdbc.RelayWorker recordProgress
+INFO: Relay worker progress workerId:tandem-relay-tandem-host-53775-2a6d-w0, processed:20000, ok:20000, ko:0
+Nov 21, 2026 10:29:30 PM com.codingful.tandem.jdbc.RelayWorker recordProgress
+INFO: Relay worker progress workerId:tandem-relay-tandem-host-53775-2a6d-w1, processed:20000, ok:20000, ko:0
+Nov 21, 2026 10:29:31 PM com.codingful.tandem.jdbc.WorkerPool stop
+INFO: Relay stopped instanceId:tandem-host-53775-2a6d
+PASS E1: 40000 events at 500/s, latency p50 30.8ms p99 186.4ms p99.9 261.9ms, chain 495/s; from the relay's publish p50 15.0ms p99 151.1ms
+--- Running E2 ---
+Nov 21, 2026 10:29:31 PM com.codingful.tandem.jdbc.WorkerPool startThreadsAndJobs
+INFO: Starting relay instanceId:tandem-host-53775-a8a, workers:2, coordination:SINGLE, bucketCount:16, batchSize:100, pollIntervalMs:50, pollIntervalFloorMs:10, pollBackoffFactor:2.0, wakeup:none, maxAttempts:10, rowLeaseMs:20000
+Nov 21, 2026 10:29:47 PM com.codingful.tandem.jdbc.WorkerPool startThreadsAndJobs
+INFO: Starting relay instanceId:tandem-host-53775-6b36, workers:2, coordination:SINGLE, bucketCount:16, batchSize:100, pollIntervalMs:50, pollIntervalFloorMs:10, pollBackoffFactor:2.0, wakeup:none, maxAttempts:10, rowLeaseMs:20000
+Nov 21, 2026 10:30:28 PM com.codingful.tandem.jdbc.RelayWorker recordProgress
+INFO: Relay worker progress workerId:tandem-relay-tandem-host-53775-6b36-w1, processed:10000, ok:10000, ko:0
+Nov 21, 2026 10:30:28 PM com.codingful.tandem.jdbc.RelayWorker recordProgress
+INFO: Relay worker progress workerId:tandem-relay-tandem-host-53775-6b36-w0, processed:10000, ok:10000, ko:0
+Nov 21, 2026 10:30:43 PM com.codingful.tandem.jdbc.WorkerPool stop
+INFO: Relay stopped instanceId:tandem-host-53775-6b36
+PASS E2: 35000 events written, 35000 effects, 1 duplicates discarded, 0 order violations
+--- Running E3 ---
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.jdbc.WorkerPool startThreadsAndJobs
+INFO: Starting relay instanceId:tandem-host-53775-ca6f, workers:2, coordination:SINGLE, bucketCount:16, batchSize:100, pollIntervalMs:50, pollIntervalFloorMs:10, pollBackoffFactor:2.0, wakeup:none, maxAttempts:10, rowLeaseMs:20000
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75001 subject=e3-reordered-0 stream=bench-e3-4e0rcn5sbe partition=11 offset=1 mark=75002 policy=DISCARD
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w1, rowId:75001, aggregateType:Order, aggregateId:e3-reordered-0, key:ID, observed:75001, lastPublished:75002
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75003 subject=e3-reordered-1 stream=bench-e3-4e0rcn5sbe partition=12 offset=1 mark=75004 policy=DISCARD
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w0, rowId:75003, aggregateType:Order, aggregateId:e3-reordered-1, key:ID, observed:75003, lastPublished:75004
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75005 subject=e3-reordered-2 stream=bench-e3-4e0rcn5sbe partition=14 offset=1 mark=75006 policy=DISCARD
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w1, rowId:75005, aggregateType:Order, aggregateId:e3-reordered-2, key:ID, observed:75005, lastPublished:75006
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75007 subject=e3-reordered-3 stream=bench-e3-4e0rcn5sbe partition=6 offset=1 mark=75008 policy=DISCARD
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w0, rowId:75007, aggregateType:Order, aggregateId:e3-reordered-3, key:ID, observed:75007, lastPublished:75008
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75009 subject=e3-reordered-4 stream=bench-e3-4e0rcn5sbe partition=9 offset=1 mark=75010 policy=DISCARD
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w1, rowId:75009, aggregateType:Order, aggregateId:e3-reordered-4, key:ID, observed:75009, lastPublished:75010
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75011 subject=e3-reordered-5 stream=bench-e3-4e0rcn5sbe partition=13 offset=1 mark=75012 policy=DISCARD
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w0, rowId:75011, aggregateType:Order, aggregateId:e3-reordered-5, key:ID, observed:75011, lastPublished:75012
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75013 subject=e3-reordered-6 stream=bench-e3-4e0rcn5sbe partition=12 offset=3 mark=75014 policy=DISCARD
+Nov 21, 2026 10:30:44 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w1, rowId:75013, aggregateType:Order, aggregateId:e3-reordered-6, key:ID, observed:75013, lastPublished:75014
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75015 subject=e3-reordered-7 stream=bench-e3-4e0rcn5sbe partition=15 offset=1 mark=75016 policy=DISCARD
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w0, rowId:75015, aggregateType:Order, aggregateId:e3-reordered-7, key:ID, observed:75015, lastPublished:75016
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75017 subject=e3-reordered-8 stream=bench-e3-4e0rcn5sbe partition=9 offset=3 mark=75018 policy=DISCARD
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w1, rowId:75017, aggregateType:Order, aggregateId:e3-reordered-8, key:ID, observed:75017, lastPublished:75018
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75019 subject=e3-reordered-9 stream=bench-e3-4e0rcn5sbe partition=6 offset=3 mark=75020 policy=DISCARD
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w0, rowId:75019, aggregateType:Order, aggregateId:e3-reordered-9, key:ID, observed:75019, lastPublished:75020
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75021 subject=e3-reordered-10 stream=bench-e3-4e0rcn5sbe partition=4 offset=1 mark=75022 policy=DISCARD
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w0, rowId:75021, aggregateType:Order, aggregateId:e3-reordered-10, key:ID, observed:75021, lastPublished:75022
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75023 subject=e3-reordered-11 stream=bench-e3-4e0rcn5sbe partition=2 offset=1 mark=75024 policy=DISCARD
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w1, rowId:75023, aggregateType:Order, aggregateId:e3-reordered-11, key:ID, observed:75023, lastPublished:75024
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75025 subject=e3-reordered-12 stream=bench-e3-4e0rcn5sbe partition=15 offset=3 mark=75026 policy=DISCARD
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w0, rowId:75025, aggregateType:Order, aggregateId:e3-reordered-12, key:ID, observed:75025, lastPublished:75026
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75027 subject=e3-reordered-13 stream=bench-e3-4e0rcn5sbe partition=4 offset=3 mark=75028 policy=DISCARD
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w1, rowId:75027, aggregateType:Order, aggregateId:e3-reordered-13, key:ID, observed:75027, lastPublished:75028
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75029 subject=e3-reordered-14 stream=bench-e3-4e0rcn5sbe partition=2 offset=3 mark=75030 policy=DISCARD
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w0, rowId:75029, aggregateType:Order, aggregateId:e3-reordered-14, key:ID, observed:75029, lastPublished:75030
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75031 subject=e3-reordered-15 stream=bench-e3-4e0rcn5sbe partition=5 offset=1 mark=75032 policy=DISCARD
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w1, rowId:75031, aggregateType:Order, aggregateId:e3-reordered-15, key:ID, observed:75031, lastPublished:75032
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75033 subject=e3-reordered-16 stream=bench-e3-4e0rcn5sbe partition=4 offset=6 mark=75034 policy=DISCARD
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w0, rowId:75033, aggregateType:Order, aggregateId:e3-reordered-16, key:ID, observed:75033, lastPublished:75034
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75035 subject=e3-reordered-17 stream=bench-e3-4e0rcn5sbe partition=4 offset=7 mark=75036 policy=DISCARD
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w1, rowId:75035, aggregateType:Order, aggregateId:e3-reordered-17, key:ID, observed:75035, lastPublished:75036
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75037 subject=e3-reordered-18 stream=bench-e3-4e0rcn5sbe partition=0 offset=1 mark=75038 policy=DISCARD
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w0, rowId:75037, aggregateType:Order, aggregateId:e3-reordered-18, key:ID, observed:75037, lastPublished:75038
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.jdbc.RelayWorker reportIfRegression
+SEVERE: Published an aggregate's events out of insert order, so writers to it are not serialised (HLD 4.2) workerId:tandem-relay-tandem-host-53775-ca6f-w1, rowId:75039, aggregateType:Order, aggregateId:e3-reordered-19, key:ID, observed:75039, lastPublished:75040
+Nov 21, 2026 10:30:45 PM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-e3 source=/orders id=75039 subject=e3-reordered-19 stream=bench-e3-4e0rcn5sbe partition=9 offset=5 mark=75040 policy=DISCARD
+Nov 21, 2026 10:30:46 PM com.codingful.tandem.jdbc.WorkerPool stop
+INFO: Relay stopped instanceId:tandem-host-53775-ca6f
+PASS E3: 20 reorders injected, order_violation.count 20, 100 effects
+--- Running E4 ---
+Nov 21, 2026 10:30:46 PM com.codingful.tandem.jdbc.WorkerPool startThreadsAndJobs
+INFO: Starting relay instanceId:tandem-host-53775-774c, workers:2, coordination:SINGLE, bucketCount:16, batchSize:100, pollIntervalMs:50, pollIntervalFloorMs:10, pollBackoffFactor:2.0, wakeup:none, maxAttempts:10, rowLeaseMs:20000
+Nov 21, 2026 10:30:47 PM com.codingful.tandem.jdbc.WorkerPool stop
+INFO: Relay stopped instanceId:tandem-host-53775-774c
+PASS E4: 100 events, 100 one trace each, 3 spans in the example trace-example.json
+host end: docker 29.5.3 on Docker Desktop, 12 CPUs, 7935 MiB; vm.swapusage: total = 2048.00M  used = 998.50M  free = 1049.50M  (encrypted)
+results: build/benchmark/durable-e-a/results.csv

@@ -1,0 +1,246 @@
+The files belonging to this database system will be owned by user "postgres".
+This user must also own the server process.
+
+The database cluster will be initialized with locale "en_US.utf8".
+The default database encoding has accordingly been set to "UTF8".
+The default text search configuration will be set to "english".
+
+Data page checksums are disabled.
+
+fixing permissions on existing directory /var/lib/postgresql/data ... ok
+creating subdirectories ... ok
+selecting dynamic shared memory implementation ... posix
+selecting default max_connections ... 100
+selecting default shared_buffers ... 128MB
+selecting default time zone ... UTC
+creating configuration files ... ok
+running bootstrap script ... ok
+sh: locale: not found
+2026-11-21 21:34:45.485 UTC [35] WARNING:  no usable system locales were found
+performing post-bootstrap initialization ... ok
+initdb: warning: enabling "trust" authentication for local connections
+initdb: hint: You can change this by editing pg_hba.conf or using the option -A, or --auth-local and --auth-host, the next time you run initdb.
+syncing data to disk ... ok
+
+
+Success. You can now start the database server using:
+
+    pg_ctl -D /var/lib/postgresql/data -l logfile start
+
+waiting for server to start....2026-11-21 21:34:46.144 UTC [41] LOG:  starting PostgreSQL 16.14 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+2026-11-21 21:34:46.145 UTC [41] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+2026-11-21 21:34:46.150 UTC [44] LOG:  database system was shut down at 2026-11-21 21:34:45 UTC
+2026-11-21 21:34:46.155 UTC [41] LOG:  database system is ready to accept connections
+ done
+server started
+CREATE DATABASE
+
+
+/usr/local/bin/docker-entrypoint.sh: ignoring /docker-entrypoint-initdb.d/*
+
+waiting for server to shut down...2026-11-21 21:34:46.303 UTC [41] LOG:  received fast shutdown request
+.2026-11-21 21:34:46.304 UTC [41] LOG:  aborting any active transactions
+2026-11-21 21:34:46.308 UTC [41] LOG:  background worker "logical replication launcher" (PID 47) exited with exit code 1
+2026-11-21 21:34:46.308 UTC [42] LOG:  shutting down
+2026-11-21 21:34:46.309 UTC [42] LOG:  checkpoint starting: shutdown immediate
+2026-11-21 21:34:46.362 UTC [42] LOG:  checkpoint complete: wrote 926 buffers (5.7%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.017 s, sync=0.032 s, total=0.055 s; sync files=301, longest=0.008 s, average=0.001 s; distance=4283 kB, estimate=4283 kB; lsn=0/1925D58, redo lsn=0/1925D58
+2026-11-21 21:34:46.368 UTC [41] LOG:  database system is shut down
+ done
+server stopped
+
+PostgreSQL init process complete; ready for start up.
+
+2026-11-21 21:34:46.433 UTC [1] LOG:  starting PostgreSQL 16.14 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+2026-11-21 21:34:46.433 UTC [1] LOG:  listening on IPv4 address "0.0.0.0", port 5432
+2026-11-21 21:34:46.433 UTC [1] LOG:  listening on IPv6 address "::", port 5432
+2026-11-21 21:34:46.436 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+2026-11-21 21:34:46.442 UTC [57] LOG:  database system was shut down at 2026-11-21 21:34:46 UTC
+2026-11-21 21:34:46.448 UTC [1] LOG:  database system is ready to accept connections
+2026-11-21 21:34:53.021 UTC [1] LOG:  received SIGHUP, reloading configuration files
+2026-11-21 21:34:53.022 UTC [1] LOG:  parameter "log_autovacuum_min_duration" changed to "0"
+2026-11-21 21:34:53.022 UTC [1] LOG:  parameter "track_wal_io_timing" changed to "on"
+2026-11-21 21:35:05.042 UTC [81] LOG:  automatic vacuum of table "billing.public.tandem_inbox_mark": index scans: 1
+	pages: 0 removed, 39 remain, 39 scanned (100.00% of total)
+	tuples: 92 removed, 1537 remain, 1 are dead but not yet removable
+	removable cutoff: 17588, which was 9 XIDs old when operation ended
+	new relfrozenxid: 2645, which is 1905 XIDs ahead of previous value
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 23 pages from table (58.97% of total) had 165 dead item identifiers removed
+	index "tandem_inbox_mark_pkey": pages: 24 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	avg read rate: 0.000 MB/s, avg write rate: 7.445 MB/s
+	buffer usage: 184 hits, 0 misses, 3 dirtied
+	WAL usage: 119 records, 1 full page images, 15921 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-21 21:35:05.084 UTC [81] LOG:  automatic analyze of table "billing.public.tandem_inbox_mark"
+	avg read rate: 0.000 MB/s, avg write rate: 0.191 MB/s
+	buffer usage: 595 hits, 0 misses, 1 dirtied
+	system usage: CPU: user: 0.02 s, system: 0.01 s, elapsed: 0.04 s
+2026-11-21 21:35:05.089 UTC [81] LOG:  automatic vacuum of table "billing.public.bench_effect": index scans: 0
+	pages: 0 removed, 63 remain, 63 scanned (100.00% of total)
+	tuples: 0 removed, 5974 remain, 0 are dead but not yet removable
+	removable cutoff: 17647, which was 14 XIDs old when operation ended
+	new relfrozenxid: 901, which is 161 XIDs ahead of previous value
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	avg read rate: 0.000 MB/s, avg write rate: 6.994 MB/s
+	buffer usage: 167 hits, 0 misses, 3 dirtied
+	WAL usage: 62 records, 1 full page images, 11984 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-21 21:35:05.118 UTC [81] LOG:  automatic analyze of table "billing.public.bench_effect"
+	avg read rate: 0.000 MB/s, avg write rate: 0.269 MB/s
+	buffer usage: 119 hits, 0 misses, 1 dirtied
+	system usage: CPU: user: 0.02 s, system: 0.00 s, elapsed: 0.02 s
+2026-11-21 21:35:05.125 UTC [81] LOG:  automatic vacuum of table "billing.public.bench_balance": index scans: 1
+	pages: 0 removed, 10 remain, 10 scanned (100.00% of total)
+	tuples: 150 removed, 1000 remain, 0 are dead but not yet removable
+	removable cutoff: 17701, which was 10 XIDs old when operation ended
+	new relfrozenxid: 741, which is 1 XIDs ahead of previous value
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 6 pages from table (60.00% of total) had 373 dead item identifiers removed
+	index "bench_balance_pkey": pages: 6 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	avg read rate: 0.000 MB/s, avg write rate: 11.213 MB/s
+	buffer usage: 62 hits, 0 misses, 4 dirtied
+	WAL usage: 29 records, 1 full page images, 11501 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-21 21:35:05.128 UTC [81] LOG:  automatic analyze of table "billing.public.bench_balance"
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 47 hits, 0 misses, 0 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-21 21:35:17.046 UTC [82] LOG:  automatic analyze of table "orders.public.tandem_bucket_lease"
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 360 hits, 0 misses, 0 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s
+2026-11-21 21:35:17.125 UTC [82] LOG:  automatic vacuum of table "orders.public.tandem_outbox": index scans: 1
+	pages: 0 removed, 512 remain, 512 scanned (100.00% of total)
+	tuples: 139 removed, 12035 remain, 18 are dead but not yet removable
+	removable cutoff: 34846, which was 115 XIDs old when operation ended
+	new relfrozenxid: 856, which is 113 XIDs ahead of previous value
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 512 pages from table (100.00% of total) had 24004 dead item identifiers removed
+	index "tandem_outbox_pkey": pages: 36 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	index "tandem_outbox_aggregate_id_seq_key": pages: 42 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	index "idx_tandem_outbox_dispatch": pages: 65 in total, 47 newly deleted, 47 currently deleted, 26 reusable
+	index "idx_tandem_outbox_aggregate": pages: 17 in total, 12 newly deleted, 12 currently deleted, 0 reusable
+	index "idx_tandem_outbox_inflight": pages: 28 in total, 25 newly deleted, 25 currently deleted, 0 reusable
+	index "idx_tandem_outbox_failed": pages: 1 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	index "idx_tandem_outbox_correlation": pages: 26 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	index "idx_tandem_outbox_pending_id": pages: 2 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	avg read rate: 0.000 MB/s, avg write rate: 0.610 MB/s
+	buffer usage: 2492 hits, 0 misses, 6 dirtied
+	WAL usage: 1469 records, 1 full page images, 216502 bytes
+	system usage: CPU: user: 0.04 s, system: 0.00 s, elapsed: 0.07 s
+2026-11-21 21:35:17.385 UTC [82] LOG:  automatic analyze of table "orders.public.tandem_outbox"
+	avg read rate: 0.000 MB/s, avg write rate: 0.030 MB/s
+	buffer usage: 1053 hits, 0 misses, 1 dirtied
+	system usage: CPU: user: 0.20 s, system: 0.04 s, elapsed: 0.25 s
+2026-11-21 21:35:41.067 UTC [85] LOG:  automatic analyze of table "template1.pg_catalog.pg_type"
+	avg read rate: 0.000 MB/s, avg write rate: 3.057 MB/s
+	buffer usage: 1081 hits, 0 misses, 9 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.02 s
+2026-11-21 21:35:41.096 UTC [85] LOG:  automatic analyze of table "template1.pg_catalog.pg_attribute"
+	avg read rate: 0.000 MB/s, avg write rate: 2.425 MB/s
+	buffer usage: 517 hits, 0 misses, 9 dirtied
+	system usage: CPU: user: 0.01 s, system: 0.00 s, elapsed: 0.02 s
+2026-11-21 21:35:41.098 UTC [85] LOG:  automatic aggressive vacuum of table "template1.pg_catalog.pg_class": index scans: 0
+	pages: 0 removed, 14 remain, 14 scanned (100.00% of total)
+	tuples: 0 removed, 413 remain, 0 are dead but not yet removable
+	removable cutoff: 68826, which was 6 XIDs old when operation ended
+	new relfrozenxid: 68826, which is 68103 XIDs ahead of previous value
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	avg read rate: 0.000 MB/s, avg write rate: 11.257 MB/s
+	buffer usage: 59 hits, 0 misses, 1 dirtied
+	WAL usage: 1 records, 1 full page images, 3097 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-21 21:35:41.113 UTC [85] LOG:  automatic analyze of table "template1.pg_catalog.pg_class"
+	avg read rate: 0.000 MB/s, avg write rate: 2.083 MB/s
+	buffer usage: 522 hits, 0 misses, 4 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s
+2026-11-21 21:35:41.128 UTC [85] LOG:  automatic analyze of table "template1.pg_catalog.pg_constraint"
+	avg read rate: 0.000 MB/s, avg write rate: 1.803 MB/s
+	buffer usage: 533 hits, 0 misses, 3 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s
+2026-11-21 21:35:41.131 UTC [85] LOG:  automatic analyze of table "template1.pg_catalog.pg_rewrite"
+	avg read rate: 0.000 MB/s, avg write rate: 7.812 MB/s
+	buffer usage: 131 hits, 0 misses, 2 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-21 21:35:41.141 UTC [85] LOG:  automatic analyze of table "template1.pg_catalog.pg_description"
+	avg read rate: 0.000 MB/s, avg write rate: 1.562 MB/s
+	buffer usage: 133 hits, 0 misses, 2 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-21 21:35:41.143 UTC [85] LOG:  automatic aggressive vacuum of table "template1.pg_catalog.pg_depend": index scans: 0
+	pages: 0 removed, 13 remain, 13 scanned (100.00% of total)
+	tuples: 0 removed, 1704 remain, 0 are dead but not yet removable
+	removable cutoff: 68897, which was 2 XIDs old when operation ended
+	new relfrozenxid: 68897, which is 68174 XIDs ahead of previous value
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	avg read rate: 0.000 MB/s, avg write rate: 8.878 MB/s
+	buffer usage: 79 hits, 0 misses, 1 dirtied
+	WAL usage: 1 records, 1 full page images, 7869 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-21 21:35:41.147 UTC [85] LOG:  automatic analyze of table "template1.pg_catalog.pg_depend"
+	avg read rate: 0.000 MB/s, avg write rate: 5.859 MB/s
+	buffer usage: 110 hits, 0 misses, 3 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-21 21:35:41.150 UTC [85] LOG:  automatic analyze of table "template1.pg_catalog.pg_ts_config_map"
+	avg read rate: 0.000 MB/s, avg write rate: 3.906 MB/s
+	buffer usage: 61 hits, 0 misses, 1 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-21 21:35:41.153 UTC [85] LOG:  automatic analyze of table "template1.pg_catalog.pg_init_privs"
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 88 hits, 0 misses, 0 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-21 21:35:41.160 UTC [85] LOG:  automatic analyze of table "template1.pg_catalog.pg_collation"
+	avg read rate: 0.000 MB/s, avg write rate: 1.302 MB/s
+	buffer usage: 165 hits, 0 misses, 1 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-21 21:35:41.170 UTC [85] LOG:  automatic analyze of table "template1.information_schema.sql_features"
+	avg read rate: 0.000 MB/s, avg write rate: 3.906 MB/s
+	buffer usage: 201 hits, 0 misses, 4 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-21 21:36:05.054 UTC [88] LOG:  automatic vacuum of table "billing.public.tandem_inbox_mark": index scans: 1
+	pages: 0 removed, 218 remain, 218 scanned (100.00% of total)
+	tuples: 437 removed, 9114 remain, 0 are dead but not yet removable
+	removable cutoff: 101368, which was 23 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 132 pages from table (60.55% of total) had 703 dead item identifiers removed
+	index "tandem_inbox_mark_pkey": pages: 146 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 774 hits, 0 misses, 0 dirtied
+	WAL usage: 658 records, 0 full page images, 40875 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s
+2026-11-21 21:36:05.164 UTC [88] LOG:  automatic analyze of table "billing.public.tandem_inbox_mark"
+	avg read rate: 0.000 MB/s, avg write rate: 0.071 MB/s
+	buffer usage: 774 hits, 0 misses, 1 dirtied
+	system usage: CPU: user: 0.08 s, system: 0.01 s, elapsed: 0.10 s
+2026-11-21 21:36:05.186 UTC [88] LOG:  automatic vacuum of table "billing.public.bench_effect": index scans: 0
+	pages: 0 removed, 373 remain, 314 scanned (84.18% of total)
+	tuples: 0 removed, 35898 remain, 0 are dead but not yet removable
+	removable cutoff: 101550, which was 29 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 670 hits, 0 misses, 0 dirtied
+	WAL usage: 312 records, 0 full page images, 18537 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s
+2026-11-21 21:36:05.313 UTC [88] LOG:  automatic analyze of table "billing.public.bench_effect"
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 423 hits, 0 misses, 0 dirtied
+	system usage: CPU: user: 0.11 s, system: 0.00 s, elapsed: 0.12 s
+2026-11-21 21:36:05.318 UTC [88] LOG:  automatic vacuum of table "billing.public.bench_balance": index scans: 1
+	pages: 0 removed, 10 remain, 10 scanned (100.00% of total)
+	tuples: 277 removed, 1000 remain, 0 are dead but not yet removable
+	removable cutoff: 101767, which was 7 XIDs old when operation ended
+	new relfrozenxid: 61604, which is 60863 XIDs ahead of previous value
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 3 pages from table (30.00% of total) had 82 dead item identifiers removed
+	index "bench_balance_pkey": pages: 6 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 60 hits, 0 misses, 0 dirtied
+	WAL usage: 28 records, 0 full page images, 3202 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-21 21:36:05.322 UTC [88] LOG:  automatic analyze of table "billing.public.bench_balance"
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 43 hits, 0 misses, 0 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s

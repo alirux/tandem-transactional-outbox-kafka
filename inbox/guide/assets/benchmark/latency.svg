@@ -18,40 +18,40 @@
   <text x="92.0" y="128.0" font-size="11.5" fill="#5A6678" text-anchor="end">1,000</text>
   <line x1="100.0" y1="414.0" x2="940.0" y2="414.0" stroke="#8793A6" stroke-width="1"/>
   <text x="42.0" y="269.0" font-size="12" fill="#5A6678" text-anchor="middle" transform="rotate(-90 42.0 269.0)">latency, ms (log)</text>
-  <rect x="168.0" y="278.4" width="64.0" height="135.6" rx="0" fill="#7A8799"/>
-  <line x1="200.0" y1="279.3" x2="200.0" y2="277.7" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="195.0" y1="279.3" x2="205.0" y2="279.3" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="195.0" y1="277.7" x2="205.0" y2="277.7" stroke="#1B2430" stroke-width="1.6"/>
-  <text x="200.0" y="269.7" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">25 ms</text>
-  <rect x="248.0" y="306.3" width="64.0" height="107.7" rx="0" fill="#0072B2"/>
-  <line x1="280.0" y1="306.3" x2="280.0" y2="306.3" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="275.0" y1="306.3" x2="285.0" y2="306.3" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="275.0" y1="306.3" x2="285.0" y2="306.3" stroke="#1B2430" stroke-width="1.6"/>
-  <text x="280.0" y="298.3" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">13 ms</text>
+  <rect x="168.0" y="269.6" width="64.0" height="144.4" rx="0" fill="#7A8799"/>
+  <line x1="200.0" y1="270.1" x2="200.0" y2="268.9" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="195.0" y1="270.1" x2="205.0" y2="270.1" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="195.0" y1="268.9" x2="205.0" y2="268.9" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="200.0" y="260.9" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">31 ms</text>
+  <rect x="248.0" y="295.0" width="64.0" height="119.0" rx="0" fill="#0072B2"/>
+  <line x1="280.0" y1="300.3" x2="280.0" y2="292.6" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="275.0" y1="300.3" x2="285.0" y2="300.3" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="275.0" y1="292.6" x2="285.0" y2="292.6" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="280.0" y="284.6" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">17 ms</text>
   <text x="240.0" y="436.0" font-size="13" fill="#1B2430" text-anchor="middle">p50</text>
-  <rect x="448.0" y="247.3" width="64.0" height="166.7" rx="0" fill="#7A8799"/>
-  <line x1="480.0" y1="253.2" x2="480.0" y2="207.5" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="475.0" y1="253.2" x2="485.0" y2="253.2" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="475.0" y1="207.5" x2="485.0" y2="207.5" stroke="#1B2430" stroke-width="1.6"/>
-  <text x="480.0" y="199.5" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">53 ms</text>
-  <rect x="528.0" y="263.5" width="64.0" height="150.5" rx="0" fill="#0072B2"/>
-  <line x1="560.0" y1="275.6" x2="560.0" y2="213.0" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="555.0" y1="275.6" x2="565.0" y2="275.6" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="555.0" y1="213.0" x2="565.0" y2="213.0" stroke="#1B2430" stroke-width="1.6"/>
-  <text x="560.0" y="205.0" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">36 ms</text>
+  <rect x="448.0" y="206.0" width="64.0" height="208.0" rx="0" fill="#7A8799"/>
+  <line x1="480.0" y1="230.4" x2="480.0" y2="194.5" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="475.0" y1="230.4" x2="485.0" y2="230.4" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="475.0" y1="194.5" x2="485.0" y2="194.5" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="480.0" y="186.5" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">142 ms</text>
+  <rect x="528.0" y="211.0" width="64.0" height="203.0" rx="0" fill="#0072B2"/>
+  <line x1="560.0" y1="240.1" x2="560.0" y2="203.3" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="555.0" y1="240.1" x2="565.0" y2="240.1" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="555.0" y1="203.3" x2="565.0" y2="203.3" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="560.0" y="195.3" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">126 ms</text>
   <text x="520.0" y="436.0" font-size="13" fill="#1B2430" text-anchor="middle">p99</text>
-  <rect x="728.0" y="223.9" width="64.0" height="190.1" rx="0" fill="#7A8799"/>
-  <line x1="760.0" y1="242.0" x2="760.0" y2="173.7" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="755.0" y1="242.0" x2="765.0" y2="242.0" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="755.0" y1="173.7" x2="765.0" y2="173.7" stroke="#1B2430" stroke-width="1.6"/>
-  <text x="760.0" y="165.7" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">93 ms</text>
-  <rect x="808.0" y="231.6" width="64.0" height="182.4" rx="0" fill="#0072B2"/>
-  <line x1="840.0" y1="258.1" x2="840.0" y2="177.3" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="835.0" y1="258.1" x2="845.0" y2="258.1" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="835.0" y1="177.3" x2="845.0" y2="177.3" stroke="#1B2430" stroke-width="1.6"/>
-  <text x="840.0" y="169.3" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">77 ms</text>
+  <rect x="728.0" y="180.2" width="64.0" height="233.8" rx="0" fill="#7A8799"/>
+  <line x1="760.0" y1="216.9" x2="760.0" y2="178.2" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="755.0" y1="216.9" x2="765.0" y2="216.9" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="755.0" y1="178.2" x2="765.0" y2="178.2" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="760.0" y="170.2" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">262 ms</text>
+  <rect x="808.0" y="185.9" width="64.0" height="228.1" rx="0" fill="#0072B2"/>
+  <line x1="840.0" y1="223.7" x2="840.0" y2="181.2" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="835.0" y1="223.7" x2="845.0" y2="223.7" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="835.0" y1="181.2" x2="845.0" y2="181.2" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="840.0" y="173.2" font-size="12" fill="#1B2430" text-anchor="middle" font-weight="bold">229 ms</text>
   <text x="800.0" y="436.0" font-size="13" fill="#1B2430" text-anchor="middle">p99.9</text>
   <line x1="32.0" y1="470.0" x2="948.0" y2="470.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="32.0" y="490.0" font-size="11.5" fill="#5A6678" text-anchor="start">Source: docs/benchmark-results/2026-11-21-first-release/run6-e1 a to c (results.csv, scenario E1).</text>
-  <text x="32.0" y="506.0" font-size="11.5" fill="#5A6678" text-anchor="start">Host: laptop (Intel i7-8850H, Docker Desktop), not a reference host.</text>
+  <text x="32.0" y="490.0" font-size="11.5" fill="#5A6678" text-anchor="start">Source: docs/benchmark-results/2026-11-21-first-release/run8-e a to c (results.csv, scenario E1).</text>
+  <text x="32.0" y="506.0" font-size="11.5" fill="#5A6678" text-anchor="start">Host: laptop (Intel i7-8850H, Docker Desktop), durable PostgreSQL, not a reference host.</text>
 </svg>

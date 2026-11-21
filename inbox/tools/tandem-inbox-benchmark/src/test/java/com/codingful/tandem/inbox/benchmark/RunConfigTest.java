@@ -38,14 +38,18 @@ class RunConfigTest {
         assertThat(config.weeks()).isEqualTo(2);
         assertThat(config.ids()).containsExactly("I1", "I3");
         assertThat(config.probe()).isFalse();
+        assertThat(config.reverse()).isFalse();
+        assertThat(config.ordered(java.util.List.of("a", "b", "c"))).containsExactly("a", "b", "c");
     }
 
     @Test
     void GIVEN_every_option_WHEN_parsed_THEN_each_is_read() {
         RunConfig config = RunConfig.parse(new String[] {"--duration=10", "--warmup=2", "--rate=100",
-                "--aggregates=300", "--connections=8", "--out=/tmp/x", "--probe", "E1"}, KNOWN);
+                "--aggregates=300", "--connections=8", "--out=/tmp/x", "--probe", "--reverse", "E1"}, KNOWN);
 
         assertThat(config.probe()).isTrue();
+        assertThat(config.reverse()).isTrue();
+        assertThat(config.ordered(java.util.List.of("a", "b", "c"))).containsExactly("c", "b", "a");
 
         assertThat(config.duration()).isEqualTo(10);
         assertThat(config.warmup()).isEqualTo(2);

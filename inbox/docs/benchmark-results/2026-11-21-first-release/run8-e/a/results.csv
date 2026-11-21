@@ -1,0 +1,37 @@
+scenario,variant,metric,value,unit
+E1,paced,cpu.window,59.948,s
+E1,paced,cpu.events,30000,events
+E1,paced,cpu.harness,41.511,core-s
+E1,paced,cpu.postgres,96.341,core-s
+E1,paced,cpu.kafka,41.983,core-s
+E1,paced,cpu.harness.per_1k,1383.686,ms/1k events
+E1,paced,cpu.postgres.per_1k,3211.368,ms/1k events
+E1,paced,cpu.kafka.per_1k,1399.426,ms/1k events
+E1,paced,cpu.total.per_1k,5994.481,ms/1k events
+E1,paced,rate.target,500,events/s
+E1,paced,events.written,40000,events
+E1,paced,throughput.chain,495.270,events/s
+E1,paced,latency.count,30016,events
+E1,paced,latency.p50,30.769,ms
+E1,paced,latency.p99,186.384,ms
+E1,paced,latency.p99.9,261.882,ms
+E1,paced,latency.max,309.854,ms
+E1,paced,latency.from_publish.count,30015,events
+E1,paced,latency.from_publish.p50,15.008,ms
+E1,paced,latency.from_publish.p99,151.126,ms
+E1,paced,latency.from_publish.p99.9,229.114,ms
+E1,paced,latency.from_publish.max,284.164,ms
+E2,faults,fault.relay_failover,1,count
+E2,faults,fault.consumer_crash,1,count
+E2,faults,fault.broker_pause,10,s
+E2,faults,events.written,35000,events
+E2,faults,effects,35000,events
+E2,faults,duplicates,1,events
+E2,faults,order_violations,0,events
+E2,faults,consumer_crashes,1,crashes
+E3,unserialized,reorders.injected,20,events
+E3,unserialized,order_violations,20,events
+E3,unserialized,events.applied,100,events
+E4,tracing,events,100,events
+E4,tracing,traces.connected,100,events
+E4,tracing,spans.exported,300,spans

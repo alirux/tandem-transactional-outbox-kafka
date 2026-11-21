@@ -34,7 +34,7 @@ public final class I3Duplicates implements Scenario {
             try (EventSource source = new EventSource(context.environment().bootstrapServers())) {
                 sent = source.fill(topic, "i3-" + percent, config.drainRecords(), config.drainAggregates(), percent);
             }
-            for (boolean guarded : new boolean[] {false, true}) {
+            for (boolean guarded : config.ordered(java.util.List.of(false, true))) {
                 String variant = "dup" + percent + (guarded ? "-guarded" : "-plain");
                 context.environment().resetBilling();
                 try (Processors.Closeable processor = Processors.inbox(context.environment().billing(),
