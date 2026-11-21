@@ -339,6 +339,7 @@ its topic file is marked as direction until then.
 | 10 | Durable mode on relational stores, for slow handlers and reordering strategies. | [HLD-modes §3](HLD-modes.md#3-durable-opt-in-later) |
 | 11 | Document and key value stores (MongoDB, then DynamoDB), with the embedded shape as a distinct API. | [HLD-stores](HLD-stores.md) |
 | 12 | REST Admin API and CLI. | [HLD-recovery §3](HLD-recovery.md#3-layers) |
+| 13 | The adaptive conditional write on relational stores: the plain form by default, the guarded form on a partition after a duplicate until the next new event, so that a replay or a re read after a crash does not wait for the disk on every duplicate (about 35% faster on a full re read with durable commits) and new events keep the cheaper plain form. | [HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark) |
 
 ## 7. Open questions
 
