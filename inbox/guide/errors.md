@@ -99,9 +99,8 @@ MarkInbox.builder("billing", store, transactions)
         .build();
 ```
 
-Under `FAIL` the partition stays stopped until someone resets the mark or skips the event. Those
-operator tools come with a later increment; until then it is an intervention on the mark table, with the
-consumer stopped.
+Under `FAIL` the partition stays stopped until someone resets the mark or skips the event, with
+`InboxAdmin`: see [Recovery](recovery.md#4-runbook-an-event-held-by-the-fail-policy).
 
 An ordering violation is a **critical** signal. The lost event is not recoverable by the consumer alone:
 it needs a replay from the producer's outbox.
@@ -201,8 +200,9 @@ nothing else, makes 10 delivery attempts in all, with no pause, and then skips t
 `DeadLetterPublishingRecoverer` that gives up on a record) and it skips, the record's effect is lost. The
 inbox detects it as described in [section 6](#6-unrecorded-skips): when the next record of that
 partition arrives and the mark of the skipped one never advanced, `unrecordedSkip` is called and a `WARN`
-is logged. Alert on it. To stop after a number of attempts, the skip must be a recorded decision of a
-person; the operator tools come with a later increment, and until then do not configure one that skips.
+is logged. Alert on it. To stop after a number of attempts, the skip must be a recorded decision: set
+`tandem.inbox.retry.skip-after-attempts`, or give your own handler an `InboxSkipRecoverer`, as
+[Recovery](recovery.md#31-after-a-number-of-attempts-on-spring) shows.
 
 **Checked exceptions roll back.** In the annotation tier the method's own exception is rethrown
 unchanged, checked ones included, after the transaction is marked rollback only. In the plain tier a

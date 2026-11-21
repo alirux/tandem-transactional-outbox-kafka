@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Tag;
 
 /**
  * Base for the JDBC integration tests: the shared PostgreSQL container of
- * {@code TandemInboxTestContainer}, with the baseline applied and the mark table emptied before each
+ * {@code TandemInboxTestContainer}, with the baseline applied and the mark and operation tables emptied before each
  * test. Tagged {@code integration} so it runs under {@code integrationTest} (needs Docker), not the Docker-free {@code test} task.
  *
  * <p>The image is {@code postgres:16-alpine} unless the {@code tandem.inbox.test.postgres.image}
@@ -26,7 +26,7 @@ abstract class AbstractPostgresIT {
     @BeforeEach
     void emptyTheMarkTable() {
         // Never tandem_inbox_meta: it carries the schema version.
-        execute("TRUNCATE tandem_inbox_mark");
+        execute("TRUNCATE tandem_inbox_mark, tandem_inbox_operation");
     }
 
     /** A new connection in auto commit mode; the caller closes it. */

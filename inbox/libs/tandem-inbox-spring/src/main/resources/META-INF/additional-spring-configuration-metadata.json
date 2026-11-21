@@ -29,6 +29,10 @@
       "name": "tandem.inbox.retry.max-interval",
       "description": "The longest pause of the default error handler. Keep it below the consumer's max.poll.interval.ms.",
       "defaultValue": "1m"
+    },
+    {
+      "name": "tandem.inbox.retry.skip-after-attempts",
+      "description": "When set, the default error handler stops after that many attempts of a record in all and performs the recorded skip of the record: its mark is raised and the skip is recorded with its reason, so that it is never an unrecorded skip. Unset, a failed record is retried without limit. At least 1."
     }
   ]
 }

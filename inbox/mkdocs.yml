@@ -51,5 +51,6 @@ nav:
   - Use:
       - The Handler Contract: handler-contract.md
       - Errors and Poison Events: errors.md
+      - Recovery and Operations: recovery.md
       - Testing: testing.md
       - Configuration Reference: configuration.md

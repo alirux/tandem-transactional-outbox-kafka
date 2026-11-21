@@ -61,6 +61,10 @@ class TandemInboxAutoConfigurationTest {
             assertThat(context).hasSingleBean(TransactionalInboxAdvisor.class);
             assertThat(context).hasSingleBean(TransactionalInboxValidator.class);
             assertThat(context).doesNotHaveBean(Inbox.class);
+            assertThat(context.getBean(com.codingful.tandem.inbox.core.port.MarkAdminStore.class))
+                    .isInstanceOf(com.codingful.tandem.inbox.jdbc.JdbcMarkAdminStore.class);
+            assertThat(context.getBean(com.codingful.tandem.inbox.core.port.InboxAdmin.class))
+                    .isInstanceOf(com.codingful.tandem.inbox.core.MarkAdmin.class);
         });
     }
 
@@ -100,6 +104,10 @@ class TandemInboxAutoConfigurationTest {
             }
         };
         SpringTransactions transactions = new SpringTransactions(new StubDataSource());
+        com.codingful.tandem.inbox.core.port.MarkAdminStore adminStore =
+                new com.codingful.tandem.inbox.jdbc.JdbcMarkAdminStore(transactions);
+        com.codingful.tandem.inbox.core.port.InboxAdmin admin =
+                com.codingful.tandem.inbox.core.MarkAdmin.builder(adminStore, transactions).build();
 
         withDataSource.withPropertyValues("tandem.inbox.consumer=billing")
                 .withBean("myTransactions", SpringTransactions.class, () -> transactions)
@@ -107,6 +115,8 @@ class TandemInboxAutoConfigurationTest {
                 .withBean("myReader", EnvelopeReader.class, () -> reader)
                 .withBean("myInboxes", Inboxes.class, () -> inboxes)
                 .withBean("myInbox", Inbox.class, () -> inbox)
+                .withBean("myAdminStore", com.codingful.tandem.inbox.core.port.MarkAdminStore.class, () -> adminStore)
+                .withBean("myAdmin", com.codingful.tandem.inbox.core.port.InboxAdmin.class, () -> admin)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context.getBeansOfType(SpringTransactions.class)).containsOnlyKeys("myTransactions");
@@ -114,6 +124,10 @@ class TandemInboxAutoConfigurationTest {
                     assertThat(context.getBeansOfType(EnvelopeReader.class)).containsOnlyKeys("myReader");
                     assertThat(context.getBeansOfType(Inboxes.class)).containsOnlyKeys("myInboxes");
                     assertThat(context.getBeansOfType(Inbox.class)).containsOnlyKeys("myInbox");
+                    assertThat(context.getBeansOfType(com.codingful.tandem.inbox.core.port.MarkAdminStore.class))
+                            .containsOnlyKeys("myAdminStore");
+                    assertThat(context.getBeansOfType(com.codingful.tandem.inbox.core.port.InboxAdmin.class))
+                            .containsOnlyKeys("myAdmin");
                 });
     }
 

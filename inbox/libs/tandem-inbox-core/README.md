@@ -12,8 +12,8 @@ high-water mark of its aggregate, and defines the ports the adapters implement.
 
 | Package | Content |
 |---|---|
-| `core` | `MarkInbox`, the implementation of the inbox, with its builder; the values it works on (`InboxEvent`, `MarkKey`, `Mark`, `Position`, `Delivery`, `Advance`, `Outcome`); `OrderViolationPolicy`; the exceptions. |
-| `core.port` | The ports. Provided: `Inbox`. To implement: `InboxHandler` (the application), `MarkStore` and `TransactionContext` (a store adapter), `EnvelopeReader` (a message format), `InboxMetrics` (no-op by default). |
+| `core` | `MarkInbox`, the implementation of the inbox, with its builder; `MarkAdmin`, the implementation of the operations on the marks; the values they work on (`InboxEvent`, `MarkKey`, `Mark`, `Position`, `Delivery`, `Advance`, `Outcome`, `MarkSelector`, `Audit`); `OrderViolationPolicy`; the exceptions. |
+| `core.port` | The ports. Provided: `Inbox`, `InboxAdmin`. To implement: `InboxHandler` (the application), `MarkStore`, `MarkAdminStore` and `TransactionContext` (a store adapter), `EnvelopeReader` (a message format), `InboxMetrics` (no-op by default). |
 | `core.envelope` | The built in envelope readers: `CloudEventsReader` for Tandem's CloudEvents headers, `TandemRawReader` for its raw envelope. |
 
 ## How it is used
@@ -32,6 +32,7 @@ Inbox inbox = MarkInbox.builder("billing", store, transactions)
 
 The whole flow, with the handler and the consumer loop, is in the guide:
 [Getting started](../../guide/getting-started.md) and [The handler contract](../../guide/handler-contract.md).
+The operations (skip, reset, delete) are in [Recovery and Operations](../../guide/recovery.md).
 
 ## Tests
 

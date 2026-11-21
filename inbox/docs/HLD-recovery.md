@@ -77,6 +77,8 @@ The new events are discarded.
 ## 5. Open questions
 
 - Skip event: whether to keep the payload of the skipped event (a dead letter table) or only its ids.
+  Increment 3 keeps the ids only; the payload goes to a dead letter topic through the
+  `InboxSkipRecoverer`'s delegate ([LLD-spring §8.2](LLD-spring.md#82-inboxskiprecoverer)).
 - Operations on embedded marks: how the application registers where they are
   ([HLD-stores §4](HLD-stores.md#4-what-depends-on-the-store)).
 - Durable mode: a definition of skip and reset of its own, since its mark means "received", not

@@ -1,0 +1,84 @@
+package com.codingful.tandem.inbox.jdbc;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.codingful.tandem.inbox.core.Audit;
+import com.codingful.tandem.inbox.core.InboxEvent;
+import com.codingful.tandem.inbox.core.MarkKey;
+import com.codingful.tandem.inbox.core.MarkSelector;
+import com.codingful.tandem.inbox.core.Position;
+import com.codingful.tandem.inbox.test.TandemInboxTestContainer;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** The record of each operation in {@code tandem_inbox_operation} (LLD-jdbc §10.3, §10.5). */
+class OperationRecordIT extends AbstractPostgresIT {
+
+    private static final Audit AUDIT = new Audit("alice", "INC-7: poison event");
+    private static final MarkKey KEY = new MarkKey("s", "t", "a");
+
+    private final JdbcTransactions tx = new JdbcTransactions(TandemInboxTestContainer.dataSource());
+    private final JdbcMarkStore marks = new JdbcMarkStore(tx);
+    private final JdbcMarkAdminStore admin = new JdbcMarkAdminStore(tx);
+
+    @Test
+    void eachKindIsRecordedWithItsSelectorAndMarks() throws Exception {
+        tx.run(c -> marks.advance("c", InboxEvent.of("s", 5, "a", "t", new Position(0, 1)), 8));
+        tx.run(c -> admin.skip("c", KEY, 6, 8, AUDIT));
+        tx.run(c -> admin.skip("c", new MarkKey("s", "t", "new"), 3, 8, AUDIT));
+        tx.run(c -> admin.reset(MarkSelector.aggregate("c", KEY), 4, AUDIT));
+        tx.run(c -> admin.reset(MarkSelector.stream("c", "s", "t"), 1, AUDIT));
+        tx.run(c -> admin.delete("c", AUDIT));
+
+        assertThat(rows()).containsExactly(
+                List.of("SKIP", "c", "s", "t", "a", "6", "5", "6", "1", "alice", "INC-7: poison event"),
+                List.of("SKIP", "c", "s", "t", "new", "3", "null", "3", "1", "alice", "INC-7: poison event"),
+                List.of("RESET", "c", "s", "t", "a", "5", "6", "4", "1", "alice", "INC-7: poison event"),
+                List.of("RESET", "c", "s", "t", "null", "2", "null", "1", "2", "alice", "INC-7: poison event"),
+                List.of("DELETE", "c", "null", "null", "null", "null", "null", "null", "2", "alice",
+                        "INC-7: poison event"));
+    }
+
+    @Test
+    void aResetThatChangesNothingIsRecordedToo() throws Exception {
+        tx.run(c -> admin.reset(MarkSelector.source("c", "s"), 10, AUDIT));
+        assertThat(rows()).singleElement().satisfies(row -> {
+            assertThat(row.get(0)).isEqualTo("RESET");
+            assertThat(row.get(8)).isEqualTo("0");
+        });
+    }
+
+    @Test
+    void aRolledBackOperationLeavesNoRecord() throws Exception {
+        assertThatThrownBy(() -> tx.run(c -> {
+            admin.skip("c", KEY, 1, 8, AUDIT);
+            throw new SQLException("the caller fails after the skip");
+        })).isInstanceOf(SQLException.class);
+        assertThat(rows()).isEmpty();
+    }
+
+    private static List<List<String>> rows() throws SQLException {
+        List<List<String>> rows = new ArrayList<>();
+        try (Connection connection = connect(); Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery("SELECT kind, consumer, source, stream, aggregate_id, event_id,"
+                     + " mark_before, mark_after, marks_changed, operator, reason, performed_at"
+                     + " FROM tandem_inbox_operation ORDER BY id")) {
+            while (rs.next()) {
+                String[] row = new String[11];
+                for (int i = 0; i < row.length; i++) {
+                    row[i] = String.valueOf(rs.getString(i + 1));
+                }
+                assertThat(rs.getTimestamp(12)).isNotNull();
+                rows.add(Arrays.asList(row));
+            }
+        }
+        return rows;
+    }
+}

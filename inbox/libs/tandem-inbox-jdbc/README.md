@@ -14,6 +14,7 @@ advances it in the same transaction as the handler's effect.
 | Type | Role |
 |---|---|
 | `JdbcMarkStore` | The `MarkStore` port: one conditional upsert per event, and the read of the mark it found when the event is a duplicate. `checkSchema()` runs the schema check at once, so an application can fail at startup. |
+| `JdbcMarkAdminStore` | The `MarkAdminStore` port: the skip, the reset and the delete of the marks, each recorded in `tandem_inbox_operation`. |
 | `JdbcTransactions` | The `TransactionContext` port on a plain `DataSource`: it opens the transaction in which the mark and the effect are written, and hands its connection to the handler. |
 | `ConnectionSource` | Where the store takes the connection of the current transaction; `JdbcTransactions` is one. |
 | `TransactionRolledBackException` | A transaction that completed without committing. |
@@ -40,11 +41,14 @@ MarkStore store = new JdbcMarkStore(transactions);
 ```
 
 Both go to the builder of the inbox, described in [tandem-inbox-core](../tandem-inbox-core/README.md).
+For the operations on the marks, `new JdbcMarkAdminStore(transactions)` goes to the builder of
+`MarkAdmin`: see [Recovery and Operations](../../guide/recovery.md).
 
 ## Tests
 
 Integration tests only, on a real PostgreSQL through Testcontainers: the store against the contract
-suite, the schema, the transactions, and the conditional write under concurrency and under load.
+suite, the operations against theirs and the record they write, the schema, the transactions, and the
+conditional write under concurrency and under load.
 They need Docker.
 
 ```bash

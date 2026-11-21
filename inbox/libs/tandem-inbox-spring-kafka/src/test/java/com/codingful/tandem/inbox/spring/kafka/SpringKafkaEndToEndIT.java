@@ -153,6 +153,7 @@ class SpringKafkaEndToEndIT {
     static class Faults {
         private volatile Predicate<ConsumerRecord<String, byte[]>> victim = record -> false;
         private volatile boolean checked;
+        private volatile boolean always;
         private final Set<String> failed = ConcurrentHashMap.newKeySet();
         private final Map<String, List<Long>> deliveries = new ConcurrentHashMap<>();
         private final Map<String, Long> skipped = new ConcurrentHashMap<>();
@@ -163,12 +164,18 @@ class SpringKafkaEndToEndIT {
             this.checked = checked;
         }
 
+        /** The record of {@code victim} fails at every attempt: a poison event. */
+        void failAlways(Predicate<ConsumerRecord<String, byte[]>> victim) {
+            this.victim = victim;
+            this.always = true;
+        }
+
         void check(String tier, ConsumerRecord<String, byte[]> record) throws Exception {
             if (!victim.test(record)) {
                 return;
             }
             deliveries.computeIfAbsent(tier, k -> new CopyOnWriteArrayList<>()).add(System.nanoTime());
-            if (failed.add(tier)) {
+            if (failed.add(tier) || always) {
                 skipped.put(tier, ceId(record));
                 throw checked ? new IOException("injected checked failure after the effect")
                         : new IllegalStateException("injected failure after the effect");
@@ -335,6 +342,33 @@ class SpringKafkaEndToEndIT {
         }
     }
 
+    @Test
+    void GIVEN_skip_after_attempts_WHEN_a_poison_record_keeps_failing_THEN_it_is_skipped_and_recorded_and_its_partition_moves_on() throws Exception {
+        try (Scenario run = new Scenario("recorded-skip", List.of("tandem.inbox.retry.skip-after-attempts=3"))) {
+            run.faults().failAlways(run.victim("a1", 2));
+            try (Scenario.Relay relay = run.produce()) {
+                run.await(() -> run.metrics.applied() >= 2 * (TOTAL - 1) && run.metrics.skipped() >= 2);
+
+                assertThat(run.metrics.handlerFailures()).isEqualTo(2 * 3);
+                assertThat(run.metrics.skipped()).isEqualTo(2);
+                assertThat(run.metrics.unrecordedSkips()).isZero();
+                assertThat(run.metrics.orderViolations()).isZero();
+                assertThat(run.metrics.applied()).isEqualTo(2 * (TOTAL - 1));
+                for (String tier : TIERS) {
+                    assertThat(run.faults().deliveries.get(tier)).as(tier + " attempts").hasSize(3);
+                    Map<String, List<Long>> expected = run.topicContent();
+                    expected.get(run.prefix + "a1").remove(run.faults().skipped.get(tier));
+                    assertThat(run.effects().get(tier)).as(tier).isEqualTo(expected);
+                    assertThat(run.jdbc.queryForList("SELECT reason FROM tandem_inbox_operation"
+                            + " WHERE kind = 'SKIP' AND consumer = ? AND event_id = ?", String.class,
+                            run.group + "-" + tier, run.faults().skipped.get(tier)))
+                            .as(tier + " skip record")
+                            .containsExactly("skipped after failed attempts: " + IllegalStateException.class.getName());
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ one scenario's state
 
     private static final class Scenario implements AutoCloseable {
@@ -348,6 +382,10 @@ class SpringKafkaEndToEndIT {
         private final List<ConsumerRecord<String, byte[]>> published = new ArrayList<>();
 
         Scenario(String name, Class<?>... more) throws Exception {
+            this(name, List.of(), more);
+        }
+
+        Scenario(String name, List<String> properties, Class<?>... more) throws Exception {
             String id = UUID.randomUUID().toString().substring(0, 8);
             this.topic = name + "-" + id;
             this.dlt = name + "-" + id + "-dlt";
@@ -367,6 +405,7 @@ class SpringKafkaEndToEndIT {
                             "e2e.topic=" + topic, "e2e.dlt=" + dlt, "e2e.group=" + group,
                             "tandem.inbox.consumer=" + group + "-plain",
                             "tandem.inbox.retry.initial-interval=100ms", "tandem.inbox.retry.max-interval=500ms")
+                    .properties(properties.toArray(String[]::new))
                     .run();
             this.metrics = context.getBean(RecordingMetrics.class);
             this.jdbc = context.getBean(JdbcTemplate.class);

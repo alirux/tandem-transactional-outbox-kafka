@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.codingful.tandem.inbox.core.Advance;
+import com.codingful.tandem.inbox.core.Audit;
 import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
+import com.codingful.tandem.inbox.core.MarkSelector;
 import com.codingful.tandem.inbox.core.MarkStoreException;
 import com.codingful.tandem.inbox.core.Position;
 import java.sql.Connection;
@@ -39,9 +41,10 @@ class ConditionalWriteConcurrencyIT extends AbstractPostgresIT {
     private static final String STREAM = "t";
     private static final int WINDOW = 8;
     private static final MarkKey KEY = new MarkKey(SOURCE, STREAM, AGGREGATE);
+    private static final Audit AUDIT = new Audit("test", "ConditionalWriteConcurrencyIT");
 
-    // The statements below are the counterexamples and the skip and reset of increment 3; the latter
-    // two move to InboxAdmin with increment 3. They bind consumer 'c', source 's' and stream 't'.
+    // The statements below are the counterexamples, kept as SQL; the skip and the reset go through
+    // JdbcMarkAdminStore. They bind consumer 'c', source 's' and stream 't'.
     private static final String BARE_UPDATE = """
             UPDATE tandem_inbox_mark SET mark = ?
              WHERE consumer = 'c' AND source = 's' AND stream = 't' AND aggregate_id = ? AND mark < ?""";
@@ -51,19 +54,6 @@ class ConditionalWriteConcurrencyIT extends AbstractPostgresIT {
               (consumer, source, stream, aggregate_id, mark, recent_ids, last_partition, last_offset, updated_at)
             VALUES ('c', 's', 't', ?, ?, ARRAY[?]::bigint[], 0, 0, now())
             ON CONFLICT DO NOTHING""";
-
-    private static final String SKIP = """
-            UPDATE tandem_inbox_mark
-               SET mark = GREATEST(mark, ?), recent_ids = (ARRAY[?]::bigint[] || recent_ids)[1:8], updated_at = now()
-             WHERE consumer = 'c' AND source = 's' AND stream = 't' AND aggregate_id = ?""";
-
-    private static final String RESET = """
-            UPDATE tandem_inbox_mark
-               SET mark = LEAST(mark, ?),
-                   recent_ids = ARRAY(SELECT x FROM unnest(recent_ids) WITH ORDINALITY u(x, o)
-                                       WHERE x <= LEAST(mark, ?) ORDER BY o),
-                   last_partition = NULL, last_offset = NULL, updated_at = now()
-             WHERE consumer = 'c' AND source = 's' AND stream = 't' AND aggregate_id = ?""";
 
     private static final ExecutorService SECOND_CONSUMER = Executors.newSingleThreadExecutor();
 
@@ -231,6 +221,33 @@ class ConditionalWriteConcurrencyIT extends AbstractPostgresIT {
     }
 
     @Test
+    void aSkipWaitsForAnAdvanceHoldingTheRowAndAppliesToTheRowItLeft() throws Exception {
+        seed(9);
+        try (Connection a = begin(); Connection b = begin()) {
+            assertThat(advance(a, 10).advanced()).isTrue();
+            Future<Mark> skipped = whileBlocked(b, () -> skip(b, 10));
+            a.commit();
+            Mark after = skipped.get(10, TimeUnit.SECONDS);
+            b.commit();
+
+            // The skip saw the committed advance: id 10 is already in the window and is not repeated.
+            assertMark(after, 10, List.of(10L, 9L), 0, 0L);
+        }
+        assertMark(mark(), 10, List.of(10L, 9L), 0, 0L);
+    }
+
+    @Test
+    void aResetToBelowEveryRecentIdEmptiesTheWindow() throws Exception {
+        try (Connection connection = connect()) {
+            for (long id = 5; id <= 7; id++) {
+                advance(connection, id, 100 + id);
+            }
+            reset(connection, 2);
+        }
+        assertMark(mark(), 2, List.of(), null, null);
+    }
+
+    @Test
     void aResetTrimsTheWindowAndClearsThePosition() throws Exception {
         try (Connection connection = connect()) {
             for (long id = 1; id <= 12; id++) {
@@ -347,21 +364,11 @@ class ConditionalWriteConcurrencyIT extends AbstractPostgresIT {
         }
     }
 
-    private static void skip(Connection connection, long id) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(SKIP)) {
-            statement.setLong(1, id);
-            statement.setLong(2, id);
-            statement.setString(3, AGGREGATE);
-            statement.executeUpdate();
-        }
+    private static Mark skip(Connection connection, long id) {
+        return new JdbcMarkAdminStore(new FixedConnection(connection)).skip(CONSUMER, KEY, id, WINDOW, AUDIT);
     }
 
-    private static void reset(Connection connection, long mark) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(RESET)) {
-            statement.setLong(1, mark);
-            statement.setLong(2, mark);
-            statement.setString(3, AGGREGATE);
-            statement.executeUpdate();
-        }
+    private static void reset(Connection connection, long mark) {
+        new JdbcMarkAdminStore(new FixedConnection(connection)).reset(MarkSelector.aggregate(CONSUMER, KEY), mark, AUDIT);
     }
 }

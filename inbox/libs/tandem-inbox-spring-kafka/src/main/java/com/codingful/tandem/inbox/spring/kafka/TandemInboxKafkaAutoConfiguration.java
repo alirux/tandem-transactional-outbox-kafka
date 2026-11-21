@@ -1,9 +1,12 @@
 package com.codingful.tandem.inbox.spring.kafka;
 
+import com.codingful.tandem.inbox.core.port.EnvelopeReader;
+import com.codingful.tandem.inbox.core.port.InboxAdmin;
 import com.codingful.tandem.inbox.spring.TandemInboxAutoConfiguration;
 import com.codingful.tandem.inbox.spring.TandemInboxProperties;
 import java.util.Map;
 import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -11,13 +14,19 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean;
 import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.backoff.BackOff;
+import org.springframework.util.backoff.BackOffExecution;
 import org.springframework.util.backoff.ExponentialBackOff;
 
 /**
  * The Spring Kafka beans of Tandem Inbox (LLD-spring §3.3), when {@code KafkaTemplate} is on the classpath
  * and {@link TandemInboxAutoConfiguration} is active: the {@link KafkaListenerBinder} of the annotation
  * tier and, unless the application has its own, a {@code CommonErrorHandler} that retries a failed record
- * in place, without limit, with the back off of {@code tandem.inbox.retry.*}.
+ * in place with the back off of {@code tandem.inbox.retry.*}: without limit, or, when
+ * {@code tandem.inbox.retry.skip-after-attempts} is set, up to that many attempts followed by the recorded
+ * skip of an {@link InboxSkipRecoverer}.
  *
  * <p>Spring Boot sets the handler on its {@code kafkaListenerContainerFactory}, so it applies to every
  * listener of that factory, with the inbox or not. An application that defines its own handler keeps it;
@@ -45,16 +54,55 @@ public final class TandemInboxKafkaAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(CommonErrorHandler.class)
-    CommonErrorHandler tandemInboxErrorHandler(TandemInboxProperties properties) {
-        DefaultErrorHandler handler = new DefaultErrorHandler(backOff(properties.getRetry()));
+    CommonErrorHandler tandemInboxErrorHandler(TandemInboxProperties properties, ObjectProvider<InboxAdmin> admin,
+            ObjectProvider<EnvelopeReader> reader, ObjectProvider<PlatformTransactionManager> transactionManager) {
+        TandemInboxProperties.Retry retry = properties.getRetry();
+        DefaultErrorHandler handler;
+        if (retry.getSkipAfterAttempts() == null) {
+            handler = new DefaultErrorHandler(backOff(retry));
+        } else {
+            handler = new DefaultErrorHandler(skipRecoverer(admin, reader, transactionManager), backOff(retry));
+        }
         handler.setClassifications(Map.of(), true);   // every exception is retried: a poison record included
         return handler;
     }
 
-    /** The back off of {@code tandem.inbox.retry.*}: no limit on attempts or on elapsed time. */
-    static ExponentialBackOff backOff(TandemInboxProperties.Retry retry) {
+    /**
+     * The back off of {@code tandem.inbox.retry.*}: no limit on elapsed time, and no limit on attempts
+     * unless {@code skip-after-attempts} is set (LLD-spring §8.3). The limit is counted here rather than
+     * with {@code ExponentialBackOff.setMaxAttempts}, whose signature differs between Spring 6 and 7.
+     */
+    static BackOff backOff(TandemInboxProperties.Retry retry) {
         ExponentialBackOff backOff = new ExponentialBackOff(retry.getInitialInterval().toMillis(), retry.getMultiplier());
         backOff.setMaxInterval(retry.getMaxInterval().toMillis());
-        return backOff;
+        Integer attempts = retry.getSkipAfterAttempts();
+        if (attempts == null) {
+            return backOff;
+        }
+        if (attempts < 1) {
+            throw new IllegalStateException("tandem.inbox.retry.skip-after-attempts must be at least 1: " + attempts);
+        }
+        int retries = attempts - 1;   // the retries after the first attempt
+        return () -> {
+            BackOffExecution execution = backOff.start();
+            int[] done = {0};
+            return () -> done[0]++ < retries ? execution.nextBackOff() : BackOffExecution.STOP;
+        };
+    }
+
+    /** The recorded skip of the default error handler, on the beans of the application (LLD-spring §8.3). */
+    private static InboxSkipRecoverer skipRecoverer(ObjectProvider<InboxAdmin> admin,
+            ObjectProvider<EnvelopeReader> reader, ObjectProvider<PlatformTransactionManager> transactionManager) {
+        PlatformTransactionManager manager = transactionManager.getIfUnique();
+        if (manager == null) {
+            throw new IllegalStateException("tandem.inbox.retry.skip-after-attempts needs a single"
+                    + " PlatformTransactionManager, for the transaction of the skip");
+        }
+        InboxSkipRecoverer.Builder builder = InboxSkipRecoverer.builder(admin.getObject(), new TransactionTemplate(manager));
+        EnvelopeReader envelopeReader = reader.getIfAvailable();
+        if (envelopeReader != null) {
+            builder.reader(envelopeReader);
+        }
+        return builder.build();
     }
 }

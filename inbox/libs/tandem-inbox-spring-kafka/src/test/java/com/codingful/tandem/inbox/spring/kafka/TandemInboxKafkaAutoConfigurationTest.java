@@ -18,7 +18,7 @@ import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.util.backoff.BackOffExecution;
-import org.springframework.util.backoff.ExponentialBackOff;
+import org.springframework.util.backoff.BackOff;
 import org.springframework.util.backoff.FixedBackOff;
 
 /** The beans of LLD-spring §3.3, with Spring Boot's own Kafka autoconfiguration of the line under test. */
@@ -54,7 +54,7 @@ class TandemInboxKafkaAutoConfigurationTest {
                     TandemInboxKafkaAutoConfiguration.class, bootKafka()))
             .withBean(DataSource.class, UnusedDataSource::new);
 
-    private static List<Long> pauses(ExponentialBackOff backOff, int count) {
+    private static List<Long> pauses(BackOff backOff, int count) {
         BackOffExecution execution = backOff.start();
         List<Long> pauses = new ArrayList<>();
         for (int i = 0; i < count; i++) {
@@ -116,17 +116,47 @@ class TandemInboxKafkaAutoConfigurationTest {
 
     @Test
     void theDefaultBackOffGrowsFromOneSecondToOneMinuteWithoutEnding() {
-        ExponentialBackOff backOff = TandemInboxKafkaAutoConfiguration.backOff(new TandemInboxProperties.Retry());
+        BackOff backOff = TandemInboxKafkaAutoConfiguration.backOff(new TandemInboxProperties.Retry());
 
         assertThat(pauses(backOff, 9)).containsExactly(1000L, 2000L, 4000L, 8000L, 16000L, 32000L, 60000L, 60000L, 60000L);
         assertThat(pauses(backOff, 10_000)).doesNotContain(BackOffExecution.STOP);   // no limit of attempts
     }
 
     @Test
+    void skipAfterAttemptsLimitsTheBackOffToTheAttemptsInAll() {
+        TandemInboxProperties.Retry retry = new TandemInboxProperties.Retry();
+        retry.setSkipAfterAttempts(3);
+
+        assertThat(pauses(TandemInboxKafkaAutoConfiguration.backOff(retry), 3))
+                .containsExactly(1000L, 2000L, BackOffExecution.STOP);
+    }
+
+    @Test
+    void skipAfterAttemptsBuildsTheHandlerOnTheApplicationsTransactionManager() {
+        runner.withPropertyValues("tandem.inbox.retry.skip-after-attempts=3")
+                .withBean(org.springframework.transaction.PlatformTransactionManager.class,
+                        () -> new org.springframework.jdbc.datasource.DataSourceTransactionManager(new UnusedDataSource()))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(CommonErrorHandler.class)).isInstanceOf(DefaultErrorHandler.class);
+                });
+    }
+
+    @Test
+    void skipAfterAttemptsWithoutATransactionManagerOrBelowOneFailsTheStartup() {
+        runner.withPropertyValues("tandem.inbox.retry.skip-after-attempts=3")
+                .run(context -> assertThat(context).getFailure().hasStackTraceContaining("PlatformTransactionManager"));
+        runner.withPropertyValues("tandem.inbox.retry.skip-after-attempts=0")
+                .withBean(org.springframework.transaction.PlatformTransactionManager.class,
+                        () -> new org.springframework.jdbc.datasource.DataSourceTransactionManager(new UnusedDataSource()))
+                .run(context -> assertThat(context).getFailure().hasStackTraceContaining("at least 1"));
+    }
+
+    @Test
     void theBackOffComesFromTheProperties() {
         runner.withPropertyValues("tandem.inbox.retry.initial-interval=100ms", "tandem.inbox.retry.multiplier=3",
                 "tandem.inbox.retry.max-interval=500ms").run(context -> {
-            ExponentialBackOff backOff = TandemInboxKafkaAutoConfiguration.backOff(
+            BackOff backOff = TandemInboxKafkaAutoConfiguration.backOff(
                     context.getBean(TandemInboxProperties.class).getRetry());
 
             assertThat(pauses(backOff, 5)).containsExactly(100L, 300L, 500L, 500L, 500L);

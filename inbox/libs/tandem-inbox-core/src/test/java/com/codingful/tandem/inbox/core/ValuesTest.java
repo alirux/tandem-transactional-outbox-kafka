@@ -71,8 +71,8 @@ class ValuesTest {
     }
 
     @Test
-    void markRejectsEmptyRecentIdsAndCopiesThem() {
-        assertThatThrownBy(() -> new Mark(1, List.of(), null, Instant.now())).isInstanceOf(IllegalArgumentException.class);
+    void markAcceptsAnEmptyWindowAndCopiesIt() {
+        assertThat(new Mark(1, List.of(), null, Instant.now()).recentIds()).isEmpty();   // after a reset (LLD-core §12.1)
         List<Long> ids = new java.util.ArrayList<>(List.of(1L));
         Mark mark = new Mark(1, ids, null, Instant.now());
         ids.add(2L);
