@@ -1,0 +1,16 @@
+<configuration>
+    <!-- The PASS and FAIL lines on System.out are the output of the run: the libraries log warnings and errors only. -->
+    <appender name="STDERR" class="ch.qos.logback.core.ConsoleAppender">
+        <target>System.err</target>
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} %-5level %logger{20} %msg%n</pattern>
+        </encoder>
+    </appender>
+    <root level="WARN">
+        <appender-ref ref="STDERR"/>
+    </root>
+    <!-- A topic created a moment ago answers NOT_LEADER_OR_FOLLOWER once; the retry is the right answer. -->
+    <logger name="org.apache.kafka.clients.producer.internals.Sender" level="ERROR"/>
+    <logger name="org.testcontainers" level="WARN"/>
+    <logger name="com.github.dockerjava" level="WARN"/>
+</configuration>
