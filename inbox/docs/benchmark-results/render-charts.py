@@ -466,7 +466,7 @@ def chart_timeline(_runs, _cpu, series=None):
               "Cores used by the harness, PostgreSQL and Kafka every second over the whole run, with the "
               "scenarios shaded.")
     svg.header("CPU over the whole run",
-               "Cores used, one sample per second, smoothed over 5 s; the bands are the scenarios (the E1 segment of this run was degraded, see the archive README)")
+               "Cores used, one sample per second, smoothed over 5 s; the bands are the scenarios (the E1 segment of this run had a defect of the load driver, see the archive README)")
     svg.legend(32, 92, [(label, colour) for _, label, colour in COMPONENTS])
     smooth = {c: moving_average([r[c] for r in rows], 5) for c, _, _ in COMPONENTS}
     ymax = max(max(v) for v in smooth.values()) * 1.1
@@ -512,28 +512,48 @@ def chart_timeline(_runs, _cpu, series=None):
 # --------------------------------------------------------------------------- #
 # g. E1: latency percentiles
 # --------------------------------------------------------------------------- #
-def chart_latency(runs, _cpu):
-    data = runs[0]
-    names = (("p50", "p50"), ("p99", "p99"), ("p99.9", "p99.9"), ("max", "max"))
-    values = [data[("E1", "paced", f"latency.{m}")] for m, _ in names]
-    rate = data[("E1", "paced", "rate.target")]
-    W, H = 980, 480
+E1_RUNS = ("run5-e1/a", "run5-e1/b", "run5-e1/c")
+
+
+def chart_latency(_runs, _cpu):
+    runs = [load_results(r) for r in E1_RUNS]
+    percentiles = ("p50", "p99", "p99.9")
+    series = (("latency", "end to end: producer's write to consumer's commit", SLATE),
+              ("latency.from_publish", "consumer's share: relay's publish to consumer's commit", BLUE))
+    stats = {(m, p): spread(runs, "E1", "paced", f"{m}.{p}") for m, _, _ in series for p in percentiles}
+    rate = runs[0][("E1", "paced", "rate.target")]
+    W, H = 980, 520
     svg = Svg(W, H, "E1: end to end latency",
-              "Latency from the producer's intended write time to the consumer's commit at 500 events per second: "
-              "p50, p99, p99.9 and maximum in milliseconds.")
+              "Latency at 500 events per second, p50, p99 and p99.9 in milliseconds on a log scale: from the "
+              "producer's intended write time to the consumer's commit, and from the relay's publish to the "
+              "consumer's commit; the median of three runs with the range.")
     svg.header(f"End to end latency at {rate:.0f} events per second (E1)",
-               "From the intended time of the producer's write, through Tandem's relay, to the consumer's commit (one run)")
-    plot = Plot(svg, 100, 100, 840, 300, max(values) * 1.15, "latency, ms")
-    slot = plot.w / len(names)
-    colours = (BLUE, BLUE, BLUE, SLATE)
-    for i, ((_, label), v, colour) in enumerate(zip(names, values, colours)):
-        cx = plot.l + slot * i + slot / 2
-        svg.rect(cx - 45, plot.y(v), 90, plot.t + plot.h - plot.y(v), colour)
-        svg.text(cx, plot.y(v) - 8, f"{v:.0f} ms", 13, INK, anchor="middle", weight="bold")
-        svg.text(cx, plot.t + plot.h + 22, label, 13, INK, anchor="middle")
-    svg.text(plot.l + plot.w - 4, plot.t + 16, "most of it is the relay's 50 ms poll interval", 12, MUTED,
-             anchor="end")
-    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run1 (results.csv, scenario E1); one run.")
+               "Bars are the median of 3 runs, whiskers the min to max; log scale")
+    svg.legend(32, 92, [(label, colour) for _, label, colour in series])
+    left, top, width, height = 100, 124, 840, 290
+    lo_exp, hi_exp = 0, 4  # 1 ms to 10 s
+
+    def y(v):
+        v = max(v, 10 ** lo_exp)
+        return top + height - (math.log10(v) - lo_exp) / (hi_exp - lo_exp) * height
+
+    for e in range(lo_exp, hi_exp + 1):
+        yy = y(10 ** e)
+        svg.line(left, yy, left + width, yy, GRID)
+        svg.text(left - 8, yy + 4, thousands(10 ** e), 11.5, MUTED, anchor="end")
+    svg.line(left, top + height, left + width, top + height, AXIS)
+    svg.text(left - 58, top + height / 2, "latency, ms (log)", 12, MUTED, anchor="middle", rotate=-90)
+    group = width / len(percentiles)
+    for g, p in enumerate(percentiles):
+        for i, (m, _, colour) in enumerate(series):
+            values = sorted(r[("E1", "paced", f"{m}.{p}")] for r in runs)
+            median = values[len(values) // 2]
+            cx = left + group * g + group / 2 + (i - 0.5) * 80
+            svg.rect(cx - 32, y(median), 64, top + height - y(median), colour)
+            whisker(svg, cx, y(values[0]), y(values[-1]))
+            svg.text(cx, y(values[-1]) - 8, f"{median:,.0f} ms", 12, INK, anchor="middle", weight="bold")
+        svg.text(left + group * g + group / 2, top + height + 22, p, 13, INK, anchor="middle")
+    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run5-e1 a to c (results.csv, scenario E1).")
     return svg.render()
 
 

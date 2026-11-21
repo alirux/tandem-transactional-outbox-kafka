@@ -117,13 +117,25 @@ consumer, all in one process so that one clock measures both ends:
 
 | Scenario | Result |
 |---|---|
-| Steady load, 500 events per second | p50 54 ms, p99 104 ms, p99.9 137 ms, from the intended time of the producer's write to the consumer's commit. Most of it is the relay's poll interval: the inbox's own share is the 2.5 ms of §2. |
+| Steady load, 500 events per second | From the intended time of the producer's write to the consumer's commit: p50 30 to 47 ms, p99 228 ms to 7.7 s over three runs. From the relay's publish to the consumer's commit, the consumer's share with Kafka: p50 14 to 18 ms, p99 90 ms to 2.6 s. |
 | A relay failover, a consumer crash after its commit, a broker paused 10 s | 35 thousand events, 35 thousand effects, 11 duplicates discarded. |
 | Two consumers in one group, crashed nine times under load | 30 thousand events, 30 thousand effects, 8 duplicates discarded. |
 | 20 reorders injected on purpose (a producer without `lockedWrite()`) | `tandem.inbox.order_violation.count` = 20: every reorder seen, none hidden. |
 | Tracing on | One trace per event, from the producer's write to the consumer's span: [the example trace](https://github.com/alirux/tandem-inbox/blob/main/docs/benchmark-results/2026-11-21-first-release/run1/trace-example.json). |
 
-![Latency of the steady load at 500 events per second: p50, p99, p99.9 and maximum](assets/benchmark/latency.svg)
+![Latency of the steady load at 500 events per second, end to end and from the relay's publish, p50, p99 and p99.9 on a log scale](assets/benchmark/latency.svg)
+
+- **The median is steady, the tail is not.** The p50 holds across runs; the p99 moves by more than ten
+  times from one run to the next, on both sides of Kafka. On this laptop the producer, its relay and the
+  consumer share one PostgreSQL and one disk virtualized by Docker Desktop; the tail is a property of that
+  host until a run on a reference host says otherwise.
+- **PostgreSQL's time goes to the producer.** During these runs most active queries on PostgreSQL were
+  the claim of Tandem's relay, which reads the index of pending rows with its dead entries: about 3.6 s
+  of PostgreSQL CPU per thousand events end to end, against 0.7 to 0.8 s for the consumer alone (§6).
+- These are the second measurement of `E1`. The first, at a p50 of 54 ms, came from a load driver that
+  wrote the four events of an order back to back, so that they waited for each other on the lock of
+  `lockedWrite()`; at 500 events per second that driver was at its own limit, and a later run of it fell
+  behind by seconds. The driver now spreads the events of an order over time, as a real producer does.
 
 ## 6. CPU per event
 
@@ -165,8 +177,7 @@ Figures are milliseconds of CPU per thousand events.
 
 The time series of the whole run shows the same shape: a flat line per component through every drain, a
 dip while a topic is filled and a table is sized between variants. Its `E1` segment, at the end, is not
-quoted: that run's end to end latency was seconds, not the 54 ms of §5, and the cause is under
-investigation.
+quoted: that run used the first load driver of `E1`, which fell behind (§5).
 
 ## 7. How to read a figure
 

@@ -31,13 +31,16 @@ public final class E1Latency implements Scenario {
         Report report = new Report(id());
         RunConfig config = context.config();
         Latency latency = new Latency();
+        Latency fromPublish = new Latency();
         try (Chain chain = Chain.open(context, id(), null, latency)) {
+            chain.group().recordFromPublish(fromPublish);
             long total = (long) config.rate() * (config.warmup() + config.duration());
             PacedWriters writers = chain.writers("e1", config.rate(), total);
             context.environment().timeline().variant("paced", chain.metrics()::applied);
             writers.start();
             Thread.sleep(Duration.ofSeconds(config.warmup()).toMillis());
             latency.discard();
+            fromPublish.discard();
             // The CPU of the measured window: the load driver, the relay and the consumers are all in this JVM.
             CpuUsage.Mark from = context.environment().mark(chain.metrics().applied());
             PacedWriters.Result written = writers.await();
@@ -59,9 +62,12 @@ public final class E1Latency implements Scenario {
             report.row(Row.of("paced", "events.written", written.written(), "events"));
             report.row(Row.of("paced", "throughput.chain", written.written() / seconds, "events/s"));
             report.rows(latency.rows("paced", "latency"));
-            report.note(String.format(Locale.ROOT, "%d events at %d/s, latency p50 %.1fms p99 %.1fms p99.9 %.1fms, chain %.0f/s",
+            report.rows(fromPublish.rows("paced", "latency.from_publish"));
+            report.note(String.format(Locale.ROOT, "%d events at %d/s, latency p50 %.1fms p99 %.1fms p99.9 %.1fms, chain %.0f/s;"
+                            + " from the relay's publish p50 %.1fms p99 %.1fms",
                     written.written(), config.rate(), latency.p50Ms(), latency.p99Ms(),
-                    latency.histogram().getValueAtPercentile(99.9) / 1e6, written.written() / seconds));
+                    latency.histogram().getValueAtPercentile(99.9) / 1e6, written.written() / seconds,
+                    fromPublish.p50Ms(), fromPublish.p99Ms()));
         }
         return report.finish();
     }

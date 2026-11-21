@@ -3,7 +3,7 @@
   <desc>Cores used by the harness, PostgreSQL and Kafka every second over the whole run, with the scenarios shaded.</desc>
   <rect x="0" y="0" width="1100" height="540" fill="#FFFFFF"/>
   <text x="32.0" y="38.0" font-size="20" fill="#1B2430" text-anchor="start" font-weight="bold">CPU over the whole run</text>
-  <text x="32.0" y="60.0" font-size="13" fill="#5A6678" text-anchor="start">Cores used, one sample per second, smoothed over 5 s; the bands are the scenarios (the E1 segment of this run was degraded, see the archive README)</text>
+  <text x="32.0" y="60.0" font-size="13" fill="#5A6678" text-anchor="start">Cores used, one sample per second, smoothed over 5 s; the bands are the scenarios (the E1 segment of this run had a defect of the load driver, see the archive README)</text>
   <rect x="32.0" y="82.0" width="12.0" height="12.0" rx="2" fill="#E69F00"/>
   <text x="50.0" y="92.0" font-size="12.5" fill="#1B2430" text-anchor="start">consumer (harness JVM)</text>
   <rect x="226.0" y="82.0" width="12.0" height="12.0" rx="2" fill="#0072B2"/>
