@@ -1,0 +1,11 @@
+# Meters of tandem-inbox-micrometer (a frozen contract): name type unit tag-keys
+# Rewritten by -Ptandem.inbox.updateReference=true; a changed or removed line is a break.
+tandem.inbox.applied counter - consumer,source
+tandem.inbox.duplicates counter - consumer,source
+tandem.inbox.end_to_end.latency timer seconds consumer,source
+tandem.inbox.handle.latency timer seconds consumer,source
+tandem.inbox.handler.failures counter - consumer,exception,source
+tandem.inbox.order_violation.count counter - consumer,source
+tandem.inbox.skipped counter - consumer,source
+tandem.inbox.stuck.age_seconds gauge seconds consumer,partition,stream
+tandem.inbox.unrecorded_skip.count counter - consumer,source

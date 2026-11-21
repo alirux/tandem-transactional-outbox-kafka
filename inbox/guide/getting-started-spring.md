@@ -18,13 +18,14 @@ one annotation, or one call. The plain Java version of the same steps is in
 
 ## 2. Add the dependencies
 
-Nothing is published yet, so `x.y.z` stands for the version you build or install locally.
+Import the BOM of the release ([the version and where it comes from](index.md#adding-it-to-your-build)) and declare the modules without a version.
 
 === "Gradle"
 
     ```kotlin
     dependencies {
-        implementation("com.codingful:tandem-inbox-spring-kafka:x.y.z")
+        implementation(platform("com.codingful:tandem-inbox-bom:1.0.0-rc.1"))
+        implementation("com.codingful:tandem-inbox-spring-kafka")
         runtimeOnly("org.postgresql:postgresql:42.7.12")
     }
     ```

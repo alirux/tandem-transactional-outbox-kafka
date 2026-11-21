@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+# What each job runs and why: docs/LLD-release.md section 4.
+jobs:
+  # The libraries, the Spring Boot matrix, the compatibility gates and the smoke run of the benchmark.
+  # JDK 17 is the build's toolchain; JDK 25 is the benchmark's own (virtual threads), found through the
+  # toolchains setup-java writes, or provisioned by the foojay resolver configured in settings.gradle.kts.
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-tags: true
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            25
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Build, test and verify
+        run: ./gradlew check
+
+  # The unit and integration tests of the libraries on the latest JDK:
+  # -Ptandem.inbox.test.java sets the launcher of every Test task.
+  java-latest:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            25
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Test on JDK 25
+        run: ./gradlew test integrationTest -Ptandem.inbox.test.java=25
+
+  # The integration tests on the other PostgreSQL majors (16 is the default of `build`).
+  postgres:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ 'postgres:14-alpine', 'postgres:18-alpine' ]
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Integration tests on ${{ matrix.image }}
+        run: ./gradlew integrationTest -Ptandem.inbox.test.postgres.image=${{ matrix.image }}
+
+  # The integration tests with kafka-clients forced to the latest client on the test runtime classpaths.
+  kafka-latest:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Integration tests with kafka-clients 4.1.1
+        run: ./gradlew integrationTest -Ptandem.inbox.test.kafka=4.1.1
+
+  # The guide builds without a warning: a broken link or a missing page fails here, not on Read the Docs.
+  guide:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: guide/requirements.txt
+
+      - name: Install MkDocs
+        run: pip install -r guide/requirements.txt
+
+      - name: Build the guide
+        run: mkdocs build --strict

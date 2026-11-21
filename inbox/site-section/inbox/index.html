@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tandem Inbox: exactly-once effects for the events Tandem delivers</title>
+<meta name="description" content="The consumer side of Tandem: one number per aggregate turns at-least-once delivery into an effect applied exactly once, with no table of messages.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tandem Inbox: exactly-once effects for the events Tandem delivers">
+<meta property="og:description" content="The consumer side of Tandem: one number per aggregate turns at-least-once delivery into an effect applied exactly once, with no table of messages.">
+<meta property="og:image" content="https://tandem.codingful.com/assets/social-preview.png">
+<meta property="og:url" content="https://tandem.codingful.com/inbox/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/assets/logo.png">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
+    <nav>
+      <a href="/#quickstart">Quickstart</a>
+      <a href="/how-it-works/">How it works</a>
+      <a href="/inbox/">Inbox</a>
+      <a href="/performance/">Performance</a>
+      <a href="/#install">Install</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD.md">Design</a>
+      <a href="https://javadoc.io/doc/com.codingful/tandem-core/latest/index.html">Javadoc</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka">GitHub</a>
+    </nav>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="kicker">Tandem Inbox</p>
+    <h1>Every effect applied once</h1>
+    <p class="lede">Tandem delivers each event <strong>at least once</strong>. Tandem Inbox is the consumer
+      side: it turns that into an effect applied <strong>exactly once</strong>, with one number per
+      aggregate and no table of messages.</p>
+    <p class="sub">The number is written in the same database transaction as your handler's effect, so the
+      two succeed or fail together.</p>
+    <div class="cta">
+      <a class="btn primary" href="/inbox/how-it-works/">See how it works</a>
+      <a class="btn" href="https://github.com/alirux/tandem-inbox">View on GitHub</a>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <p class="kicker">The problem</p>
+    <h2>A restart can hand your consumer the same event again</h2>
+    <p>A rebalance, a crash before the offset is committed, a relay that republishes from its outbox:
+      each can deliver an event your consumer has already applied. If the effect is a charge, a balance
+      or an email, applying it twice is a defect, and a consumer that is not careful applies it twice.</p>
+    <p>The usual answer is a table of the messages processed so far, which grows with traffic and needs a
+      cleanup job and a retention window. Tandem Inbox keeps something smaller.</p>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <p class="kicker">The whole idea</p>
+    <h2>One number per aggregate</h2>
+    <p>Tandem numbers the events of an aggregate in the order they were committed. The inbox keeps the
+      highest number it has applied, and writes it in the transaction of the effect.</p>
+<pre><span class="k">BEGIN TX</span>
+  advance the mark of the aggregate <span class="c">← only if the event id is above it</span>
+  run your handler                  <span class="c">← only if the mark advanced</span>
+<span class="k">COMMIT TX</span>                          <span class="c">← mark and effect, both or neither</span></pre>
+    <div class="two-col">
+      <div>
+        <p>An event whose id is above the number is new: the number advances and your handler runs.</p>
+      </div>
+      <div>
+        <p>An event whose id is not above it is a duplicate: your handler does not run, and the event is
+          acknowledged as usual.</p>
+      </div>
+    </div>
+    <p>The state grows with the number of aggregates, not with the number of messages. A redelivery is
+      recognized however old it is, and reading a whole topic again is safe.</p>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <p class="kicker">The price</p>
+    <h2>One row per aggregate, kept for good</h2>
+    <div class="prose note">
+      <p>The rows are never removed, so the design suits aggregates that receive many events. With many
+        short lived aggregates the rows can outgrow a table of processed messages that has a retention
+        window. The <a href="https://tandem-inbox.readthedocs.io/en/latest/performance/">performance page</a> measures where the two cross.</p>
+      <p>The number only means something if the ids of an aggregate grow and its events reach one
+        consumer at a time, in order. That is a short list of
+        <a href="https://tandem-inbox.readthedocs.io/en/latest/prerequisites/">prerequisites</a> on the producer and on the consumer, and an
+        event that breaks them is discarded and reported, never applied silently out of order.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <p class="kicker">What you get</p>
+    <h2>The consumer side, on purpose small</h2>
+    <div class="cards">
+      <div class="card">
+        <h3>Plain Java or Spring Boot</h3>
+        <p>A poll loop you own, or one annotation on a <code>@KafkaListener</code>. One artifact
+          serves Spring Boot 3 and 4.</p>
+      </div>
+      <div class="card">
+        <h3>Reads Tandem's messages</h3>
+        <p>It depends on the CloudEvents headers Tandem publishes, never on Tandem's classes.</p>
+      </div>
+      <div class="card">
+        <h3>Failures that never skip</h3>
+        <p>A failed record is retried in place. Passing one over is a decision by a person, recorded,
+          and a skip nobody decided is detected and counted.</p>
+      </div>
+      <div class="card">
+        <h3>Operations on the marks</h3>
+        <p>Skip, reset and delete, each in a transaction and each recorded with who and why.</p>
+      </div>
+      <div class="card">
+        <h3>Metrics and traces</h3>
+        <p>Micrometer counters you can alert on, and an OpenTelemetry span per record, child of the
+          producer's trace.</p>
+      </div>
+      <div class="card">
+        <h3>An agent to adopt it</h3>
+        <p>A Claude Code skill inspects your consumer, asks for the decisions only you can take, and
+          writes the integration and its test.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <p class="kicker">Install</p>
+    <h2>Add it to your build</h2>
+<pre>dependencies {
+    implementation(platform(<span class="k">"com.codingful:tandem-inbox-bom:1.0.0-rc.1"</span>))
+    implementation(<span class="k">"com.codingful:tandem-inbox-spring-kafka"</span>)
+    testImplementation(<span class="k">"com.codingful:tandem-inbox-test"</span>)
+}</pre>
+    <p>Import the BOM and declare the modules without a version. For plain Java, take
+      <code>tandem-inbox-core</code>, <code>tandem-inbox-jdbc</code> and <code>tandem-inbox-kafka</code>.
+      Requires Java 17, PostgreSQL 14 and a Kafka client 3.9 or later.</p>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <p class="kicker">Read on</p>
+    <div class="cards">
+      <div class="card">
+        <h3><a href="https://github.com/alirux/tandem-inbox/blob/main/README.md">README</a></h3>
+        <p>What it is, its modes, its prerequisites, its modules.</p>
+      </div>
+      <div class="card">
+        <h3><a href="https://tandem-inbox.readthedocs.io/en/latest/">User guide</a></h3>
+        <p>Getting started, Spring, the handler contract, errors, recovery, observability and troubleshooting.</p>
+      </div>
+      <div class="card">
+        <h3><a href="https://tandem-inbox.readthedocs.io/en/latest/with-tandem/">Tandem and Tandem Inbox together</a></h3>
+        <p>The whole chain, from the producer's transaction to the consumer's effect, on a runnable example.</p>
+      </div>
+      <div class="card">
+        <h3><a href="https://tandem-inbox.readthedocs.io/en/latest/performance/">Performance</a></h3>
+        <p>What the mark costs per event, and how it grows against a table of processed messages.</p>
+      </div>
+      <div class="card">
+        <h3><a href="https://tandem-inbox.readthedocs.io/en/latest/compatibility/">Compatibility</a></h3>
+        <p>The supported versions, and what 1.0.0 freezes.</p>
+      </div>
+      <div class="card">
+        <h3><a href="/inbox/how-it-works/">How it works</a></h3>
+        <p>The consumer side of the chain, on one picture.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="https://github.com/alirux/tandem-inbox">GitHub</a>
+      <a href="https://central.sonatype.com/artifact/com.codingful/tandem-inbox-core">Maven Central</a>
+      <a href="https://github.com/alirux/tandem-inbox/releases">Releases</a>
+      <a href="https://tandem-inbox.readthedocs.io/">User guide</a>
+      <a href="/privacy/">Privacy</a>
+    </div>
+    <p><a href="https://github.com/alirux/tandem-inbox/blob/main/LICENSE">Apache License 2.0</a> · Java
+      17+ · 1.0 release candidate</p>
+    <p>Maintained by
+      <a class="li-link" href="https://www.linkedin.com/in/alberto-lirussi/">
+        Alberto Lirussi
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect width="24" height="24" rx="5" fill="#0A66C2"/>
+          <path fill="#FFFFFF" d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.03-1.85-3.03-1.86 0-2.15 1.45-2.15 2.94v5.66H9.34V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45zM5.34 7.43a2.07 2.07 0 1 1 0-4.13 2.07 2.07 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56z"/>
+        </svg>
+      </a></p>
+  </div>
+</footer>
+
+</body>
+</html>

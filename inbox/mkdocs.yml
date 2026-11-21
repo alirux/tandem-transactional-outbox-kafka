@@ -48,10 +48,15 @@ nav:
       - Getting Started with Spring: getting-started-spring.md
       - Tandem and Tandem Inbox Together: with-tandem.md
       - Prerequisites: prerequisites.md
+      - Adopting with an Agent: adoption.md
   - Use:
       - The Handler Contract: handler-contract.md
       - Errors and Poison Events: errors.md
       - Recovery and Operations: recovery.md
       - Observability: observability.md
       - Testing: testing.md
+      - Troubleshooting: troubleshooting.md
       - Configuration Reference: configuration.md
+  - Reference:
+      - Compatibility: compatibility.md
+      - Performance: performance.md

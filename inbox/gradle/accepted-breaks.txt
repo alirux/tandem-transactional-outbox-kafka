@@ -1,0 +1,11 @@
+# Breaks accepted against the baseline (docs/LLD-release.md §3).
+#
+# A line `baseline <version>` before the entries binds them to the release they are declared against;
+# it is absent while tandemInboxBaseline (gradle.properties) is empty. One entry per intentional break:
+#
+#   gate | module | item | release-notes line
+#
+# gate: japicmp (item: a japicmp class or method pattern), spring-metadata (item: the property key) or
+# bom (item: the module the BOM stops managing). The release-notes line goes under Breaking in the
+# release notes. An entry that matches no break fails its gate; a baseline mismatch fails. When the
+# baseline moves, the entries are removed and the baseline line is set to the new release.

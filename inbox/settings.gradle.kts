@@ -15,6 +15,7 @@ rootProject.name = "tandem-inbox"
 // (`:tandem-inbox-core`, not `:libs:tandem-inbox-core`), so the project name is the artifactId.
 val modulesByDirectory = mapOf(
     "libs" to listOf(
+        "tandem-inbox-bom",
         "tandem-inbox-core",
         "tandem-inbox-jdbc",
         "tandem-inbox-kafka",
@@ -28,6 +29,10 @@ val modulesByDirectory = mapOf(
     "examples" to listOf(
         "tandem-inbox-sample",
         "tandem-inbox-sample-spring",
+    ),
+    // Tools that are neither libraries nor examples: not published (docs/LLD-benchmark.md §1).
+    "tools" to listOf(
+        "tandem-inbox-benchmark",
     ),
 )
 

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How an event is consumed with Tandem Inbox</title>
+<meta name="description" content="The consumer side of Tandem's chain: a record, a conditional write on the mark of its aggregate, the handler, the commit, then the offset; and the branch a duplicate takes.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="How an event is consumed with Tandem Inbox">
+<meta property="og:description" content="The consumer side of Tandem's chain: a record, a conditional write on the mark of its aggregate, the handler, the commit, then the offset; and the branch a duplicate takes.">
+<meta property="og:image" content="https://tandem.codingful.com/assets/social-preview.png">
+<meta property="og:url" content="https://tandem.codingful.com/inbox/how-it-works/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/assets/logo.png">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
+    <nav>
+      <a href="/#quickstart">Quickstart</a>
+      <a href="/how-it-works/">How it works</a>
+      <a href="/inbox/">Inbox</a>
+      <a href="/performance/">Performance</a>
+      <a href="/#install">Install</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD.md">Design</a>
+      <a href="https://javadoc.io/doc/com.codingful/tandem-core/latest/index.html">Javadoc</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka">GitHub</a>
+    </nav>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="kicker">Consumer side</p>
+    <h1>How an event is consumed</h1>
+    <p class="lede">Tandem's relay publishes each event at least once. Below is what the consumer does with
+      one record: a conditional write on the mark of its aggregate decides whether the handler runs, and the
+      mark and the effect commit together.</p>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <figure class="figure framed">
+      <img src="/assets/inbox-flow.svg" alt="A Kafka record enters a database transaction. A conditional write advances the mark of its aggregate only if the event id is above it. If it advanced, the handler runs, the mark and the effect commit together, then the Kafka offset is committed. If it did not advance, the event is a duplicate: the handler is skipped and the offset is committed.">
+      <figcaption>A new event runs the handler. A duplicate takes the dashed branch: nothing is written and
+        the offset is committed as usual.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <p class="kicker">What the picture is hiding</p>
+<pre><span class="k">BEGIN TX</span>
+  INSERT ... ON CONFLICT DO UPDATE tandem_inbox_mark   <span class="c">← only if ce_id is above the mark</span>
+  your handler's writes
+<span class="k">COMMIT TX</span></pre>
+    <div class="cards">
+
+      <div class="card">
+        <h3>One number per aggregate</h3>
+        <p>The key is the consumer, the producer, the stream and the aggregate; the value is the highest
+          event id applied. The producer's ids grow within an aggregate, so a number is enough to tell
+          what was applied.</p>
+      </div>
+
+      <div class="card">
+        <h3>The mark and the effect share a transaction</h3>
+        <p>If the handler throws, the transaction rolls back and the mark goes back with it, so the record
+          is tried again. The offset is committed only after the database commit.</p>
+      </div>
+
+      <div class="card">
+        <h3>A duplicate writes nothing</h3>
+        <p>The mark does not advance, so the handler does not run. A redelivery from a restart, a
+          rebalance or a republish is recognized however old it is.</p>
+      </div>
+
+      <div class="card warn">
+        <h3>Late is not duplicate</h3>
+        <p>An event below the mark that is not a redelivery is reported as an ordering violation and
+          counted, never applied out of order. It means the producer did not serialize its writers, or
+          its ids went back.</p>
+      </div>
+
+      <div class="card">
+        <h3>A failure stops the partition</h3>
+        <p>A failed record is retried in place, because moving past it would lose its effect and break
+          the order of its aggregate. Skipping one is a recorded decision by a person.</p>
+      </div>
+
+      <div class="card">
+        <h3>The producer's half</h3>
+        <p>The ids come from Tandem's outbox, and the order from its serialized writers. The
+          <a href="/how-it-works/">producer side</a> is on its own page.</p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <p class="kicker">Go deeper</p>
+    <div class="cards">
+      <div class="card">
+        <h3><a href="https://tandem-inbox.readthedocs.io/en/latest/handler-contract/">The handler contract</a></h3>
+        <p>What your handler may do, and what stays your job.</p>
+      </div>
+      <div class="card">
+        <h3><a href="https://tandem-inbox.readthedocs.io/en/latest/errors/">Errors and poison events</a></h3>
+        <p>What each failure does to your data.</p>
+      </div>
+      <div class="card">
+        <h3><a href="https://github.com/alirux/tandem-inbox/blob/main/docs/HLD.md">Design documents</a></h3>
+        <p>The high-water mark, and why each decision went the way it did.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="https://github.com/alirux/tandem-inbox">GitHub</a>
+      <a href="https://central.sonatype.com/artifact/com.codingful/tandem-inbox-core">Maven Central</a>
+      <a href="https://github.com/alirux/tandem-inbox/releases">Releases</a>
+      <a href="https://tandem-inbox.readthedocs.io/">User guide</a>
+      <a href="/privacy/">Privacy</a>
+    </div>
+    <p><a href="https://github.com/alirux/tandem-inbox/blob/main/LICENSE">Apache License 2.0</a> · Java
+      17+ · 1.0 release candidate</p>
+    <p>Maintained by
+      <a class="li-link" href="https://www.linkedin.com/in/alberto-lirussi/">
+        Alberto Lirussi
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect width="24" height="24" rx="5" fill="#0A66C2"/>
+          <path fill="#FFFFFF" d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.03-1.85-3.03-1.86 0-2.15 1.45-2.15 2.94v5.66H9.34V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45zM5.34 7.43a2.07 2.07 0 1 1 0-4.13 2.07 2.07 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56z"/>
+        </svg>
+      </a></p>
+  </div>
+</footer>
+
+</body>
+</html>

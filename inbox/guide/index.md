@@ -40,11 +40,45 @@ consumer. Read them before you go live.
 | [Recovery and Operations](recovery.md) | Something went wrong: which runbook do I follow, and how do I skip, reset or delete marks? |
 | [Observability](observability.md) | What do I put on the dashboard, what do I alert on, and how do I follow one event across services? |
 | [Testing](testing.md) | How do I test a handler, an adapter or an envelope reader, and prove a handler survives redelivery? |
+| [Troubleshooting](troubleshooting.md) | The consumer does not start, an event is applied twice or missing, a partition is stuck: what is the cause? |
 | [Configuration Reference](configuration.md) | Which `tandem.inbox` properties exist on Spring Boot, and what are their defaults? |
+| [Adopting with an Agent](adoption.md) | Can an agent add Tandem Inbox to my consumer, and what does it ask me and leave alone? |
+| [Compatibility](compatibility.md) | Which Java, PostgreSQL, Kafka, Spring Boot and Tandem versions, and what does 1.0.0 freeze? |
+| [Performance](performance.md) | What does the mark cost per event, and how does its state grow? |
 
 This covers plain Java and Spring Boot on Kafka, with PostgreSQL and the CloudEvents envelope Tandem
 publishes. Quarkus and RabbitMQ come later and will get their own pages.
 
-!!! note "Nothing is published yet"
-    No release of Tandem Inbox is on Maven Central at the time of writing. The coordinates in this
-    guide carry a version placeholder.
+## Adding it to your build
+
+Import the BOM and declare the modules without a version, so that every module of the release moves
+together:
+
+=== "Gradle"
+
+    ```kotlin
+    dependencies {
+        implementation(platform("com.codingful:tandem-inbox-bom:1.0.0-rc.1"))
+        implementation("com.codingful:tandem-inbox-core")
+    }
+    ```
+
+=== "Maven"
+
+    ```xml
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.codingful</groupId>
+                <artifactId>tandem-inbox-bom</artifactId>
+                <version>1.0.0-rc.1</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+    ```
+
+`1.0.0-rc.1` is the first release. At the time of writing it is not yet on Maven Central: until it is,
+build the repository and publish it to your local Maven repository. The modules to declare are on each
+getting started page, and what a version promises is in [Compatibility](compatibility.md).

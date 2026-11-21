@@ -1,3 +1,5 @@
+import com.codingful.tandem.inbox.compatibility.CheckShippedChangesets
+
 description = "Tandem Inbox JDBC adapter: the high-water mark store, written in the transaction of the effect"
 
 val liquibase by configurations.creating
@@ -116,3 +118,7 @@ val checkBaselineSql by tasks.registering {
 }
 
 tasks.named("check") { dependsOn(checkBaselineSql) }
+
+// Every changeset the baseline release shipped is still there, unchanged (docs/LLD-release.md §3). The
+// changelog is the directory the jar packages under tandem/inbox/schema/postgres/changelog.
+CheckShippedChangesets.register(project, changelogDir)
