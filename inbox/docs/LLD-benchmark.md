@@ -1,0 +1,162 @@
+# Tandem Inbox: `tandem-inbox-benchmark` LLD
+
+**Version:** 0.1 (draft)  
+**Module:** `tandem-inbox-benchmark` (under `tools/`, not published) · package
+`com.codingful.tandem.inbox.benchmark`  
+**Depends on:** `tandem-inbox-core`, `tandem-inbox-jdbc`, `tandem-inbox-kafka`, `tandem-inbox-spring`,
+`tandem-inbox-spring-kafka`, `tandem-inbox-micrometer`, `tandem-inbox-tracing-otel`, `tandem-inbox-test`
+(project dependencies); a released Tandem (catalog `tandem`, with `tandem-tracing-otel` for `E4`); HdrHistogram, HikariCP, Testcontainers,
+Spring Boot (the latest line of the catalog), the OpenTelemetry SDK  
+**Increment:** 5 ([HLD §6](HLD.md#6-increments))  
+**Implements:** [HLD-benchmark](HLD-benchmark.md)
+
+Decisions only; the reasoning is in [background.md §25](background.md#25-the-low-level-design-of-increment-5).
+Modelled on Tandem's `tools/tandem-benchmark` (`../tandem/docs/LLD-benchmark.md`), with the lessons of
+its results kept as rules (§7). The other half of increment 5: [LLD-release](LLD-release.md).
+
+## 1. Build
+
+- A new directory `tools/` for modules that are neither libraries nor examples, as Tandem's; flat project
+  path `:tandem-inbox-benchmark`. Out of the BOM, of publishing and of the javadoc convention, like the
+  examples (`unpublishedModules` of the root build).
+- **JDK 25 toolchain** for this module only: virtual threads for the driver, no pinning on blocking JDBC
+  (JEP 491). The libraries stay on 17; nothing here is published.
+- Catalog additions: `hdrhistogram` 2.2.2, `hikaricp` 5.1.0 (Tandem's versions), the Spring Boot
+  dependencies of the `spring-boot-v4` line for the Spring scenarios.
+- Tandem is the released artifact of the catalog, never `../tandem`. The package of the scenarios that
+  stand for the consumer imports no `com.codingful.tandem.*` class outside `com.codingful.tandem.inbox`,
+  as the examples (a test checks it).
+- **The guarded form** of the conditional write is reached through a class of the benchmark placed in
+  `com.codingful.tandem.inbox.jdbc` (`BenchmarkStores.guarded(ConnectionSource)`), which calls the package
+  private constructor of `JdbcMarkStore` ([LLD-jdbc §3](LLD-jdbc.md#3-jdbcmarkstore)). The library gains no
+  public type for it.
+- Tasks: `loadTest` (JavaExec, `--args` as §3); `test` (unit, no Docker); `integrationTest`, the smoke run
+  of every scenario (§6), part of `check`.
+
+## 2. Environment
+
+- `BenchmarkEnvironment` (AutoCloseable): one PostgreSQL container (`postgres:16-alpine`, the image of
+  `TandemInboxTestContainer`), one Kafka container (`apache/kafka:3.9.1`, the examples' image, KRaft, single
+  broker), started once per run. HikariCP pools, sized by `--connections` (default 16).
+- PostgreSQL is not tuned: default configuration, `synchronous_commit` on. Tuning would measure the tuning.
+- Two databases in the one container, as the examples: `orders` for Tandem's outbox (end to end only) and
+  `billing` for the consumer: the marks, the effect, the classic inbox table.
+- **The effect** (every scenario): `UPDATE bench_balance SET amount = amount + ? WHERE customer = ?` then
+  `INSERT INTO bench_effect (source, stream, subject, event_id) ...`, in the transaction of the inbox. The
+  second table is the ledger of applied effects: it is how correctness is counted (§5), and its primary key
+  `(source, stream, subject, event_id)` makes an effect applied twice a failure, not a number.
+- Topics have 16 partitions; the record key is the aggregate id, as Tandem's relay.
+- Between scenarios the tables are truncated and each scenario uses its own topic and consumer group,
+  named after its id. Aggregate ids are namespaced by scenario.
+
+## 3. Runner
+
+- `LoadTestRunner.main`: `[--smoke] [--duration=s] [--warmup=s] [--rate=events/s] [--aggregates=n]
+  [--connections=n] [--out=dir] [IDS]`. Unknown options are refused. `IDS` is a comma separated list of
+  scenario ids (§4), all by default.
+- The first line printed is the whole configuration. Each scenario prints `--- Running <id> ---`, then one
+  `PASS|FAIL <id>: <summary>` line; an exception is a `FAIL` and the run goes on. Exit code 1 when any
+  failed.
+- `Scenario { String id(); ScenarioResult run(ScenarioContext) throws Exception; }`;
+  `ScenarioResult(String id, boolean passed, String summary, List<Row> rows)`. **`passed` is correctness
+  only**: effects applied exactly once, the expected counts of violations and duplicates. Throughput and
+  latency are reported, never judged, so a slow laptop still passes.
+- **Results**: besides the log, each scenario writes `results.csv` rows to `--out` (default
+  `build/benchmark/<timestamp>/`): `scenario,variant,metric,value,unit`. Runs that back a published number
+  are copied to `docs/benchmark-results/<date>-<topic>/` with the log, the CSV and a README stating the
+  host and the command.
+
+## 4. Scenarios
+
+Ids `I*` for the inbox alone ([HLD-benchmark §2](HLD-benchmark.md#2-the-inbox-alone)), `E*` end to end
+([§3](HLD-benchmark.md#3-end-to-end-with-tandem)).
+
+### 4.1 Two ways of driving the load
+
+- **Drain** (the overhead rows): the driver fills the topic first, through a plain `KafkaProducer` with
+  the CloudEvents headers Tandem writes (`ce_id`, `ce_source`, `ce_subject`, `ce_type`, `ce_specversion`,
+  `ce_time`, 128 byte JSON payload), then the consumer under test drains it as fast as it can. Measured:
+  throughput (records per second over the drain, warm up excluded) and the **service time** of one record,
+  from the start of its transaction to its commit, in an HdrHistogram (`Recorder`, 3 significant digits,
+  ceiling 10 s). A drain has no arrival schedule, so there is no coordinated omission to correct: it
+  measures the cost, which is what the overhead rows compare.
+- **Paced** (the latency rows of §4.3): an open model. The producer sends at a fixed rate; each send has an
+  intended time `t0 = start + n / rate`, and the latency of the event is `commit on the consumer - t0`,
+  recorded in an HdrHistogram. A late send counts its delay: no coordinated omission. The rate is below
+  the ceiling measured by the drain, stated with the result.
+- Warm up: the first `--warmup` seconds (default 20, smoke 1) of every run are recorded into a histogram
+  that is discarded.
+
+### 4.2 The inbox alone
+
+| Id | Variants | Measures | Passes when |
+|---|---|---|---|
+| `I1` | `baseline` (the effect, no inbox); `inline` (`MarkInbox` on `JdbcMarkStore`, plain form); `inline-observed` (the same with `MicrometerInboxMetrics` on a `SimpleMeterRegistry`, the MDC recorder and an `OtelInboxSpanRecorder` on an SDK with a no-op exporter) | Drain throughput and service time p50/p99 of each, overhead in % against `baseline` | Every record has its effect once. |
+| `I2` | `spring-plain` (`@KafkaListener` calling `Inbox.apply` inside `@Transactional`); `spring-annotation` (`@TransactionalInbox`) | The same, on Spring Boot with `spring-kafka`, `DataSourceTransactionManager` | Every record has its effect once. |
+| `I3` | Duplicate ratio 0%, 10%, 100% × plain and guarded form | Drain throughput and service time; for 100%, a second consumer group re-reads the whole topic after a first drain | Effects once; `duplicates` equals the duplicates sent; `order_violation.count` is 0 on the full re read. |
+| `I4` | Marks pre-seeded to 10 thousand, 100 thousand, 1 million, 10 million rows (`INSERT ... SELECT generate_series`), then a drain over that population | Table and index size (`pg_relation_size`, `pg_indexes_size`), service time p50/p99 per size | Effects once. |
+| `I5` | `marks` against `processed` (the classic inbox: `INSERT INTO bench_processed (event_id, ...) ON CONFLICT DO NOTHING`, then the effect), both draining the same records | Throughput and service time of both; size of each table after the drain; the cost of the cleanup (`DELETE ... WHERE received_at < now() - retention` in batches of 10 thousand) | Effects once with both. |
+| `I6` | Short lived aggregates: orders of 4 events, a simulated day of traffic repeated for 8 weeks with a 7 day retention on `processed` | Per simulated week: rows and bytes of the marks, rows and bytes of `processed` after its cleanup; the week the marks overtake it | The counts match the arithmetic (one mark per order, 7 days of events in `processed`). |
+| `I7` | Two consumers in one group under a paced load; one is killed (closed without committing, its transaction abandoned) every few seconds and restarted | Effects counted at the end against the events sent | Every event has its effect exactly once; duplicates are discarded. |
+
+- `I6` simulates time: the clock of `processed` is a column the driver sets, and a day is a fixed number of
+  orders (`--aggregates` per day, default 20 thousand). Weeks of real traffic are not needed to measure two
+  sizes that grow by rule.
+- Sizes are read after `VACUUM (ANALYZE)` of the table, so dead tuples of the cleanup are not counted as
+  growth.
+
+### 4.3 End to end with Tandem
+
+A producer writes with Tandem's `JdbcOutboxRepository` (`lockedWrite()`, as the examples), Tandem's
+`WorkerPool` and `KafkaRelay` publish, the consumer applies with `MarkInbox`. All in one JVM, so one clock.
+
+| Id | Measures | Passes when |
+|---|---|---|
+| `E1` | Paced load: latency from the producer's commit to the consumer's commit, p50, p99, p99.9; throughput of the chain. | Effects once. |
+| `E2` | The same load through three faults, one after the other: the relay stopped and a second one started (a failover that republishes what was in flight); the consumer killed after a commit, before its offset; the broker paused (`docker pause`) for 10 s. | Effects counted at the end equal the events written, each once; duplicates are discarded. |
+| `E3` | An unserialized producer, on purpose: for `K` aggregates (default 20), two transactions write without `lockedWrite()`, the first holds its commit until the second's event has been applied, then commits. | `order_violation.count` on the consumer equals `K` (policy `discard`); every other event once. |
+| `E4` | Tracing on: Tandem's span on the producer and `OtelInboxSpanRecorder` on the consumer, both on one SDK with an in memory exporter. | One trace id from the producer's write to the consumer's span; the spans of one event are written to `trace-example.json` in the output directory, as the published example. |
+
+- `E3` uses Tandem's outbox without `lockedWrite()` and two connections: the ids are allocated in the order
+  of the inserts, the commits are reversed on purpose. The test holds the first commit with a latch on the
+  consumer's ledger, so the reorder happens every time and is counted exactly.
+
+## 5. Correctness
+
+- **The ledger**: `bench_effect` with a primary key on the event's identity. An effect applied twice fails
+  its transaction on the key; the scenario counts those failures (expected 0) and the rows (expected one
+  per distinct event sent).
+- **The balance**: the sum of `bench_balance` equals the sum of the amounts of the distinct events sent.
+- The counts of the inbox come from a `RecordingMetrics` (`tandem-inbox-test`): applied, duplicates,
+  violations; the scenario compares them with what the driver injected.
+- The checks wait for the consumer to catch up, bounded (default 60 s), before counting.
+
+## 6. Smoke run
+
+- `SmokeLoadTest` (`@Tag("integration")`): one environment for the class, one test per scenario, the
+  `--smoke` sizes (2 seconds, a few thousand records, `I4` up to 100 thousand marks, `I6` 2 weeks). It
+  asserts `passed`, never a number.
+- Part of `check`, so the harness cannot rot: a change to a library that breaks a scenario fails the build.
+
+## 7. Rules from Tandem's runs
+
+- A number published from a host that is not the reference host says so. Throughput on a laptop or a
+  burstable instance is not a property of the library; overhead in % against the baseline of the same run,
+  and latency at a fixed rate, are what travel.
+- Every published number has its raw run archived; the guide quotes the archive, never a hand copy.
+- State is reset between scenarios; every scenario has its own topic, group and aggregate namespace.
+- Bounded memory in the driver: the expected set is a counter per aggregate, not a set of events.
+- Drain and catch up timeouts are capped independently of `--duration`.
+
+## 8. Decisions to confirm
+
+Taken during the LLD of increment 5 without the user's confirmation:
+
+1. The module under `tools/`, a new directory, as Tandem's.
+2. The overhead rows by draining a pre-filled topic (service time, no schedule), the latency rows by an
+   open model with the intended time as `t0`.
+3. `I6` simulates time instead of running for weeks, and measures sizes after a `VACUUM`.
+4. The guarded form reached through a benchmark class in the package of `tandem-inbox-jdbc`.
+5. The Spring scenarios on the Boot 4 line only.
+6. The reference host for the first results is the maintainer's Mac, stated as not a reference host;
+   the open question of [HLD-benchmark §5](HLD-benchmark.md#5-open-questions) stays open.

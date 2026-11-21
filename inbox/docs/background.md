@@ -1304,3 +1304,43 @@ and costs nothing when the observation is off.
 A partition stops on one record, whatever its source; the alert an operator needs is "this partition has
 not moved for N minutes". A source tag would change with each stuck record and leave stale series behind;
 the partition and the stream identify what is stuck, and the log of the failed attempts names the record.
+
+## 25. The low-level design of increment 5
+
+The reasons behind the choices of [LLD-benchmark](LLD-benchmark.md) and [LLD-release](LLD-release.md).
+
+### 25.1 Why the overhead is measured by draining a topic
+
+The question of the overhead rows is what one record costs with the inbox and without it. Draining a
+topic filled beforehand answers it directly: the consumer runs as fast as it can, and the time from the
+start of a record's transaction to its commit is the cost. There is no schedule of arrivals, so no
+coordinated omission to correct, and the driver does not compete with the consumer for the database.
+Latency under a load is another question, answered by a paced run whose latency counts from the
+intended send time, so that a stalled consumer cannot hide its stall.
+
+### 25.2 Why the short lived aggregates are simulated
+
+Both tables grow by rule: one mark per aggregate ever seen, and the events of the last seven days in the
+processed table. Running for weeks would measure the rule, slowly. What the rule needs from a real
+database is the size of a row with its index, after the cleanup; the simulation takes it from
+PostgreSQL and lets the clock of the processed table be a column, so eight weeks run in minutes.
+
+### 25.3 Why a reduced port of Tandem's gates
+
+Tandem's gates cover contracts this project does not have yet (an Admin API, an independently
+versioned connector, rich source compatibility rules), and took a release candidate cycle to settle.
+What protects users of a first release is the binary compatibility of the API, the shipped changesets,
+the configuration properties and the names on dashboards. Each of those is a short task; the rest
+waits for the contract that needs it.
+
+### 25.4 Why `1.0.0-rc.1`
+
+The stability gates start with the first release, and their purpose is a 1.0 line. A release candidate
+says both things: the contracts are the ones meant for 1.0, and the first users may still change them.
+The final 1.0.0 waits for Tandem's 1.0.0, the floor of the producer this release states.
+
+### 25.5 Why the site section is prepared, not published
+
+Tandem's site is in Tandem's repository, frozen during its release candidate. Preparing the section
+here, in the format of that site, makes the later change a copy; a site of its own in the meantime
+would split the family's shop window and have to be retired.
