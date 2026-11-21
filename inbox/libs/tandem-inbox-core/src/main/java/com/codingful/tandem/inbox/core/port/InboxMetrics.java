@@ -1,6 +1,7 @@
 package com.codingful.tandem.inbox.core.port;
 
 import java.time.Duration;
+import java.time.Instant;
 
 /**
  * Metrics of the inbox (HLD-observability §1, LLD-core §3.6). The default is a no-op:
@@ -67,6 +68,28 @@ public interface InboxMetrics {
      * @param source   the producer of the skipped record
      */
     default void unrecordedSkip(String consumer, String source) {
+    }
+
+    /**
+     * A partition stopped on a record: it failed, or the {@code FAIL} policy holds it. Called once per
+     * record, not at each retry (LLD-observability §2.3).
+     *
+     * @param consumer  the consumer name
+     * @param stream    the stream of the partition
+     * @param partition the partition
+     * @param since     when the record first failed
+     */
+    default void stuck(String consumer, String stream, int partition, Instant since) {
+    }
+
+    /**
+     * A stopped partition moved on: its record committed, the offset went back, or a later record passed it.
+     *
+     * @param consumer  the consumer name
+     * @param stream    the stream of the partition
+     * @param partition the partition
+     */
+    default void unstuck(String consumer, String stream, int partition) {
     }
 
     /**

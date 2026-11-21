@@ -142,4 +142,51 @@ class FailureMemoryTest {
         rig.applyInTx(event("C", 1, 12));
         assertThat(rig.metrics.unrecordedSkips()).isEqualTo(1);
     }
+
+    // LLD-observability §2.3: the stuck gauge.
+
+    private static final String PARTITION_0 = CONSUMER + "/" + Rig.STREAM + "/0";
+
+    @Test
+    void aFailedRecordMakesItsPartitionStuckOnceAcrossItsRetries() {
+        fail(event("A", 5, 10));
+        fail(event("A", 5, 10));
+        assertThat(rig.metrics.stuckEvents()).containsExactly("stuck " + PARTITION_0);
+        assertThat(rig.metrics.stuck()).containsKey(PARTITION_0);
+    }
+
+    @Test
+    void aHeldRecordMakesItsPartitionStuck() {
+        Rig held = heldRig();
+        assertThat(held.metrics.stuck()).containsKey(PARTITION_0);
+    }
+
+    @Test
+    void theCommitOfTheRetryUnsticksThePartition() {
+        fail(event("A", 5, 10));
+        rig.applyInTx(event("A", 5, 10));
+        assertThat(rig.metrics.stuckEvents()).containsExactly("stuck " + PARTITION_0, "unstuck " + PARTITION_0);
+        assertThat(rig.metrics.stuck()).isEmpty();
+    }
+
+    @Test
+    void aRewindAndASkipUnstickThePartition() {
+        fail(event("A", 5, 10));
+        rig.applyInTx(event("B", 7, 9));
+        assertThat(rig.metrics.stuck()).isEmpty();
+        fail(event("A", 5, 10));
+        rig.store.skip(CONSUMER, key("A"), 5, 8);
+        rig.applyInTx(event("B", 8, 11));
+        assertThat(rig.metrics.stuck()).isEmpty();
+        fail(event("C", 1, 12));
+        rig.applyInTx(event("B", 9, 13));   // an unrecorded skip moves the partition on too
+        assertThat(rig.metrics.stuck()).isEmpty();
+        assertThat(rig.metrics.unrecordedSkips()).isEqualTo(1);
+    }
+
+    @Test
+    void aRecordWithoutPositionNeverMakesAPartitionStuck() {
+        fail(noPosition("A", 5));
+        assertThat(rig.metrics.stuckEvents()).isEmpty();
+    }
 }

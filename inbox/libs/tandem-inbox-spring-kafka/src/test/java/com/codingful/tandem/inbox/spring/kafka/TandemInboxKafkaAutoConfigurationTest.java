@@ -84,6 +84,14 @@ class TandemInboxKafkaAutoConfigurationTest {
     }
 
     @Test
+    void theMdcRecorderIsThereUnlessTurnedOff() {
+        runner.run(context -> assertThat(context)
+                .hasSingleBean(com.codingful.tandem.inbox.kafka.MdcInboxSpanRecorder.class));
+        runner.withPropertyValues("tandem.inbox.logging.mdc=false").run(context -> assertThat(context)
+                .doesNotHaveBean(com.codingful.tandem.inbox.kafka.MdcInboxSpanRecorder.class));
+    }
+
+    @Test
     void anApplicationsOwnHandlerIsKept() {
         DefaultErrorHandler own = new DefaultErrorHandler(new FixedBackOff(0, 0));
 

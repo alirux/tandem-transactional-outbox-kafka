@@ -21,6 +21,8 @@ val modulesByDirectory = mapOf(
         "tandem-inbox-test",
         "tandem-inbox-spring",
         "tandem-inbox-spring-kafka",
+        "tandem-inbox-micrometer",
+        "tandem-inbox-tracing-otel",
     ),
     // Runnable examples: not published (docs/HLD-examples.md).
     "examples" to listOf(

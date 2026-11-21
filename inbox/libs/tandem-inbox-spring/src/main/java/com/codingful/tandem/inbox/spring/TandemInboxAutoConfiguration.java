@@ -6,6 +6,7 @@ import com.codingful.tandem.inbox.core.port.EnvelopeReader;
 import com.codingful.tandem.inbox.core.port.Inbox;
 import com.codingful.tandem.inbox.core.port.InboxAdmin;
 import com.codingful.tandem.inbox.core.port.InboxMetrics;
+import com.codingful.tandem.inbox.core.port.InboxSpanRecorder;
 import com.codingful.tandem.inbox.core.port.MarkAdminStore;
 import com.codingful.tandem.inbox.core.port.MarkStore;
 import com.codingful.tandem.inbox.jdbc.JdbcMarkAdminStore;
@@ -91,8 +92,9 @@ public final class TandemInboxAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     Inboxes tandemInboxes(MarkStore store, SpringTransactions transactions, TandemInboxProperties properties,
-            ObjectProvider<InboxMetrics> metrics) {
-        return new MarkInboxes(store, transactions, properties, metrics.getIfAvailable(() -> InboxMetrics.NOOP));
+            ObjectProvider<InboxMetrics> metrics, ObjectProvider<InboxSpanRecorder> spans) {
+        return new MarkInboxes(store, transactions, properties, metrics.getIfAvailable(() -> InboxMetrics.NOOP),
+                InboxSpanRecorder.composite(spans.orderedStream().toArray(InboxSpanRecorder[]::new)));
     }
 
     @Bean

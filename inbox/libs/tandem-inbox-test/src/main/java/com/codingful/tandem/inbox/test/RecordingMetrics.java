@@ -2,6 +2,7 @@ package com.codingful.tandem.inbox.test;
 
 import com.codingful.tandem.inbox.core.port.InboxMetrics;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -17,6 +18,8 @@ public final class RecordingMetrics implements InboxMetrics {
     private final Map<String, AtomicLong> counters = new ConcurrentHashMap<>();
     private final List<Duration> handleLatencies = new CopyOnWriteArrayList<>();
     private final List<Duration> endToEndLatencies = new CopyOnWriteArrayList<>();
+    private final Map<String, Instant> stuck = new ConcurrentHashMap<>();
+    private final List<String> stuckEvents = new CopyOnWriteArrayList<>();
 
     /** Creates an empty recorder. */
     public RecordingMetrics() {
@@ -51,6 +54,18 @@ public final class RecordingMetrics implements InboxMetrics {
     @Override
     public void unrecordedSkip(String consumer, String source) {
         increment("unrecordedSkip", consumer, source);
+    }
+
+    @Override
+    public void stuck(String consumer, String stream, int partition, Instant since) {
+        stuck.put(consumer + "/" + stream + "/" + partition, since);
+        stuckEvents.add("stuck " + consumer + "/" + stream + "/" + partition);
+    }
+
+    @Override
+    public void unstuck(String consumer, String stream, int partition) {
+        stuck.remove(consumer + "/" + stream + "/" + partition);
+        stuckEvents.add("unstuck " + consumer + "/" + stream + "/" + partition);
     }
 
     @Override
@@ -125,6 +140,19 @@ public final class RecordingMetrics implements InboxMetrics {
      */
     public long count(String metric, String consumer, String source) {
         return count(metric + "/" + consumer + "/" + source);
+    }
+
+    /**
+     * @return the partitions stuck now, as {@code consumer/stream/partition}, with the time their record
+     *         first failed
+     */
+    public Map<String, Instant> stuck() {
+        return Map.copyOf(stuck);
+    }
+
+    /** @return every {@code stuck} and {@code unstuck} call, as {@code "stuck consumer/stream/partition"}, in order */
+    public List<String> stuckEvents() {
+        return List.copyOf(stuckEvents);
     }
 
     /** @return the handle latencies recorded, in order */

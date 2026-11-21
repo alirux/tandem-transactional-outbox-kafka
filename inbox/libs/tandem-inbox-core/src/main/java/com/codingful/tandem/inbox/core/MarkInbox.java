@@ -3,6 +3,7 @@ package com.codingful.tandem.inbox.core;
 import com.codingful.tandem.inbox.core.port.Inbox;
 import com.codingful.tandem.inbox.core.port.InboxHandler;
 import com.codingful.tandem.inbox.core.port.InboxMetrics;
+import com.codingful.tandem.inbox.core.port.InboxSpanRecorder;
 import com.codingful.tandem.inbox.core.port.MarkStore;
 import com.codingful.tandem.inbox.core.port.TransactionContext;
 import java.lang.System.Logger;
@@ -34,7 +35,8 @@ public final class MarkInbox implements Inbox {
     private final int window;
     private final OrderViolationPolicy policy;
     private final InboxMetrics metrics;
-    private final FailureMemory failures = new FailureMemory();
+    private final InboxSpanRecorder spans;
+    private final FailureMemory failures;
 
     private MarkInbox(Builder builder) {
         this.consumer = builder.consumer;
@@ -43,6 +45,19 @@ public final class MarkInbox implements Inbox {
         this.window = builder.window;
         this.policy = builder.policy;
         this.metrics = builder.metrics;
+        this.spans = builder.spans;
+        InboxMetrics m = builder.metrics;
+        this.failures = new FailureMemory(new FailureMemory.Listener() {
+            @Override
+            public void stuck(String stream, int partition, Instant since) {
+                m.stuck(consumer, stream, partition, since);
+            }
+
+            @Override
+            public void unstuck(String stream, int partition) {
+                m.unstuck(consumer, stream, partition);
+            }
+        });
     }
 
     /**
@@ -50,7 +65,7 @@ public final class MarkInbox implements Inbox {
      *                     characters
      * @param store        the mark store, in the store of the effect
      * @param transactions the caller's transactions
-     * @return a builder with the window at 8, the {@code DISCARD} policy and no metrics
+     * @return a builder with the window at 8, the {@code DISCARD} policy, no metrics and no spans
      * @throws NullPointerException     when an argument is {@code null}
      * @throws IllegalArgumentException when {@code consumer} is blank or too long
      */
@@ -63,6 +78,73 @@ public final class MarkInbox implements Inbox {
         Objects.requireNonNull(event, "event");
         Objects.requireNonNull(handler, "handler");
         transactions.requireActive();
+        if (!spans.isEnabled()) {
+            return applyInTransaction(event, handler);
+        }
+        InboxSpanRecorder.Span span = startSpan(event);
+        Outcome outcome;
+        InboxSpanRecorder.Scope scope = makeCurrent(span);
+        try {
+            outcome = applyInTransaction(event, handler);
+        } catch (RuntimeException | Error e) {
+            close(scope);
+            failSpan(span, e instanceof InboxHandlerException && e.getCause() != null ? e.getCause() : e);
+            throw e;
+        }
+        close(scope);
+        endSpan(span, outcome);
+        return outcome;
+    }
+
+    // The span recorder is the application's: a failure of it is logged and never changes the outcome.
+
+    private InboxSpanRecorder.Span startSpan(InboxEvent event) {
+        try {
+            return Objects.requireNonNull(spans.start(consumer, event), "span");
+        } catch (RuntimeException e) {
+            spanFailed(e);
+            return InboxSpanRecorder.Span.NOOP;
+        }
+    }
+
+    private InboxSpanRecorder.Scope makeCurrent(InboxSpanRecorder.Span span) {
+        try {
+            return Objects.requireNonNull(span.makeCurrent(), "scope");
+        } catch (RuntimeException e) {
+            spanFailed(e);
+            return InboxSpanRecorder.Scope.NOOP;
+        }
+    }
+
+    private void close(InboxSpanRecorder.Scope scope) {
+        try {
+            scope.close();
+        } catch (RuntimeException e) {
+            spanFailed(e);
+        }
+    }
+
+    private void endSpan(InboxSpanRecorder.Span span, Outcome outcome) {
+        try {
+            span.end(outcome);
+        } catch (RuntimeException e) {
+            spanFailed(e);
+        }
+    }
+
+    private void failSpan(InboxSpanRecorder.Span span, Throwable failure) {
+        try {
+            span.fail(failure);
+        } catch (RuntimeException e) {
+            spanFailed(e);
+        }
+    }
+
+    private static void spanFailed(RuntimeException e) {
+        LOG.log(Level.WARNING, () -> "span recorder failed: " + e.getClass().getName());
+    }
+
+    private Outcome applyInTransaction(InboxEvent event, InboxHandler handler) {
         long start = System.nanoTime();
 
         Advance advance;
@@ -187,6 +269,7 @@ public final class MarkInbox implements Inbox {
         private int window = 8;
         private OrderViolationPolicy policy = OrderViolationPolicy.DISCARD;
         private InboxMetrics metrics = InboxMetrics.NOOP;
+        private InboxSpanRecorder spans = InboxSpanRecorder.NOOP;
 
         private Builder(String consumer, MarkStore store, TransactionContext transactions) {
             this.consumer = Bounded.require(consumer, "consumer");
@@ -228,6 +311,18 @@ public final class MarkInbox implements Inbox {
          */
         public Builder metrics(InboxMetrics metrics) {
             this.metrics = Objects.requireNonNull(metrics, "metrics");
+            return this;
+        }
+
+        /**
+         * What runs around each {@code apply}: a span, the logging context (LLD-observability §2.1). Default
+         * {@link InboxSpanRecorder#NOOP}; several are combined with {@link InboxSpanRecorder#composite}.
+         *
+         * @param spans the span recorder
+         * @return this builder
+         */
+        public Builder spans(InboxSpanRecorder spans) {
+            this.spans = Objects.requireNonNull(spans, "spans");
             return this;
         }
 

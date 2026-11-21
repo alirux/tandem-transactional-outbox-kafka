@@ -20,6 +20,10 @@ import com.codingful.tandem.jdbc.RelayConfig;
 import com.codingful.tandem.jdbc.WorkerPool;
 import com.codingful.tandem.kafka.KafkaRelay;
 import com.codingful.tandem.kafka.KafkaRelayConfig;
+import io.micrometer.common.KeyValue;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationHandler;
+import io.micrometer.observation.ObservationRegistry;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -58,6 +62,7 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -149,6 +154,29 @@ class SpringKafkaEndToEndIT {
         }
     }
 
+    /** An observation registry that keeps every observation it saw stop, for Spring Kafka's listener observation. */
+    @Configuration(proxyBeanMethods = false)
+    static class Observed {
+        static final List<Observation.Context> STOPPED = new CopyOnWriteArrayList<>();
+
+        @Bean
+        ObservationRegistry observationRegistry() {
+            ObservationRegistry registry = ObservationRegistry.create();
+            registry.observationConfig().observationHandler(new ObservationHandler<Observation.Context>() {
+                @Override
+                public boolean supportsContext(Observation.Context context) {
+                    return true;
+                }
+
+                @Override
+                public void onStop(Observation.Context context) {
+                    STOPPED.add(context);
+                }
+            });
+            return registry;
+        }
+    }
+
     /** Makes chosen records fail, after their effect, and remembers when and what. */
     static class Faults {
         private volatile Predicate<ConsumerRecord<String, byte[]>> victim = record -> false;
@@ -157,6 +185,13 @@ class SpringKafkaEndToEndIT {
         private final Set<String> failed = ConcurrentHashMap.newKeySet();
         private final Map<String, List<Long>> deliveries = new ConcurrentHashMap<>();
         private final Map<String, Long> skipped = new ConcurrentHashMap<>();
+        /** Per tier, whether the handler saw its record's ce_id in the MDC, one entry per run of the handler. */
+        private final Map<String, List<Boolean>> mdc = new ConcurrentHashMap<>();
+
+        void seeMdc(String tier, ConsumerRecord<String, byte[]> record) {
+            mdc.computeIfAbsent(tier, k -> new CopyOnWriteArrayList<>())
+                    .add(Long.toString(ceId(record)).equals(MDC.get("ce_id")));
+        }
 
         /** The record of {@code victim} fails once per tier, with a checked exception when {@code checked}. */
         void failOnce(Predicate<ConsumerRecord<String, byte[]>> victim, boolean checked) {
@@ -206,6 +241,7 @@ class SpringKafkaEndToEndIT {
         public void on(ConsumerRecord<String, byte[]> record) {
             InboxEvent event = reader.read(SpringKafkaDelivery.of(record));
             inbox.apply(event, () -> {
+                faults.seeMdc("plain", record);
                 effect(jdbc, "plain", record);
                 faults.check("plain", record);
             });
@@ -225,6 +261,7 @@ class SpringKafkaEndToEndIT {
         @KafkaListener(topics = {"${e2e.topic}", "${e2e.dlt}"}, groupId = "${e2e.group}-annotated")
         @TransactionalInbox
         public void on(ConsumerRecord<String, byte[]> record) throws Exception {
+            faults.seeMdc("annotated", record);
             effect(jdbc, "annotated", record);
             faults.check("annotated", record);
         }
@@ -366,6 +403,31 @@ class SpringKafkaEndToEndIT {
                             .containsExactly("skipped after failed attempts: " + IllegalStateException.class.getName());
                 }
             }
+        }
+    }
+
+    @Test
+    void GIVEN_springs_listener_observation_WHEN_consumed_THEN_it_carries_the_outcome_and_the_handler_logs_with_the_ids() throws Exception {
+        try (Scenario run = new Scenario("observed", List.of("spring.kafka.listener.observation-enabled=true"),
+                Observed.class); Scenario.Relay relay = run.produce()) {
+            run.await(() -> run.metrics.applied() >= 2 * TOTAL);
+
+            for (String tier : TIERS) {
+                assertThat(run.faults().mdc.get(tier)).as(tier + " MDC").hasSize(TOTAL).containsOnly(true);
+            }
+            List<Observation.Context> ours = Observed.STOPPED.stream()
+                    .filter(context -> {
+                        KeyValue stream = context.getLowCardinalityKeyValue("tandem.inbox.stream");
+                        return stream != null && stream.getValue().equals(run.topic);
+                    })
+                    .toList();
+            assertThat(ours).hasSize(2 * TOTAL);
+            assertThat(ours).allSatisfy(context -> {
+                assertThat(context.getLowCardinalityKeyValue("tandem.inbox.outcome").getValue()).isEqualTo("applied");
+                assertThat(context.getHighCardinalityKeyValue("tandem.inbox.event_id")).isNotNull();
+            });
+            assertThat(ours).extracting(context -> context.getLowCardinalityKeyValue("tandem.inbox.consumer").getValue())
+                    .containsOnly(run.group + "-plain", run.group + "-annotated");
         }
     }
 

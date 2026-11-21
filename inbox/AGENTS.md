@@ -51,6 +51,9 @@ move it to an `AGENTS.md` in that module's folder.
   the three Boot lines of the catalog (`bootLatestThreeTest`, `bootFourTest`). Never replace an
   application's own `CommonErrorHandler`. After a change to `TandemInboxProperties` regenerate
   `guide/configuration.md` with `-Ptandem.inbox.updateReference=true`.
+- `tandem-inbox-micrometer`, `tandem-inbox-tracing-otel`: no Spring, their library as `api`; the
+  OpenTelemetry adapter depends on the API only, never the SDK. Metric names, span names and attribute
+  keys are frozen contracts (`InboxSpanAttributes`, the constants of `MicrometerInboxMetrics`).
 - `tandem-inbox-test`: test support only. No production module depends on it outside test scope.
 - `examples/*` (`tandem-inbox-sample*`): not published, out of the BOM and of the libraries' publishing
   and javadoc conventions. The only place where Tandem's classes are used outside tests, always a

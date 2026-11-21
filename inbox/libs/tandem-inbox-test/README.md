@@ -14,7 +14,7 @@ scope only.
 |---|---|
 | `InMemoryMarkStore` | Unit tests of a handler without a database; also a `MarkAdminStore`, so the operations run on it. |
 | `InMemoryTransactions` | The transaction of those tests, serial by construction. |
-| `RecordingMetrics` | Asserting on metrics without a registry. |
+| `RecordingMetrics` | Asserting on metrics without a registry, the stuck partitions included. |
 | `MarkStoreContract` | The suite a store adapter runs, ours or a third party's: the conditional write, what it reports, and no write outside the caller's transaction. |
 | `MarkAdminStoreContract` | The suite the store side of the operations runs: the skip, the reset, the delete, their dry runs, and no trace of a rolled back operation. |
 | `ContractTransactions` | What a store adapter gives the contract suite to open and end its transactions. |
