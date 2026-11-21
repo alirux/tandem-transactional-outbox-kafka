@@ -28,8 +28,8 @@ Delivery KafkaDelivery.fromRetryTopic(ConsumerRecord<?, ?> record, String origin
 
 The value is never read.
 
-- `slf4j-api` leaves the module's dependencies until the module logs (the MDC around the handler comes
-  with the integrations that call the handler, increments 2 and 6).
+- `slf4j-api` joins the module's dependencies with increment 4, for `MdcInboxSpanRecorder`, the MDC
+  around the handler ([LLD-observability §5](LLD-observability.md#5-the-mdc-in-tandem-inbox-kafka)).
 
 ## 2. Tests
 

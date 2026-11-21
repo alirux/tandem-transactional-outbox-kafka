@@ -235,7 +235,7 @@ Defined by `tandem-inbox-core`, in its `port` package. Each states its kind in i
 | `MarkStore` | SPI | `tandem-inbox-jdbc`, `InMemoryMarkStore` | The conditional write of the mark, in the caller's transaction. |
 | `TransactionContext` | SPI | `tandem-inbox-jdbc` (plain JDBC), `tandem-inbox-spring`, later Quarkus | What the library needs to know of the caller's transaction. |
 | `InboxMetrics` | SPI, no-op default | `tandem-inbox-micrometer`, `RecordingMetrics` | [HLD-observability §1](HLD-observability.md#1-metrics). |
-| `InboxSpanRecorder` | SPI, no-op default | `tandem-inbox-tracing-otel`, `tandem-inbox-spring` | [HLD-observability §3](HLD-observability.md#3-traces). |
+| `InboxSpanRecorder` | SPI, no-op default | `tandem-inbox-tracing-otel`, `tandem-inbox-spring`, `tandem-inbox-kafka` (the MDC) | [HLD-observability §2, §3](HLD-observability.md#3-traces) (increment 4). |
 | `InboxAdmin` | Provided | core (`MarkAdmin`) | The operations of [HLD-recovery §2](HLD-recovery.md#2-operations) (increment 3). |
 | `MarkAdminStore` | SPI | `tandem-inbox-jdbc`, `InMemoryMarkStore` | The store side of the operations, in the caller's transaction (increment 3). |
 
@@ -301,7 +301,7 @@ The detailed design covers the increments up to the first release (1 to 5). Each
 something usable on its own, tested against events produced by a real Tandem release. Following
 Tandem's convention, each starts with its LLD, one file per module, which later increments extend:
 [LLD-core](LLD-core.md), [LLD-jdbc](LLD-jdbc.md), [LLD-kafka](LLD-kafka.md), [LLD-test](LLD-test.md),
-[LLD-spring](LLD-spring.md).
+[LLD-spring](LLD-spring.md), [LLD-observability](LLD-observability.md).
 ([Why](background.md#18-why-the-design-stops-at-the-first-release))
 
 **Done means**, for every increment: its LLD, its tests, the Javadoc of its public types, its chapter
