@@ -5,7 +5,7 @@
 **Depends on:** `tandem-inbox-core`, `tandem-inbox-jdbc`, Testcontainers (`postgresql`, `kafka`),
 `kafka-clients` and the PostgreSQL driver, all `api` or `implementation`: the module is meant for test
 scope only ([HLD-testing §2](HLD-testing.md#2-tandem-inbox-test))  
-**Increment:** 1; `Redelivery` with increment 2  
+**Increment:** 1; `Redelivery` with increment 2; the operations with increment 3 (§9)  
 **Implements:** [HLD-testing §2](HLD-testing.md#2-tandem-inbox-test)
 
 Decisions only; the reasoning is in [background.md §20](background.md#20-the-low-level-design-of-increment-1).
@@ -139,3 +139,31 @@ transaction. The kits are exercised by every adapter and reader that runs them.
 ## 8. Open questions
 
 - None of its own.
+
+## 9. `MarkAdminStoreContract`
+
+Increment 3. The suite a `MarkAdminStore` runs ([LLD-core §12.3](LLD-core.md#123-markadminstore-spi)),
+ours or a third party's, on the model of §3:
+
+```java
+MarkAdminStoreContract.of(adminStore, markStore, transactions).verify();
+```
+
+`markStore` is the `MarkStore` of the same database, which seeds the marks and reads them back.
+
+| # | Check |
+|---|---|
+| 1 | A skip above the mark raises it, puts the id first in the window, keeps the position. |
+| 2 | A skip below the mark leaves it and puts the id in the window; a skip of an id already there changes nothing but `updatedAt`. |
+| 3 | A skip with no mark inserts one at the id, with no position. |
+| 4 | After a skip, an advance of the skipped id does not advance. |
+| 5 | A reset of one aggregate lowers its mark, keeps in the window only the ids at or below it (possibly none), clears the position; a reset at or above the mark changes nothing and counts 0. |
+| 6 | A reset by source, and by source and stream, lowers exactly the selected marks above the new mark and counts them; `countAbove` reports the same count before, and writes nothing. |
+| 7 | A delete removes every mark of the consumer name and no other; `count` reports the same count before. |
+| 8 | Every operation rolled back leaves no trace. |
+
+`InMemoryMarkStore` implements `MarkAdminStore` too, keeps the records of the operations
+(`operations()`, for assertions) and runs the suite in `InMemoryMarkAdminStoreContractTest`. Its
+`skip` and `reset` outside a transaction stay, for `Redelivery` and the tests that use them; its reset
+no longer puts the new mark in an emptied window, as `Mark` now accepts one empty
+([LLD-core §12.1](LLD-core.md#121-values)).

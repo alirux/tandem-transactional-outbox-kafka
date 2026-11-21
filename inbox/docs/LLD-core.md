@@ -3,9 +3,10 @@
 **Version:** 0.1 (draft)  
 **Module:** `tandem-inbox-core` · package `com.codingful.tandem.inbox.core`  
 **Depends on:** nothing but `java.base` ([HLD §5](HLD.md#5-modules-and-ports))  
-**Increment:** 1 ([HLD §6](HLD.md#6-increments))  
+**Increment:** 1 ([HLD §6](HLD.md#6-increments)); the operations with increment 3 (§12)  
 **Implements:** [HLD §2 to §5](HLD.md#2-event-identity), [HLD-modes §1](HLD-modes.md#1-inline-default),
-[HLD-observability §1.1, §2](HLD-observability.md#11-unrecorded-skips)
+[HLD-observability §1.1, §2](HLD-observability.md#11-unrecorded-skips),
+[HLD-recovery §2, §3](HLD-recovery.md#2-operations)
 
 The design records decisions only; the reasoning behind the choices made at this level is in
 [background.md §20](background.md#20-the-low-level-design-of-increment-1). The other modules of
@@ -55,7 +56,7 @@ public enum OrderViolationPolicy { DISCARD, FAIL }
 | `Delivery` | The neutral view of a broker record, built by the transport ([LLD-kafka §1](LLD-kafka.md#1-kafkadelivery)). `stream` bounded; `key` the record key as text, `null` when absent; `headers` decoded to text, at most one value per name; `position` nullable. No payload. |
 | `InboxEvent` | What the core decides on. `source`, `aggregateId`, `stream` bounded. `id` any `long`. `position` and `time` (`ce_time`) nullable. `traceHeaders` holds only `traceparent`, `tracestate` and `correlation-id` when present, empty otherwise. `key()` returns its `MarkKey`. No payload. |
 | `MarkKey` | The key of a mark within one consumer name: `(consumer, source, stream, aggregate_id)` of [HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark) less the consumer, which every port call passes on its own. |
-| `Mark` | One row of the mark: `recentIds` newest first, never empty; `position` nullable. |
+| `Mark` | One row of the mark: `recentIds` newest first, empty only after a reset that removed every id (§12.1); `position` nullable. |
 | `Advance` | What the conditional write reports: `advanced` and no `found`, or not advanced and the row `found`, read under its lock. The compact constructor enforces that exactly one holds. |
 
 Equality of `Delivery` and `InboxEvent` is the record's, by value: two reads of one record are equal.
@@ -369,3 +370,156 @@ Taken during the LLD without the user's confirmation, each the simplest option c
   physical topics to one stream (a mirror read beside the original, for instance) can compare the
   offsets of different topics: a violation then passes for a redelivery, a loss of signal, not of
   events. A topic in `Position` would remove it, at the price of a column in the mark.
+
+## 12. Operations (increment 3)
+
+[HLD-recovery §2](HLD-recovery.md#2-operations) as a Java API: the first layer of
+[HLD-recovery §3](HLD-recovery.md#3-layers). The store reports and the core decides, as for `apply`: the
+core holds the provided `InboxAdmin` and its implementation, the store holds the writes behind an SPI
+of its own ([HLD §5.1](HLD.md#51-ports)). The reasoning is in
+[background.md §23](background.md#23-the-low-level-design-of-increment-3).
+
+### 12.1 Values
+
+In `core`, validated in their compact constructors as §2 states:
+
+```java
+public record MarkSelector(String consumer, String source, String stream, String aggregateId) {
+    public static MarkSelector aggregate(String consumer, MarkKey key) { ... }
+    public static MarkSelector source(String consumer, String source) { ... }
+    public static MarkSelector stream(String consumer, String source, String stream) { ... }
+    public boolean isAggregate() { ... }
+}
+
+public record Audit(String operator, String reason) { }
+```
+
+| Type | Rules |
+|---|---|
+| `MarkSelector` | One aggregate `(consumer, source, stream, aggregate)`, or a bulk selector `(consumer, source)` optionally narrowed to a stream. `consumer` and `source` bounded; `stream` and `aggregateId` bounded or `null`; an aggregate without a stream is refused. |
+| `Audit` | Who performs an operation and why, written in the operation's record. `operator` bounded; `reason` not blank, at most 1000 code points. |
+
+`Mark.recentIds` may now be empty: a reset that lowers the mark below every recent id removes them all.
+An empty window classifies every id at or below the mark as an ordering violation, which is what an
+event at a new offset below a reset mark is ([HLD §3.2](HLD.md#32-diagnosing-an-unserialized-producer)).
+
+### 12.2 `InboxAdmin` (provided)
+
+```java
+public interface InboxAdmin {
+    Optional<Mark> mark(String consumer, MarkKey key);
+    Mark skip(String consumer, MarkKey key, long id, Audit audit);
+    long reset(MarkSelector selector, long fromId, Audit audit);
+    long resetDryRun(MarkSelector selector, long fromId);
+    long deleteMarks(String consumer, Audit audit);
+    long deleteMarksDryRun(String consumer);
+}
+```
+
+Every method runs in the caller's transaction, as `apply` does ([HLD §4.1](HLD.md#41-the-api)): with
+no transaction it throws `IllegalStateException` before touching the store.
+
+| Method | Effect | Returns |
+|---|---|---|
+| `mark` | Reads the mark, its last ids and its position. | The mark, empty when none. |
+| `skip` | Raises the mark to `id` when below it; puts `id` first among the recent ids unless it is already there, keeping the newest `window`; leaves the position. With no mark, inserts one at `id`, with no position. Records the operation. | The mark after the skip. |
+| `reset` | Lowers to `fromId - 1` every selected mark above it; removes from each window the ids above the new mark; clears the position of each mark it lowers. Never raises a mark. Records the operation, also when it changes nothing. | How many marks it lowered. |
+| `resetDryRun` | Writes nothing. | How many marks `reset` would lower. |
+| `deleteMarks` | Removes every mark of the consumer name. Records the operation. | How many marks it removed. |
+| `deleteMarksDryRun` | Writes nothing. | How many marks `deleteMarks` would remove. |
+
+- `fromId` is the first id to apply again: `Long.MIN_VALUE` is refused, since no mark can sit below it.
+- Each operation is logged at `INFO` with the consumer, the selector or key, the ids, the count, the
+  operator and the reason ([HLD-observability §2](HLD-observability.md#2-logs)); a dry run at `DEBUG`.
+- A failure of the store marks the transaction rollback only and propagates, as in `apply`.
+- Thread safe. Reprocessing runs with the consumer stopped
+  ([HLD-recovery §2](HLD-recovery.md#2-operations)): the API does not check it, the guide's runbook
+  says it.
+
+### 12.3 `MarkAdminStore` (SPI)
+
+The store side of the operations, in `core.port`, beside `MarkStore`:
+
+```java
+public interface MarkAdminStore {
+    Optional<Mark> find(String consumer, MarkKey key);
+    Mark skip(String consumer, MarkKey key, long id, int window, Audit audit);
+    long reset(MarkSelector selector, long mark, Audit audit);
+    long countAbove(MarkSelector selector, long mark);
+    long delete(String consumer, Audit audit);
+    long count(String consumer);
+}
+```
+
+- `skip`, `reset` and `delete` make the writes of §12.2, `reset` taking the new mark rather than
+  `fromId`, and each records its operation in the same transaction
+  ([HLD-data-model §3](HLD-data-model.md#3-tandem_inbox_operation)). `skip` and a `reset` of one aggregate
+  lock the row before reading it, so the marks before and after that they record are the ones
+  replaced.
+- `countAbove` and `count` are the dry runs.
+- Works in the caller's transaction, never commits; a failure is a `MarkStoreException`; with no
+  transaction an `IllegalStateException`. As for `MarkStore`.
+- An adapter proves it with `MarkAdminStoreContract` ([LLD-test §9](LLD-test.md#9-markadminstorecontract)).
+
+### 12.4 `MarkAdmin`
+
+The implementation of `InboxAdmin`, public and final:
+
+```java
+InboxAdmin admin = MarkAdmin.builder(markAdminStore, transactionContext)
+        .window(8)                    // default 8, the inbox's: the recent ids a skip keeps
+        .metrics(InboxMetrics.NOOP)   // default NOOP
+        .build();
+```
+
+- `requireActive()`, then the validation of the arguments, then the store, then the log; `skip`
+  also calls `skipped(consumer, source)` on the metrics.
+- `InboxMetrics` gains `default void skipped(String consumer, String source)`: an event skipped by an
+  operator ([HLD-observability §1](HLD-observability.md#1-metrics)). Counted when the operation is
+  made, not on commit: the operation is rare and synchronous, and a rolled back skip surfaces as an
+  exception to its caller.
+
+### 12.5 How the operations keep the diagnosis right
+
+Nothing changes in §5: the operations write what the diagnosis and the failure memory already read.
+
+| After | The retried or rewound record | Why |
+|---|---|---|
+| A skip of a failed record | `DUPLICATE`, never reported | Its id is in the window (§5.3); its mark is at or above its id (§5.4). |
+| A skip of a record held by `FAIL` | `DUPLICATE`, never reported | Its id is in the window, by the skip. |
+| A reset, then the offsets moved back | `APPLIED` for every id from `fromId` on | The mark is below them; no id above it stays in the window. |
+| A reset, a record held by `FAIL` passed by its partition | Not reported | Its mark is now below its id (§5.4). |
+
+### 12.6 Tests
+
+| Class | Covers |
+|---|---|
+| `MarkAdminTest` | Each row of §12.2 on `InMemoryMarkStore`: no transaction refused before the store; the validation of the arguments; the store failure marking rollback only; `skipped` counted on a skip only; the dry runs writing nothing. Each row of §12.5 through `MarkInbox` on the same store. |
+| Value tests | The bounds of `MarkSelector` and `Audit`; an empty window accepted by `Mark`. |
+
+### 12.7 Decisions to confirm (increment 3)
+
+Taken during the LLD of increment 3 without the user's confirmation, each the simplest option
+consistent with the HLD:
+
+1. `InboxAdmin` implemented in core (`MarkAdmin`) over a store SPI (`MarkAdminStore`), not in
+   `tandem-inbox-jdbc` as the table of [HLD §5.1](HLD.md#51-ports) first placed it: the store reports, the
+   core logs and counts, and the in memory store serves the tests.
+2. The operations run in the caller's transaction, as `apply` does: no transaction of their own.
+3. `reset` takes `fromId`, the first id to apply again, and lowers the mark to `fromId - 1`.
+4. A skip with no mark inserts one; a skip of an id already in the window does not repeat it.
+5. `Mark.recentIds` may be empty after a reset (§12.1), instead of a window holding an id that was
+   never applied.
+6. Every operation is recorded, a reset that changes nothing included; a bulk reset records its count,
+   not each mark.
+7. Schema version 2 needed by both stores from this release ([LLD-jdbc §10.4](LLD-jdbc.md#104-schema-version-2)).
+8. `skipped` counted when the operation is made, not on commit.
+9. `InboxSkipRecoverer` runs its delegate before the skip; an unreadable record is passed over with a
+   `WARN` ([LLD-spring §8.2](LLD-spring.md#82-inboxskiprecoverer)).
+10. `tandem.inbox.retry.skip-after-attempts` as the one property that turns on the recorded skip in the
+    default error handler ([LLD-spring §8.3](LLD-spring.md#83-the-property)).
+11. No list of the marks of a selector and no read of the operation records in the API: the table is
+    plain SQL, and the REST layer will decide what it shows.
+12. No change to the examples: the story stops at deduplication
+    ([HLD-examples §3](HLD-examples.md#3-the-story)); the recovery chapter carries the operations. No
+    benchmark scenario: the operations are not on the path of an event.
