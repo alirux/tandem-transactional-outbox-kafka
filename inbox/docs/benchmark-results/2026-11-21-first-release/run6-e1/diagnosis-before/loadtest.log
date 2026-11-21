@@ -1,0 +1,4 @@
+tandem-inbox-benchmark smoke=false duration=60s warmup=20s rate=500/s aggregates=20000 connections=16 out=tools/tandem-inbox-benchmark/build/benchmark/stage-1 ids=E1 drainRecords=60000
+--- Running E1 ---
+PASS E1: 40000 events at 500/s, latency p50 26.4ms p99 547.4ms p99.9 885.0ms, chain 494/s; from the relay's publish p50 13.0ms p99 142.1ms
+results: tools/tandem-inbox-benchmark/build/benchmark/stage-1/results.csv

@@ -36,7 +36,10 @@ Docker is the only prerequisite. From the repository root:
 ```
 
 Options: `[--smoke] [--duration=s] [--warmup=s] [--rate=events/s] [--aggregates=n] [--connections=n]
-[--out=dir] [IDS]`, with `IDS` a comma separated list of `I1` to `I7`, `E1` to `E4` (all by default).
+[--out=dir] [--probe] [IDS]`, with `IDS` a comma separated list of `I1` to `I7`, `E1` to `E4` (all by
+default). `--probe` adds the diagnosis of `E1` (`E1Probe`: `e1-probe.csv`, the latency of each stage next to
+what PostgreSQL did, second by second, and `postgres.log`); it adds load of its own, so published figures
+come from runs without it ([LLD-benchmark §3](../../docs/LLD-benchmark.md#3-runner)).
 Unknown options are refused. The rows go to `build/benchmark/<timestamp>/results.csv` of this module, or
 to `--out`, next to `timeseries.csv` (cores used by the harness, PostgreSQL and Kafka every second). `PASS` and `FAIL` judge correctness only (effects applied exactly once, the expected counts of
 duplicates and violations); throughput and latency are reported, never judged. A drain handles
