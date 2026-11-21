@@ -1,10 +1,14 @@
 package com.codingful.tandem.inbox.spring;
 
+import com.codingful.tandem.inbox.core.MarkAdmin;
 import com.codingful.tandem.inbox.core.envelope.CloudEventsReader;
 import com.codingful.tandem.inbox.core.port.EnvelopeReader;
 import com.codingful.tandem.inbox.core.port.Inbox;
+import com.codingful.tandem.inbox.core.port.InboxAdmin;
 import com.codingful.tandem.inbox.core.port.InboxMetrics;
+import com.codingful.tandem.inbox.core.port.MarkAdminStore;
 import com.codingful.tandem.inbox.core.port.MarkStore;
+import com.codingful.tandem.inbox.jdbc.JdbcMarkAdminStore;
 import com.codingful.tandem.inbox.jdbc.JdbcMarkStore;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
@@ -22,8 +26,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * The beans of Tandem Inbox on Spring (LLD-spring §2.7), when the application has a single
- * {@code DataSource}. Every bean backs off for a bean of its own; an application with several
- * {@code DataSource}s defines its own {@link SpringTransactions} and {@link MarkStore}.
+ * {@code DataSource}, and the {@link InboxAdmin} of the operations (LLD-spring §8.1). Every bean backs off
+ * for a bean of its own; an application with several {@code DataSource}s defines its own
+ * {@link SpringTransactions}, {@link MarkStore} and {@link MarkAdminStore}.
  *
  * <p>The ordering after the {@code DataSource} and transaction autoconfigurations is declared by name,
  * with the coordinates of Spring Boot 3 and of Spring Boot 4 (which moved them to other packages), so one
@@ -58,6 +63,23 @@ public final class TandemInboxAutoConfiguration {
     @ConditionalOnMissingBean
     MarkStore tandemInboxMarkStore(SpringTransactions transactions) {
         return new JdbcMarkStore(transactions);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    MarkAdminStore tandemInboxMarkAdminStore(SpringTransactions transactions) {
+        return new JdbcMarkAdminStore(transactions);
+    }
+
+    /** The operations on the marks (LLD-spring §8.1), in the caller's Spring transaction. */
+    @Bean
+    @ConditionalOnMissingBean
+    InboxAdmin tandemInboxAdmin(MarkAdminStore store, SpringTransactions transactions,
+            TandemInboxProperties properties, ObjectProvider<InboxMetrics> metrics) {
+        return MarkAdmin.builder(store, transactions)
+                .window(properties.getWindow())
+                .metrics(metrics.getIfAvailable(() -> InboxMetrics.NOOP))
+                .build();
     }
 
     @Bean

@@ -15,13 +15,30 @@ import org.junit.jupiter.api.Test;
 class SchemaIT extends AbstractPostgresIT {
 
     @Test
-    void theBaselineGivesSchemaVersionOne() throws Exception {
+    void theBaselineGivesSchemaVersionTwo() throws Exception {
         try (Connection connection = connect();
              Statement statement = connection.createStatement();
              ResultSet rs = statement.executeQuery(
                      "SELECT value FROM tandem_inbox_meta WHERE key = 'schema_version'")) {
             assertThat(rs.next()).isTrue();
-            assertThat(rs.getString(1)).isEqualTo("1");
+            assertThat(rs.getString(1)).isEqualTo("2");
+        }
+    }
+
+    @Test
+    void bothStoresRefuseADatabaseAtVersionOne() throws Exception {
+        try (Connection connection = begin()) {
+            try (Statement statement = connection.createStatement()) {
+                statement.executeUpdate("UPDATE tandem_inbox_meta SET value = '1' WHERE key = 'schema_version'");
+            }
+            FixedConnection fixed = new FixedConnection(connection);
+            assertThatThrownBy(() -> new JdbcMarkStore(fixed).checkSchema())
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("version 1, this release needs 2");
+            assertThatThrownBy(() -> new JdbcMarkAdminStore(fixed).count("c"))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("version 1, this release needs 2");
+            connection.rollback();
         }
     }
 

@@ -1,10 +1,13 @@
 package com.codingful.tandem.inbox.test;
 
 import com.codingful.tandem.inbox.core.Advance;
+import com.codingful.tandem.inbox.core.Audit;
 import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
+import com.codingful.tandem.inbox.core.MarkSelector;
 import com.codingful.tandem.inbox.core.MarkStoreException;
+import com.codingful.tandem.inbox.core.port.MarkAdminStore;
 import com.codingful.tandem.inbox.core.port.MarkStore;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -16,19 +19,41 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * A {@link MarkStore} in memory, for unit tests of a handler or of the core without a database
- * (LLD-test §1). It works in the transactions of an {@link InMemoryTransactions}: writes go through and
- * are undone on rollback. Serial by construction, so it proves nothing about races.
+ * A {@link MarkStore} and {@link MarkAdminStore} in memory, for unit tests of a handler or of the core
+ * without a database (LLD-test §1, §9). It works in the transactions of an {@link InMemoryTransactions}:
+ * writes go through and are undone on rollback. Serial by construction, so it proves nothing about races.
  */
-public final class InMemoryMarkStore implements MarkStore {
+public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
 
-    /** A mark with its consumer name, for assertions. */
+    /**
+     * A mark with its consumer name, for assertions.
+     *
+     * @param consumer the consumer name
+     * @param key      the mark's key
+     */
     public record Key(String consumer, MarkKey key) {
+    }
+
+    /**
+     * The record of an operation (HLD-data-model §3), for assertions.
+     *
+     * @param kind         {@code SKIP}, {@code RESET} or {@code DELETE}
+     * @param consumer     the consumer name
+     * @param selector     the marks selected; {@code null} for a delete
+     * @param eventId      the skipped id, or the first id to apply again; {@code null} for a delete
+     * @param markBefore   the mark before, one aggregate only; {@code null} otherwise or when it had none
+     * @param markAfter    the mark after, for a skip or a reset
+     * @param marksChanged how many marks changed
+     * @param audit        who and why
+     */
+    public record Operation(String kind, String consumer, MarkSelector selector, Long eventId, Long markBefore,
+            Long markAfter, long marksChanged, Audit audit) {
     }
 
     private final InMemoryTransactions transactions;
     private final Map<Key, Mark> marks = new ConcurrentHashMap<>();
     private final AtomicReference<RuntimeException> failNext = new AtomicReference<>();
+    private final List<Operation> operations = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     /**
      * @param transactions the transactions this store works in
@@ -67,6 +92,102 @@ public final class InMemoryMarkStore implements MarkStore {
         return Optional.ofNullable(marks.get(new Key(consumer, key)));
     }
 
+    @Override
+    public Mark skip(String consumer, MarkKey key, long id, int window, Audit audit) {
+        InMemoryTransactions.Tx tx = transactions.active();
+        failIfAsked();
+        Key k = new Key(consumer, key);
+        Mark before = marks.get(k);
+        Mark after = skipped(before, id, window);
+        put(tx, k, after);
+        record(tx, new Operation("SKIP", consumer, MarkSelector.aggregate(consumer, key), id,
+                before == null ? null : before.mark(), after.mark(), 1, audit));
+        return after;
+    }
+
+    @Override
+    public long reset(MarkSelector selector, long mark, Audit audit) {
+        InMemoryTransactions.Tx tx = transactions.active();
+        failIfAsked();
+        Mark before = selector.isAggregate() ? marks.get(new Key(selector.consumer(), selector.key())) : null;
+        long lowered = 0;
+        for (Map.Entry<Key, Mark> entry : selected(selector, mark)) {
+            put(tx, entry.getKey(), lowered(entry.getValue(), mark));
+            lowered++;
+        }
+        Long markBefore = before == null ? null : before.mark();
+        Long markAfter = !selector.isAggregate() ? Long.valueOf(mark)
+                : before == null ? null : Long.valueOf(Math.min(before.mark(), mark));
+        record(tx, new Operation("RESET", selector.consumer(), selector, mark + 1, markBefore, markAfter, lowered,
+                audit));
+        return lowered;
+    }
+
+    @Override
+    public long countAbove(MarkSelector selector, long mark) {
+        transactions.active();
+        failIfAsked();
+        return selected(selector, mark).size();
+    }
+
+    @Override
+    public long delete(String consumer, Audit audit) {
+        InMemoryTransactions.Tx tx = transactions.active();
+        failIfAsked();
+        long removed = 0;
+        for (Key key : List.copyOf(marks.keySet())) {
+            if (key.consumer().equals(consumer)) {
+                Mark previous = marks.remove(key);
+                tx.undo.add(() -> marks.put(key, previous));
+                removed++;
+            }
+        }
+        record(tx, new Operation("DELETE", consumer, null, null, null, null, removed, audit));
+        return removed;
+    }
+
+    @Override
+    public long count(String consumer) {
+        transactions.active();
+        failIfAsked();
+        return marks.keySet().stream().filter(key -> key.consumer().equals(consumer)).count();
+    }
+
+    private List<Map.Entry<Key, Mark>> selected(MarkSelector selector, long mark) {
+        return marks.entrySet().stream()
+                .filter(e -> e.getKey().consumer().equals(selector.consumer())
+                        && e.getKey().key().source().equals(selector.source())
+                        && (selector.stream() == null || e.getKey().key().stream().equals(selector.stream()))
+                        && (selector.aggregateId() == null
+                                || e.getKey().key().aggregateId().equals(selector.aggregateId()))
+                        && e.getValue().mark() > mark)
+                .map(e -> Map.entry(e.getKey(), e.getValue()))
+                .toList();
+    }
+
+    private void record(InMemoryTransactions.Tx tx, Operation operation) {
+        operations.add(operation);
+        tx.undo.add(() -> operations.remove(operation));
+    }
+
+    private static Mark skipped(Mark current, long id, int window) {
+        if (current == null) {
+            return new Mark(id, List.of(id), null, Instant.now());
+        }
+        List<Long> recent = new ArrayList<>(current.recentIds());
+        if (!recent.contains(id)) {
+            recent.add(0, id);
+        }
+        return new Mark(Math.max(current.mark(), id), recent.subList(0, Math.min(window, recent.size())),
+                current.position(), Instant.now());
+    }
+
+    private static Mark lowered(Mark current, long mark) {
+        long lowered = Math.min(current.mark(), mark);
+        return new Mark(lowered, current.recentIds().stream().filter(id -> id <= lowered).toList(), null,
+                Instant.now());
+    }
+
     private void put(InMemoryTransactions.Tx tx, Key key, Mark next) {
         Mark previous = marks.put(key, next);
         tx.undo.add(() -> {
@@ -95,8 +216,8 @@ public final class InMemoryMarkStore implements MarkStore {
     }
 
     /**
-     * The recorded skip of an operator (HLD-recovery §2), outside any transaction: raises the mark to
-     * {@code id} when below it, puts {@code id} first among the recent ids, leaves the position.
+     * The skip of an operator (HLD-recovery §2), outside any transaction and unrecorded: raises the mark
+     * to {@code id} when below it, puts {@code id} first among the recent ids, leaves the position.
      *
      * @param consumer the consumer name
      * @param key      the mark's key
@@ -104,32 +225,24 @@ public final class InMemoryMarkStore implements MarkStore {
      * @param window   how many recent ids to keep
      */
     public void skip(String consumer, MarkKey key, long id, int window) {
-        marks.compute(new Key(consumer, key), (k, current) -> {
-            List<Long> recent = new ArrayList<>();
-            recent.add(id);
-            if (current == null) {
-                return new Mark(id, recent, null, Instant.now());
-            }
-            recent.addAll(current.recentIds());
-            return new Mark(Math.max(current.mark(), id), recent.subList(0, Math.min(window, recent.size())),
-                    current.position(), Instant.now());
-        });
+        marks.compute(new Key(consumer, key), (k, current) -> skipped(current, id, window));
     }
 
     /**
-     * The reset of an operator (HLD-recovery §2), outside any transaction: lowers the mark to
-     * {@code mark}, drops the recent ids above it, clears the position. Never raises it.
+     * The reset of an operator (HLD-recovery §2), outside any transaction and unrecorded: lowers the mark
+     * to {@code mark}, drops the recent ids above it, clears the position. Never raises it.
      *
      * @param consumer the consumer name
      * @param key      the mark's key
      * @param mark     the new mark
      */
     public void reset(String consumer, MarkKey key, long mark) {
-        marks.computeIfPresent(new Key(consumer, key), (k, current) -> {
-            long lowered = Math.min(current.mark(), mark);
-            List<Long> recent = current.recentIds().stream().filter(id -> id <= lowered).toList();
-            return new Mark(lowered, recent.isEmpty() ? List.of(lowered) : recent, null, Instant.now());
-        });
+        marks.computeIfPresent(new Key(consumer, key), (k, current) -> lowered(current, mark));
+    }
+
+    /** @return the records of the operations committed or in progress, oldest first */
+    public List<Operation> operations() {
+        return List.copyOf(operations);
     }
 
     /** @return a snapshot of every mark */

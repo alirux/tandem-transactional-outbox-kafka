@@ -10,6 +10,8 @@ dependencies {
     compileOnly(libs.spring.boot.autoconfigure)
     compileOnly(libs.spring.tx)
     compileOnly(libs.spring.kafka)
+    // Spring Boot always ships SLF4J; declaring it compile-only adds nothing to the footprint.
+    compileOnly(libs.slf4j.api)
 
     testImplementation(platform(libs.spring.boot.dependencies))
     testImplementation(libs.spring.boot.autoconfigure)

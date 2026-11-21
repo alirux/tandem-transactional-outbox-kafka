@@ -1,8 +1,8 @@
 # Configuration Reference
 
 Every property of Tandem Inbox on Spring Boot, under the prefix `tandem.inbox`. They apply to the
-[Spring modules](getting-started-spring.md); the plain Java library has no configuration files. Each
-property has a default, so an application that sets none runs with the values below. The table is
+[Spring modules](getting-started-spring.md); the plain Java library has no configuration files. An
+application that sets none runs with the defaults below; the two without one are off until set. The table is
 generated from the configuration metadata of `tandem-inbox-spring`, which an IDE also reads for
 completion.
 
@@ -15,6 +15,7 @@ completion.
 | `tandem.inbox.retry.initial-interval` | Duration | `1s` | The first pause of the default error handler of the transport modules, before a failed record is retried in place. |
 | `tandem.inbox.retry.max-interval` | Duration | `1m` | The longest pause of the default error handler. Keep it below the consumer's max.poll.interval.ms. |
 | `tandem.inbox.retry.multiplier` | double | `2.0` | How much the pause of the default error handler grows after each failed attempt of the same record. At least 1. |
+| `tandem.inbox.retry.skip-after-attempts` | int | none | When set, the default error handler stops after that many attempts of a record in all and performs the recorded skip of the record: its mark is raised and the skip is recorded with its reason, so that it is never an unrecorded skip. Unset, a failed record is retried without limit. At least 1. |
 | `tandem.inbox.window` | int | `8` | How many recent event ids each mark keeps, to tell a duplicate from an ordering violation. At least 1. |
 
 <!-- generated:end -->

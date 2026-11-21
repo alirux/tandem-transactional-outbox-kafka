@@ -36,8 +36,9 @@ have.
 ## 3. Create the schema
 
 The library never migrates your database. It ships the schema and you apply it with the tool you
-already use. Two tables are created: `tandem_inbox_mark` (the marks) and `tandem_inbox_meta` (the
-schema version, checked on the first use of the store).
+already use. Three tables are created: `tandem_inbox_mark` (the marks), `tandem_inbox_meta` (the
+schema version, checked on the first use of the store) and `tandem_inbox_operation` (the record of the
+[operations](recovery.md) on the marks).
 
 Pick one.
 
@@ -48,8 +49,9 @@ Pick one.
 ```
 
 **Flyway.** The changelog's SQL files are plain SQL to Flyway. Copy
-`tandem/inbox/schema/postgres/changelog/v1-baseline.sql` from the `tandem-inbox-jdbc` jar into your
-migrations under **your own version number** (for example `V12__tandem_inbox.sql`). Later schema
+`tandem/inbox/schema/postgres/changelog/v1-baseline.sql` and `v2-operation.sql` from the
+`tandem-inbox-jdbc` jar into your migrations, in that order, under **your own version numbers** (for
+example `V12__tandem_inbox.sql` and `V13__tandem_inbox_operation.sql`). Later schema
 versions arrive as new files; copy each one the same way, never edit one you have applied.
 
 **Plain SQL.** Run `tandem/inbox/schema/postgres/tandem-inbox-baseline.sql` (from the same jar) once on
@@ -209,7 +211,8 @@ What the loop does, and why each part is there:
 !!! warning "Do not skip a failed record"
     A record passed over without a recorded decision is lost: its effect is never applied, and later
     events of the same aggregate are applied after it. The library detects this and reports it (see
-    [unrecorded skips](errors.md#6-unrecorded-skips)), but cannot undo it.
+    [unrecorded skips](errors.md#6-unrecorded-skips)), but cannot undo it. To pass over a poison event,
+    skip it with `InboxAdmin`: a [recorded skip](recovery.md#3-runbook-a-poison-event).
 
 ## 7. Check it works
 

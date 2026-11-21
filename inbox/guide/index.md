@@ -37,12 +37,12 @@ consumer. Read them before you go live.
 | [Prerequisites](prerequisites.md) | What must be true on the producer and on the consumer for the mark to be sound? |
 | [The Handler Contract](handler-contract.md) | What may my handler do, and what stays my job? |
 | [Errors and Poison Events](errors.md) | What happens when something fails, and what do I watch? |
+| [Recovery and Operations](recovery.md) | Something went wrong: which runbook do I follow, and how do I skip, reset or delete marks? |
 | [Testing](testing.md) | How do I test a handler, an adapter or an envelope reader, and prove a handler survives redelivery? |
 | [Configuration Reference](configuration.md) | Which `tandem.inbox` properties exist on Spring Boot, and what are their defaults? |
 
 This covers plain Java and Spring Boot on Kafka, with PostgreSQL and the CloudEvents envelope Tandem
-publishes. Quarkus, RabbitMQ, operator tools and metrics adapters come later and will get their own
-pages.
+publishes. Quarkus, RabbitMQ and metrics adapters come later and will get their own pages.
 
 !!! note "Nothing is published yet"
     No release of Tandem Inbox is on Maven Central at the time of writing. The coordinates in this

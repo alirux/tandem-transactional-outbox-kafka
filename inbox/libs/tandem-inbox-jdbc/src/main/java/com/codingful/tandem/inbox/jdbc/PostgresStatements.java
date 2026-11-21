@@ -1,7 +1,7 @@
 package com.codingful.tandem.inbox.jdbc;
 
 /**
- * The SQL of the mark on PostgreSQL 14 and later (LLD-jdbc §4), as verified by
+ * The SQL of the mark on PostgreSQL 14 and later (LLD-jdbc §4, §10), as verified by
  * {@code ConditionalWriteConcurrencyIT} and {@code ConditionalWriteLoadIT}.
  */
 final class PostgresStatements {
@@ -49,8 +49,65 @@ final class PostgresStatements {
     /** The schema version the store needs. */
     static final String SCHEMA_VERSION = "SELECT value FROM tandem_inbox_meta WHERE key = 'schema_version'";
 
-    /** The version of {@code tandem_inbox_meta} this release needs (LLD-jdbc §4.4). */
-    static final int REQUIRED_SCHEMA_VERSION = 1;
+    /** The version of {@code tandem_inbox_meta} this release needs (LLD-jdbc §4.4, §10.4). */
+    static final int REQUIRED_SCHEMA_VERSION = 2;
+
+    /** The read of one mark under a row lock, for the operations. Parameters: as {@link #READ}. */
+    static final String READ_FOR_UPDATE = READ + " FOR UPDATE";
+
+    /**
+     * The skip (LLD-jdbc §10.1). Parameters: consumer, source, stream, aggregate id, id, id, window.
+     */
+    static final String SKIP = "INSERT INTO tandem_inbox_mark AS m " + COLUMNS + "\n" + """
+            VALUES (?, ?, ?, ?, ?, ARRAY[?]::bigint[], NULL, NULL, now())
+            ON CONFLICT (consumer, source, stream, aggregate_id) DO UPDATE
+               SET mark = GREATEST(m.mark, excluded.mark),
+                   recent_ids = CASE WHEN excluded.mark = ANY(m.recent_ids) THEN m.recent_ids
+                                     ELSE (excluded.recent_ids || m.recent_ids)[1:?] END,
+                   updated_at = now()
+            RETURNING mark, recent_ids, last_partition, last_offset, updated_at""";
+
+    private static final String RESET_SET = """
+            UPDATE tandem_inbox_mark
+               SET mark = ?,
+                   recent_ids = ARRAY(SELECT x FROM unnest(recent_ids) WITH ORDINALITY u(x, o) WHERE x <= ? ORDER BY o),
+                   last_partition = NULL, last_offset = NULL, updated_at = now()
+            """;
+
+    /** The selection of a reset by source; then {@code mark > ?}. */
+    private static final String BY_SOURCE = " WHERE consumer = ? AND source = ?";
+    private static final String BY_STREAM = BY_SOURCE + " AND stream = ?";
+    private static final String BY_AGGREGATE = BY_STREAM + " AND aggregate_id = ?";
+    private static final String ABOVE = " AND mark > ?";
+
+    /**
+     * The reset (LLD-jdbc §10.2), by selector shape: source, stream, aggregate. Parameters: mark, mark,
+     * the selector's values, mark.
+     */
+    static final String[] RESET = {
+        RESET_SET + BY_SOURCE + ABOVE, RESET_SET + BY_STREAM + ABOVE, RESET_SET + BY_AGGREGATE + ABOVE};
+
+    /** The dry run of the reset, by selector shape. Parameters: the selector's values, mark. */
+    static final String[] COUNT_ABOVE = {
+        "SELECT count(*) FROM tandem_inbox_mark" + BY_SOURCE + ABOVE,
+        "SELECT count(*) FROM tandem_inbox_mark" + BY_STREAM + ABOVE,
+        "SELECT count(*) FROM tandem_inbox_mark" + BY_AGGREGATE + ABOVE};
+
+    /** The delete of a consumer's marks. Parameter: consumer. */
+    static final String DELETE = "DELETE FROM tandem_inbox_mark WHERE consumer = ?";
+
+    /** The dry run of the delete. Parameter: consumer. */
+    static final String COUNT = "SELECT count(*) FROM tandem_inbox_mark WHERE consumer = ?";
+
+    /**
+     * The record of an operation (LLD-jdbc §10.3). Parameters: kind, consumer, source, stream, aggregate
+     * id, event id, mark before, mark after, marks changed, operator, reason.
+     */
+    static final String RECORD = """
+            INSERT INTO tandem_inbox_operation
+              (kind, consumer, source, stream, aggregate_id, event_id, mark_before, mark_after, marks_changed,
+               operator, reason)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""";
 
     private PostgresStatements() {
     }

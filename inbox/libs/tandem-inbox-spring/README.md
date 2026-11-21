@@ -17,7 +17,7 @@ event's effect once, and Spring Boot wires the rest.
 | `ListenerBinder`, `ListenerBinding` | The SPI a transport module implements to recognise its listener methods and read the record from their arguments. |
 | `Inboxes` | The inboxes of the application, one per consumer name and policy. |
 | `TandemInboxProperties` | The `tandem.inbox.*` properties, listed in the [configuration reference](../../guide/configuration.md). |
-| `TandemInboxAutoConfiguration` | The beans, when the application has a single `DataSource`; each one backs off for a bean of its own. |
+| `TandemInboxAutoConfiguration` | The beans, when the application has a single `DataSource`, the `InboxAdmin` of the operations among them; each one backs off for a bean of its own. |
 
 The transport comes from another module, for Kafka [tandem-inbox-spring-kafka](../tandem-inbox-spring-kafka/README.md).
 At startup the context refuses a `@TransactionalInbox` method that would be bypassed in silence, and a

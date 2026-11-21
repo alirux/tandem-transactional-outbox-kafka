@@ -37,6 +37,15 @@ Helpers on `InMemoryMarkStore`, called outside any transaction:
 | `failNext(exception)` | Make the next store call fail, to test your handling of a `MarkStoreException`. |
 | `skip(consumer, key, id, window)` | Reproduce an operator's skip. |
 | `reset(consumer, key, mark)` | Reproduce an operator's reset of a mark. |
+| `operations()` | Assert on the operations recorded by `InboxAdmin` on this store. |
+
+The store is also a `MarkAdminStore`, so the real operations run on it, in a transaction like the
+inbox:
+
+```java
+InboxAdmin admin = MarkAdmin.builder(store, transactions).build();
+transactions.run(() -> admin.skip("billing", key, 42, new Audit("test", "poison event")));
+```
 
 Build an `InboxEvent` directly (it is a record), or read one from a `Delivery` with the reader you use in
 production.
@@ -74,6 +83,15 @@ MarkStoreContract.of(store, contractTransactions).verify();
 `contractTransactions` is your store's own way to run work in a new transaction: `commit(Supplier)` and
 `rollback(Supplier)`. One `AssertionError` lists every violation. The kit does not check the row lock;
 that needs concurrency only your adapter's own tests can drive.
+
+**`MarkAdminStoreContract`** checks the store side of the [operations](recovery.md#2-the-operations), a
+`MarkAdminStore`: the skip above, below and with no mark, a skipped id read as a duplicate, the reset of
+one aggregate and in bulk with its dry run, the delete with its dry run, and no trace of a rolled back
+operation. It seeds and reads the marks through the `MarkStore` of the same database:
+
+```java
+MarkAdminStoreContract.of(adminStore, store, contractTransactions).verify();
+```
 
 **`EnvelopeReaderContract`** checks a reader (a custom `EnvelopeReader`):
 
@@ -144,8 +162,8 @@ report.assertCorrect();
   snapshots with `equals` between the steps. Without it the kit still checks the commits and the
   outcomes, not the state.
 - **`reset`** is optional. Without it, step 5 does not run. The in memory store has one
-  (`InMemoryMarkStore::reset`); a PostgreSQL store has no reset operation in the library yet, so with
-  `JdbcTransactions` or Spring leave it out unless you write your own statement on the mark table.
+  (`InMemoryMarkStore::reset`); on PostgreSQL, run the reset of `InboxAdmin` in a transaction of its
+  own, as in 5.2.
 
 ### 5.1 With the in memory collaborators
 
@@ -172,11 +190,15 @@ with a handler that writes through the connection of the transaction:
 ```java
 JdbcTransactions transactions = new JdbcTransactions(dataSource);
 MarkStore store = new JdbcMarkStore(transactions);
+InboxAdmin admin = MarkAdmin.builder(new JdbcMarkAdminStore(transactions), transactions).build();
+Audit audit = new Audit("test", "Redelivery reprocessing step");
 
 Redelivery.of(store, transactions, work -> transactions.run(connection -> work.run()))
         .handler(event -> () -> invoices.record(transactions, event))   // uses transactions.withConnection
         .events(events)
         .state(() -> invoices.snapshot(dataSource))
+        .reset((consumer, key, mark) -> transactions.run(connection ->     // the kit gives the new mark,
+                admin.reset(MarkSelector.aggregate(consumer, key), mark + 1, audit)))  // reset takes fromId
         .run()
         .assertCorrect();
 ```

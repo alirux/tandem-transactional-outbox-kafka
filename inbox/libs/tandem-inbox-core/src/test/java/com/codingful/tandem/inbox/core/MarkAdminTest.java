@@ -1,0 +1,177 @@
+package com.codingful.tandem.inbox.core;
+
+import static com.codingful.tandem.inbox.core.Rig.CONSUMER;
+import static com.codingful.tandem.inbox.core.Rig.SOURCE;
+import static com.codingful.tandem.inbox.core.Rig.event;
+import static com.codingful.tandem.inbox.core.Rig.key;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.sql.SQLException;
+import org.junit.jupiter.api.Test;
+
+/** {@link MarkAdmin} on the in memory store (LLD-core §12.6). */
+class MarkAdminTest {
+
+    private static final Audit AUDIT = new Audit("alice", "poison event, INC-7");
+
+    private final Rig rig = new Rig(OrderViolationPolicy.FAIL, 8);
+    private final MarkAdmin admin = MarkAdmin.builder(rig.store, rig.transactions).metrics(rig.metrics).build();
+
+    private void applyAll(String aggregate, long... ids) {
+        for (long id : ids) {
+            rig.applyInTx(event(aggregate, id, 100 + id));
+        }
+    }
+
+    @Test
+    void everyOperationNeedsATransactionBeforeTouchingTheStore() {
+        rig.store.failNext(new SQLException("must not be reached"));
+        assertThatThrownBy(() -> admin.mark(CONSUMER, key("A"))).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> admin.skip(CONSUMER, key("A"), 1, AUDIT)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> admin.reset(MarkSelector.source(CONSUMER, SOURCE), 1, AUDIT))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> admin.resetDryRun(MarkSelector.source(CONSUMER, SOURCE), 1))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> admin.deleteMarks(CONSUMER, AUDIT)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> admin.deleteMarksDryRun(CONSUMER)).isInstanceOf(IllegalStateException.class);
+        // the injected failure is still pending: no operation reached the store
+        assertThatThrownBy(() -> rig.transactions.call(() -> admin.mark(CONSUMER, key("A"))))
+                .isInstanceOf(MarkStoreException.class);
+    }
+
+    @Test
+    void validatesItsArguments() {
+        rig.transactions.run(() -> {
+            assertThatThrownBy(() -> admin.reset(MarkSelector.source(CONSUMER, SOURCE), Long.MIN_VALUE, AUDIT))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> admin.skip(" ", key("A"), 1, AUDIT)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> admin.skip(CONSUMER, key("A"), 1, null)).isInstanceOf(NullPointerException.class);
+        });
+        assertThatThrownBy(() -> new Audit("alice", " ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Audit("alice", "x".repeat(Audit.MAX_REASON + 1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new MarkSelector(CONSUMER, SOURCE, null, "A"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> MarkAdmin.builder(rig.store, rig.transactions).window(0))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void readsTheMark() {
+        applyAll("A", 1, 2);
+        Mark mark = rig.transactions.call(() -> admin.mark(CONSUMER, key("A"))).orElseThrow();
+        assertThat(mark.mark()).isEqualTo(2);
+        assertThat(mark.recentIds()).containsExactly(2L, 1L);
+        assertThat(mark.position()).isEqualTo(new Position(0, 102));
+        assertThat(rig.transactions.call(() -> admin.mark(CONSUMER, key("none")))).isEmpty();
+    }
+
+    @Test
+    void skipRaisesTheMarkAndIsCountedAndRecorded() {
+        applyAll("A", 1);
+        Mark after = rig.transactions.call(() -> admin.skip(CONSUMER, key("A"), 5, AUDIT));
+        assertThat(after.mark()).isEqualTo(5);
+        assertThat(after.recentIds()).containsExactly(5L, 1L);
+        assertThat(rig.metrics.skipped()).isEqualTo(1);
+        assertThat(rig.metrics.count("skipped", CONSUMER, SOURCE)).isEqualTo(1);
+        assertThat(rig.store.operations()).singleElement()
+                .satisfies(op -> {
+                    assertThat(op.kind()).isEqualTo("SKIP");
+                    assertThat(op.audit()).isEqualTo(AUDIT);
+                    assertThat(op.markBefore()).isEqualTo(1L);
+                    assertThat(op.markAfter()).isEqualTo(5L);
+                });
+    }
+
+    @Test
+    void resetLowersBelowFromIdAndItsDryRunWritesNothing() {
+        applyAll("A", 1, 2, 3, 4);
+        applyAll("B", 1);
+        MarkSelector selector = MarkSelector.source(CONSUMER, SOURCE);
+        assertThat(rig.transactions.call(() -> admin.resetDryRun(selector, 3))).isEqualTo(1);
+        assertThat(rig.store.operations()).isEmpty();
+        assertThat(rig.transactions.call(() -> admin.reset(selector, 3, AUDIT))).isEqualTo(1);
+        Mark a = rig.transactions.call(() -> admin.mark(CONSUMER, key("A"))).orElseThrow();
+        assertThat(a.mark()).isEqualTo(2);
+        assertThat(a.recentIds()).containsExactly(2L, 1L);
+        assertThat(a.position()).isNull();
+        assertThat(rig.metrics.skipped()).isZero();
+    }
+
+    @Test
+    void deleteRemovesTheConsumersMarksAndItsDryRunWritesNothing() {
+        applyAll("A", 1);
+        applyAll("B", 1);
+        assertThat(rig.transactions.call(() -> admin.deleteMarksDryRun(CONSUMER))).isEqualTo(2);
+        assertThat(rig.store.marks()).hasSize(2);
+        assertThat(rig.transactions.call(() -> admin.deleteMarks(CONSUMER, AUDIT))).isEqualTo(2);
+        assertThat(rig.store.marks()).isEmpty();
+    }
+
+    @Test
+    void aStoreFailureMarksTheTransactionRollbackOnly() {
+        applyAll("A", 1);
+        rig.store.failNext(new SQLException("boom"));
+        assertThatThrownBy(() -> rig.transactions.run(() -> {
+            try {
+                admin.skip(CONSUMER, key("A"), 5, AUDIT);
+            } catch (MarkStoreException swallowed) {
+                // a caller that swallows the failure still gets a rollback
+            }
+        })).isInstanceOf(IllegalStateException.class).hasMessageContaining("rollback only");
+        assertThat(rig.metrics.skipped()).isZero();
+    }
+
+    // LLD-core §12.5: the operations keep the diagnosis right.
+
+    @Test
+    void aSkippedFailedRecordIsADuplicateWhenRetriedAndNeverReported() {
+        applyAll("A", 1);
+        rig.applyFailing(event("A", 2, 102), new RuntimeException("poison"));
+        rig.transactions.run(() -> admin.skip(CONSUMER, key("A"), 2, AUDIT));
+        assertThat(rig.applyInTx(event("A", 2, 102))).isEqualTo(Outcome.DUPLICATE);
+        assertThat(rig.applyInTx(event("A", 3, 103))).isEqualTo(Outcome.APPLIED);
+        assertThat(rig.metrics.orderViolations()).isZero();
+        assertThat(rig.metrics.unrecordedSkips()).isZero();
+    }
+
+    @Test
+    void aSkippedFailedRecordPassedByItsPartitionIsNotReported() {
+        rig.applyFailing(event("A", 2, 102), new RuntimeException("poison"));
+        rig.transactions.run(() -> admin.skip(CONSUMER, key("A"), 2, AUDIT));
+        assertThat(rig.applyInTx(event("B", 1, 103))).isEqualTo(Outcome.APPLIED);
+        assertThat(rig.metrics.unrecordedSkips()).isZero();
+    }
+
+    @Test
+    void aSkippedHeldRecordIsADuplicateWhenRetried() {
+        applyAll("A", 5);
+        Throwable held = org.assertj.core.api.Assertions.catchThrowable(() -> rig.applyInTx(event("A", 3, 200)));
+        assertThat(held).isInstanceOf(OrderViolationException.class);
+        rig.transactions.run(() -> admin.skip(CONSUMER, key("A"), 3, AUDIT));
+        assertThat(rig.applyInTx(event("A", 3, 200))).isEqualTo(Outcome.DUPLICATE);
+        assertThat(rig.applyInTx(event("B", 1, 201))).isEqualTo(Outcome.APPLIED);
+        assertThat(rig.metrics.unrecordedSkips()).isZero();
+    }
+
+    @Test
+    void aResetHeldRecordPassedByItsPartitionIsNotReported() {
+        applyAll("A", 5);
+        org.assertj.core.api.Assertions.catchThrowable(() -> rig.applyInTx(event("A", 3, 200)));
+        rig.transactions.run(() -> admin.reset(MarkSelector.aggregate(CONSUMER, key("A")), 3, AUDIT));
+        assertThat(rig.applyInTx(event("B", 1, 201))).isEqualTo(Outcome.APPLIED);
+        assertThat(rig.metrics.unrecordedSkips()).isZero();
+    }
+
+    @Test
+    void afterAResetTheRewoundEventsAreAppliedAgainInOrder() {
+        applyAll("A", 1, 2, 3, 4);
+        rig.transactions.run(() -> admin.reset(MarkSelector.aggregate(CONSUMER, key("A")), 2, AUDIT));
+        for (long id = 2; id <= 4; id++) {
+            assertThat(rig.applyInTx(event("A", id, 100 + id))).isEqualTo(Outcome.APPLIED);
+        }
+        assertThat(rig.applyInTx(event("A", 1, 101))).isEqualTo(Outcome.DUPLICATE);
+        assertThat(rig.metrics.orderViolations()).isZero();
+    }
+}

@@ -54,6 +54,11 @@ public final class RecordingMetrics implements InboxMetrics {
     }
 
     @Override
+    public void skipped(String consumer, String source) {
+        increment("skipped", consumer, source);
+    }
+
+    @Override
     public void handleLatency(String consumer, String source, Duration latency) {
         handleLatencies.add(latency);
     }
@@ -106,9 +111,14 @@ public final class RecordingMetrics implements InboxMetrics {
         return count("unrecordedSkip");
     }
 
+    /** @return events skipped by an operator, every consumer and source */
+    public long skipped() {
+        return count("skipped");
+    }
+
     /**
      * @param metric   one of {@code applied}, {@code duplicate}, {@code orderViolation},
-     *                 {@code handlerFailed}, {@code unrecordedSkip}
+     *                 {@code handlerFailed}, {@code unrecordedSkip}, {@code skipped}
      * @param consumer the consumer name
      * @param source   the producer
      * @return the count for that consumer and source

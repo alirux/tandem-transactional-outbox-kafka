@@ -46,10 +46,11 @@ class ConfigurationReferenceTest {
     }
 
     @Test
-    void everyPropertyHasADescriptionAndADefaultOrIsTheConsumer() throws IOException {
+    void everyPropertyHasADescriptionAndADefaultOrIsUnsetByDesign() throws IOException {
         for (Map<String, Object> property : properties()) {
             assertThat((String) property.get("description")).as(property.get("name") + " description").isNotBlank();
-            if (!"tandem.inbox.consumer".equals(property.get("name"))) {
+            if (!java.util.Set.of("tandem.inbox.consumer", "tandem.inbox.retry.skip-after-attempts")
+                    .contains(property.get("name"))) {
                 assertThat(property).as(property.get("name") + " default").containsKey("defaultValue");
             }
         }

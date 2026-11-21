@@ -40,9 +40,9 @@ What to do:
 
 - Make the producer's restore and failover runbooks name its consumers, so you are warned before it
   happens.
-- Operator tools to reset marks come with a later increment. Until then, a regression of the producer's
-  ids needs the marks of the affected `ce_source` lowered in the database by hand, with your consumers
-  stopped, and the discarded events replayed from the producer's outbox.
+- With your consumers stopped, reset the marks of the affected `ce_source` with `InboxAdmin` and replay
+  the discarded events from the producer's outbox: the
+  [runbook](recovery.md#7-runbook-the-producers-ids-went-back) has the steps.
 
 ## 3. One consumer at a time per aggregate
 

@@ -132,28 +132,38 @@ public final class JdbcMarkStore implements MarkStore {
         }
     }
 
-    private static Optional<Mark> read(Connection connection, String consumer, MarkKey key) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(PostgresStatements.READ)) {
+    static Optional<Mark> read(Connection connection, String consumer, MarkKey key) throws SQLException {
+        return read(connection, consumer, key, PostgresStatements.READ);
+    }
+
+    /** Reads one mark with {@code sql}, the read of §4.3 with or without a row lock. */
+    static Optional<Mark> read(Connection connection, String consumer, MarkKey key, String sql) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             bindKey(statement, 1, consumer, key);
             try (ResultSet rs = statement.executeQuery()) {
                 if (!rs.next()) {
                     return Optional.empty();
                 }
-                Array recent = rs.getArray(2);
-                Long[] ids = (Long[]) recent.getArray();
-                recent.free();
-                int partition = rs.getInt(3);
-                boolean noPartition = rs.wasNull();
-                long offset = rs.getLong(4);
-                boolean noOffset = rs.wasNull();
-                Position position = noPartition || noOffset ? null : new Position(partition, offset);
-                OffsetDateTime updatedAt = rs.getObject(5, OffsetDateTime.class);
-                return Optional.of(new Mark(rs.getLong(1), Arrays.asList(ids), position, updatedAt.toInstant()));
+                return Optional.of(mark(rs));
             }
         }
     }
 
-    private static int bindKey(PreparedStatement statement, int i, String consumer, MarkKey key) throws SQLException {
+    /** The mark of the current row of {@code rs}: mark, recent ids, partition, offset, updated at. */
+    static Mark mark(ResultSet rs) throws SQLException {
+        Array recent = rs.getArray(2);
+        Long[] ids = (Long[]) recent.getArray();
+        recent.free();
+        int partition = rs.getInt(3);
+        boolean noPartition = rs.wasNull();
+        long offset = rs.getLong(4);
+        boolean noOffset = rs.wasNull();
+        Position position = noPartition || noOffset ? null : new Position(partition, offset);
+        OffsetDateTime updatedAt = rs.getObject(5, OffsetDateTime.class);
+        return new Mark(rs.getLong(1), Arrays.asList(ids), position, updatedAt.toInstant());
+    }
+
+    static int bindKey(PreparedStatement statement, int i, String consumer, MarkKey key) throws SQLException {
         statement.setString(i++, consumer);
         statement.setString(i++, key.source());
         statement.setString(i++, key.stream());
@@ -163,27 +173,9 @@ public final class JdbcMarkStore implements MarkStore {
 
     /** Fails fast on a missing or older schema (HLD-data-model §4), once per instance. */
     private void checkSchema(Connection connection) {
-        if (schemaChecked) {
-            return;
+        if (!schemaChecked) {
+            Schema.check(connection);
+            schemaChecked = true;
         }
-        String found;
-        try (PreparedStatement statement = connection.prepareStatement(PostgresStatements.SCHEMA_VERSION);
-             ResultSet rs = statement.executeQuery()) {
-            found = rs.next() ? rs.getString(1) : null;
-        } catch (SQLException e) {
-            throw new IllegalStateException("the Tandem Inbox schema is missing (tandem_inbox_meta unreadable):"
-                    + " apply schema version " + PostgresStatements.REQUIRED_SCHEMA_VERSION, e);
-        }
-        int version;
-        try {
-            version = found == null ? 0 : Integer.parseInt(found.trim());
-        } catch (NumberFormatException e) {
-            version = 0;
-        }
-        if (version < PostgresStatements.REQUIRED_SCHEMA_VERSION) {
-            throw new IllegalStateException("the Tandem Inbox schema is at version " + found + ", this release needs "
-                    + PostgresStatements.REQUIRED_SCHEMA_VERSION);
-        }
-        schemaChecked = true;
     }
 }

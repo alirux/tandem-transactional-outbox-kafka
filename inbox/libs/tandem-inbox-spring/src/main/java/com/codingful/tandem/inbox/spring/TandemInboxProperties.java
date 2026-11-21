@@ -61,6 +61,7 @@ public class TandemInboxProperties {
         private Duration initialInterval = Duration.ofSeconds(1);
         private double multiplier = 2.0;
         private Duration maxInterval = Duration.ofMinutes(1);
+        private Integer skipAfterAttempts;
 
         /** Creates the back off with its defaults. */
         public Retry() {
@@ -94,6 +95,22 @@ public class TandemInboxProperties {
         /** @param maxInterval the longest pause */
         public void setMaxInterval(Duration maxInterval) {
             this.maxInterval = maxInterval;
+        }
+
+        /**
+         * @return the attempts in all after which the default error handler performs the recorded skip of
+         *         the record, {@code null} to retry without limit
+         */
+        public Integer getSkipAfterAttempts() {
+            return skipAfterAttempts;
+        }
+
+        /**
+         * @param skipAfterAttempts the attempts in all after which the default error handler performs the
+         *                          recorded skip, at least 1; {@code null} to retry without limit
+         */
+        public void setSkipAfterAttempts(Integer skipAfterAttempts) {
+            this.skipAfterAttempts = skipAfterAttempts;
         }
     }
 }

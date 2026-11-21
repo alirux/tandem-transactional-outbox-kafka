@@ -70,6 +70,15 @@ public interface InboxMetrics {
     }
 
     /**
+     * An event skipped by an operator (HLD-recovery §2), counted when the operation is made.
+     *
+     * @param consumer the consumer name
+     * @param source   the producer of the skipped event
+     */
+    default void skipped(String consumer, String source) {
+    }
+
+    /**
      * @param consumer the consumer name
      * @param source   the producer
      * @param latency  from the start of {@code apply} to the commit

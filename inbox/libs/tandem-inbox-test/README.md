@@ -12,10 +12,11 @@ scope only.
 
 | Type | For |
 |---|---|
-| `InMemoryMarkStore` | Unit tests of a handler without a database. |
+| `InMemoryMarkStore` | Unit tests of a handler without a database; also a `MarkAdminStore`, so the operations run on it. |
 | `InMemoryTransactions` | The transaction of those tests, serial by construction. |
 | `RecordingMetrics` | Asserting on metrics without a registry. |
 | `MarkStoreContract` | The suite a store adapter runs, ours or a third party's: the conditional write, what it reports, and no write outside the caller's transaction. |
+| `MarkAdminStoreContract` | The suite the store side of the operations runs: the skip, the reset, the delete, their dry runs, and no trace of a rolled back operation. |
 | `ContractTransactions` | What a store adapter gives the contract suite to open and end its transactions. |
 | `EnvelopeReaderContract` | The suite a custom envelope reader runs. |
 | `Redelivery` | Drives a handler through a crash before the commit, an offset rewind, a republish, an unserialized producer and a reset, and reports how many times each effect was invoked and committed. |
@@ -30,7 +31,7 @@ See [Testing](../../guide/testing.md) in the guide.
 
 ## Tests
 
-The in-memory store is run against the contract suite the module ships, and `Redelivery` against three handlers; no Docker.
+The in-memory store is run against the contract suites the module ships, and `Redelivery` against three handlers; no Docker.
 
 ```bash
 ./gradlew :tandem-inbox-test:test
