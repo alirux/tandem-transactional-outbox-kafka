@@ -1,0 +1,18 @@
+tandem-inbox-benchmark smoke=false duration=60s warmup=20s rate=500/s aggregates=20000 connections=16 out=tools/tandem-inbox-benchmark/build/benchmark/cpu-1 ids=I1,I2,I3,I4,I5,E1 drainRecords=60000
+--- Running I1 ---
+PASS I1: baseline 1895/s p50 1.96ms p99 3.10ms; inline 1414/s p50 2.65ms p99 3.74ms (throughput -25.3% against baseline); inline-observed 1340/s p50 2.85ms p99 3.97ms (throughput -29.3% against baseline)
+--- Running I2 ---
+PASS I2: spring-plain 1525/s p50 2.47ms p99 3.44ms; spring-annotation 1562/s p50 2.47ms p99 3.29ms
+--- Running I3 ---
+PASS I3: dup0-plain 1615/s p50 2.37ms p99 3.41ms; dup0-guarded 1523/s p50 2.50ms p99 3.50ms; dup10-plain 1621/s p50 2.36ms p99 3.32ms; dup10-guarded 1588/s p50 2.44ms p99 3.44ms; dup100-plain 1780/s p50 2.21ms p99 3.24ms; dup100-plain-reread 2103/s p50 1.84ms p99 2.57ms; dup100-guarded 1675/s p50 2.32ms p99 3.52ms; dup100-guarded-reread 1980/s p50 1.98ms p99 2.72ms
+--- Running I4 ---
+PASS I4: marks-10000: table 1 MiB, index 1 MiB, 1614/s p50 2.38ms p99 3.35ms; marks-100000: table 15 MiB, index 10 MiB, 1580/s p50 2.43ms p99 3.40ms; marks-1000000: table 134 MiB, index 99 MiB, 1563/s p50 2.39ms p99 3.38ms; marks-10000000: table 1290 MiB, index 997 MiB, 1414/s p50 2.72ms p99 4.70ms
+--- Running I5 ---
+PASS I5: marks 1573/s p50 2.51ms p99 3.34ms, processed 1493/s p50 2.70ms p99 3.72ms, cleanup 60000 rows in 0.06s
+--- Running E1 ---
+PASS E1: 40000 events at 500/s, latency p50 4857.0ms p99 10007.6ms p99.9 10007.6ms, chain 495/s
+results: tools/tandem-inbox-benchmark/build/benchmark/cpu-1/results.csv
+
+BUILD SUCCESSFUL in 17m 48s
+26 actionable tasks: 1 executed, 25 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

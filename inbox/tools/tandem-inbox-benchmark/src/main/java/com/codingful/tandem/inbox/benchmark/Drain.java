@@ -74,13 +74,29 @@ public final class Drain {
             threads.add(thread);
             thread.start();
         }
-        boolean done = meter.await(TIMEOUT);
+        environment.timeline().variant(variant, meter::processed);
+        List<Row> cpuRows = List.of();
+        boolean done;
+        try {
+            // The CPU of the measured window: from the end of the warm up to the last record.
+            CpuUsage.Mark from = null;
+            if (meter.awaitMeasuring(TIMEOUT)) {
+                from = environment.mark(meter.processed());
+            }
+            done = meter.await(TIMEOUT);
+            if (from != null && done) {
+                cpuRows = environment.window(from, environment.mark(meter.processed())).rows(variant);
+            }
+        } finally {
+            environment.timeline().idle();
+        }
         stop.set(true);
         for (Thread thread : threads) {
             thread.join(10_000);
         }
         List<Row> rows = new ArrayList<>(meter.rows(variant));
         rows.add(Row.of(variant, "records.handled", meter.processed(), "records"));
+        rows.addAll(cpuRows);
         return new Result(meter.result(), meter.latency(), applied.sum(), duplicates.sum(), violations.sum(), !done,
                 rows);
     }

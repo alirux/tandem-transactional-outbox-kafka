@@ -25,10 +25,12 @@ against the baseline of the same run, and the sizes.
 |---|---|---|
 | `run1/` | `./gradlew :tandem-inbox-benchmark:loadTest --args="--out=<dir>"` | Every scenario, I1 to I7 and E1 to E4. `trace-example.json` is the trace of one event, E4. |
 | `run2/`, `run3/` | the same with `I1,I3,I5` | The spread of the overhead, duplicate and processed table rows. |
+| `run4-cpu/` | `./gradlew :tandem-inbox-benchmark:loadTest --args="--out=<dir> I1,I2,I3,I4,I5,E1"` (same host, same configuration, after the harness gained its CPU rows and `timeseries.csv`) | The CPU of the performance chapter: `cpu.*` rows per variant (harness JVM, PostgreSQL, Kafka) and `timeseries.csv`, one line per second for the whole run. Its throughput is close to run1 to run3. **Its `E1` rows are not representative**: the latency was seconds (p50 4.9 s), against 54 ms in run1; `E1` alone, repeated on the same host afterwards, with and without the CPU change, was just as slow (a later check: p50 10 s, chain 471 per second, PostgreSQL 4.9 s of CPU per thousand events against 0.7 s in the drains). The cause is under investigation, not yet attributed. The latency of the guide is run1's. |
 
 Each directory holds the log (`loadtest.log`, the configuration on its first line, one `PASS|FAIL` line per
 scenario) and `results.csv` (`scenario,variant,metric,value,unit`). Every scenario passed in every run:
-each effect applied exactly once.
+each effect applied exactly once. `run4-cpu/` also holds `timeseries.csv`
+(`elapsed_s,scenario,variant,harness_cpu_cores,postgres_cpu_cores,kafka_cpu_cores,records_done`).
 
 ## Headlines
 
@@ -47,6 +49,21 @@ each effect applied exactly once.
   interval. Through a relay failover, a consumer crash and a 10 s broker pause (E2), 35 thousand events
   had 35 thousand effects, 11 duplicates discarded. The 20 reorders injected in E3 gave an
   `order_violation.count` of 20.
+- **CPU** (run4): per thousand events the inbox costs 1078 ms of CPU against 803 ms for the baseline
+  (+34%), almost all of the extra in PostgreSQL (228 of the 275 ms more); Kafka is under
+  5% of the total in every drain. See [Performance](../../../guide/performance.md#6-cpu-per-event).
+
+## Charts
+
+The charts of the guide are drawn from these archives, never from numbers typed by hand:
+
+```bash
+python3 docs/benchmark-results/render-charts.py          # writes guide/assets/benchmark/*.svg
+python3 docs/benchmark-results/render-charts.py --check  # fails when the SVGs differ from a fresh render
+```
+
+Python standard library only. Re run `--check` after changing an archive or the script; it is not wired
+into Gradle.
 
 ## Reproduce
 

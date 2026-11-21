@@ -42,6 +42,7 @@ public final class DrainMeter {
     private final LongAccumulator lastEnd = new LongAccumulator(Math::max, NONE);
     private final Latency latency = new Latency();
     private final CountDownLatch finished = new CountDownLatch(1);
+    private final CountDownLatch measuring = new CountDownLatch(1);
 
     /**
      * @param expected the records the drain must handle
@@ -58,7 +59,9 @@ public final class DrainMeter {
         // The warm up runs from the first record, not from the creation: a Spring context takes seconds to start.
         created.compareAndSet(NONE, now);
         if (measureStart.get() == NONE && (now - created.get() >= warmupNanos || began.get() >= expected / 2)) {
-            measureStart.compareAndSet(NONE, now);
+            if (measureStart.compareAndSet(NONE, now)) {
+                measuring.countDown();
+            }
         }
         began.incrementAndGet();
         return now;
@@ -102,6 +105,15 @@ public final class DrainMeter {
      */
     public boolean await(Duration timeout) throws InterruptedException {
         return finished.await(timeout.toNanos(), TimeUnit.NANOSECONDS);
+    }
+
+    /**
+     * @param timeout the bound
+     * @return whether the measured window has started (the warm up is over)
+     * @throws InterruptedException when interrupted
+     */
+    public boolean awaitMeasuring(Duration timeout) throws InterruptedException {
+        return measuring.await(timeout.toNanos(), TimeUnit.NANOSECONDS);
     }
 
     /** @return the service times of the measured window */

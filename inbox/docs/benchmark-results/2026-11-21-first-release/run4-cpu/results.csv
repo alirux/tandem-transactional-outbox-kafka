@@ -1,0 +1,427 @@
+scenario,variant,metric,value,unit
+I1,baseline,throughput,1894.670,records/s
+I1,baseline,records.measured,30000,records
+I1,baseline,window,15.834,s
+I1,baseline,service_time.count,30000,events
+I1,baseline,service_time.p50,1.957,ms
+I1,baseline,service_time.p99,3.101,ms
+I1,baseline,service_time.p99.9,5.435,ms
+I1,baseline,service_time.max,9.912,ms
+I1,baseline,records.handled,60000,records
+I1,baseline,cpu.window,15.834,s
+I1,baseline,cpu.events,30002,events
+I1,baseline,cpu.harness,6.444,core-s
+I1,baseline,cpu.postgres,16.457,core-s
+I1,baseline,cpu.kafka,1.204,core-s
+I1,baseline,cpu.harness.per_1k,214.785,ms/1k events
+I1,baseline,cpu.postgres.per_1k,548.516,ms/1k events
+I1,baseline,cpu.kafka.per_1k,40.144,ms/1k events
+I1,baseline,cpu.total.per_1k,803.444,ms/1k events
+I1,baseline,applied,60000,events
+I1,baseline,duplicates,0,events
+I1,baseline,order_violations,0,events
+I1,inline,throughput,1414.478,records/s
+I1,inline,records.measured,32203,records
+I1,inline,window,22.767,s
+I1,inline,service_time.count,32203,events
+I1,inline,service_time.p50,2.654,ms
+I1,inline,service_time.p99,3.736,ms
+I1,inline,service_time.p99.9,6.107,ms
+I1,inline,service_time.max,14.754,ms
+I1,inline,records.handled,60000,records
+I1,inline,cpu.window,22.767,s
+I1,inline,cpu.events,32206,events
+I1,inline,cpu.harness,8.673,core-s
+I1,inline,cpu.postgres,25.036,core-s
+I1,inline,cpu.kafka,1.016,core-s
+I1,inline,cpu.harness.per_1k,269.284,ms/1k events
+I1,inline,cpu.postgres.per_1k,777.375,ms/1k events
+I1,inline,cpu.kafka.per_1k,31.553,ms/1k events
+I1,inline,cpu.total.per_1k,1078.212,ms/1k events
+I1,inline,applied,60000,events
+I1,inline,duplicates,0,events
+I1,inline,order_violations,0,events
+I1,inline,overhead.throughput_loss,25.344,%
+I1,inline,overhead.service_time.p50,35.636,%
+I1,inline,overhead.service_time.p99,20.476,%
+I1,inline-observed,throughput,1340.086,records/s
+I1,inline-observed,records.measured,33270,records
+I1,inline-observed,window,24.827,s
+I1,inline-observed,service_time.count,33270,events
+I1,inline-observed,service_time.p50,2.853,ms
+I1,inline-observed,service_time.p99,3.969,ms
+I1,inline-observed,service_time.p99.9,6.955,ms
+I1,inline-observed,service_time.max,14.115,ms
+I1,inline-observed,records.handled,60000,records
+I1,inline-observed,cpu.window,24.827,s
+I1,inline-observed,cpu.events,33273,events
+I1,inline-observed,cpu.harness,9.918,core-s
+I1,inline-observed,cpu.postgres,26.935,core-s
+I1,inline-observed,cpu.kafka,1.194,core-s
+I1,inline-observed,cpu.harness.per_1k,298.075,ms/1k events
+I1,inline-observed,cpu.postgres.per_1k,809.503,ms/1k events
+I1,inline-observed,cpu.kafka.per_1k,35.883,ms/1k events
+I1,inline-observed,cpu.total.per_1k,1143.461,ms/1k events
+I1,inline-observed,applied,60000,events
+I1,inline-observed,duplicates,0,events
+I1,inline-observed,order_violations,0,events
+I1,inline-observed,overhead.throughput_loss,29.271,%
+I1,inline-observed,overhead.service_time.p50,45.788,%
+I1,inline-observed,overhead.service_time.p99,28.005,%
+I2,spring-plain,throughput,1524.930,records/s
+I2,spring-plain,records.measured,30502,records
+I2,spring-plain,window,20.002,s
+I2,spring-plain,service_time.count,30502,events
+I2,spring-plain,service_time.p50,2.472,ms
+I2,spring-plain,service_time.p99,3.443,ms
+I2,spring-plain,service_time.p99.9,4.592,ms
+I2,spring-plain,service_time.max,43.647,ms
+I2,spring-annotation,throughput,1561.573,records/s
+I2,spring-annotation,records.measured,30000,records
+I2,spring-annotation,window,19.211,s
+I2,spring-annotation,service_time.count,30000,events
+I2,spring-annotation,service_time.p50,2.472,ms
+I2,spring-annotation,service_time.p99,3.291,ms
+I2,spring-annotation,service_time.p99.9,5.001,ms
+I2,spring-annotation,service_time.max,25.772,ms
+I2,spring-annotation,overhead.throughput_loss,-2.403,%
+I2,spring-annotation,overhead.service_time.p50,0.000,%
+I2,spring-annotation,overhead.service_time.p99,-4.402,%
+I2,spring-annotation,overhead.vs,spring-plain,-
+I3,dup0-plain,throughput,1614.829,records/s
+I3,dup0-plain,records.measured,30000,records
+I3,dup0-plain,window,18.578,s
+I3,dup0-plain,service_time.count,30000,events
+I3,dup0-plain,service_time.p50,2.367,ms
+I3,dup0-plain,service_time.p99,3.412,ms
+I3,dup0-plain,service_time.p99.9,6.279,ms
+I3,dup0-plain,service_time.max,46.006,ms
+I3,dup0-plain,records.handled,60000,records
+I3,dup0-plain,cpu.window,18.578,s
+I3,dup0-plain,cpu.events,30003,events
+I3,dup0-plain,cpu.harness,7.066,core-s
+I3,dup0-plain,cpu.postgres,21.242,core-s
+I3,dup0-plain,cpu.kafka,0.559,core-s
+I3,dup0-plain,cpu.harness.per_1k,235.522,ms/1k events
+I3,dup0-plain,cpu.postgres.per_1k,708.009,ms/1k events
+I3,dup0-plain,cpu.kafka.per_1k,18.621,ms/1k events
+I3,dup0-plain,cpu.total.per_1k,962.152,ms/1k events
+I3,dup0-plain,applied,60000,events
+I3,dup0-plain,duplicates,0,events
+I3,dup0-plain,order_violations,0,events
+I3,dup0-guarded,throughput,1522.918,records/s
+I3,dup0-guarded,records.measured,30000,records
+I3,dup0-guarded,window,19.699,s
+I3,dup0-guarded,service_time.count,30000,events
+I3,dup0-guarded,service_time.p50,2.497,ms
+I3,dup0-guarded,service_time.p99,3.498,ms
+I3,dup0-guarded,service_time.p99.9,5.820,ms
+I3,dup0-guarded,service_time.max,42.959,ms
+I3,dup0-guarded,records.handled,60000,records
+I3,dup0-guarded,cpu.window,19.699,s
+I3,dup0-guarded,cpu.events,30003,events
+I3,dup0-guarded,cpu.harness,7.219,core-s
+I3,dup0-guarded,cpu.postgres,24.256,core-s
+I3,dup0-guarded,cpu.kafka,0.638,core-s
+I3,dup0-guarded,cpu.harness.per_1k,240.615,ms/1k events
+I3,dup0-guarded,cpu.postgres.per_1k,808.443,ms/1k events
+I3,dup0-guarded,cpu.kafka.per_1k,21.256,ms/1k events
+I3,dup0-guarded,cpu.total.per_1k,1070.314,ms/1k events
+I3,dup0-guarded,applied,60000,events
+I3,dup0-guarded,duplicates,0,events
+I3,dup0-guarded,order_violations,0,events
+I3,dup10-plain,throughput,1620.835,records/s
+I3,dup10-plain,records.measured,34736,records
+I3,dup10-plain,window,21.431,s
+I3,dup10-plain,service_time.count,34736,events
+I3,dup10-plain,service_time.p50,2.357,ms
+I3,dup10-plain,service_time.p99,3.324,ms
+I3,dup10-plain,service_time.p99.9,4.231,ms
+I3,dup10-plain,service_time.max,46.137,ms
+I3,dup10-plain,records.handled,66000,records
+I3,dup10-plain,cpu.window,21.431,s
+I3,dup10-plain,cpu.events,34738,events
+I3,dup10-plain,cpu.harness,8.702,core-s
+I3,dup10-plain,cpu.postgres,24.145,core-s
+I3,dup10-plain,cpu.kafka,0.931,core-s
+I3,dup10-plain,cpu.harness.per_1k,250.509,ms/1k events
+I3,dup10-plain,cpu.postgres.per_1k,695.050,ms/1k events
+I3,dup10-plain,cpu.kafka.per_1k,26.806,ms/1k events
+I3,dup10-plain,cpu.total.per_1k,972.365,ms/1k events
+I3,dup10-plain,applied,60000,events
+I3,dup10-plain,duplicates,6000,events
+I3,dup10-plain,order_violations,0,events
+I3,dup10-guarded,throughput,1588.126,records/s
+I3,dup10-guarded,records.measured,34024,records
+I3,dup10-guarded,window,21.424,s
+I3,dup10-guarded,service_time.count,34024,events
+I3,dup10-guarded,service_time.p50,2.437,ms
+I3,dup10-guarded,service_time.p99,3.445,ms
+I3,dup10-guarded,service_time.p99.9,5.485,ms
+I3,dup10-guarded,service_time.max,24.969,ms
+I3,dup10-guarded,records.handled,66000,records
+I3,dup10-guarded,cpu.window,21.424,s
+I3,dup10-guarded,cpu.events,34027,events
+I3,dup10-guarded,cpu.harness,7.869,core-s
+I3,dup10-guarded,cpu.postgres,25.919,core-s
+I3,dup10-guarded,cpu.kafka,0.608,core-s
+I3,dup10-guarded,cpu.harness.per_1k,231.249,ms/1k events
+I3,dup10-guarded,cpu.postgres.per_1k,761.707,ms/1k events
+I3,dup10-guarded,cpu.kafka.per_1k,17.856,ms/1k events
+I3,dup10-guarded,cpu.total.per_1k,1010.812,ms/1k events
+I3,dup10-guarded,applied,60000,events
+I3,dup10-guarded,duplicates,6000,events
+I3,dup10-guarded,order_violations,0,events
+I3,dup100-plain,throughput,1779.924,records/s
+I3,dup100-plain,records.measured,82580,records
+I3,dup100-plain,window,46.395,s
+I3,dup100-plain,service_time.count,82580,events
+I3,dup100-plain,service_time.p50,2.210,ms
+I3,dup100-plain,service_time.p99,3.240,ms
+I3,dup100-plain,service_time.p99.9,4.637,ms
+I3,dup100-plain,service_time.max,45.154,ms
+I3,dup100-plain,records.handled,120000,records
+I3,dup100-plain,cpu.window,46.395,s
+I3,dup100-plain,cpu.events,82583,events
+I3,dup100-plain,cpu.harness,17.971,core-s
+I3,dup100-plain,cpu.postgres,52.581,core-s
+I3,dup100-plain,cpu.kafka,1.311,core-s
+I3,dup100-plain,cpu.harness.per_1k,217.616,ms/1k events
+I3,dup100-plain,cpu.postgres.per_1k,636.699,ms/1k events
+I3,dup100-plain,cpu.kafka.per_1k,15.881,ms/1k events
+I3,dup100-plain,cpu.total.per_1k,870.197,ms/1k events
+I3,dup100-plain,applied,60000,events
+I3,dup100-plain,duplicates,60000,events
+I3,dup100-plain,order_violations,0,events
+I3,dup100-plain-reread,throughput,2103.457,records/s
+I3,dup100-plain-reread,records.measured,78394,records
+I3,dup100-plain-reread,window,37.269,s
+I3,dup100-plain-reread,service_time.count,78394,events
+I3,dup100-plain-reread,service_time.p50,1.836,ms
+I3,dup100-plain-reread,service_time.p99,2.570,ms
+I3,dup100-plain-reread,service_time.p99.9,3.742,ms
+I3,dup100-plain-reread,service_time.max,43.188,ms
+I3,dup100-plain-reread,records.handled,120000,records
+I3,dup100-plain-reread,cpu.window,37.269,s
+I3,dup100-plain-reread,cpu.events,78397,events
+I3,dup100-plain-reread,cpu.harness,14.840,core-s
+I3,dup100-plain-reread,cpu.postgres,42.771,core-s
+I3,dup100-plain-reread,cpu.kafka,1.410,core-s
+I3,dup100-plain-reread,cpu.harness.per_1k,189.294,ms/1k events
+I3,dup100-plain-reread,cpu.postgres.per_1k,545.570,ms/1k events
+I3,dup100-plain-reread,cpu.kafka.per_1k,17.989,ms/1k events
+I3,dup100-plain-reread,cpu.total.per_1k,752.853,ms/1k events
+I3,dup100-plain-reread,duplicates,120000,events
+I3,dup100-plain-reread,order_violations,0,events
+I3,dup100-guarded,throughput,1674.827,records/s
+I3,dup100-guarded,records.measured,85056,records
+I3,dup100-guarded,window,50.785,s
+I3,dup100-guarded,service_time.count,85056,events
+I3,dup100-guarded,service_time.p50,2.324,ms
+I3,dup100-guarded,service_time.p99,3.518,ms
+I3,dup100-guarded,service_time.p99.9,4.743,ms
+I3,dup100-guarded,service_time.max,36.241,ms
+I3,dup100-guarded,records.handled,120000,records
+I3,dup100-guarded,cpu.window,50.785,s
+I3,dup100-guarded,cpu.events,85059,events
+I3,dup100-guarded,cpu.harness,19.399,core-s
+I3,dup100-guarded,cpu.postgres,61.185,core-s
+I3,dup100-guarded,cpu.kafka,1.715,core-s
+I3,dup100-guarded,cpu.harness.per_1k,228.067,ms/1k events
+I3,dup100-guarded,cpu.postgres.per_1k,719.325,ms/1k events
+I3,dup100-guarded,cpu.kafka.per_1k,20.158,ms/1k events
+I3,dup100-guarded,cpu.total.per_1k,967.550,ms/1k events
+I3,dup100-guarded,applied,60000,events
+I3,dup100-guarded,duplicates,60000,events
+I3,dup100-guarded,order_violations,0,events
+I3,dup100-guarded-reread,throughput,1980.484,records/s
+I3,dup100-guarded-reread,records.measured,78028,records
+I3,dup100-guarded-reread,window,39.398,s
+I3,dup100-guarded-reread,service_time.count,78028,events
+I3,dup100-guarded-reread,service_time.p50,1.977,ms
+I3,dup100-guarded-reread,service_time.p99,2.718,ms
+I3,dup100-guarded-reread,service_time.p99.9,4.004,ms
+I3,dup100-guarded-reread,service_time.max,7.455,ms
+I3,dup100-guarded-reread,records.handled,120000,records
+I3,dup100-guarded-reread,cpu.window,39.398,s
+I3,dup100-guarded-reread,cpu.events,78030,events
+I3,dup100-guarded-reread,cpu.harness,16.335,core-s
+I3,dup100-guarded-reread,cpu.postgres,43.643,core-s
+I3,dup100-guarded-reread,cpu.kafka,1.583,core-s
+I3,dup100-guarded-reread,cpu.harness.per_1k,209.347,ms/1k events
+I3,dup100-guarded-reread,cpu.postgres.per_1k,559.308,ms/1k events
+I3,dup100-guarded-reread,cpu.kafka.per_1k,20.292,ms/1k events
+I3,dup100-guarded-reread,cpu.total.per_1k,788.947,ms/1k events
+I3,dup100-guarded-reread,duplicates,120000,events
+I3,dup100-guarded-reread,order_violations,0,events
+I4,marks-10000,throughput,1613.816,records/s
+I4,marks-10000,records.measured,30000,records
+I4,marks-10000,window,18.589,s
+I4,marks-10000,service_time.count,30000,events
+I4,marks-10000,service_time.p50,2.384,ms
+I4,marks-10000,service_time.p99,3.355,ms
+I4,marks-10000,service_time.p99.9,4.821,ms
+I4,marks-10000,service_time.max,8.389,ms
+I4,marks-10000,records.handled,60000,records
+I4,marks-10000,cpu.window,18.589,s
+I4,marks-10000,cpu.events,30003,events
+I4,marks-10000,cpu.harness,6.941,core-s
+I4,marks-10000,cpu.postgres,20.962,core-s
+I4,marks-10000,cpu.kafka,0.661,core-s
+I4,marks-10000,cpu.harness.per_1k,231.355,ms/1k events
+I4,marks-10000,cpu.postgres.per_1k,698.677,ms/1k events
+I4,marks-10000,cpu.kafka.per_1k,22.033,ms/1k events
+I4,marks-10000,cpu.total.per_1k,952.065,ms/1k events
+I4,marks-10000,applied,60000,events
+I4,marks-10000,duplicates,0,events
+I4,marks-10000,order_violations,0,events
+I4,marks-10000,marks.rows,30000,rows
+I4,marks-10000,marks.table_before,1.203,MiB
+I4,marks-10000,marks.index_before,0.828,MiB
+I4,marks-10000,marks.table,4.648,MiB
+I4,marks-10000,marks.index,2.914,MiB
+I4,marks-100000,throughput,1580.109,records/s
+I4,marks-100000,records.measured,30000,records
+I4,marks-100000,window,18.986,s
+I4,marks-100000,service_time.count,30000,events
+I4,marks-100000,service_time.p50,2.431,ms
+I4,marks-100000,service_time.p99,3.398,ms
+I4,marks-100000,service_time.p99.9,5.063,ms
+I4,marks-100000,service_time.max,9.609,ms
+I4,marks-100000,records.handled,60000,records
+I4,marks-100000,cpu.window,18.986,s
+I4,marks-100000,cpu.events,30003,events
+I4,marks-100000,cpu.harness,7.054,core-s
+I4,marks-100000,cpu.postgres,21.899,core-s
+I4,marks-100000,cpu.kafka,1.159,core-s
+I4,marks-100000,cpu.harness.per_1k,235.112,ms/1k events
+I4,marks-100000,cpu.postgres.per_1k,729.903,ms/1k events
+I4,marks-100000,cpu.kafka.per_1k,38.640,ms/1k events
+I4,marks-100000,cpu.total.per_1k,1003.654,ms/1k events
+I4,marks-100000,applied,60000,events
+I4,marks-100000,duplicates,0,events
+I4,marks-100000,order_violations,0,events
+I4,marks-100000,marks.rows,140000,rows
+I4,marks-100000,marks.table_before,15.352,MiB
+I4,marks-100000,marks.index_before,10.359,MiB
+I4,marks-100000,marks.table,18.922,MiB
+I4,marks-100000,marks.index,12.695,MiB
+I4,marks-1000000,throughput,1563.014,records/s
+I4,marks-1000000,records.measured,30000,records
+I4,marks-1000000,window,19.194,s
+I4,marks-1000000,service_time.count,30000,events
+I4,marks-1000000,service_time.p50,2.386,ms
+I4,marks-1000000,service_time.p99,3.383,ms
+I4,marks-1000000,service_time.p99.9,4.780,ms
+I4,marks-1000000,service_time.max,90.833,ms
+I4,marks-1000000,records.handled,60000,records
+I4,marks-1000000,cpu.window,19.194,s
+I4,marks-1000000,cpu.events,30003,events
+I4,marks-1000000,cpu.harness,6.808,core-s
+I4,marks-1000000,cpu.postgres,22.103,core-s
+I4,marks-1000000,cpu.kafka,0.691,core-s
+I4,marks-1000000,cpu.harness.per_1k,226.909,ms/1k events
+I4,marks-1000000,cpu.postgres.per_1k,736.707,ms/1k events
+I4,marks-1000000,cpu.kafka.per_1k,23.020,ms/1k events
+I4,marks-1000000,cpu.total.per_1k,986.637,ms/1k events
+I4,marks-1000000,applied,60000,events
+I4,marks-1000000,duplicates,0,events
+I4,marks-1000000,order_violations,0,events
+I4,marks-1000000,marks.rows,1060000,rows
+I4,marks-1000000,marks.table_before,134.016,MiB
+I4,marks-1000000,marks.index_before,98.836,MiB
+I4,marks-1000000,marks.table,137.516,MiB
+I4,marks-1000000,marks.index,101.227,MiB
+I4,marks-10000000,throughput,1414.249,records/s
+I4,marks-10000000,records.measured,30000,records
+I4,marks-10000000,window,21.213,s
+I4,marks-10000000,service_time.count,30000,events
+I4,marks-10000000,service_time.p50,2.724,ms
+I4,marks-10000000,service_time.p99,4.702,ms
+I4,marks-10000000,service_time.p99.9,13.468,ms
+I4,marks-10000000,service_time.max,42.959,ms
+I4,marks-10000000,records.handled,60000,records
+I4,marks-10000000,cpu.window,21.213,s
+I4,marks-10000000,cpu.events,30003,events
+I4,marks-10000000,cpu.harness,7.698,core-s
+I4,marks-10000000,cpu.postgres,23.743,core-s
+I4,marks-10000000,cpu.kafka,0.975,core-s
+I4,marks-10000000,cpu.harness.per_1k,256.590,ms/1k events
+I4,marks-10000000,cpu.postgres.per_1k,791.368,ms/1k events
+I4,marks-10000000,cpu.kafka.per_1k,32.499,ms/1k events
+I4,marks-10000000,cpu.total.per_1k,1080.458,ms/1k events
+I4,marks-10000000,applied,60000,events
+I4,marks-10000000,duplicates,0,events
+I4,marks-10000000,order_violations,0,events
+I4,marks-10000000,marks.rows,10080000,rows
+I4,marks-10000000,marks.table_before,1290.094,MiB
+I4,marks-10000000,marks.index_before,996.883,MiB
+I4,marks-10000000,marks.table,1293.617,MiB
+I4,marks-10000000,marks.index,999.156,MiB
+I5,marks,throughput,1573.413,records/s
+I5,marks,records.measured,36429,records
+I5,marks,window,23.153,s
+I5,marks,service_time.count,36429,events
+I5,marks,service_time.p50,2.513,ms
+I5,marks,service_time.p99,3.336,ms
+I5,marks,service_time.p99.9,4.927,ms
+I5,marks,service_time.max,11.870,ms
+I5,marks,records.handled,66000,records
+I5,marks,cpu.window,23.153,s
+I5,marks,cpu.events,36432,events
+I5,marks,cpu.harness,8.775,core-s
+I5,marks,cpu.postgres,25.641,core-s
+I5,marks,cpu.kafka,1.453,core-s
+I5,marks,cpu.harness.per_1k,240.863,ms/1k events
+I5,marks,cpu.postgres.per_1k,703.801,ms/1k events
+I5,marks,cpu.kafka.per_1k,39.883,ms/1k events
+I5,marks,cpu.total.per_1k,984.546,ms/1k events
+I5,marks,applied,60000,events
+I5,marks,duplicates,6000,events
+I5,marks,order_violations,0,events
+I5,marks,table.total,5.031,MiB
+I5,marks,table.rows,20000,rows
+I5,processed,throughput,1492.513,records/s
+I5,processed,records.measured,35664,records
+I5,processed,window,23.895,s
+I5,processed,service_time.count,35664,events
+I5,processed,service_time.p50,2.695,ms
+I5,processed,service_time.p99,3.715,ms
+I5,processed,service_time.p99.9,10.805,ms
+I5,processed,service_time.max,47.415,ms
+I5,processed,records.handled,66000,records
+I5,processed,cpu.window,23.895,s
+I5,processed,cpu.events,35667,events
+I5,processed,cpu.harness,8.270,core-s
+I5,processed,cpu.postgres,25.721,core-s
+I5,processed,cpu.kafka,0.684,core-s
+I5,processed,cpu.harness.per_1k,231.868,ms/1k events
+I5,processed,cpu.postgres.per_1k,721.141,ms/1k events
+I5,processed,cpu.kafka.per_1k,19.164,ms/1k events
+I5,processed,cpu.total.per_1k,972.174,ms/1k events
+I5,processed,applied,60000,events
+I5,processed,duplicates,6000,events
+I5,processed,order_violations,0,events
+I5,processed,table.total,9.852,MiB
+I5,processed,table.rows,60000,rows
+I5,processed,cleanup.rows,60000,rows
+I5,processed,cleanup.duration,0.057,s
+I5,processed,cleanup.rate,1059736.929,rows/s
+I5,processed,table.total_after_cleanup,4.984,MiB
+E1,paced,cpu.window,59.997,s
+E1,paced,cpu.events,32141,events
+E1,paced,cpu.harness,33.304,core-s
+E1,paced,cpu.postgres,120.911,core-s
+E1,paced,cpu.kafka,10.326,core-s
+E1,paced,cpu.harness.per_1k,1036.169,ms/1k events
+E1,paced,cpu.postgres.per_1k,3761.903,ms/1k events
+E1,paced,cpu.kafka.per_1k,321.261,ms/1k events
+E1,paced,cpu.total.per_1k,5119.333,ms/1k events
+E1,paced,rate.target,500,events/s
+E1,paced,events.written,40000,events
+E1,paced,throughput.chain,495.182,events/s
+E1,paced,latency.count,32170,events
+E1,paced,latency.p50,4857.004,ms
+E1,paced,latency.p99,10007.609,ms
+E1,paced,latency.p99.9,10007.609,ms
+E1,paced,latency.max,10007.609,ms

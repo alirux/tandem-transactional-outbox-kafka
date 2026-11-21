@@ -1,5 +1,6 @@
 package com.codingful.tandem.inbox.benchmark.scenario;
 
+import com.codingful.tandem.inbox.benchmark.CpuUsage;
 import com.codingful.tandem.inbox.benchmark.Ledger;
 import com.codingful.tandem.inbox.benchmark.Latency;
 import com.codingful.tandem.inbox.benchmark.PacedWriters;
@@ -33,10 +34,15 @@ public final class E1Latency implements Scenario {
         try (Chain chain = Chain.open(context, id(), null, latency)) {
             long total = (long) config.rate() * (config.warmup() + config.duration());
             PacedWriters writers = chain.writers("e1", config.rate(), total);
+            context.environment().timeline().variant("paced", chain.metrics()::applied);
             writers.start();
             Thread.sleep(Duration.ofSeconds(config.warmup()).toMillis());
             latency.discard();
+            // The CPU of the measured window: the load driver, the relay and the consumers are all in this JVM.
+            CpuUsage.Mark from = context.environment().mark(chain.metrics().applied());
             PacedWriters.Result written = writers.await();
+            report.rows(context.environment().window(from, context.environment().mark(chain.metrics().applied()))
+                    .rows("paced"));
             long applied = chain.awaitApplied(written.written(), Ledger.CATCH_UP);
             report.check(applied > 0, "the consumers did not apply " + written.written() + " events in "
                     + Ledger.CATCH_UP + ": " + chain.metrics().applied() + " applied");

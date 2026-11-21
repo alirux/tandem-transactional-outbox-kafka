@@ -43,6 +43,8 @@ can; the time is that of one record, from the start of its transaction to its co
 
 Ranges are three runs; the Spring rows are one.
 
+![Throughput and service time of the baseline, the inline inbox and the inline inbox with observability, bars with the range over three runs](assets/benchmark/overhead.svg)
+
 - **The inbox costs one round trip to PostgreSQL per event**: 0.65 to 0.79 ms at p50 here, 25% to 32% of
   the throughput of a handler that does two statements and nothing else. The heavier your handler, the
   smaller that share: a handler that takes 10 ms pays under 8%.
@@ -66,6 +68,9 @@ A duplicate runs the conditional write and a read of the mark, and skips the han
   duplicate takes no lock. It gains at most 2% on a full re read and loses up to 13% on new events. Tandem
   Inbox keeps the **plain form**.
 
+
+![Throughput by share of duplicates, plain and guarded form, bars with the range over three runs](assets/benchmark/duplicates.svg)
+
 ## 4. The growth of the marks
 
 The price of the design is one row per aggregate ever seen, never removed ([the idea](index.md)).
@@ -81,6 +86,8 @@ The price of the design is one row per aggregate ever seen, never removed ([the 
 
 A mark takes about 240 bytes with its index. Ten million aggregates do not slow the write; its p99 grows
 by under a millisecond.
+
+![Size of the mark table and its index, and p50 and p99 service time, by number of marks on a logarithmic axis](assets/benchmark/marks.svg)
 
 **Against a table of processed messages**, the classic inbox (one row per event, `ON CONFLICT DO
 NOTHING`, cleaned after 7 days): on the same records the two run at about the same throughput (1267 to 1640
@@ -101,6 +108,8 @@ ever. **Here the marks overtake it in the sixth week.** With aggregates that rec
 long life (a customer, an account), the marks stay far smaller: one row however many events. That is the
 rule of thumb of [the introduction](index.md).
 
+![Size of the mark table against a processed table with 7 days retention per simulated week, with the crossover marked](assets/benchmark/growth.svg)
+
 ## 5. End to end latency
 
 With Tandem on the producer side (`lockedWrite()`, its relay polling every 50 ms) and the inbox on the
@@ -114,7 +123,53 @@ consumer, all in one process so that one clock measures both ends:
 | 20 reorders injected on purpose (a producer without `lockedWrite()`) | `tandem.inbox.order_violation.count` = 20: every reorder seen, none hidden. |
 | Tracing on | One trace per event, from the producer's write to the consumer's span: [the example trace](https://github.com/alirux/tandem-inbox/blob/main/docs/benchmark-results/2026-11-21-first-release/run1/trace-example.json). |
 
-## 6. How to read a figure
+![Latency of the steady load at 500 events per second: p50, p99, p99.9 and maximum](assets/benchmark/latency.svg)
+
+## 6. CPU per event
+
+Throughput says how fast; CPU says what it costs. The same drains, in a fourth run on the same host
+([run4-cpu](https://github.com/alirux/tandem-inbox/tree/main/docs/benchmark-results/2026-11-21-first-release/run4-cpu)),
+also read the CPU time of the harness JVM (the consumer, since the topic was filled before the window) and
+of the PostgreSQL and Kafka containers (from the Docker API), over the measured window of each variant.
+Figures are milliseconds of CPU per thousand events.
+
+| Variant | Consumer | PostgreSQL | Kafka | Total |
+|---|---|---|---|---|
+| No deduplication (baseline) | 215 | 549 | 40 | 803 |
+| Inbox, plain tier | 269 | 777 | 32 | 1078 |
+| Inbox with Micrometer, MDC and OpenTelemetry | 298 | 810 | 36 | 1143 |
+| 0% duplicates | 236 | 708 | 19 | 962 |
+| 100% duplicates, a full re read | 189 | 546 | 18 | 753 |
+| Marks (10% duplicates) | 241 | 704 | 40 | 985 |
+| Processed table (10% duplicates) | 232 | 721 | 19 | 972 |
+
+
+![CPU per 1000 events split into the consumer, PostgreSQL and Kafka for the baseline, the inline inbox, duplicates, and marks against a processed table](assets/benchmark/cpu-per-1k.svg)
+
+- **The inbox adds about 0.28 ms of CPU per event**: 1078 against 803 ms per thousand, 34% more. Of that
+  extra, 228 ms is PostgreSQL (the conditional write on the mark, one more statement per event) and 54 ms
+  the consumer.
+- **PostgreSQL dominates**: about 70% of the CPU of every variant, the consumer about 25%, Kafka 5% or
+  less. The adapters add 65 ms per thousand on top of the plain inbox (6%).
+- **A duplicate is cheaper than a new event** in CPU as it is in time: a full re read costs 753 against
+  962 ms per thousand.
+- **Marks and a processed table cost the same CPU** (985 against 972): the saving of the marks is in the
+  size of the state ([§4](#4-the-growth-of-the-marks)), not in the work per event.
+- **Read differences under about 12% as noise**: the plain inbox with no duplicates appears twice in the
+  run, as `I1` and as the 0% row of `I3`, and costs 1078 and 962.
+- **No variant saturates the host**: PostgreSQL uses about 1.1 cores and the consumer about 0.4 in every
+  drain, in a VM with 12. The throughput of §2 is bound by the round trips of one transaction per record,
+  not by CPU, so the CPU per event is the figure that travels better than the throughput.
+
+![Cores used by the consumer, PostgreSQL and Kafka every second over the whole run, with the scenarios shaded](assets/benchmark/cpu-timeline.svg)
+
+The time series of the whole run shows the same shape: a flat line per component through every drain, a
+dip while a topic is filled and a table is sized between variants. Its `E1` segment, at the end, is not
+quoted: that run's end to end latency was seconds, not the 54 ms of §5, and the cause is under
+investigation.
+
+## 7. How to read a figure
+
 
 - Compare scenarios within one run, never across hosts.
 - The overhead depends on your handler: what the inbox adds is one statement in a transaction you

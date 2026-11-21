@@ -48,6 +48,7 @@ public final class LoadTestRunner {
         List<ScenarioResult> results = new ArrayList<>();
         try (BenchmarkEnvironment environment = BenchmarkEnvironment.start(config.connections())) {
             ScenarioContext context = new ScenarioContext(config, environment);
+            environment.timeline().start(environment, config.out());
             for (Scenario scenario : Catalogue.all()) {
                 if (config.ids().contains(scenario.id())) {
                     results.add(runOne(scenario, context, writer));
@@ -68,6 +69,7 @@ public final class LoadTestRunner {
      */
     public static ScenarioResult runOne(Scenario scenario, ScenarioContext context, ResultsWriter writer) {
         System.out.println("--- Running " + scenario.id() + " ---");
+        context.environment().timeline().scenario(scenario.id());
         ScenarioResult result;
         try {
             result = scenario.run(context);
@@ -75,6 +77,7 @@ public final class LoadTestRunner {
             e.printStackTrace(System.err);
             result = new ScenarioResult(scenario.id(), false, "exception: " + e, List.of());
         }
+        context.environment().timeline().scenario("-");
         writer.append(scenario.id(), result.rows());
         System.out.println((result.passed() ? "PASS " : "FAIL ") + scenario.id() + ": " + result.summary());
         return result;

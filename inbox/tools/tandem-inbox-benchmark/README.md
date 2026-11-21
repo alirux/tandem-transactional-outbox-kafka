@@ -21,6 +21,7 @@ chain with Tandem. Not published.
 | `Pacer`, `PacedWriters`, `ConsumerGroup` | The paced driver, an open model with the intended time as `t0`; consumers in a group that can be crashed. |
 | `Effect`, `Ledger` | The effect of every scenario and the correctness ledger (`bench_effect`, `bench_balance`). |
 | `ResultsWriter` | `results.csv`: `scenario,variant,metric,value,unit`. |
+| `CpuUsage`, `ContainerCpu`, `Timeline` | The CPU of the harness JVM, of PostgreSQL and of Kafka (Docker API) over each measured window, as `cpu.*` rows of `results.csv`; and `timeseries.csv`, one line per second for the whole run. |
 | `scenario.*` | `I1` to `I7` (the inbox alone) and `E1` to `E4` (end to end), listed by `Catalogue`. |
 | `producer.*` | The only package that names Tandem's classes: the outbox write and the relay. A test checks that no other one does. |
 | `jdbc.BenchmarkStores` | Reaches the guarded form of the conditional write, in the package of `tandem-inbox-jdbc`. |
@@ -37,7 +38,7 @@ Docker is the only prerequisite. From the repository root:
 Options: `[--smoke] [--duration=s] [--warmup=s] [--rate=events/s] [--aggregates=n] [--connections=n]
 [--out=dir] [IDS]`, with `IDS` a comma separated list of `I1` to `I7`, `E1` to `E4` (all by default).
 Unknown options are refused. The rows go to `build/benchmark/<timestamp>/results.csv` of this module, or
-to `--out`. `PASS` and `FAIL` judge correctness only (effects applied exactly once, the expected counts of
+to `--out`, next to `timeseries.csv` (cores used by the harness, PostgreSQL and Kafka every second). `PASS` and `FAIL` judge correctness only (effects applied exactly once, the expected counts of
 duplicates and violations); throughput and latency are reported, never judged. A drain handles
 `duration` thousand records (at least 5 thousand; 3 thousand with `--smoke`).
 
@@ -47,7 +48,7 @@ baseline of the same run, and latency at a fixed rate, are what travel.
 
 ## Tests
 
-The unit tests (arguments, the pacer, the CSV writer, the arithmetic of `I6`, the imports) run without
+The unit tests (arguments, the pacer, the CSV writer, the CPU arithmetic, the arithmetic of `I6`, the imports) run without
 Docker. The smoke test runs every scenario at the `--smoke` sizes against containers and asserts `passed`.
 
 ```bash
