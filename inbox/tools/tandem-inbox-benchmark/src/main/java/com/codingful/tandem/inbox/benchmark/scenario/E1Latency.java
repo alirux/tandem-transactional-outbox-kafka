@@ -1,6 +1,7 @@
 package com.codingful.tandem.inbox.benchmark.scenario;
 
 import com.codingful.tandem.inbox.benchmark.CpuUsage;
+import com.codingful.tandem.inbox.benchmark.E1Probe;
 import com.codingful.tandem.inbox.benchmark.Ledger;
 import com.codingful.tandem.inbox.benchmark.Latency;
 import com.codingful.tandem.inbox.benchmark.PacedWriters;
@@ -17,7 +18,8 @@ import java.util.Locale;
  * {@code E1}: steady load through the whole chain. Tandem writes (outbox, {@code lockedWrite()}) at a fixed
  * rate, an open model; Tandem's relay publishes; the consumers apply with {@code MarkInbox}. The latency is
  * measured from the intended time of the write to the commit on the consumer, so a late write counts its
- * delay (no coordinated omission); the warm up is discarded.
+ * delay (no coordinated omission); the warm up is discarded. The outbox is analyzed early in the warm up, as
+ * an outbox in production has its statistics ({@link com.codingful.tandem.inbox.benchmark.BenchmarkEnvironment#analyzeOrders()}).
  */
 public final class E1Latency implements Scenario {
 
@@ -32,13 +34,24 @@ public final class E1Latency implements Scenario {
         RunConfig config = context.config();
         Latency latency = new Latency();
         Latency fromPublish = new Latency();
+        E1Probe probe = null;
         try (Chain chain = Chain.open(context, id(), null, latency)) {
             chain.group().recordFromPublish(fromPublish);
+            if (config.probe()) {
+                probe = new E1Probe(context.environment(), context.out(), chain.metrics()::applied);
+                chain.group().tap(probe);
+                probe.start();
+            }
             long total = (long) config.rate() * (config.warmup() + config.duration());
             PacedWriters writers = chain.writers("e1", config.rate(), total);
             context.environment().timeline().variant("paced", chain.metrics()::applied);
             writers.start();
-            Thread.sleep(Duration.ofSeconds(config.warmup()).toMillis());
+            // The outbox holds rows a few seconds into the warm up: its statistics, then the rest of it.
+            long warmup = Duration.ofSeconds(config.warmup()).toMillis();
+            long analyzeAt = Math.min(3_000, warmup / 2);
+            Thread.sleep(analyzeAt);
+            context.environment().analyzeOrders();
+            Thread.sleep(warmup - analyzeAt);
             latency.discard();
             fromPublish.discard();
             // The CPU of the measured window: the load driver, the relay and the consumers are all in this JVM.
@@ -68,6 +81,10 @@ public final class E1Latency implements Scenario {
                     written.written(), config.rate(), latency.p50Ms(), latency.p99Ms(),
                     latency.histogram().getValueAtPercentile(99.9) / 1e6, written.written() / seconds,
                     fromPublish.p50Ms(), fromPublish.p99Ms()));
+        } finally {
+            if (probe != null) {
+                probe.close();
+            }
         }
         return report.finish();
     }

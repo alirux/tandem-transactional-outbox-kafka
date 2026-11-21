@@ -64,6 +64,7 @@ public final class ConsumerGroup implements AutoCloseable {
     private final JdbcTransactions transactions;
     private final Latency latency;
     private volatile Latency fromPublish;
+    private volatile Tap tap;
     private final Counts counts = new Counts();
     private final List<Worker> workers = new ArrayList<>();
     private final EnvelopeReader reader = new CloudEventsReader();
@@ -95,6 +96,27 @@ public final class ConsumerGroup implements AutoCloseable {
      */
     public void recordFromPublish(Latency fromPublish) {
         this.fromPublish = fromPublish;
+    }
+
+    /**
+     * What a diagnosis reads of every applied event ({@link E1Probe}).
+     */
+    public interface Tap {
+        /**
+         * @param endToEndNanos    from the intended time of the write to the commit, or -1 when unknown
+         * @param fromPublishNanos from the relay's publish to the commit
+         * @param inBatchNanos     from the return of the poll to the start of this record's transaction
+         * @param serviceNanos     the transaction of this record, from its start to its commit
+         */
+        void applied(long endToEndNanos, long fromPublishNanos, long inBatchNanos, long serviceNanos);
+
+        /** @param nanos the offset commit after a batch */
+        void committed(long nanos);
+    }
+
+    /** @param tap also told of every applied event, or {@code null} */
+    public void tap(Tap tap) {
+        this.tap = tap;
     }
 
     /** @return the counts of the group */
@@ -166,6 +188,7 @@ public final class ConsumerGroup implements AutoCloseable {
         volatile boolean assigned;
         volatile Crash crash;
         Thread thread;
+        long polledAt;
 
         @Override
         public void run() {
@@ -191,6 +214,7 @@ public final class ConsumerGroup implements AutoCloseable {
             while (running) {
                 try {
                     ConsumerRecords<String, byte[]> batch = consumer.poll(Duration.ofMillis(100));
+                    polledAt = System.nanoTime();
                     if (!consumer.assignment().isEmpty()) {
                         assigned = true;
                     }
@@ -201,7 +225,12 @@ public final class ConsumerGroup implements AutoCloseable {
                         }
                     }
                     if (!batch.isEmpty()) {
+                        long commitStart = System.nanoTime();
                         consumer.commitSync();
+                        Tap told = tap;
+                        if (told != null) {
+                            told.committed(System.nanoTime() - commitStart);
+                        }
                     }
                 } catch (org.apache.kafka.common.errors.InterruptException e) {
                     throw e;
@@ -225,6 +254,7 @@ public final class ConsumerGroup implements AutoCloseable {
 
         private void apply(ConsumerRecord<String, byte[]> record) {
             Outcome outcome;
+            long started = System.nanoTime();
             try {
                 InboxEvent event = reader.read(KafkaDelivery.of(record));
                 outcome = transactions.call(connection -> inbox.apply(event, () -> {
@@ -245,15 +275,22 @@ public final class ConsumerGroup implements AutoCloseable {
             switch (outcome) {
                 case APPLIED -> {
                     counts.applied.increment();
+                    long publishedNanos = (System.currentTimeMillis() - record.timestamp()) * 1_000_000L;
                     Latency published = fromPublish;
                     if (published != null) {
-                        published.record((System.currentTimeMillis() - record.timestamp()) * 1_000_000L);
+                        published.record(publishedNanos);
                     }
+                    long endToEnd = -1;
                     if (latency != null) {
                         long t0 = Payloads.parse(record.value()).t0();
                         if (t0 != 0) {
-                            latency.record(System.nanoTime() - t0);
+                            endToEnd = System.nanoTime() - t0;
+                            latency.record(endToEnd);
                         }
+                    }
+                    Tap told = tap;
+                    if (told != null) {
+                        told.applied(endToEnd, publishedNanos, started - polledAt, System.nanoTime() - started);
                     }
                 }
                 case DUPLICATE -> counts.duplicates.increment();

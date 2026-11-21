@@ -52,7 +52,7 @@ its results kept as rules (§7). The other half of increment 5: [LLD-release](LL
 ## 3. Runner
 
 - `LoadTestRunner.main`: `[--smoke] [--duration=s] [--warmup=s] [--rate=events/s] [--aggregates=n]
-  [--connections=n] [--out=dir] [IDS]`. Unknown options are refused. `IDS` is a comma separated list of
+  [--connections=n] [--out=dir] [--probe] [IDS]`. Unknown options are refused. `IDS` is a comma separated list of
   scenario ids (§4), all by default.
 - The first line printed is the whole configuration. Each scenario prints `--- Running <id> ---`, then one
   `PASS|FAIL <id>: <summary>` line; an exception is a `FAIL` and the run goes on. Exit code 1 when any
@@ -75,6 +75,15 @@ its results kept as rules (§7). The other half of increment 5: [LLD-release](LL
 - **`timeseries.csv`**: besides `results.csv`, a sampler writes one line per second for the whole run:
   `elapsed_s,scenario,variant,harness_cpu_cores,postgres_cpu_cores,kafka_cpu_cores,records_done`. The
   scenarios only label it; it feeds the CPU charts of the guide (`docs/benchmark-results/render-charts.py`).
+- **`--probe`** (diagnosis only, `E1`): `E1Probe` writes `e1-probe.csv`, one line per second: the latency
+  of the events applied in that second, split by stage (end to end; from the relay's publish; the
+  producer's share, their difference; the delivery from the publish to the consumer's poll; the wait in the
+  polled batch; the transaction; the offset commit), the outbox (pending rows, the age of the oldest, live
+  and dead tuples, autovacuums), the dead tuples and autovacuums of `billing`, checkpoints, WAL, the GC time
+  of the harness, and the wait events of PostgreSQL's active backends sampled five times a second. It turns
+  on `log_autovacuum_min_duration = 0` and `log_checkpoints`, and writes the log of PostgreSQL to
+  `postgres.log` at the end. It adds about ten small queries a second on connections of its own, so
+  published figures come from runs without it.
 
 ## 4. Scenarios
 
@@ -135,6 +144,13 @@ A producer writes with Tandem's `JdbcOutboxRepository` (`lockedWrite()`, as the 
   `(n / 1024) * 256 + n % 256`, so the events of an order are 256 writes apart and consecutive writes never
   wait for each other on the lock of `lockedWrite()`. Writing an order's events back to back made the
   driver its own bottleneck at 500 events per second.
+- `E1` analyzes the outbox three seconds into its warm up (`BenchmarkEnvironment.analyzeOrders()`): the
+  reset truncates it and leaves it without statistics, and until the first `ANALYZE` PostgreSQL claims
+  with a bitmap scan of the index of pending rows. A bitmap scan never marks the entries of delivered rows
+  as dead, so each claim walks every row delivered since the reset, and the relay falls behind by up to
+  seconds until autovacuum analyzes the table, at a moment set by its one minute cycle. With statistics the
+  claim is an index scan, which marks them and skips them after. An outbox in production has its
+  statistics.
 - `E1` to `E4` shorten the relay's row lease (20 s) and delivery timeout (15 s), so that the failover of
   `E2` takes seconds.
 - `E3` uses Tandem's outbox without `lockedWrite()` and two connections: the ids are allocated in the order
@@ -167,6 +183,11 @@ A producer writes with Tandem's `JdbcOutboxRepository` (`lockedWrite()`, as the 
 - State is reset between scenarios; every scenario has its own topic, group and aggregate namespace.
 - Bounded memory in the driver: the expected set is a counter per aggregate, not a set of events.
 - Drain and catch up timeouts are capped independently of `--duration`.
+- Tables are analyzed before they are measured: fresh statistics keep the planner on the plan a real
+  database uses (Tandem's LLD-benchmark §6.5 analyzes each seeded state in the foreground). A truncated
+  table left to autovacuum gets its statistics at a moment that changes from run to run.
+- A tail is attributed before it is published: `--probe` puts each slow second next to what PostgreSQL,
+  the relay and the consumers did in it.
 
 ## 8. Decisions to confirm
 
@@ -189,3 +210,11 @@ Taken during the LLD of increment 5 without the user's confirmation:
 10. CPU from a statistics stream per container, interpolated at the window's instants, instead of a
     `docker stats` call per sample: a one-shot call takes about a second to answer, which would put a hole
     in the window. `I2` (a Spring context runs its own listener), `I6` (simulated time), `I7` and `E2` to `E4` have no CPU rows.
+11. `E1` analyzes the outbox once, early in the warm up, instead of leaving it to autovacuum: the plan of a
+    production outbox, and a run that does not depend on when autovacuum's cycle falls. The other `E*`
+    scenarios measure correctness, not latency, and keep the plain reset.
+12. PostgreSQL keeps the `fsync=off` that Testcontainers sets on every container it starts, as in every
+    run published so far (stated in the archive): a commit never waits for the disk, so latencies are
+    lower than on a durable database, the more so for the producer and consumer transactions of `E1`. The
+    overhead against the baseline compares runs with the same setting. Turning it on (`withCommand`) would
+    price the disk of the host, which on Docker Desktop is virtualized.

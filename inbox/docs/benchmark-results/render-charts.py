@@ -512,7 +512,7 @@ def chart_timeline(_runs, _cpu, series=None):
 # --------------------------------------------------------------------------- #
 # g. E1: latency percentiles
 # --------------------------------------------------------------------------- #
-E1_RUNS = ("run5-e1/a", "run5-e1/b", "run5-e1/c")
+E1_RUNS = ("run6-e1/a", "run6-e1/b", "run6-e1/c")
 
 
 def chart_latency(_runs, _cpu):
@@ -531,7 +531,7 @@ def chart_latency(_runs, _cpu):
                "Bars are the median of 3 runs, whiskers the min to max; log scale")
     svg.legend(32, 92, [(label, colour) for _, label, colour in series])
     left, top, width, height = 100, 124, 840, 290
-    lo_exp, hi_exp = 0, 4  # 1 ms to 10 s
+    lo_exp, hi_exp = 0, 3  # 1 ms to 1 s
 
     def y(v):
         v = max(v, 10 ** lo_exp)
@@ -553,14 +553,67 @@ def chart_latency(_runs, _cpu):
             whisker(svg, cx, y(values[0]), y(values[-1]))
             svg.text(cx, y(values[-1]) - 8, f"{median:,.0f} ms", 12, INK, anchor="middle", weight="bold")
         svg.text(left + group * g + group / 2, top + height + 22, p, 13, INK, anchor="middle")
-    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run5-e1 a to c (results.csv, scenario E1).")
+    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run6-e1 a to c (results.csv, scenario E1).")
+    return svg.render()
+
+
+# --------------------------------------------------------------------------- #
+# h. E1: the tail, second by second, before and after the outbox had statistics
+# --------------------------------------------------------------------------- #
+E1_DIAGNOSIS = (("run6-e1/diagnosis-before/e1-probe.csv", "outbox left to autovacuum", VERMILLION),
+                ("run6-e1/probe/e1-probe.csv", "outbox analyzed in the warm up", BLUE))
+
+
+def load_probe(path):
+    with open(BASE / path, newline="") as f:
+        return [(float(r["elapsed_s"]), float(r["e2e_p99_ms"]), int(r["outbox_autovacuums"] or 0))
+                for r in csv.DictReader(f) if r["e2e_p99_ms"]]
+
+
+def chart_tail(_runs, _cpu):
+    W, H = 980, 520
+    svg = Svg(W, H, "E1: the tail second by second",
+              "The p99 of the end to end latency of the events applied in each second of E1, on a log scale: "
+              "a run whose outbox is left to autovacuum, and a run whose outbox is analyzed early in the warm "
+              "up; the first autovacuum of the outbox is marked.")
+    svg.header("Where the tail of E1 came from",
+               "p99 end to end of each second, log scale; the warm up (first 20 s) is shaded and not measured")
+    svg.legend(32, 92, [(label, colour) for _, label, colour in E1_DIAGNOSIS])
+    left, top, width, height = 100, 124, 840, 290
+    lo_exp, hi_exp = 1, 4  # 10 ms to 10 s
+    series = [(load_probe(path), colour) for path, _, colour in E1_DIAGNOSIS]
+    tmax = max(rows[-1][0] for rows, _ in series)
+    X = lambda t: left + t / tmax * width
+
+    def y(v):
+        v = min(max(v, 10 ** lo_exp), 10 ** hi_exp)
+        return top + height - (math.log10(v) - lo_exp) / (hi_exp - lo_exp) * height
+
+    svg.rect(X(0), top, X(20) - X(0), height, BAND)
+    for e in range(lo_exp, hi_exp + 1):
+        svg.line(left, y(10 ** e), left + width, y(10 ** e), GRID)
+        svg.text(left - 8, y(10 ** e) + 4, thousands(10 ** e), 11.5, MUTED, anchor="end")
+    svg.line(left, top + height, left + width, top + height, AXIS)
+    svg.text(left - 58, top + height / 2, "p99, ms (log)", 12, MUTED, anchor="middle", rotate=-90)
+    for rows, colour in series:
+        svg.polyline([(X(t), y(v)) for t, v, _ in rows], colour, 2)
+        first = next((t for t, _, vacuums in rows if vacuums > 0), None)
+        if first is not None:
+            svg.line(X(first), top, X(first), top + height, colour, 1, dash="4 4")
+            svg.text(X(first) + 4, top + 14, "first autovacuum", 11.5, colour)
+    for t in range(0, int(tmax) + 1, 10):
+        svg.line(X(t), top + height, X(t), top + height + 5, AXIS)
+        svg.text(X(t), top + height + 20, str(t), 11.5, MUTED, anchor="middle")
+    svg.text(left + width / 2, top + height + 44, "elapsed time of the scenario, seconds", 12, MUTED,
+             anchor="middle")
+    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run6-e1 diagnosis-before and probe (e1-probe.csv).")
     return svg.render()
 
 
 # --------------------------------------------------------------------------- #
 CHARTS = (("overhead", chart_overhead), ("duplicates", chart_duplicates), ("marks", chart_marks),
           ("growth", chart_growth), ("cpu-per-1k", chart_cpu), ("cpu-timeline", chart_timeline),
-          ("latency", chart_latency))
+          ("latency", chart_latency), ("tail", chart_tail))
 
 
 def render_all():

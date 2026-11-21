@@ -189,6 +189,11 @@ public final class BenchmarkEnvironment implements AutoCloseable {
         return postgres.getHost();
     }
 
+    /** @return what the PostgreSQL container has logged so far */
+    public String postgresLogs() {
+        return postgres.getLogs();
+    }
+
     /** @return the mapped port of the PostgreSQL container */
     public int postgresPort() {
         return postgres.getMappedPort(5432);
@@ -262,6 +267,21 @@ public final class BenchmarkEnvironment implements AutoCloseable {
             execute(orders, "TRUNCATE tandem_outbox");
         } catch (SQLException e) {
             throw new IllegalStateException("could not reset the orders database", e);
+        }
+    }
+
+    /**
+     * Gathers the statistics of the outbox, which {@link #resetOrders()} leaves empty. Until the first
+     * {@code ANALYZE}, PostgreSQL claims with a bitmap scan of the index of pending rows, which never marks
+     * the entries of delivered rows as dead, so every claim walks all of them; autovacuum analyzes the table
+     * at a moment that depends on its one minute cycle. An outbox in production has its statistics; this
+     * gives the run the same plan (docs/LLD-benchmark.md §8, decision 11).
+     */
+    public void analyzeOrders() {
+        try {
+            execute(orders, "ANALYZE tandem_outbox");
+        } catch (SQLException e) {
+            throw new IllegalStateException("could not analyze the outbox", e);
         }
     }
 

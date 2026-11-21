@@ -37,12 +37,15 @@ class RunConfigTest {
         assertThat(config.markSizes()).containsExactly(10_000, 100_000);
         assertThat(config.weeks()).isEqualTo(2);
         assertThat(config.ids()).containsExactly("I1", "I3");
+        assertThat(config.probe()).isFalse();
     }
 
     @Test
     void GIVEN_every_option_WHEN_parsed_THEN_each_is_read() {
         RunConfig config = RunConfig.parse(new String[] {"--duration=10", "--warmup=2", "--rate=100",
-                "--aggregates=300", "--connections=8", "--out=/tmp/x", "E1"}, KNOWN);
+                "--aggregates=300", "--connections=8", "--out=/tmp/x", "--probe", "E1"}, KNOWN);
+
+        assertThat(config.probe()).isTrue();
 
         assertThat(config.duration()).isEqualTo(10);
         assertThat(config.warmup()).isEqualTo(2);

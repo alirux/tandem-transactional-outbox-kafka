@@ -22,7 +22,7 @@ which holds the logs, the raw CSV and the command.
 | What | Value |
 |---|---|
 | Host | Intel Core i7-8850H (6 cores), 16 GB, macOS; Docker Desktop VM with 12 CPUs and 8 GB |
-| PostgreSQL, Kafka, JDK | `postgres:16-alpine` untuned, `apache/kafka:3.9.1` single broker, OpenJDK 25 |
+| PostgreSQL, Kafka, JDK | `postgres:16-alpine` untuned except `fsync=off` (the Testcontainers default), `apache/kafka:3.9.1` single broker, OpenJDK 25 |
 | Events, partitions, connections | 128 byte JSON, 16 partitions, 16 connections, 4 consumer threads |
 | Run | 2026-11-21, commit `72dc101`, Tandem Inbox `1.0.0-rc.1` candidate, Tandem `1.0.0-rc.3` |
 
@@ -117,7 +117,7 @@ consumer, all in one process so that one clock measures both ends:
 
 | Scenario | Result |
 |---|---|
-| Steady load, 500 events per second | From the intended time of the producer's write to the consumer's commit: p50 30 to 47 ms, p99 228 ms to 7.7 s over three runs. From the relay's publish to the consumer's commit, the consumer's share with Kafka: p50 14 to 18 ms, p99 90 ms to 2.6 s. |
+| Steady load, 500 events per second | From the intended time of the producer's write to the consumer's commit: p50 25 to 26 ms, p99 46 to 137 ms, p99.9 60 to 306 ms over three runs. From the relay's publish to the consumer's commit, the consumer's share with Kafka: p50 13 ms, p99 27 to 120 ms. |
 | A relay failover, a consumer crash after its commit, a broker paused 10 s | 35 thousand events, 35 thousand effects, 11 duplicates discarded. |
 | Two consumers in one group, crashed nine times under load | 30 thousand events, 30 thousand effects, 8 duplicates discarded. |
 | 20 reorders injected on purpose (a producer without `lockedWrite()`) | `tandem.inbox.order_violation.count` = 20: every reorder seen, none hidden. |
@@ -125,17 +125,27 @@ consumer, all in one process so that one clock measures both ends:
 
 ![Latency of the steady load at 500 events per second, end to end and from the relay's publish, p50, p99 and p99.9 on a log scale](assets/benchmark/latency.svg)
 
-- **The median is steady, the tail is not.** The p50 holds across runs; the p99 moves by more than ten
-  times from one run to the next, on both sides of Kafka. On this laptop the producer, its relay and the
-  consumer share one PostgreSQL and one disk virtualized by Docker Desktop; the tail is a property of that
-  host until a run on a reference host says otherwise.
-- **PostgreSQL's time goes to the producer.** During these runs most active queries on PostgreSQL were
-  the claim of Tandem's relay, which reads the index of pending rows with its dead entries: about 3.6 s
-  of PostgreSQL CPU per thousand events end to end, against 0.7 to 0.8 s for the consumer alone (§6).
-- These are the second measurement of `E1`. The first, at a p50 of 54 ms, came from a load driver that
-  wrote the four events of an order back to back, so that they waited for each other on the lock of
-  `lockedWrite()`; at 500 events per second that driver was at its own limit, and a later run of it fell
-  behind by seconds. The driver now spreads the events of an order over time, as a real producer does.
+- **Of the 25 ms, the consumer takes 13**: Kafka's delivery, the wait behind the records polled before it,
+  and its transaction, about 4 ms. The other 12 ms are the producer's: its transaction, the relay's poll
+  and claim, and the publish.
+- **The tail is the host's.** Most runs hold a p99 under 60 ms from start to end. In about one run in three,
+  every stage slows at once for one to three seconds: the transactions of the producer and of the consumer
+  take four times longer, and so does the commit of the offsets, with no autovacuum, checkpoint, garbage
+  collection or lock wait in that second. Nothing the run measures is busier; the laptop is. Expect a
+  steadier tail on a host of your own.
+- **PostgreSQL's time goes to the producer**: about 1.8 s of PostgreSQL CPU per thousand events end to end,
+  against 0.7 to 0.8 s for the consumer alone (§6). Most of the difference is the relay's claim.
+
+**How the tail was found.** The first runs of `E1` had a p99 anywhere from 90 ms to 7.7 s. A probe of the
+harness (`--probe`) that records every second the latency of each stage next to what PostgreSQL was doing
+showed the cause: the harness empties Tandem's outbox before the scenario, which also empties its
+statistics, and until autovacuum analyzes the table again PostgreSQL claims pending rows with a bitmap scan.
+That plan never marks the index entries of delivered rows as dead, so every claim walks all of them and the
+relay falls further behind each second; autovacuum's first pass, at a moment set by its one minute cycle,
+switched the plan and ended it. An outbox in production has its statistics, so `E1` now analyzes the
+outbox early in its warm up, as Tandem's own benchmarks do.
+
+![The p99 of each second of E1, with the outbox left to autovacuum and with the outbox analyzed in the warm up, on a log scale](assets/benchmark/tail.svg)
 
 ## 6. CPU per event
 
@@ -177,7 +187,8 @@ Figures are milliseconds of CPU per thousand events.
 
 The time series of the whole run shows the same shape: a flat line per component through every drain, a
 dip while a topic is filled and a table is sized between variants. Its `E1` segment, at the end, is not
-quoted: that run used the first load driver of `E1`, which fell behind (§5).
+quoted: that run used a first load driver of `E1` that fell behind, since replaced (see
+[the archive](https://github.com/alirux/tandem-inbox/tree/main/docs/benchmark-results/2026-11-21-first-release)).
 
 ## 7. How to read a figure
 
