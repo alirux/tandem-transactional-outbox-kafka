@@ -1,0 +1,56 @@
+# tandem-inbox-benchmark
+
+The load and correctness harness of Tandem Inbox: the overhead of the inbox, the cost of discarding, the
+growth of the mark table against a processed messages table, crash and rebalance under load, and the whole
+chain with Tandem. Not published.
+
+- **Artifact**: none. It is a tool, outside the BOM and the libraries' publishing and javadoc conventions.
+- **Dependencies**: every `tandem-inbox-*` module as a project dependency; a released Tandem (the `tandem`
+  version of the catalog, from Maven Central, never `../tandem`) for the producer side of the end to end
+  scenarios; Spring Boot 4 for `I2`; HdrHistogram, HikariCP, Testcontainers and the OpenTelemetry SDK.
+  JDK 25 toolchain, for this module only.
+- **Design**: [HLD-benchmark](../../docs/HLD-benchmark.md), [LLD-benchmark](../../docs/LLD-benchmark.md).
+
+## What is inside
+
+| Type | Role |
+|---|---|
+| `LoadTestRunner` | The entry point: strict argument parsing (`RunConfig`), one `PASS` or `FAIL` line per scenario, exit code 1 when any failed. |
+| `BenchmarkEnvironment` | PostgreSQL (two databases, `orders` and `billing`) and Kafka in Docker, HikariCP pools, the schemas. |
+| `Drain`, `DrainMeter`, `Processors` | The drain driver of the overhead rows: a filled topic read as fast as possible, service time in an HdrHistogram. |
+| `Pacer`, `PacedWriters`, `ConsumerGroup` | The paced driver, an open model with the intended time as `t0`; consumers in a group that can be crashed. |
+| `Effect`, `Ledger` | The effect of every scenario and the correctness ledger (`bench_effect`, `bench_balance`). |
+| `ResultsWriter` | `results.csv`: `scenario,variant,metric,value,unit`. |
+| `scenario.*` | `I1` to `I7` (the inbox alone) and `E1` to `E4` (end to end), listed by `Catalogue`. |
+| `producer.*` | The only package that names Tandem's classes: the outbox write and the relay. A test checks that no other one does. |
+| `jdbc.BenchmarkStores` | Reaches the guarded form of the conditional write, in the package of `tandem-inbox-jdbc`. |
+
+## How it is used
+
+Docker is the only prerequisite. From the repository root:
+
+```bash
+./gradlew :tandem-inbox-benchmark:loadTest --args="--smoke I1,I3"
+./gradlew :tandem-inbox-benchmark:loadTest --args="--duration=10 --warmup=2 I1,I3"
+```
+
+Options: `[--smoke] [--duration=s] [--warmup=s] [--rate=events/s] [--aggregates=n] [--connections=n]
+[--out=dir] [IDS]`, with `IDS` a comma separated list of `I1` to `I7`, `E1` to `E4` (all by default).
+Unknown options are refused. The rows go to `build/benchmark/<timestamp>/results.csv` of this module, or
+to `--out`. `PASS` and `FAIL` judge correctness only (effects applied exactly once, the expected counts of
+duplicates and violations); throughput and latency are reported, never judged. A drain handles
+`duration` thousand records (at least 5 thousand; 3 thousand with `--smoke`).
+
+What each scenario measures, and the rules for publishing a number, are in the
+[LLD](../../docs/LLD-benchmark.md). A number from a laptop says so: overhead in percent against the
+baseline of the same run, and latency at a fixed rate, are what travel.
+
+## Tests
+
+The unit tests (arguments, the pacer, the CSV writer, the arithmetic of `I6`, the imports) run without
+Docker. The smoke test runs every scenario at the `--smoke` sizes against containers and asserts `passed`.
+
+```bash
+./gradlew :tandem-inbox-benchmark:test
+./gradlew :tandem-inbox-benchmark:integrationTest
+```
