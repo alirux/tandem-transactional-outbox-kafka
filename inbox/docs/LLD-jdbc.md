@@ -18,7 +18,8 @@ The other modules of increment 1: [LLD-core](LLD-core.md), [LLD-kafka](LLD-kafka
 | `JdbcMarkStore` | Public final class, implements `MarkStore` | The conditional write and the read of the mark on PostgreSQL (§3, §4). |
 | `JdbcTransactions` | Public final class, implements `TransactionContext` and `ConnectionSource` | Plain JDBC transactions bound to the thread (§5). |
 | `TransactionRolledBackException` | Public, extends `InboxException` | A unit of work of `JdbcTransactions` ended rolled back although it returned normally (§5). |
-| `PostgresStatements` | Package private | The SQL of §4, as constants. |
+| `PostgresStatements` | Package private | The SQL of §4 and §10, as constants. |
+| `JdbcMarkAdminStore` | Public final class, implements `MarkAdminStore` | The operations on PostgreSQL (§10), increment 3. |
 
 Logger `com.codingful.tandem.inbox.jdbc`, through `System.Logger`.
 
@@ -121,7 +122,7 @@ SELECT mark, recent_ids, last_partition, last_offset, updated_at FROM tandem_inb
 SELECT value FROM tandem_inbox_meta WHERE key = 'schema_version'
 ```
 
-The version this release needs: 1.
+The version this release needs: 1 with increment 1, 2 from increment 3 (§10.4).
 
 ## 5. `JdbcTransactions`
 
@@ -164,7 +165,7 @@ runs on 16 by default and on 14 and 18 through `-Ptandem.inbox.test.postgres.ima
 | Class | Covers |
 |---|---|
 | `JdbcMarkStoreContractIT` | `MarkStoreContract` ([LLD-test §3](LLD-test.md#3-markstorecontract)) on `JdbcMarkStore` and `JdbcTransactions`. |
-| `ConditionalWriteConcurrencyIT` | The interleavings of [HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark), now through `JdbcMarkStore` on two connections, each driven by a `ConnectionSource` fixed to one connection. The duplicate is reported from the row it locked. The update followed by an insert, kept as the counterexample, and the skip and reset of increment 3 keep their own SQL in the test class until `InboxAdmin` exists. |
+| `ConditionalWriteConcurrencyIT` | The interleavings of [HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark), now through `JdbcMarkStore` on two connections, each driven by a `ConnectionSource` fixed to one connection. The duplicate is reported from the row it locked. The update followed by an insert, kept as the counterexample, keeps its own SQL in the test class; the skip and the reset go through `JdbcMarkAdminStore` (§10). |
 | `ConditionalWriteLoadIT` | Many clients on few aggregates, on both forms (§4.1, §4.2) through the package private constructor: no effect twice, effects in id order, each mark the highest id applied, each window the last ids applied. |
 | `JdbcTransactionsIT` | Each step of §5: commit, rollback on an exception, rollback only, a commit that fails (a deferred constraint), the callbacks with `true` and `false`, no nesting, nothing bound after the unit of work. |
 | `SchemaIT` | The baseline applies to an empty database; the store refuses a database without the tables and one whose version is below the one it needs. |
@@ -223,6 +224,107 @@ consumer.commitSync();
 The guide's getting started chapter completes it: a failed record seeks its partition back to itself
 and the offsets of the records before it are committed, so it is retried in place.
 
+
 ## 9. Open questions
 
 - None of its own beyond [HLD-data-model §5](HLD-data-model.md#5-open-questions).
+
+## 10. Operations (increment 3)
+
+`JdbcMarkAdminStore` implements `MarkAdminStore` ([LLD-core §12.3](LLD-core.md#123-markadminstore-spi))
+on PostgreSQL, through a `ConnectionSource` as `JdbcMarkStore` does:
+
+```java
+MarkAdminStore adminStore = new JdbcMarkAdminStore(connectionSource);
+InboxAdmin admin = MarkAdmin.builder(adminStore, transactions).build();
+```
+
+- Same rules as §3: the caller's connection, never a commit, every `SQLException` a
+  `MarkStoreException`, the schema checked on first use (the check is shared by both stores).
+- Thread safe; one instance serves every consumer name of its database.
+
+### 10.1 Skip
+
+1. The read of §4.3 with `FOR UPDATE`: the mark before, locked when the row exists.
+2. One upsert, which also covers an aggregate with no mark yet:
+
+```sql
+INSERT INTO tandem_inbox_mark AS m
+  (consumer, source, stream, aggregate_id, mark, recent_ids, last_partition, last_offset, updated_at)
+VALUES (?, ?, ?, ?, ?, ARRAY[?]::bigint[], NULL, NULL, now())
+ON CONFLICT (consumer, source, stream, aggregate_id) DO UPDATE
+   SET mark = GREATEST(m.mark, excluded.mark),
+       recent_ids = CASE WHEN excluded.mark = ANY(m.recent_ids) THEN m.recent_ids
+                         ELSE (excluded.recent_ids || m.recent_ids)[1:?] END,
+       updated_at = now()
+RETURNING mark, recent_ids, last_partition, last_offset, updated_at
+```
+
+3. The record of §10.3, kind `SKIP`, with the marks before (`NULL` when there was none) and after.
+
+### 10.2 Reset and delete
+
+The reset is one update, its `WHERE` built from the selector's shape (three constants: aggregate,
+stream, source):
+
+```sql
+UPDATE tandem_inbox_mark
+   SET mark = ?,
+       recent_ids = ARRAY(SELECT x FROM unnest(recent_ids) WITH ORDINALITY u(x, o) WHERE x <= ? ORDER BY o),
+       last_partition = NULL, last_offset = NULL, updated_at = now()
+ WHERE consumer = ? AND source = ? [AND stream = ? [AND aggregate_id = ?]] AND mark > ?
+```
+
+- For one aggregate, the read of §4.3 with `FOR UPDATE` comes first, for the mark before.
+- The dry run is `SELECT count(*)` with the same `WHERE`.
+- The delete is `DELETE FROM tandem_inbox_mark WHERE consumer = ?`; its dry run counts the same rows.
+- Each records its operation (§10.3): kind `RESET` with `fromId`, the new mark and the count, and the
+  mark before for one aggregate; kind `DELETE` with the count.
+
+### 10.3 The operation record
+
+```sql
+INSERT INTO tandem_inbox_operation
+  (kind, consumer, source, stream, aggregate_id, event_id, mark_before, mark_after, marks_changed, operator, reason)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+```
+
+### 10.4 Schema version 2
+
+A new changeset file, `v2-operation.sql`, included after the baseline; `v1-baseline.sql` is not
+touched. It creates the table of [HLD-data-model §3](HLD-data-model.md#3-tandem_inbox_operation) and
+raises `schema_version` to `2`:
+
+```sql
+CREATE TABLE tandem_inbox_operation (
+    id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    kind          VARCHAR(16)  NOT NULL,   -- SKIP, RESET, DELETE
+    consumer      VARCHAR(255) NOT NULL,
+    source        VARCHAR(255),            -- NULL for DELETE
+    stream        VARCHAR(255),            -- NULL when the selector names none
+    aggregate_id  VARCHAR(255),            -- NULL for a bulk operation
+    event_id      BIGINT,                  -- SKIP: the skipped id; RESET: the first id to apply again
+    mark_before   BIGINT,                  -- one aggregate only; NULL when it had no mark
+    mark_after    BIGINT,                  -- SKIP, RESET: the mark after
+    marks_changed BIGINT       NOT NULL,
+    operator      VARCHAR(255) NOT NULL,
+    reason        TEXT         NOT NULL,
+    performed_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+UPDATE tandem_inbox_meta SET value = '2', updated_at = now() WHERE key = 'schema_version';
+```
+
+- No index beyond the primary key and no retention: the table grows by one row per operation
+  ([HLD-data-model §5](HLD-data-model.md#5-open-questions)).
+- Both stores need version 2 from this release: one number, checked at startup on Spring, so an
+  application that upgrades without the migration fails when it starts, not when an operator needs the
+  operations during an incident.
+
+### 10.5 Tests
+
+| Class | Covers |
+|---|---|
+| `JdbcMarkAdminStoreContractIT` | `MarkAdminStoreContract` ([LLD-test §9](LLD-test.md#9-markadminstorecontract)) on `JdbcMarkAdminStore` and `JdbcTransactions`. |
+| `OperationRecordIT` | The row of §10.3 for each kind and selector, written in the operation's transaction and gone with its rollback. |
+| `ConditionalWriteConcurrencyIT` | The skip and the reset through the store; a skip that waits for an advance holding the row lock, then applies to the row that advance left. |
+| `SchemaIT` | The baseline at version 2; a database at version 1 refused by both stores. |

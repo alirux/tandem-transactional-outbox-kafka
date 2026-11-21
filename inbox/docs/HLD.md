@@ -236,7 +236,8 @@ Defined by `tandem-inbox-core`, in its `port` package. Each states its kind in i
 | `TransactionContext` | SPI | `tandem-inbox-jdbc` (plain JDBC), `tandem-inbox-spring`, later Quarkus | What the library needs to know of the caller's transaction. |
 | `InboxMetrics` | SPI, no-op default | `tandem-inbox-micrometer`, `RecordingMetrics` | [HLD-observability §1](HLD-observability.md#1-metrics). |
 | `InboxSpanRecorder` | SPI, no-op default | `tandem-inbox-tracing-otel`, `tandem-inbox-spring` | [HLD-observability §3](HLD-observability.md#3-traces). |
-| `InboxAdmin` | Provided | `tandem-inbox-jdbc` | The operations of [HLD-recovery §2](HLD-recovery.md#2-operations) (increment 3). |
+| `InboxAdmin` | Provided | core (`MarkAdmin`) | The operations of [HLD-recovery §2](HLD-recovery.md#2-operations) (increment 3). |
+| `MarkAdminStore` | SPI | `tandem-inbox-jdbc`, `InMemoryMarkStore` | The store side of the operations, in the caller's transaction (increment 3). |
 
 ```java
 public interface MarkStore {
@@ -262,8 +263,8 @@ public interface TransactionContext {
   transaction is its own business: `tandem-inbox-jdbc` asks a `ConnectionSource` (its own SPI) for the
   connection of the current transaction.
 - `find` serves the detection of unrecorded skips
-  ([HLD-observability §1.1](HLD-observability.md#11-unrecorded-skips)) and `InboxAdmin`. The store
-  side of the other operations is designed with increment 3, as an interface of its own.
+  ([HLD-observability §1.1](HLD-observability.md#11-unrecorded-skips)). The store side of the
+  operations is an interface of its own, `MarkAdminStore` ([LLD-core §12](LLD-core.md#12-operations-increment-3)).
 - `TransactionContext` holds three questions and no more: is a transaction active, mark it rollback
   only, tell me how it ended. `applied` and `handle.latency` are recorded on commit, not when the
   handler returns. ([Why](background.md#195-why-the-library-watches-the-end-of-the-transaction))

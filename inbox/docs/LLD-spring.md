@@ -6,7 +6,7 @@
 **Depends on:** `tandem-inbox-spring`: `tandem-inbox-core`, `tandem-inbox-jdbc` (api), Spring
 `compileOnly`. `tandem-inbox-spring-kafka`: `tandem-inbox-spring`, `tandem-inbox-kafka` (api),
 `spring-kafka` `compileOnly`.  
-**Increment:** 2 ([HLD §6](HLD.md#6-increments))  
+**Increment:** 2 ([HLD §6](HLD.md#6-increments)); the operations and `InboxSkipRecoverer` with increment 3 (§8)  
 **Implements:** [HLD-spring](HLD-spring.md), [HLD-observability §1.1](HLD-observability.md#11-unrecorded-skips)
 
 Decisions only; the reasoning is in [background.md §22](background.md#22-the-low-level-design-of-increment-2).
@@ -302,3 +302,73 @@ Unit tests run on the three lines of §1; `@Tag("integration")` tests on the bas
 
 - Batch listeners ([HLD-spring §5](HLD-spring.md#5-open-questions)) stay refused.
 - JPA is supported by §2.1 but tested only with JDBC: a JPA test joins when an example needs it.
+
+## 8. Operations (increment 3)
+
+### 8.1 The `InboxAdmin` bean
+
+`TandemInboxAutoConfiguration` adds, each `@ConditionalOnMissingBean`:
+
+| Bean | Built from |
+|---|---|
+| `MarkAdminStore` | `new JdbcMarkAdminStore(springTransactions)`. |
+| `InboxAdmin` | `MarkAdmin` on it and `SpringTransactions`, the window of `tandem.inbox.window`, the metrics of `Inboxes`. |
+
+Its methods run in the caller's Spring transaction, as `Inbox.apply` does: an application's endpoint
+calls it from a `@Transactional` method or a `TransactionTemplate`. The startup check of §2.8 reads the
+schema version through `JdbcMarkStore.checkSchema()`, so a database below version 2 stops the context.
+
+### 8.2 `InboxSkipRecoverer`
+
+In `tandem-inbox-spring-kafka`: a Spring Kafka `ConsumerRecordRecoverer` that performs the recorded skip
+of [HLD-recovery §2](HLD-recovery.md#2-operations) when the error handler gives up on a record
+([HLD-spring §3](HLD-spring.md#3-errors)).
+
+```java
+ConsumerRecordRecoverer recoverer = InboxSkipRecoverer.builder(inboxAdmin, transactionOperations)
+        .reader(envelopeReader)                 // default: new CloudEventsReader()
+        .consumer("billing")                    // default: the group of the listener thread
+        .stream("orders")                       // default: the record's topic, or its origin topic
+        .operator("billing-error-handler")      // default: "InboxSkipRecoverer"
+        .delegate(deadLetterPublishingRecoverer) // optional, runs before the skip
+        .build();
+new DefaultErrorHandler(recoverer, backOff);
+```
+
+For each record the error handler gives up on, on the listener thread:
+
+1. The delegate, when there is one. It fails: the exception propagates, nothing is skipped, and the
+   error handler retries the record.
+2. The event, read with `SpringKafkaDelivery.of(record, stream)` and the reader. An unreadable record
+   (`EnvelopeException`) has no mark to raise: it is logged at `WARN` with its topic, partition and
+   offset, and passed over.
+3. The consumer: the configured one, else `KafkaUtils.getConsumerGroupId()`; none is an
+   `IllegalStateException`.
+4. `admin.skip(consumer, event.key(), event.id(), audit)` in a new transaction of
+   `transactionOperations`, the audit's reason `skipped after failed attempts: <exception class>`, the
+   class of the cause the listener threw, never a message.
+
+- The delegate runs first: a dead letter record published and then a skip that fails gives a second
+  dead letter record at the retry, never a skip without its dead letter record.
+- After the skip the record's mark is at or above its id, so the next record of its partition finds the
+  skip recorded and reports nothing ([LLD-core §12.5](LLD-core.md#125-how-the-operations-keep-the-diagnosis-right)).
+- A listener whose `@TransactionalInbox` sets a `stream` needs a recoverer built with the same stream:
+  the recoverer does not see the annotation.
+
+### 8.3 The property
+
+| Property | Type | Default | Meaning |
+|---|---|---|---|
+| `tandem.inbox.retry.skip-after-attempts` | Integer | none | When set, the default error handler of §3.3 stops after that many attempts in all and performs the recorded skip with an `InboxSkipRecoverer` on the `InboxAdmin` bean, a `TransactionTemplate` on the application's transaction manager, the `EnvelopeReader` bean and the defaults of §8.2. Unset: retried without limit. At least 1. |
+
+An application that wants the dead letter topic as well builds its own error handler with the
+recoverer and a delegate; its own handler is never replaced.
+
+### 8.4 Tests
+
+| Module | Class | Covers |
+|---|---|---|
+| spring | `TandemInboxAutoConfigurationTest` | The two beans of §8.1, each replaceable. |
+| spring-kafka | `InboxSkipRecovererTest` | Each step of §8.2 on `InMemoryMarkStore`: the skip recorded under the group of the thread or the configured consumer, the stream given or the origin topic's, the delegate first and a failing delegate leaving no skip, an unreadable record passed over, no consumer refused. |
+| spring-kafka | `TandemInboxKafkaAutoConfigurationTest` | The handler with the recoverer and the attempts of §8.3, and without it when unset. |
+| spring-kafka | `SpringKafkaEndToEndIT` | A poison record with `skip-after-attempts`: skipped and recorded after the attempts, no unrecorded skip, the later records of its partition applied. |

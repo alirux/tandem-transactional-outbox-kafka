@@ -1222,3 +1222,53 @@ command and the self check of HLD-examples §4. The crash of step 3 is reproduce
 offsets back while the billing context is stopped: it leaves the broker and the database in the state a
 crash between the commit and the offset commit leaves, without a hook in the listener that a reader
 would mistake for something to copy.
+
+## 23. The low-level design of increment 3
+
+The reasons behind the choices of the operations ([LLD-core §12](LLD-core.md#12-operations-increment-3),
+[LLD-jdbc §10](LLD-jdbc.md#10-operations-increment-3), [LLD-spring §8](LLD-spring.md#8-operations-increment-3)).
+
+### 23.1 Why the operations live in core over a store SPI
+
+The operations have a part that does not depend on the store (validating a selector, turning `fromId`
+into a mark, logging with operator and reason, counting a skip) and a part that does (the writes and the
+record). Putting the first in core keeps it in one place for every store to come, as `apply` does with
+the diagnosis, and lets the in memory store run the same operations in a unit test that the JDBC store
+runs on PostgreSQL. The contract kit then states the store side once.
+
+### 23.2 Why in the caller's transaction
+
+An operation that opened its own transaction would need a way to open one, which the core does not have
+before increment 6, and would differ from `apply` for no gain. In the caller's transaction an operator's
+endpoint can also check something of its own before skipping, and commit both together. The
+`InboxSkipRecoverer` is the one caller that has no transaction, and it opens one with Spring's
+`TransactionOperations`.
+
+### 23.3 Why `fromId` and not the new mark
+
+What an operator knows after a handler bug, or after a regression of the producer's ids, is the first
+event to apply again, not a mark. Ids have gaps, so the mark just below it is `fromId - 1` whatever the
+gaps are, and asking for `fromId` spares the operator an off by one that would either skip the event or
+apply the one before it again.
+
+### 23.4 Why the window may be empty
+
+A reset below every id of the window leaves nothing true to keep there. The other options were a fake id
+(the new mark, which was never applied, and which would make an event with that id a republish) or
+deleting the row (which would apply again every redelivery below `fromId`). An empty window is honest: an
+event below the reset mark at a new offset is reported as an ordering violation, which it is.
+
+### 23.5 Why schema version 2 is needed by both stores
+
+An application that upgrades the library without the migration could keep consuming on version 1,
+since `apply` does not touch the new table. It would then find out during an incident, when an operator
+skips a poison event and the operation fails. One version for the whole release makes the startup check
+of the Spring tier, and the first use in the plain tier, fail at once.
+
+### 23.6 Why the recoverer runs the dead letter delegate first
+
+The two writes are in two systems, so one of them can fail after the other succeeded. If the skip
+committed and the dead letter publish then failed, the error handler would retry the record, the inbox
+would see a duplicate, the listener would return normally and the dead letter record would never be
+written. In the other order a failed skip only means the record is retried, fails again, and is
+published to the dead letter topic a second time: at least once, as the dead letter topic already is.
