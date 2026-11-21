@@ -3,7 +3,8 @@
 **Version:** 0.1 (draft)  
 **Module:** `tandem-inbox-core` · package `com.codingful.tandem.inbox.core`  
 **Depends on:** nothing but `java.base` ([HLD §5](HLD.md#5-modules-and-ports))  
-**Increment:** 1 ([HLD §6](HLD.md#6-increments)); the operations with increment 3 (§12)  
+**Increment:** 1 ([HLD §6](HLD.md#6-increments)); the operations with increment 3 (§12); the span
+recorder and the stuck gauge with increment 4 ([LLD-observability §2](LLD-observability.md#2-tandem-inbox-core))  
 **Implements:** [HLD §2 to §5](HLD.md#2-event-identity), [HLD-modes §1](HLD-modes.md#1-inline-default),
 [HLD-observability §1.1, §2](HLD-observability.md#11-unrecorded-skips),
 [HLD-recovery §2, §3](HLD-recovery.md#2-operations)

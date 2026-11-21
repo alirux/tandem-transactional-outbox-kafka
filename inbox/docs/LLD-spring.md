@@ -6,7 +6,8 @@
 **Depends on:** `tandem-inbox-spring`: `tandem-inbox-core`, `tandem-inbox-jdbc` (api), Spring
 `compileOnly`. `tandem-inbox-spring-kafka`: `tandem-inbox-spring`, `tandem-inbox-kafka` (api),
 `spring-kafka` `compileOnly`.  
-**Increment:** 2 ([HLD §6](HLD.md#6-increments)); the operations and `InboxSkipRecoverer` with increment 3 (§8)  
+**Increment:** 2 ([HLD §6](HLD.md#6-increments)); the operations and `InboxSkipRecoverer` with increment 3 (§8);
+metrics, observation and MDC with increment 4 ([LLD-observability §6](LLD-observability.md#6-spring))  
 **Implements:** [HLD-spring](HLD-spring.md), [HLD-observability §1.1](HLD-observability.md#11-unrecorded-skips)
 
 Decisions only; the reasoning is in [background.md §22](background.md#22-the-low-level-design-of-increment-2).

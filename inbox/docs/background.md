@@ -1272,3 +1272,35 @@ committed and the dead letter publish then failed, the error handler would retry
 would see a duplicate, the listener would return normally and the dead letter record would never be
 written. In the other order a failed skip only means the record is retried, fails again, and is
 published to the dead letter topic a second time: at least once, as the dead letter topic already is.
+
+## 24. The low-level design of increment 4
+
+The reasons behind the choices of [LLD-observability](LLD-observability.md).
+
+### 24.1 Why the MDC is a span recorder
+
+The MDC must be set around the handler, and the handler is run by the core, on every tier: the plain
+loop, both Spring tiers, the library's own loop to come. A transport module that set it around its own
+call would miss the plain tier on Spring, where the application calls `apply` itself. The core already
+needs a scope around the handler for the span; one SPI with a composite lets the transport contribute
+the MDC through the same hook, and keeps SLF4J out of the core.
+
+### 24.2 Why no span without a trace context
+
+A consumer span with no parent starts a trace of its own, holding one span and nothing of the business
+operation that produced the event. Tandem's relay refuses the same orphan for the same reason. When the
+producer propagates its context, as Tandem does, every event has a parent; when it does not, the
+application's own Kafka instrumentation is the place to start a trace.
+
+### 24.3 Why the observation, not a second span, on Spring
+
+Spring Kafka opens a span per record when its observation is on. A second span from the inbox, child of
+it, would carry the same record twice and make every trace one level deeper. Adding the outcome and the
+ids to the observation that exists gives the same information on the span an operator already looks at,
+and costs nothing when the observation is off.
+
+### 24.4 Why the stuck gauge is per partition
+
+A partition stops on one record, whatever its source; the alert an operator needs is "this partition has
+not moved for N minutes". A source tag would change with each stuck record and leave stale series behind;
+the partition and the stream identify what is stuck, and the log of the failed attempts names the record.
