@@ -301,7 +301,8 @@ The detailed design covers the increments up to the first release (1 to 5). Each
 something usable on its own, tested against events produced by a real Tandem release. Following
 Tandem's convention, each starts with its LLD, one file per module, which later increments extend:
 [LLD-core](LLD-core.md), [LLD-jdbc](LLD-jdbc.md), [LLD-kafka](LLD-kafka.md), [LLD-test](LLD-test.md),
-[LLD-spring](LLD-spring.md), [LLD-observability](LLD-observability.md).
+[LLD-spring](LLD-spring.md), [LLD-observability](LLD-observability.md), [LLD-benchmark](LLD-benchmark.md),
+[LLD-release](LLD-release.md).
 ([Why](background.md#18-why-the-design-stops-at-the-first-release))
 
 **Done means**, for every increment: its LLD, its tests, the Javadoc of its public types, its chapter
