@@ -345,10 +345,10 @@ its topic file is marked as direction until then.
 Blocking increment 1: none at this level. The contract of §4 and the ports of §5 are designed; their
 signatures are settled in the LLD of increment 1, before any other topic is extended.
 
-To confirm with the first measurements:
+To confirm with measurements on a reference host (the first release's, on a laptop, settled the plain
+form of the conditional write and measured a mark at about 240 bytes with its index,
+[HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)):
 
-- The plain or the guarded form of the conditional write: the cost of a duplicate against the cost
-  of a new event ([HLD-data-model §5](HLD-data-model.md#5-open-questions)).
 - The default of N (8): the row size it costs, against the republishes it must cover.
 - The growth of the marks with short lived aggregates, and whether they need a retention
   ([HLD-data-model §5](HLD-data-model.md#5-open-questions), [HLD-benchmark §2](HLD-benchmark.md#2-the-inbox-alone)).

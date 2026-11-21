@@ -57,7 +57,8 @@ MarkStore store = new JdbcMarkStore(connectionSource);
 - Thread safe; one instance serves every consumer name on its database.
 - **The guarded form** of [HLD-data-model §5](HLD-data-model.md#5-open-questions) exists only behind a
   package private constructor, for the tests and, later, the benchmark that chooses between the two.
-  The public constructor always builds the plain form, the current decision.
+  The public constructor always builds the plain form, confirmed by the benchmark of the first release
+  ([LLD-benchmark](LLD-benchmark.md), `I3`).
 
 ## 4. SQL
 

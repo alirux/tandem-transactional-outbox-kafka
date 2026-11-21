@@ -6,92 +6,119 @@ messages, and how long an event takes from the producer's commit to the consumer
 !!! question "The question this page answers"
     **How much does the high-water mark cost me in throughput and latency, and how does its state grow?**
 
-!!! warning "The figures are not here yet"
-    This page is the structure of the results. The figures arrive with the first run on the reference
-    host, archived in `docs/benchmark-results/` of the repository; each one will link to its archive.
-    Until then, read the scenarios below as what will be measured, not as a claim.
-
 The harness is `tools/tandem-inbox-benchmark` (not published): real PostgreSQL and Kafka containers, the
-production configuration of every client, the warm up excluded, latencies recorded in a histogram without
-coordinated omission. The scenarios and their rules are in the design
-([HLD-benchmark](https://github.com/alirux/tandem-inbox/blob/main/docs/HLD-benchmark.md)).
+warm up excluded, latencies recorded in a histogram without coordinated omission, every effect counted
+at the end. Every figure on this page comes from the archive of
+[the first release's runs](https://github.com/alirux/tandem-inbox/tree/main/docs/benchmark-results/2026-11-21-first-release),
+which holds the logs, the raw CSV and the command.
 
 ## 1. The host
 
-The host the figures were measured on: its CPU, memory and disk, the versions of PostgreSQL, Kafka and
-the JDK, the size of the events, the number of partitions, the number of connections, and the date and
-commit of the run. Read every figure as belonging to that host, and as a floor on a larger one.
+!!! warning "A laptop, not a reference host"
+    These runs were made on the maintainer's laptop. Throughput in events per second is a property of
+    that machine. What travels to your hardware is the overhead **against the baseline of the same
+    run**, and the sizes.
 
 | What | Value |
 |---|---|
-| Host | To be filled with the first archived run |
-| PostgreSQL, Kafka, JDK | To be filled |
-| Events, partitions, connections | To be filled |
-| Run (date, commit) | To be filled |
+| Host | Intel Core i7-8850H (6 cores), 16 GB, macOS; Docker Desktop VM with 12 CPUs and 8 GB |
+| PostgreSQL, Kafka, JDK | `postgres:16-alpine` untuned, `apache/kafka:3.9.1` single broker, OpenJDK 25 |
+| Events, partitions, connections | 128 byte JSON, 16 partitions, 16 connections, 4 consumer threads |
+| Run | 2026-11-21, commit `72dc101`, Tandem Inbox `1.0.0-rc.1` candidate, Tandem `1.0.0-rc.3` |
 
 ## 2. The overhead
 
-The same handler, with no deduplication and with the inbox, on the same load: what the conditional write
-on the mark adds to throughput and to the latency of one event (`tandem.inbox.handle.latency`, p50 and
-p99). Measured for the plain tier, and for the Spring Kafka annotation tier against it, to show the cost
-of the proxy and of the per record lookup.
+The handler of every scenario does two statements: it adds an amount to a balance and writes a row to a
+ledger. The baseline runs it in a transaction with no deduplication; the inbox adds the conditional write
+on the mark to the same transaction. A topic of 60 thousand records is drained as fast as the consumer
+can; the time is that of one record, from the start of its transaction to its commit.
 
 | Scenario | Throughput | p50 | p99 |
 |---|---|---|---|
-| No deduplication (baseline) | To be filled | To be filled | To be filled |
-| Inbox, plain tier | To be filled | To be filled | To be filled |
-| Inbox, Spring Kafka annotation tier | To be filled | To be filled | To be filled |
+| No deduplication (baseline) | 1913 to 2333 /s | 1.60 to 1.92 ms | 2.27 to 3.44 ms |
+| Inbox, plain tier | 1408 to 1580 /s | 2.39 to 2.70 ms | 3.29 to 3.78 ms |
+| Inbox with Micrometer, MDC and OpenTelemetry | 1372 to 1558 /s | 2.42 to 2.79 ms | 3.32 to 4.27 ms |
+| Spring Kafka, plain tier (`@Transactional`) | 1562 /s | 2.46 ms | 3.36 ms |
+| Spring Kafka, annotation tier (`@TransactionalInbox`) | 1545 /s | 2.51 ms | 3.43 ms |
+
+Ranges are three runs; the Spring rows are one.
+
+- **The inbox costs one round trip to PostgreSQL per event**: 0.65 to 0.79 ms at p50 here, 25% to 32% of
+  the throughput of a handler that does two statements and nothing else. The heavier your handler, the
+  smaller that share: a handler that takes 10 ms pays under 8%.
+- **The adapters cost almost nothing**: 0 to 2 points of throughput on top.
+- **The annotation costs what the explicit call costs**: 1% of throughput between the two Spring tiers.
 
 ## 3. Duplicates
 
-What a discarded event costs, at 0%, 10% and 100% duplicates (a full re read of the topic), and that a
-re read raises no `tandem.inbox.order_violation.count`. Run with the two forms of the conditional write,
-the plain one and the guarded one, to choose between them: the form chosen, and why, goes here.
+A duplicate runs the conditional write and a read of the mark, and skips the handler. Drains with 0%,
+10% and 100% duplicates, then, for 100%, a second consumer group reading the whole topic again.
 
-| Duplicates | Throughput | p50 | p99 | Form |
-|---|---|---|---|---|
-| 0% | To be filled | To be filled | To be filled | To be filled |
-| 10% | To be filled | To be filled | To be filled | To be filled |
-| 100% | To be filled | To be filled | To be filled | To be filled |
+| Duplicates | Throughput, plain form | Throughput, guarded form |
+|---|---|---|
+| 0% | 1508 to 1608 /s | 1314 to 1511 /s |
+| 10% | 1406 to 1644 /s | 1306 to 1557 /s |
+| 100%, a full re read | 2051 to 2090 /s | 2080 to 2115 /s |
+
+- **A duplicate is cheaper than a new event**: a full re read runs about 30% faster than a read of new events,
+  and raises no `tandem.inbox.order_violation.count` (0 in every run).
+- **The form**: the guarded form of the conditional write reads the mark before writing it, so that a
+  duplicate takes no lock. It gains at most 2% on a full re read and loses up to 13% on new events. Tandem
+  Inbox keeps the **plain form**.
 
 ## 4. The growth of the marks
 
-The price of the design is one row per aggregate ever seen, never removed ([the idea](index.md)). Two
-measurements show what that costs:
+The price of the design is one row per aggregate ever seen, never removed ([the idea](index.md)).
 
-- **By aggregate count**, from ten thousand to ten million: the size of the mark table and of its index,
-  and their effect on the latency of the write.
-- **Against a table of processed messages**, the classic inbox, on the same load: the size of each over
-  time, the cost of cleaning the processed table, and, for short lived aggregates (an order with four
-  events) over weeks of traffic, when the marks overtake a processed table that keeps seven days.
+**By aggregate count.** The mark table pre-filled, then a drain over it:
 
-| Aggregates | Mark table | Index | p99 of the write |
-|---|---|---|---|
-| 10 thousand | To be filled | To be filled | To be filled |
-| 1 million | To be filled | To be filled | To be filled |
-| 10 million | To be filled | To be filled | To be filled |
+| Marks | Table | Index | Throughput | p99 of the write |
+|---|---|---|---|---|
+| 10 thousand | 1.2 MiB | 0.8 MiB | 1560 /s | 3.35 ms |
+| 100 thousand | 15 MiB | 10 MiB | 1613 /s | 3.29 ms |
+| 1 million | 134 MiB | 99 MiB | 1558 /s | 3.44 ms |
+| 10 million | 1.26 GiB | 0.97 GiB | 1594 /s | 4.15 ms |
 
-The conclusion this section will state is the rule of thumb of [the introduction](index.md): the marks
-suit aggregates that receive many events, and with many short lived aggregates they can outgrow a table
-of processed messages that has a retention window.
+A mark takes about 240 bytes with its index. Ten million aggregates do not slow the write; its p99 grows
+by under a millisecond.
+
+**Against a table of processed messages**, the classic inbox (one row per event, `ON CONFLICT DO
+NOTHING`, cleaned after 7 days): on the same records the two run at about the same throughput (1267 to 1640
+against 1648 to 1668 per second; the lowest run of the marks had a single slow stretch, p99 21 ms), and deleting 60 thousand expired rows takes under a tenth of a second.
+Their sizes differ in how they grow. With short lived aggregates, orders of four events, 20 thousand new
+orders a day:
+
+| Week | Marks | Processed table (7 days kept) |
+|---|---|---|
+| 1 | 33 MiB | 61 MiB |
+| 2 | 67 MiB | 132 MiB |
+| 4 | 136 MiB | 179 MiB |
+| 6 | 205 MiB | 182 MiB |
+| 8 | 274 MiB | 169 MiB |
+
+The processed table stops growing once its retention is full; the marks grow by one row per order, for
+ever. **Here the marks overtake it in the sixth week.** With aggregates that receive many events over a
+long life (a customer, an account), the marks stay far smaller: one row however many events. That is the
+rule of thumb of [the introduction](index.md).
 
 ## 5. End to end latency
 
-With Tandem on the producer side: the time from the producer's commit to the consumer's commit, p50 and
-p99, at a steady load, and the throughput of the whole chain. Alongside it, the result of the failure
-scenarios (a relay failover, a consumer crash, a broker restart), counted at the end: every effect
-applied exactly once.
+With Tandem on the producer side (`lockedWrite()`, its relay polling every 50 ms) and the inbox on the
+consumer, all in one process so that one clock measures both ends:
 
-| Scenario | p50 | p99 | Effects applied exactly once |
-|---|---|---|---|
-| Steady load | To be filled | To be filled | To be filled |
-| Consumer crash and rebalance under load | not applicable | not applicable | To be filled |
+| Scenario | Result |
+|---|---|
+| Steady load, 500 events per second | p50 54 ms, p99 104 ms, p99.9 137 ms, from the intended time of the producer's write to the consumer's commit. Most of it is the relay's poll interval: the inbox's own share is the 2.5 ms of §2. |
+| A relay failover, a consumer crash after its commit, a broker paused 10 s | 35 thousand events, 35 thousand effects, 11 duplicates discarded. |
+| Two consumers in one group, crashed nine times under load | 30 thousand events, 30 thousand effects, 8 duplicates discarded. |
+| 20 reorders injected on purpose (a producer without `lockedWrite()`) | `tandem.inbox.order_violation.count` = 20: every reorder seen, none hidden. |
+| Tracing on | One trace per event, from the producer's write to the consumer's span: [the example trace](https://github.com/alirux/tandem-inbox/blob/main/docs/benchmark-results/2026-11-21-first-release/run1/trace-example.json). |
 
 ## 6. How to read a figure
 
 - Compare scenarios within one run, never across hosts.
-- The overhead depends on your handler: a handler that takes ten times longer than the mark makes the
-  mark's cost small, and a trivial one makes it the bulk. Measure with your own handler with
+- The overhead depends on your handler: what the inbox adds is one statement in a transaction you
+  already have. Measure with your own handler with
   [the harness](https://github.com/alirux/tandem-inbox/tree/main/tools/tandem-inbox-benchmark) when it matters.
 - Consumer lag and `tandem.inbox.stuck.age_seconds` ([Observability](observability.md#1-the-metrics))
   tell you in production whether the consumer keeps up.

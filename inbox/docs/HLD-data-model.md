@@ -45,6 +45,9 @@ The library writes only these tables (and, once the embedded shape exists, the a
   `INSERT ... ON CONFLICT (consumer, source, stream, aggregate_id) DO UPDATE SET ... WHERE tandem_inbox_mark.mark < excluded.mark`.
   It locks the conflicting row even when the `WHERE` is false. When it changes no row, the store reads
   that row, already locked, to report it. A duplicate therefore writes no data but takes a row lock.
+- This plain form stays. A guarded form, reading the mark first so that a duplicate takes no lock, gained
+  at most 2% on a full re read and lost up to 13% on new events in the benchmark of the first release
+  ([results](benchmark-results/2026-11-21-first-release/README.md)).
 - Not an `UPDATE` followed by an `INSERT`: an `UPDATE` that matches no row locks nothing, and the
   insert of an aggregate's first event can conflict with a concurrent insert of a lower id, which must
   not be read as a duplicate.
@@ -82,13 +85,9 @@ for a skip, the reason, the operator, the time. It is written in the transaction
 - Where the last N ids live on dialects without arrays (a JSON column on MySQL).
 - Whether `source` needs more than 255 characters (`ce_source` is a URI reference).
 - Retention of `tandem_inbox_operation`, or none.
-- A guarded form of the conditional write, which reads the mark first in the same statement and
-  skips the upsert when the mark is already at or above the id: a duplicate then takes no lock and
-  writes no WAL, at the price of a slower new event. To decide with the benchmark
-  ([HLD-benchmark §2](HLD-benchmark.md#2-the-inbox-alone)).
-  ([Why](background.md#81-why-it-is-easier-than-on-the-producer-side))
 - Retention of the marks. With short lived aggregates the mark table outgrows a processed messages
-  table with a retention window after a few weeks
+  table with a retention window after a few weeks (in the sixth week for orders of four events and a
+  seven day retention, [benchmark of the first release](benchmark-results/2026-11-21-first-release/README.md))
   ([HLD-benchmark §2](HLD-benchmark.md#2-the-inbox-alone)). The candidate: prune the marks idle for
   longer than both the topic's retention and the producer's outbox retention, accepting the
   compromise other libraries accept: a redelivery older than that would be applied again.
