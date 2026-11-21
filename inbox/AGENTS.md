@@ -20,8 +20,20 @@ mark on `ce_id`. Design: [docs/HLD.md](docs/HLD.md).
 ## Build
 
 - Gradle Kotlin DSL, Java 17 toolchain, JUnit + AssertJ, Testcontainers for integration tests.
-- Modules live under `libs/` (published) and `examples/` (not published) with flat project paths; root
-  package `com.codingful.tandem.inbox.<module>`.
+- Modules live under `libs/` (published), `examples/` and `tools/` (not published) with flat project
+  paths; root package `com.codingful.tandem.inbox.<module>`.
+- Publishing uses `com.vanniktech.maven.publish` (docs/LLD-release.md §2): never `withSourcesJar` or
+  `withJavadocJar` on a published module. The version comes from the tag (`VERSION`).
+- Compatibility gates live in `buildSrc` (`checkCompatibility`, part of `check`). `tandemInboxBaseline` in
+  `gradle.properties` moves in a commit of its own after each release, with `gradle/accepted-breaks.txt`
+  emptied. Every top level public interface of a library states exactly one `<b>SPI:</b>` or
+  `<b>Provided:</b>` paragraph (`checkInterfaceKinds`).
+- Test only properties, inputs of every `Test` task: `-Ptandem.inbox.test.java`,
+  `-Ptandem.inbox.test.kafka`, `-Ptandem.inbox.test.postgres.image`; `-Ptandem.inbox.updateReference=true`
+  rewrites the reference files (`meters.txt`, `spans.txt`, `guide/configuration.md`).
+- The adoption skill's `references/` are generated from the guide: after a change to a guide page it copies,
+  run `./gradlew generateSkillReferences` (`checkSkillReferences` fails on drift). The skill's version in
+  `plugin.json` equals the release's.
 - Every module has a `README.md` in its folder: what it is, artifact and dependencies, what is inside
   (main types), how it is used (short, with links to the guide and its LLD), how to run its tests. A new
   module gets one in the same increment, and a change to a module's public types or dependencies
@@ -53,13 +65,19 @@ move it to an `AGENTS.md` in that module's folder.
   `guide/configuration.md` with `-Ptandem.inbox.updateReference=true`.
 - `tandem-inbox-micrometer`, `tandem-inbox-tracing-otel`: no Spring, their library as `api`; the
   OpenTelemetry adapter depends on the API only, never the SDK. Metric names, span names and attribute
-  keys are frozen contracts (`InboxSpanAttributes`, the constants of `MicrometerInboxMetrics`).
+  keys are frozen contracts (`InboxSpanAttributes`, the constants of `MicrometerInboxMetrics`), held by
+  the reference files `meters.txt` and `spans.txt`.
+- `tandem-inbox-bom`: java-platform, a constraint per library module of `libs/`; a new module joins it in
+  the same change (`checkBomModules` fails otherwise).
 - `tandem-inbox-test`: test support only. No production module depends on it outside test scope.
 - `examples/*` (`tandem-inbox-sample*`): not published, out of the BOM and of the libraries' publishing
   and javadoc conventions. The only place where Tandem's classes are used outside tests, always a
   released Tandem from Maven Central (catalog `tandem`), never `../tandem`. The consumer side package
   (`...sample.billing`) imports no `com.codingful.tandem.*` class outside `com.codingful.tandem.inbox`;
   a test of the module checks it. Every example keeps the story of docs/HLD-examples.md §3.
+- `tools/tandem-inbox-benchmark`: not published, JDK 25 toolchain, a released Tandem only; its smoke run is
+  part of `check` and asserts correctness, never a number. A published figure has its run archived in
+  `docs/benchmark-results/` (docs/LLD-benchmark.md).
 
 ## Writing style
 

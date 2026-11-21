@@ -1,0 +1,79 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0   # annotated tag objects, so the tag message is readable below
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Extract version from tag
+        id: version
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      # The adoption skill carries the version it targets (docs/LLD-release.md section 6): a release whose
+      # skill still names another version would send adopters to the wrong dependency.
+      - name: Check the version of the skill
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          skill_version="$(python3 -c "import json; print(json.load(open('plugins/tandem-inbox/.claude-plugin/plugin.json'))['version'])")"
+          if [ "$skill_version" != "$VERSION" ]; then
+            echo "::error::plugins/tandem-inbox/.claude-plugin/plugin.json has version $skill_version, the tag is $VERSION"
+            exit 1
+          fi
+
+      # Uploads every published module to the Central Portal as a *staged* deployment and stops.
+      # Publishing to Maven Central is irreversible (a released version can never be deleted or
+      # overwritten), so the final "Publish" is done manually from https://central.sonatype.com/publishing
+      # after inspecting the deployment. Switch to `publishAndReleaseToMavenCentral` here to release
+      # automatically.
+      #
+      # The com.vanniktech.maven.publish plugin reads credentials and signing from Gradle properties,
+      # injected here in their ORG_GRADLE_PROJECT_ environment form.
+      - name: Publish to Maven Central (staged)
+        run: ./gradlew publishToMavenCentral --no-configuration-cache
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
+
+      # The annotated tag's message becomes the release notes, so they are written once, when tagging:
+      # its first line is the release title, everything below it the body. A lightweight tag has
+      # neither, hence the fallback to the plain tag name.
+      - name: Extract tag message
+        id: tag_message
+        run: |
+          git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > RELEASE_BODY.md
+          echo "title=$(git tag -l --format='%(contents:subject)' "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
+
+      # A version with a suffix (v1.0.0-rc.1) is a pre-release: marked as such, and never "Latest",
+      # the badge that the final release carries.
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: ${{ steps.tag_message.outputs.title || github.ref_name }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
+          body_path: RELEASE_BODY.md
+          generate_release_notes: true   # appended below the tag message

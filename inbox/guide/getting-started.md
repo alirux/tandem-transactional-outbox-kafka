@@ -17,15 +17,16 @@ step at a time. There is no framework: you own the poll loop.
 
 ## 2. Add the dependencies
 
-Nothing is published yet, so `x.y.z` stands for the version you build or install locally.
+Import the BOM of the release ([the version and where it comes from](index.md#adding-it-to-your-build)) and declare the modules without a version.
 
 === "Gradle"
 
     ```kotlin
     dependencies {
-        implementation("com.codingful:tandem-inbox-core:x.y.z")
-        implementation("com.codingful:tandem-inbox-jdbc:x.y.z")
-        implementation("com.codingful:tandem-inbox-kafka:x.y.z")
+        implementation(platform("com.codingful:tandem-inbox-bom:1.0.0-rc.1"))
+        implementation("com.codingful:tandem-inbox-core")
+        implementation("com.codingful:tandem-inbox-jdbc")
+        implementation("com.codingful:tandem-inbox-kafka")
         runtimeOnly("org.postgresql:postgresql:42.7.12")
     }
     ```

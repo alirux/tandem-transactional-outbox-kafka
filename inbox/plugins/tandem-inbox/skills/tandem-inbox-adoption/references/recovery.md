@@ -1,0 +1,225 @@
+<!-- Generated from guide/recovery.md by `./gradlew generateSkillReferences`. Do not edit. -->
+
+# Recovery and Operations
+
+What to do when something has gone wrong: a poison event that stops a partition, a handler bug whose
+effects must be applied again, a database restored from a backup, a producer whose ids went back. Most of
+it needs no tool from Tandem Inbox; the rest uses four operations on the marks.
+
+!!! question "The question this page answers"
+    **Something went wrong: which runbook do I follow, and which operation does it need?**
+
+Every operation acts on the marks of one consumer name, never on your business data. Every write is
+recorded with who made it and why.
+
+## 1. What needs no tool
+
+| Situation | What to do | Why it is safe |
+|---|---|---|
+| Redelivery: offsets moved back, a rebalance, the relay republishing from its outbox | Nothing. | The mark discards what was applied and applies the rest. |
+| Your consumer's database restored from a backup | Move the group's offsets back to before the backup (`kafka-consumer-groups.sh --reset-offsets --to-datetime`), then start the consumer. | Effects and marks went back together; the events after the backup are applied again, once. |
+| A projection rebuilt from scratch | Start it under a new consumer name, from the beginning of the topic. | A new name has no marks and applies everything. Delete the old name's marks afterwards (section 8). |
+
+Offsets are moved with Kafka's own tools; Tandem Inbox does not wrap them.
+
+## 2. The operations
+
+`InboxAdmin` holds them:
+
+| Operation | Method | Use |
+|---|---|---|
+| Read a mark | `mark(consumer, key)` | Investigation: the mark, its last ids, the partition and offset of its last applied record. |
+| Skip an event | `skip(consumer, key, id, audit)` | A poison event (section 3), an event held by the `FAIL` policy (section 4). |
+| Reset marks | `reset(selector, fromId, audit)`, `resetDryRun(selector, fromId)` | Reprocessing (section 5), a regression of the producer's ids (section 7). |
+| Delete marks | `deleteMarks(consumer, audit)`, `deleteMarksDryRun(consumer)` | Cleanup after a rebuild under a new name (section 8). |
+
+Like `Inbox.apply`, every operation runs **in the caller's transaction**, and fails fast without one.
+
+In plain Java, build it on the same `JdbcTransactions` as the inbox:
+
+```java
+JdbcTransactions transactions = new JdbcTransactions(dataSource);
+InboxAdmin admin = MarkAdmin.builder(new JdbcMarkAdminStore(transactions), transactions).build();
+
+transactions.run(connection -> admin.skip("billing", key, 42,
+        new Audit("alice", "INC-1234: payload rejected by the tax service")));
+```
+
+On Spring Boot the autoconfiguration provides the `InboxAdmin` bean. Call it from a `@Transactional`
+method, or a `TransactionTemplate`, of your own endpoint or job:
+
+```java
+@Transactional
+public Mark skipPoisonEvent(String aggregate, long id, String operator, String reason) {
+    MarkKey key = new MarkKey("orders-service", "orders", aggregate);
+    return admin.skip("billing", key, id, new Audit(operator, reason));
+}
+```
+
+- **The key** of a mark is `(source, stream, aggregate)`: the event's `ce_source`, the stream (the topic,
+  unless your listener sets a logical name) and its `ce_subject`. The consumer name is passed on its own.
+- **A selector** picks the marks of a reset: `MarkSelector.aggregate(consumer, key)` for one aggregate,
+  `MarkSelector.stream(consumer, source, stream)` or `MarkSelector.source(consumer, source)` for many.
+- **`Audit`** names the operator and the reason. Both are written in the record of the operation and in
+  the `INFO` log line: never put a secret or a payload in them.
+- **Dry runs** count what a reset or a delete would change and write nothing. Run them first.
+
+The schema needs version 2 for the operations: apply `v2-operation.sql` of the changelog
+([Getting Started](https://tandem-inbox.readthedocs.io/en/latest/getting-started/#3-create-the-schema)) before you upgrade. The library checks the version
+and refuses an older database: at startup on Spring, on first use in plain Java.
+
+## 3. Runbook: a poison event
+
+A record that always fails stops its partition: the inline mode retries it in place, and the lag of that
+partition grows ([Errors](https://tandem-inbox.readthedocs.io/en/latest/errors/#1-handler-failures)). It is your decision to pass over it.
+
+1. **Find it.** The `WARN` log of the failed attempts names its `ce_source`, `ce_id`, `ce_subject`,
+   stream, partition and offset.
+2. **Decide.** Can the handler be fixed and redeployed? Then do that: the retry applies the event and
+   nothing is lost. Skip only an event that will never be applied.
+3. **Keep the event** if you will need it: publish it to a dead letter topic, or copy it from the topic
+   before its retention ends. The skip keeps its ids, not its payload.
+4. **Skip it**, while the consumer runs:
+
+    ```java
+    admin.skip("billing", new MarkKey("orders-service", "orders", "order-17"), 42,
+            new Audit("alice", "INC-1234: payload rejected by the tax service"));
+    ```
+
+5. **Watch the partition move on.** The next retry of the record finds its id in the mark: an ordinary
+   duplicate, acknowledged. No unrecorded skip is reported, and `tandem.inbox.skipped` counts one.
+
+### 3.1 After a number of attempts, on Spring
+
+To skip automatically after a number of attempts instead of retrying for ever, set:
+
+```yaml
+tandem:
+  inbox:
+    retry:
+      skip-after-attempts: 5
+```
+
+The default error handler then makes 5 attempts in all, with its back off, and performs the same
+recorded skip through an `InboxSkipRecoverer`: operator `InboxSkipRecoverer`, reason
+`skipped after failed attempts: <exception class>`. It is still a decision: you took it once, for every
+record, so alert on `tandem.inbox.skipped`.
+
+To publish the record to a dead letter topic as well, build your own error handler with the recoverer
+and a delegate. The delegate runs first, so a skip never happens without its dead letter record:
+
+```java
+@Bean
+CommonErrorHandler errorHandler(InboxAdmin admin, PlatformTransactionManager transactionManager,
+        KafkaTemplate<Object, Object> template) {
+    ConsumerRecordRecoverer recoverer = InboxSkipRecoverer.builder(admin, new TransactionTemplate(transactionManager))
+            .delegate(new DeadLetterPublishingRecoverer(template))
+            .build();
+    return new DefaultErrorHandler(recoverer, new ExponentialBackOff(1000, 2.0));
+}
+```
+
+A listener whose `@TransactionalInbox` sets a `stream` needs a recoverer built with `.stream(...)`, the
+same name: the recoverer reads the record, not the annotation. A record whose envelope cannot be read has
+no mark to raise: the recoverer logs it at `WARN` and passes over it.
+
+## 4. Runbook: an event held by the `FAIL` policy
+
+Under `OrderViolationPolicy.FAIL` an ordering violation rolls back and keeps its partition stopped
+([Errors](https://tandem-inbox.readthedocs.io/en/latest/errors/#4-ordering-violations)). The event is below the mark: a later event of its aggregate
+was applied first.
+
+1. **Understand why.** An unserialized producer, partitions added under lag, a regression of the
+   producer's ids (section 7). Fix the cause first.
+2. **Decide what the held event means.** If its effect must be applied, it is a reprocessing: reset the
+   aggregate's mark below it and replay (section 5). If it must not, skip it:
+
+    ```java
+    admin.skip("billing", key, heldId, new Audit("alice", "INC-1240: stale event after a failover"));
+    ```
+
+    The skip puts its id among the mark's last ids; the retry is a duplicate and the partition moves on.
+
+## 5. Runbook: reprocess after a handler bug
+
+A handler bug applied wrong effects to some events, and you have fixed the handler. To apply those events
+again:
+
+1. **Stop the consumer.** A running consumer would apply a live event above the new mark and raise it
+   again; the rewound events would then be discarded silently as redeliveries.
+2. **Undo or overwrite the wrong effects** if the handler does not set state (see the
+   [handler contract](https://tandem-inbox.readthedocs.io/en/latest/handler-contract/)).
+3. **Count, then reset** the marks to just below the first event to apply again:
+
+    ```java
+    MarkSelector selector = MarkSelector.stream("billing", "orders-service", "orders");
+    long marks = admin.resetDryRun(selector, firstId);
+    admin.reset(selector, firstId, new Audit("alice", "INC-1250: VAT rounding bug, reprocess from " + firstId));
+    ```
+
+    `fromId` is the first id to apply again: each selected mark above it drops to `fromId - 1`. A mark
+    already below is left alone. The reset also forgets the position of the last applied record, so the
+    rewound records are applied, not mistaken for redeliveries.
+4. **Move the group's offsets back** to before the first record to apply again.
+5. **Start the consumer.** Every event from `fromId` on is applied again, once, in order. The events
+   below it are duplicates.
+
+A reset by stream or by source is a bulk operation: it lowers every mark of that selector above the
+new mark, whatever the aggregate. For a few aggregates, reset each with `MarkSelector.aggregate`.
+
+## 6. Runbook: a restore of either database
+
+| Database restored | What happens | What to do |
+|---|---|---|
+| The consumer's | Effects and marks go back together. | Section 1: move the offsets back to before the backup. |
+| The producer's | New events reuse ids below your marks. | Section 7. |
+
+## 7. Runbook: the producer's ids went back
+
+A restore of the producer's database, a failover to a replica that lost transactions, a recreated outbox
+table or identity sequence: new events reuse ids below your marks and are discarded
+([Prerequisites](https://tandem-inbox.readthedocs.io/en/latest/prerequisites/#2-the-producers-ids-never-go-back)).
+
+1. **Recognize it.** After a restore or a recreated table, `tandem.inbox.order_violation.count` rises
+   across many aggregates of one `ce_source` at once. A failover shows only a few isolated violations.
+2. **Stop the consumer.**
+3. **Choose a way out.**
+    - Reset the marks of that source to just below the first reused id:
+
+        ```java
+        MarkSelector selector = MarkSelector.source("billing", "orders-service");
+        admin.reset(selector, firstReusedId, new Audit("alice", "INC-1300: orders DB restored at 02:10"));
+        ```
+
+    - Or give the producer a new `ce_source` value, as an epoch: its events then start with no marks.
+4. **Replay the discarded events** from the producer's outbox, before any later event of the same
+   aggregates reaches the consumer. A new event whose reused id was among the last ids of its aggregate
+   was classified as a republish and is in no metric: the replay is what brings it back.
+5. **Start the consumer.**
+
+## 8. Runbook: a rebuild under a new name
+
+1. Start the rebuilt projection under a new consumer name, from the beginning of the topic.
+2. Once it has caught up and the old one is retired, delete the old name's marks:
+
+    ```java
+    long marks = admin.deleteMarksDryRun("billing-v1");
+    admin.deleteMarks("billing-v1", new Audit("alice", "billing-v1 retired after the rebuild as billing-v2"));
+    ```
+
+## 9. The record of the operations
+
+Every skip, reset and delete writes one row in `tandem_inbox_operation`, in the transaction of the
+operation: its kind, the consumer, the selector, the event id (the skipped one, or the first one to apply
+again), the mark before (for one aggregate) and after, how many marks changed, the operator, the reason
+and the time. A reset that changed nothing is recorded too.
+
+```sql
+SELECT performed_at, kind, consumer, source, stream, aggregate_id, event_id, mark_before, mark_after,
+       marks_changed, operator, reason
+  FROM tandem_inbox_operation
+ ORDER BY id DESC
+ LIMIT 50;
+```
+
+The table is never cleaned by the library: one row per operation.

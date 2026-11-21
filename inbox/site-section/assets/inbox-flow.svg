@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 440" role="img" aria-labelledby="t d" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+  <title id="t">How Tandem Inbox consumes a record</title>
+  <desc id="d">A Kafka record enters a database transaction. A conditional write advances the mark of its aggregate only if the event id is above it. If it advanced, the handler runs, and the mark and the handler's effect commit together, then the Kafka offset is committed. If it did not advance, the event is a duplicate: the handler is skipped and the offset is committed.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#c6d0e0"/>
+    </marker>
+    <marker id="arrow-dup" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#d8d000"/>
+    </marker>
+  </defs>
+
+  <rect width="1180" height="440" rx="12" fill="#080a0f"/>
+
+  <!-- the transaction -->
+  <rect x="235" y="95" width="640" height="190" rx="12" fill="none" stroke="#7e8ca8" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <text x="255" y="122" font-size="13" fill="#7e8ca8" letter-spacing="1">ONE DATABASE TRANSACTION</text>
+
+  <!-- record -->
+  <rect x="30" y="150" width="170" height="80" rx="10" fill="#0d1119" stroke="#212b3b" stroke-width="1.5"/>
+  <text x="115" y="180" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">Record in</text>
+  <text x="115" y="202" font-size="12" fill="#c6d0e0" text-anchor="middle">ce_source, ce_id,</text>
+  <text x="115" y="218" font-size="12" fill="#c6d0e0" text-anchor="middle">ce_subject</text>
+
+  <!-- conditional write -->
+  <rect x="255" y="150" width="190" height="80" rx="10" fill="#161c28" stroke="#12b412" stroke-width="1.5"/>
+  <text x="350" y="180" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">Conditional write</text>
+  <text x="350" y="202" font-size="12" fill="#c6d0e0" text-anchor="middle">the mark advances only if</text>
+  <text x="350" y="218" font-size="12" fill="#c6d0e0" text-anchor="middle">ce_id is above it</text>
+
+  <!-- handler -->
+  <rect x="500" y="150" width="160" height="80" rx="10" fill="#161c28" stroke="#12b412" stroke-width="1.5"/>
+  <text x="580" y="180" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">Your handler</text>
+  <text x="580" y="202" font-size="12" fill="#c6d0e0" text-anchor="middle">the effect, on the</text>
+  <text x="580" y="218" font-size="12" fill="#c6d0e0" text-anchor="middle">same connection</text>
+
+  <!-- commit -->
+  <rect x="705" y="150" width="150" height="80" rx="10" fill="#161c28" stroke="#12b412" stroke-width="1.5"/>
+  <text x="780" y="180" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">Commit</text>
+  <text x="780" y="202" font-size="12" fill="#c6d0e0" text-anchor="middle">mark and effect,</text>
+  <text x="780" y="218" font-size="12" fill="#c6d0e0" text-anchor="middle">together</text>
+
+  <!-- offset -->
+  <rect x="935" y="150" width="190" height="80" rx="10" fill="#0d1119" stroke="#212b3b" stroke-width="1.5"/>
+  <text x="1030" y="180" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">Commit the offset</text>
+  <text x="1030" y="202" font-size="12" fill="#c6d0e0" text-anchor="middle">to Kafka, after the</text>
+  <text x="1030" y="218" font-size="12" fill="#c6d0e0" text-anchor="middle">database commit</text>
+
+  <!-- main path -->
+  <line x1="200" y1="190" x2="253" y2="190" stroke="#c6d0e0" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="445" y1="190" x2="498" y2="190" stroke="#12b412" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="472" y="176" font-size="12" fill="#12b412" text-anchor="middle">new</text>
+  <line x1="660" y1="190" x2="703" y2="190" stroke="#c6d0e0" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="855" y1="190" x2="933" y2="190" stroke="#c6d0e0" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- duplicate branch: skips the handler -->
+  <path d="M350 230 L350 345 L1030 345 L1030 232" fill="none" stroke="#d8d000" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow-dup)"/>
+  <text x="365" y="262" font-size="12" fill="#d8d000">duplicate</text>
+  <text x="690" y="334" font-size="14" font-weight="700" fill="#d8d000" text-anchor="middle">Not above the mark: the handler is skipped</text>
+  <text x="690" y="372" font-size="13" fill="#c6d0e0" text-anchor="middle">Nothing is written. The offset is committed as usual, so a redelivery is harmless.</text>
+
+  <!-- failure note -->
+  <text x="565" y="410" font-size="13" fill="#7e8ca8" text-anchor="middle">If the handler throws, the transaction rolls back, the mark with it, and the same record is tried again.</text>
+</svg>

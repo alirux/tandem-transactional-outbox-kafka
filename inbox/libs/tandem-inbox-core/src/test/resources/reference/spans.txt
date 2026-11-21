@@ -1,0 +1,13 @@
+# Span of the inbox (a frozen contract): the span name, then one attribute key per line.
+# Rewritten by -Ptandem.inbox.updateReference=true; a changed or removed line is a break.
+tandem.inbox.apply
+exception.type
+tandem.inbox.consumer
+tandem.inbox.correlation_id
+tandem.inbox.event_id
+tandem.inbox.offset
+tandem.inbox.outcome
+tandem.inbox.partition
+tandem.inbox.source
+tandem.inbox.stream
+tandem.inbox.subject

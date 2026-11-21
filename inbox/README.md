@@ -8,7 +8,7 @@
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Java](https://img.shields.io/badge/Java-17%2B-orange.svg)](#)
-[![Status](https://img.shields.io/badge/status-early%20design-lightgrey.svg)](docs/HLD.md)
+[![Status](https://img.shields.io/badge/status-release%20candidate-yellow.svg)](docs/HLD.md)
 
 </div>
 
@@ -55,6 +55,7 @@ See [docs/HLD.md](docs/HLD.md).
 
 | Module | Role |
 |---|---|
+| [`tandem-inbox-bom`](libs/tandem-inbox-bom/README.md) | The bill of materials: one version for every published module. |
 | [`tandem-inbox-core`](libs/tandem-inbox-core/README.md) | The deduplication decision, the operations on the marks and the ports. |
 | [`tandem-inbox-jdbc`](libs/tandem-inbox-jdbc/README.md) | The store of the mark, on PostgreSQL. |
 | [`tandem-inbox-kafka`](libs/tandem-inbox-kafka/README.md) | The Kafka side, and the ids of the event in the logging context. |
@@ -65,6 +66,7 @@ See [docs/HLD.md](docs/HLD.md).
 | [`tandem-inbox-test`](libs/tandem-inbox-test/README.md) | Test support for applications and adapter authors. |
 | [`tandem-inbox-sample`](examples/tandem-inbox-sample/README.md) | A runnable example with Tandem, not published. |
 | [`tandem-inbox-sample-spring`](examples/tandem-inbox-sample-spring/README.md) | The same example on Spring Boot, not published. |
+| [`tandem-inbox-benchmark`](tools/tandem-inbox-benchmark/README.md) | The benchmark harness under `tools/`, not published. |
 
 Each module's README says what is inside it, its dependencies and how to run its tests.
 
@@ -79,12 +81,28 @@ not depend on Tandem's classes, so it works with any Tandem release that keeps t
 
 Requires JDK 17 or later (the toolchain is provisioned automatically).
 
+## Documentation and adoption
+
+The user guide is on [Read the Docs](https://tandem-inbox.readthedocs.io): getting started, the handler
+contract, errors, recovery, observability, troubleshooting, compatibility and performance. Its sources are
+in [guide/](guide/index.md); the design is in [docs/](docs/HLD.md).
+
+A Claude Code skill adds Tandem Inbox to a consumer: it inspects the application, asks for the decisions
+only you can take, and writes the integration and a test. This repository is its marketplace:
+
+```text
+/plugin marketplace add alirux/tandem-inbox
+/plugin install tandem-inbox@tandem-inbox
+```
+
+What it does and never does is in the [guide](guide/adoption.md).
+
 ## Status
 
-Increments 1 to 4 are implemented: the plain tier on PostgreSQL, the Spring Kafka tier, the operations
-on the marks (skip, reset, delete, each recorded), and the observability adapters (Micrometer,
-OpenTelemetry, the MDC). See the user guide in
-[guide/](guide/index.md) and the design in [docs/](docs/HLD.md). Nothing is published yet.
+Increments 1 to 5 are implemented: the plain tier on PostgreSQL, the Spring Kafka tier, the operations on
+the marks (skip, reset, delete, each recorded), the observability adapters (Micrometer, OpenTelemetry, the
+MDC), and the first release. The first release is prepared as version `1.0.0-rc.1` and is not yet on
+Maven Central; the [guide](guide/index.md#adding-it-to-your-build) has the coordinates.
 
 ## License
 

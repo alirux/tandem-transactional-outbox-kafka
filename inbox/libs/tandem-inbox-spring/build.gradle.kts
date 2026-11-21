@@ -44,12 +44,8 @@ tasks.named("compileJava") {
     inputs.files(tasks.named("processResources"))
 }
 
-// `-Ptandem.inbox.updateReference=true` makes ConfigurationReferenceTest rewrite guide/configuration.md.
-tasks.withType<Test>().configureEach {
-    val update = providers.gradleProperty("tandem.inbox.updateReference")
-    inputs.property("updateReference", update.orElse("false"))
-    update.orNull?.let { systemProperty("tandem.inbox.updateReference", it) }
-}
+// `-Ptandem.inbox.updateReference=true` makes ConfigurationReferenceTest rewrite guide/configuration.md;
+// the root build forwards the property to every Test task.
 
 // ---------------------------------------------------------------------------------------------------
 // Three-line compatibility matrix (docs/LLD-spring.md section 1)

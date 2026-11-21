@@ -23,6 +23,13 @@ commons-lang3 = "3.18.0"
 # The observability adapters' own baselines, not tied to a Spring BOM: what Spring Boot 3.3.13 manages,
 # as Tandem's tandem-micrometer and tandem-tracing-otel (docs/LLD-observability.md section 1).
 micrometer = "1.13.15"
+# Benchmark only (tools/tandem-inbox-benchmark, docs/LLD-benchmark.md §1): Tandem's versions.
+hdrhistogram = "2.2.2"
+hikaricp = "5.1.0"
+# Build only: the japicmp Gradle plugin behind checkJavaApi (docs/LLD-release.md §3), Tandem's version.
+japicmp-gradle-plugin = "0.4.6"
+# Build only: Maven Central publishing (docs/LLD-release.md §2), Tandem's version.
+vanniktech-maven-publish = "0.37.0"
 opentelemetry = "1.38.0"
 
 [libraries]
@@ -49,6 +56,7 @@ tandem-jdbc = { module = "com.codingful:tandem-jdbc" }
 tandem-kafka = { module = "com.codingful:tandem-kafka" }
 tandem-spring-producer = { module = "com.codingful:tandem-spring-producer" }
 tandem-spring-relay = { module = "com.codingful:tandem-spring-relay" }
+tandem-tracing-otel = { module = "com.codingful:tandem-tracing-otel" }
 
 # Spring: the BOM of each line aligns the version-less coordinates below.
 spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
@@ -77,8 +85,15 @@ opentelemetry-bom = { module = "io.opentelemetry:opentelemetry-bom", version.ref
 opentelemetry-sdk = { module = "io.opentelemetry:opentelemetry-sdk" }
 opentelemetry-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testing" }
 
+hdrhistogram = { module = "org.hdrhistogram:HdrHistogram", version.ref = "hdrhistogram" }
+hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }
+japicmp-gradle-plugin = { module = "me.champeau.gradle:japicmp-gradle-plugin", version.ref = "japicmp-gradle-plugin" }
+
 liquibase-core = { module = "org.liquibase:liquibase-core", version.ref = "liquibase" }
 # liquibase-core declares picocli optional, so its command-line entry point does not resolve without
 # it. Version left to liquibase-core's own POM, which pins the line its CLI is built against.
 picocli = { module = "info.picocli:picocli" }
 commons-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "commons-lang3" }
+
+[plugins]
+vanniktech-maven-publish = { id = "com.vanniktech.maven.publish", version.ref = "vanniktech-maven-publish" }

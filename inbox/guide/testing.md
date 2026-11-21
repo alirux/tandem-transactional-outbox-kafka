@@ -4,7 +4,8 @@ Everything here lives in the `tandem-inbox-test` module. Use it in test scope on
 
 ```kotlin
 dependencies {
-    testImplementation("com.codingful:tandem-inbox-test:x.y.z")
+    testImplementation(platform("com.codingful:tandem-inbox-bom:1.0.0-rc.1"))
+    testImplementation("com.codingful:tandem-inbox-test")
 }
 ```
 
