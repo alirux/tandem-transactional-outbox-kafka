@@ -45,9 +45,12 @@ The library writes only these tables (and, once the embedded shape exists, the a
   `INSERT ... ON CONFLICT (consumer, source, stream, aggregate_id) DO UPDATE SET ... WHERE tandem_inbox_mark.mark < excluded.mark`.
   It locks the conflicting row even when the `WHERE` is false. When it changes no row, the store reads
   that row, already locked, to report it. A duplicate therefore writes no data but takes a row lock.
-- This plain form stays. A guarded form, reading the mark first so that a duplicate takes no lock, gained
-  at most 2% on a full re read and lost up to 13% on new events in the benchmark of the first release
-  ([results](benchmark-results/2026-11-21-first-release/README.md)).
+- This plain form stays. A guarded form reads the mark first, so that a duplicate takes no lock and
+  writes no WAL, and its commit does not wait for the disk. On durable PostgreSQL it re read a whole topic
+  about 35% faster, and read new events 1% to 6% slower with about 14% more CPU in PostgreSQL
+  ([results](benchmark-results/2026-11-21-first-release/README.md), `run7-durable`). New events are the
+  normal case; an adaptive choice of the form, guarded only after a duplicate, is increment 13
+  ([HLD §6.1](HLD.md#61-roadmap-after-the-first-release)).
 - Not an `UPDATE` followed by an `INSERT`: an `UPDATE` that matches no row locks nothing, and the
   insert of an aggregate's first event can conflict with a concurrent insert of a lower id, which must
   not be read as a duplicate.
