@@ -7,7 +7,8 @@ import java.util.List;
 /**
  * The entry point of the benchmark (docs/LLD-benchmark.md §3):
  * {@code [--smoke] [--duration=s] [--warmup=s] [--rate=events/s] [--aggregates=n] [--connections=n]
- * [--out=dir] [IDS]}. Prints the configuration, then for each scenario {@code --- Running <id> ---} and one
+ * [--out=dir] [--probe] [--reverse] [IDS]}. Prints the configuration, the state of the host (also written
+ * to {@code host-state.txt}, again at the end) and the settings of PostgreSQL, then for each scenario {@code --- Running <id> ---} and one
  * {@code PASS} or {@code FAIL} line. A scenario that throws is a {@code FAIL} and the run goes on. The exit
  * code is 1 when any failed.
  */
@@ -27,7 +28,7 @@ public final class LoadTestRunner {
         } catch (IllegalArgumentException e) {
             System.err.println("error: " + e.getMessage());
             System.err.println("usage: [--smoke] [--duration=s] [--warmup=s] [--rate=events/s] [--aggregates=n] "
-                    + "[--connections=n] [--out=dir] [IDS]  (ids: " + String.join(",", Catalogue.ids()) + ")");
+                    + "[--connections=n] [--out=dir] [--probe] [--reverse] [IDS]  (ids: " + String.join(",", Catalogue.ids()) + ")");
             System.exit(2);
             return;
         }
@@ -44,9 +45,11 @@ public final class LoadTestRunner {
      */
     public static List<ScenarioResult> run(RunConfig config) throws Exception {
         System.out.println(config.describe());
+        System.out.println(HostState.record(config.out(), "start"));
         ResultsWriter writer = new ResultsWriter(config.out());
         List<ScenarioResult> results = new ArrayList<>();
         try (BenchmarkEnvironment environment = BenchmarkEnvironment.start(config.connections())) {
+            System.out.println(environment.settings());
             ScenarioContext context = new ScenarioContext(config, environment);
             environment.timeline().start(environment, config.out());
             for (Scenario scenario : Catalogue.all()) {
@@ -55,6 +58,7 @@ public final class LoadTestRunner {
                 }
             }
         }
+        System.out.println(HostState.record(config.out(), "end"));
         System.out.println("results: " + writer.file());
         return results;
     }

@@ -22,51 +22,51 @@
   <text x="92.0" y="124.0" font-size="11.5" fill="#5A6678" text-anchor="end">2,500</text>
   <line x1="100.0" y1="410.0" x2="940.0" y2="410.0" stroke="#8793A6" stroke-width="1"/>
   <text x="42.0" y="265.0" font-size="12" fill="#5A6678" text-anchor="middle" transform="rotate(-90 42.0 265.0)">throughput, events per second</text>
-  <rect x="136.0" y="229.6" width="60.0" height="180.4" rx="0" fill="#0072B2"/>
-  <line x1="166.0" y1="235.1" x2="166.0" y2="223.4" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="161.0" y1="235.1" x2="171.0" y2="235.1" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="161.0" y1="223.4" x2="171.0" y2="223.4" stroke="#1B2430" stroke-width="1.6"/>
-  <text x="166.0" y="215.4" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,555</text>
-  <rect x="214.0" y="242.5" width="60.0" height="167.5" rx="0" fill="#CC79A7"/>
-  <line x1="244.0" y1="257.6" x2="244.0" y2="234.8" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="239.0" y1="257.6" x2="249.0" y2="257.6" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="239.0" y1="234.8" x2="249.0" y2="234.8" stroke="#1B2430" stroke-width="1.6"/>
-  <text x="244.0" y="226.8" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,444</text>
+  <rect x="136.0" y="259.6" width="60.0" height="150.4" rx="0" fill="#0072B2"/>
+  <line x1="166.0" y1="261.6" x2="166.0" y2="256.9" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="161.0" y1="261.6" x2="171.0" y2="261.6" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="161.0" y1="256.9" x2="171.0" y2="256.9" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="166.0" y="248.9" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,297</text>
+  <rect x="214.0" y="266.2" width="60.0" height="143.8" rx="0" fill="#CC79A7"/>
+  <line x1="244.0" y1="266.7" x2="244.0" y2="265.9" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="239.0" y1="266.7" x2="249.0" y2="266.7" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="239.0" y1="265.9" x2="249.0" y2="265.9" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="244.0" y="257.9" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,239</text>
   <text x="205.0" y="432.0" font-size="12.5" fill="#1B2430" text-anchor="middle">0% duplicates</text>
-  <rect x="346.0" y="230.9" width="60.0" height="179.1" rx="0" fill="#0072B2"/>
-  <line x1="376.0" y1="246.9" x2="376.0" y2="219.3" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="371.0" y1="246.9" x2="381.0" y2="246.9" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="371.0" y1="219.3" x2="381.0" y2="219.3" stroke="#1B2430" stroke-width="1.6"/>
-  <text x="376.0" y="211.3" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,544</text>
-  <rect x="424.0" y="246.6" width="60.0" height="163.4" rx="0" fill="#CC79A7"/>
-  <line x1="454.0" y1="258.5" x2="454.0" y2="229.4" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="449.0" y1="258.5" x2="459.0" y2="258.5" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="449.0" y1="229.4" x2="459.0" y2="229.4" stroke="#1B2430" stroke-width="1.6"/>
-  <text x="454.0" y="221.4" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,409</text>
+  <rect x="346.0" y="257.5" width="60.0" height="152.5" rx="0" fill="#0072B2"/>
+  <line x1="376.0" y1="259.5" x2="376.0" y2="254.9" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="371.0" y1="259.5" x2="381.0" y2="259.5" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="371.0" y1="254.9" x2="381.0" y2="254.9" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="376.0" y="246.9" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,314</text>
+  <rect x="424.0" y="258.9" width="60.0" height="151.1" rx="0" fill="#CC79A7"/>
+  <line x1="454.0" y1="260.3" x2="454.0" y2="258.1" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="449.0" y1="260.3" x2="459.0" y2="260.3" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="449.0" y1="258.1" x2="459.0" y2="258.1" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="454.0" y="250.1" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,303</text>
   <text x="415.0" y="432.0" font-size="12.5" fill="#1B2430" text-anchor="middle">10% duplicates</text>
-  <rect x="556.0" y="211.8" width="60.0" height="198.2" rx="0" fill="#0072B2"/>
-  <line x1="586.0" y1="222.2" x2="586.0" y2="203.2" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="581.0" y1="222.2" x2="591.0" y2="222.2" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="581.0" y1="203.2" x2="591.0" y2="203.2" stroke="#1B2430" stroke-width="1.6"/>
-  <text x="586.0" y="195.2" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,709</text>
-  <rect x="634.0" y="204.9" width="60.0" height="205.1" rx="0" fill="#CC79A7"/>
-  <line x1="664.0" y1="206.0" x2="664.0" y2="203.9" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="659.0" y1="206.0" x2="669.0" y2="206.0" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="659.0" y1="203.9" x2="669.0" y2="203.9" stroke="#1B2430" stroke-width="1.6"/>
-  <text x="664.0" y="195.9" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,768</text>
+  <rect x="556.0" y="239.6" width="60.0" height="170.4" rx="0" fill="#0072B2"/>
+  <line x1="586.0" y1="241.0" x2="586.0" y2="238.2" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="581.0" y1="241.0" x2="591.0" y2="241.0" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="581.0" y1="238.2" x2="591.0" y2="238.2" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="586.0" y="230.2" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,469</text>
+  <rect x="634.0" y="231.8" width="60.0" height="178.2" rx="0" fill="#CC79A7"/>
+  <line x1="664.0" y1="236.1" x2="664.0" y2="226.1" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="659.0" y1="236.1" x2="669.0" y2="236.1" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="659.0" y1="226.1" x2="669.0" y2="226.1" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="664.0" y="218.1" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,536</text>
   <text x="625.0" y="432.0" font-size="12.5" fill="#1B2430" text-anchor="middle">100% duplicates</text>
-  <rect x="766.0" y="169.5" width="60.0" height="240.5" rx="0" fill="#0072B2"/>
-  <line x1="796.0" y1="172.1" x2="796.0" y2="167.5" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="791.0" y1="172.1" x2="801.0" y2="172.1" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="791.0" y1="167.5" x2="801.0" y2="167.5" stroke="#1B2430" stroke-width="1.6"/>
-  <text x="796.0" y="159.5" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">2,074</text>
-  <rect x="844.0" y="166.9" width="60.0" height="243.1" rx="0" fill="#CC79A7"/>
-  <line x1="874.0" y1="168.8" x2="874.0" y2="164.6" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="869.0" y1="168.8" x2="879.0" y2="168.8" stroke="#1B2430" stroke-width="1.6"/>
-  <line x1="869.0" y1="164.6" x2="879.0" y2="164.6" stroke="#1B2430" stroke-width="1.6"/>
-  <text x="874.0" y="156.6" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">2,095</text>
+  <rect x="766.0" y="226.1" width="60.0" height="183.9" rx="0" fill="#0072B2"/>
+  <line x1="796.0" y1="228.1" x2="796.0" y2="224.1" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="791.0" y1="228.1" x2="801.0" y2="228.1" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="791.0" y1="224.1" x2="801.0" y2="224.1" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="796.0" y="216.1" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">1,585</text>
+  <rect x="844.0" y="161.2" width="60.0" height="248.8" rx="0" fill="#CC79A7"/>
+  <line x1="874.0" y1="166.9" x2="874.0" y2="154.4" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="869.0" y1="166.9" x2="879.0" y2="166.9" stroke="#1B2430" stroke-width="1.6"/>
+  <line x1="869.0" y1="154.4" x2="879.0" y2="154.4" stroke="#1B2430" stroke-width="1.6"/>
+  <text x="874.0" y="146.4" font-size="12.5" fill="#1B2430" text-anchor="middle" font-weight="bold">2,145</text>
   <text x="835.0" y="432.0" font-size="12.5" fill="#1B2430" text-anchor="middle">100%, a second group re-reads</text>
   <line x1="32.0" y1="490.0" x2="948.0" y2="490.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="32.0" y="510.0" font-size="11.5" fill="#5A6678" text-anchor="start">Source: docs/benchmark-results/2026-11-21-first-release/run1 to run3 (results.csv, scenario I3).</text>
-  <text x="32.0" y="526.0" font-size="11.5" fill="#5A6678" text-anchor="start">Host: laptop (Intel i7-8850H, Docker Desktop), not a reference host.</text>
+  <text x="32.0" y="510.0" font-size="11.5" fill="#5A6678" text-anchor="start">Source: docs/benchmark-results/2026-11-21-first-release/run7-durable a to c (results.csv, scenario I3).</text>
+  <text x="32.0" y="526.0" font-size="11.5" fill="#5A6678" text-anchor="start">Host: laptop (Intel i7-8850H, Docker Desktop), durable PostgreSQL, not a reference host.</text>
 </svg>

@@ -20,55 +20,55 @@
   <text x="900.0" y="448.0" font-size="11.5" fill="#5A6678" text-anchor="middle">1,500</text>
   <text x="575.0" y="472.0" font-size="12" fill="#5A6678" text-anchor="middle">CPU time per 1000 events, milliseconds (lower is better)</text>
   <text x="238.0" y="145.0" font-size="12.5" fill="#1B2430" text-anchor="end">I1 baseline, no inbox</text>
-  <rect x="250.0" y="126.0" width="93.1" height="30.0" rx="0" fill="#E69F00"/>
-  <text x="296.5" y="145.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">215</text>
-  <rect x="343.1" y="126.0" width="237.7" height="30.0" rx="0" fill="#0072B2"/>
-  <text x="461.9" y="145.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">549</text>
-  <rect x="580.8" y="126.0" width="17.4" height="30.0" rx="0" fill="#009E73"/>
-  <text x="606.2" y="145.0" font-size="12.5" fill="#1B2430" text-anchor="start" font-weight="bold">803</text>
+  <rect x="250.0" y="126.0" width="86.3" height="30.0" rx="0" fill="#E69F00"/>
+  <text x="293.2" y="145.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">199</text>
+  <rect x="336.3" y="126.0" width="256.4" height="30.0" rx="0" fill="#0072B2"/>
+  <text x="464.5" y="145.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">592</text>
+  <rect x="592.7" y="126.0" width="15.7" height="30.0" rx="0" fill="#009E73"/>
+  <text x="616.4" y="145.0" font-size="12.5" fill="#1B2430" text-anchor="start" font-weight="bold">827</text>
   <text x="238.0" y="189.0" font-size="12.5" fill="#1B2430" text-anchor="end">I1 inline</text>
-  <rect x="250.0" y="170.0" width="116.7" height="30.0" rx="0" fill="#E69F00"/>
-  <text x="308.3" y="189.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">269</text>
-  <rect x="366.7" y="170.0" width="336.9" height="30.0" rx="0" fill="#0072B2"/>
-  <text x="535.1" y="189.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">777</text>
-  <rect x="703.6" y="170.0" width="13.7" height="30.0" rx="0" fill="#009E73"/>
-  <text x="725.2" y="189.0" font-size="12.5" fill="#1B2430" text-anchor="start" font-weight="bold">1078</text>
+  <rect x="250.0" y="170.0" width="111.2" height="30.0" rx="0" fill="#E69F00"/>
+  <text x="305.6" y="189.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">257</text>
+  <rect x="361.2" y="170.0" width="365.2" height="30.0" rx="0" fill="#0072B2"/>
+  <text x="543.8" y="189.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">843</text>
+  <rect x="726.4" y="170.0" width="13.9" height="30.0" rx="0" fill="#009E73"/>
+  <text x="748.3" y="189.0" font-size="12.5" fill="#1B2430" text-anchor="start" font-weight="bold">1131</text>
   <text x="238.0" y="233.0" font-size="12.5" fill="#1B2430" text-anchor="end">I1 inline, observed</text>
-  <rect x="250.0" y="214.0" width="129.2" height="30.0" rx="0" fill="#E69F00"/>
-  <text x="314.6" y="233.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">298</text>
-  <rect x="379.2" y="214.0" width="350.8" height="30.0" rx="0" fill="#0072B2"/>
-  <text x="554.6" y="233.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">810</text>
-  <rect x="730.0" y="214.0" width="15.5" height="30.0" rx="0" fill="#009E73"/>
-  <text x="753.5" y="233.0" font-size="12.5" fill="#1B2430" text-anchor="start" font-weight="bold">1143</text>
+  <rect x="250.0" y="214.0" width="119.2" height="30.0" rx="0" fill="#E69F00"/>
+  <text x="309.6" y="233.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">275</text>
+  <rect x="369.2" y="214.0" width="379.0" height="30.0" rx="0" fill="#0072B2"/>
+  <text x="558.7" y="233.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">875</text>
+  <rect x="748.1" y="214.0" width="15.0" height="30.0" rx="0" fill="#009E73"/>
+  <text x="771.1" y="233.0" font-size="12.5" fill="#1B2430" text-anchor="start" font-weight="bold">1184</text>
   <text x="238.0" y="277.0" font-size="12.5" fill="#1B2430" text-anchor="end">I3 0% duplicates</text>
-  <rect x="250.0" y="258.0" width="102.1" height="30.0" rx="0" fill="#E69F00"/>
-  <text x="301.0" y="277.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">236</text>
-  <rect x="352.1" y="258.0" width="306.8" height="30.0" rx="0" fill="#0072B2"/>
-  <text x="505.5" y="277.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">708</text>
-  <rect x="658.9" y="258.0" width="8.1" height="30.0" rx="0" fill="#009E73"/>
-  <text x="674.9" y="277.0" font-size="12.5" fill="#1B2430" text-anchor="start" font-weight="bold">962</text>
+  <rect x="250.0" y="258.0" width="101.9" height="30.0" rx="0" fill="#E69F00"/>
+  <text x="301.0" y="277.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">235</text>
+  <rect x="351.9" y="258.0" width="352.8" height="30.0" rx="0" fill="#0072B2"/>
+  <text x="528.3" y="277.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">814</text>
+  <rect x="704.7" y="258.0" width="8.8" height="30.0" rx="0" fill="#009E73"/>
+  <text x="721.5" y="277.0" font-size="12.5" fill="#1B2430" text-anchor="start" font-weight="bold">1070</text>
   <text x="238.0" y="321.0" font-size="12.5" fill="#1B2430" text-anchor="end">I3 100% duplicates, re-read</text>
-  <rect x="250.0" y="302.0" width="82.0" height="30.0" rx="0" fill="#E69F00"/>
-  <text x="291.0" y="321.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">189</text>
-  <rect x="332.0" y="302.0" width="236.4" height="30.0" rx="0" fill="#0072B2"/>
-  <text x="450.2" y="321.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">546</text>
-  <rect x="568.4" y="302.0" width="7.8" height="30.0" rx="0" fill="#009E73"/>
-  <text x="584.2" y="321.0" font-size="12.5" fill="#1B2430" text-anchor="start" font-weight="bold">753</text>
+  <rect x="250.0" y="302.0" width="86.8" height="30.0" rx="0" fill="#E69F00"/>
+  <text x="293.4" y="321.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">200</text>
+  <rect x="336.8" y="302.0" width="304.7" height="30.0" rx="0" fill="#0072B2"/>
+  <text x="489.1" y="321.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">703</text>
+  <rect x="641.5" y="302.0" width="9.8" height="30.0" rx="0" fill="#009E73"/>
+  <text x="659.2" y="321.0" font-size="12.5" fill="#1B2430" text-anchor="start" font-weight="bold">926</text>
   <text x="238.0" y="365.0" font-size="12.5" fill="#1B2430" text-anchor="end">I5 marks</text>
-  <rect x="250.0" y="346.0" width="104.4" height="30.0" rx="0" fill="#E69F00"/>
-  <text x="302.2" y="365.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">241</text>
-  <rect x="354.4" y="346.0" width="305.0" height="30.0" rx="0" fill="#0072B2"/>
-  <text x="506.9" y="365.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">704</text>
-  <rect x="659.4" y="346.0" width="17.3" height="30.0" rx="0" fill="#009E73"/>
-  <text x="684.6" y="365.0" font-size="12.5" fill="#1B2430" text-anchor="start" font-weight="bold">985</text>
+  <rect x="250.0" y="346.0" width="102.8" height="30.0" rx="0" fill="#E69F00"/>
+  <text x="301.4" y="365.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">237</text>
+  <rect x="352.8" y="346.0" width="363.3" height="30.0" rx="0" fill="#0072B2"/>
+  <text x="534.4" y="365.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">838</text>
+  <rect x="716.1" y="346.0" width="17.3" height="30.0" rx="0" fill="#009E73"/>
+  <text x="741.4" y="365.0" font-size="12.5" fill="#1B2430" text-anchor="start" font-weight="bold">1115</text>
   <text x="238.0" y="409.0" font-size="12.5" fill="#1B2430" text-anchor="end">I5 processed table</text>
-  <rect x="250.0" y="390.0" width="100.5" height="30.0" rx="0" fill="#E69F00"/>
-  <text x="300.2" y="409.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">232</text>
-  <rect x="350.5" y="390.0" width="312.5" height="30.0" rx="0" fill="#0072B2"/>
-  <text x="506.7" y="409.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">721</text>
-  <rect x="663.0" y="390.0" width="8.3" height="30.0" rx="0" fill="#009E73"/>
-  <text x="679.3" y="409.0" font-size="12.5" fill="#1B2430" text-anchor="start" font-weight="bold">972</text>
+  <rect x="250.0" y="390.0" width="91.2" height="30.0" rx="0" fill="#E69F00"/>
+  <text x="295.6" y="409.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">211</text>
+  <rect x="341.2" y="390.0" width="337.7" height="30.0" rx="0" fill="#0072B2"/>
+  <text x="510.1" y="409.0" font-size="11.5" fill="#FFFFFF" text-anchor="middle" font-weight="bold">779</text>
+  <rect x="678.9" y="390.0" width="7.4" height="30.0" rx="0" fill="#009E73"/>
+  <text x="694.3" y="409.0" font-size="12.5" fill="#1B2430" text-anchor="start" font-weight="bold">1007</text>
   <line x1="32.0" y1="530.0" x2="948.0" y2="530.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="32.0" y="550.0" font-size="11.5" fill="#5A6678" text-anchor="start">Source: docs/benchmark-results/2026-11-21-first-release/run4-cpu (results.csv, cpu rows); consumer = harness JVM.</text>
-  <text x="32.0" y="566.0" font-size="11.5" fill="#5A6678" text-anchor="start">Host: laptop (Intel i7-8850H, Docker Desktop), not a reference host.</text>
+  <text x="32.0" y="550.0" font-size="11.5" fill="#5A6678" text-anchor="start">Source: docs/benchmark-results/2026-11-21-first-release/run7-durable/a (results.csv, cpu rows); consumer = harness JVM.</text>
+  <text x="32.0" y="566.0" font-size="11.5" fill="#5A6678" text-anchor="start">Host: laptop (Intel i7-8850H, Docker Desktop), durable PostgreSQL, not a reference host.</text>
 </svg>

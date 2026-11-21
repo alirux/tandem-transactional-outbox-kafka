@@ -63,8 +63,8 @@ public final class I2Spring implements Scenario {
         try (EventSource source = new EventSource(environment.bootstrapServers())) {
             sent = source.fill(topic, "i2", config.drainRecords(), config.drainAggregates(), 0);
         }
-        Drain.Result plain = null;
-        for (Class<?> application : new Class<?>[] {PlainApp.class, AnnotationApp.class}) {
+        Map<String, Drain.Result> drained = new LinkedHashMap<>();
+        for (Class<?> application : config.ordered(java.util.List.<Class<?>>of(PlainApp.class, AnnotationApp.class))) {
             boolean annotation = application == AnnotationApp.class;
             String variant = annotation ? "spring-annotation" : "spring-plain";
             environment.resetBilling();
@@ -78,16 +78,16 @@ public final class I2Spring implements Scenario {
             report.check(meter.result().failures() == 0, variant + ": " + meter.result().failures() + " failed records");
             new Ledger(environment.billing()).verify(report, variant, sent.distinct(), sent.amountSum(),
                     meter.result().failures());
-            Drain.Result asDrain = new Drain.Result(meter.result(), meter.latency(), 0, 0, 0, false, java.util.List.of());
-            if (annotation && plain != null) {
-                report.rows(DrainSupport.overhead(variant, plain, asDrain));
-                report.row(Row.of(variant, "overhead.vs", "spring-plain", "-"));
-            }
-            if (!annotation) {
-                plain = asDrain;
-            }
+            drained.put(variant, new Drain.Result(meter.result(), meter.latency(), 0, 0, 0, false,
+                    java.util.List.of()));
+        }
+        report.rows(DrainSupport.overhead("spring-annotation", drained.get("spring-plain"),
+                drained.get("spring-annotation")));
+        report.row(Row.of("spring-annotation", "overhead.vs", "spring-plain", "-"));
+        for (String variant : java.util.List.of("spring-plain", "spring-annotation")) {
+            Drain.Result result = drained.get(variant);
             report.note(variant + String.format(Locale.ROOT, " %.0f/s p50 %.2fms p99 %.2fms",
-                    meter.result().throughput(), meter.latency().p50Ms(), meter.latency().p99Ms()));
+                    result.meter().throughput(), result.latency().p50Ms(), result.latency().p99Ms()));
         }
         return report.finish();
     }

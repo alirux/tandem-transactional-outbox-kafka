@@ -16,7 +16,8 @@ chain with Tandem. Not published.
 | Type | Role |
 |---|---|
 | `LoadTestRunner` | The entry point: strict argument parsing (`RunConfig`), one `PASS` or `FAIL` line per scenario, exit code 1 when any failed. |
-| `BenchmarkEnvironment` | PostgreSQL (two databases, `orders` and `billing`) and Kafka in Docker, HikariCP pools, the schemas. |
+| `BenchmarkEnvironment` | PostgreSQL (two databases, `orders` and `billing`, durable: the start fails otherwise) and Kafka in Docker, HikariCP pools, the schemas. |
+| `HostState` | `host-state.txt` at the start and end of a run: swap, Spotlight indexing, the busiest processes, Docker's VM. |
 | `Drain`, `DrainMeter`, `Processors` | The drain driver of the overhead rows: a filled topic read as fast as possible, service time in an HdrHistogram. |
 | `Pacer`, `PacedWriters`, `ConsumerGroup` | The paced driver, an open model with the intended time as `t0`; consumers in a group that can be crashed. |
 | `Effect`, `Ledger` | The effect of every scenario and the correctness ledger (`bench_effect`, `bench_balance`). |
@@ -36,14 +37,25 @@ Docker is the only prerequisite. From the repository root:
 ```
 
 Options: `[--smoke] [--duration=s] [--warmup=s] [--rate=events/s] [--aggregates=n] [--connections=n]
-[--out=dir] [--probe] [IDS]`, with `IDS` a comma separated list of `I1` to `I7`, `E1` to `E4` (all by
-default). `--probe` adds the diagnosis of `E1` (`E1Probe`: `e1-probe.csv`, the latency of each stage next to
+[--out=dir] [--probe] [--reverse] [IDS]`, with `IDS` a comma separated list of `I1` to `I7`, `E1` to `E4` (all by
+default). `--reverse` drains the variants of `I1`, `I2`, `I3` and `I5` in the opposite order, for alternated
+replicates. `--probe` adds the diagnosis of `E1` (`E1Probe`: `e1-probe.csv`, the latency of each stage next to
 what PostgreSQL did, second by second, and `postgres.log`); it adds load of its own, so published figures
 come from runs without it ([LLD-benchmark §3](../../docs/LLD-benchmark.md#3-runner)).
 Unknown options are refused. The rows go to `build/benchmark/<timestamp>/results.csv` of this module, or
 to `--out`, next to `timeseries.csv` (cores used by the harness, PostgreSQL and Kafka every second). `PASS` and `FAIL` judge correctness only (effects applied exactly once, the expected counts of
 duplicates and violations); throughput and latency are reported, never judged. A drain handles
 `duration` thousand records (at least 5 thousand; 3 thousand with `--smoke`).
+
+Before a session that backs a published number, prepare the host as
+[LLD-benchmark §7](../../docs/LLD-benchmark.md#7-rules-from-tandems-runs) says (swap low, Spotlight indexing and
+`knowledgeconstructiond` off, nothing else running) and run the comparisons three times, alternated:
+
+```bash
+./gradlew :tandem-inbox-benchmark:loadTest --args="--out=$PWD/build/benchmark/a"
+./gradlew :tandem-inbox-benchmark:loadTest --args="--out=$PWD/build/benchmark/b --reverse I1,I2,I3,I5,E1"
+./gradlew :tandem-inbox-benchmark:loadTest --args="--out=$PWD/build/benchmark/c I1,I2,I3,I5,E1"
+```
 
 What each scenario measures, and the rules for publishing a number, are in the
 [LLD](../../docs/LLD-benchmark.md). A number from a laptop says so: overhead in percent against the

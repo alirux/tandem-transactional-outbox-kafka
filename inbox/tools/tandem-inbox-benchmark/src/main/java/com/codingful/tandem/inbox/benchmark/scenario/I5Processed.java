@@ -16,6 +16,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -44,6 +45,25 @@ public final class I5Processed implements Scenario {
             sent = source.fill(topic, "i5", config.drainRecords(), config.drainAggregates(), 10);
         }
 
+        Drain.Result marks = null;
+        Drain.Result processed = null;
+        String cleanup = "";
+        for (String variant : config.ordered(List.of("marks", "processed"))) {
+            if (variant.equals("marks")) {
+                marks = drainMarks(context, report, topic, sent);
+            } else {
+                processed = drainProcessed(context, report, topic, sent);
+                cleanup = cleanup(environment, report);
+            }
+        }
+        report.note("marks " + DrainSupport.figure(marks) + ", processed " + DrainSupport.figure(processed)
+                + ", " + cleanup);
+        return report.finish();
+    }
+
+    private static Drain.Result drainMarks(ScenarioContext context, Report report, String topic, EventSource.Sent sent)
+            throws Exception {
+        BenchmarkEnvironment environment = context.environment();
         environment.resetBilling();
         Drain.Result marks;
         try (Processors.Closeable processor = Processors.inbox(environment.billing(), "bench-i5", false, false)) {
@@ -52,19 +72,34 @@ public final class I5Processed implements Scenario {
         Sizes.vacuum(environment, "tandem_inbox_mark");
         report.row(Row.of("marks", "table.total", Sizes.mib(Sizes.total(environment, "tandem_inbox_mark")), "MiB"));
         report.row(Row.of("marks", "table.rows", environment.scalar("SELECT count(*) FROM tandem_inbox_mark"), "rows"));
+        return marks;
+    }
 
+    /** Drains with the processed table and leaves its rows for the cleanup. */
+    private static Drain.Result drainProcessed(ScenarioContext context, Report report, String topic,
+                                               EventSource.Sent sent) throws Exception {
+        BenchmarkEnvironment environment = context.environment();
         environment.resetBilling();
         Drain.Result processed = DrainSupport.drainAndVerify(context, report, "processed", topic,
                 "bench-i5-processed", sent, Processors.processed(environment.billing()));
         Sizes.vacuum(environment, "bench_processed");
         long rows = environment.scalar("SELECT count(*) FROM bench_processed");
-        long bytesBefore = Sizes.total(environment, "bench_processed");
-        report.row(Row.of("processed", "table.total", Sizes.mib(bytesBefore), "MiB"));
+        report.row(Row.of("processed", "table.total", Sizes.mib(Sizes.total(environment, "bench_processed")), "MiB"));
         report.row(Row.of("processed", "table.rows", rows, "rows"));
         report.check(rows == sent.distinct(), "processed: " + rows + " rows, " + sent.distinct() + " expected");
+        return processed;
+    }
 
+    /**
+     * Times the cleanup of the processed table, right after its drain (before another variant resets the
+     * database), and reports it.
+     *
+     * @return the figure for the summary line
+     */
+    private static String cleanup(BenchmarkEnvironment environment, Report report) throws SQLException {
+        long rows = environment.scalar("SELECT count(*) FROM bench_processed");
         long start = System.nanoTime();
-        long deleted = cleanup(environment);
+        long deleted = delete(environment);
         double seconds = (System.nanoTime() - start) / 1e9;
         report.row(Row.of("processed", "cleanup.rows", deleted, "rows"));
         report.row(Row.of("processed", "cleanup.duration", seconds, "s"));
@@ -73,13 +108,11 @@ public final class I5Processed implements Scenario {
         Sizes.vacuum(environment, "bench_processed");
         report.row(Row.of("processed", "table.total_after_cleanup",
                 Sizes.mib(Sizes.total(environment, "bench_processed")), "MiB"));
-        report.note("marks " + DrainSupport.figure(marks) + ", processed " + DrainSupport.figure(processed)
-                + String.format(Locale.ROOT, ", cleanup %d rows in %.2fs", deleted, seconds));
-        return report.finish();
+        return String.format(Locale.ROOT, "cleanup %d rows in %.2fs", deleted, seconds);
     }
 
     /** Deletes every row older than the retention (here: older than an hour from now), 10 thousand at a time. */
-    private static long cleanup(BenchmarkEnvironment environment) throws SQLException {
+    private static long delete(BenchmarkEnvironment environment) throws SQLException {
         String sql = "DELETE FROM bench_processed WHERE ctid = ANY (ARRAY(SELECT ctid FROM bench_processed "
                 + "WHERE received_at < ? LIMIT " + BATCH + "))";
         Timestamp cutoff = Timestamp.from(Instant.now().plus(1, ChronoUnit.HOURS));

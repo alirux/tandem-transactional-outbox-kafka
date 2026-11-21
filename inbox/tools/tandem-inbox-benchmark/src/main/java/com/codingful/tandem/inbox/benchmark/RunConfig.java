@@ -10,7 +10,7 @@ import java.util.Set;
 /**
  * The configuration of one run, parsed from the command line (docs/LLD-benchmark.md §3):
  * {@code [--smoke] [--duration=s] [--warmup=s] [--rate=events/s] [--aggregates=n] [--connections=n]
- * [--out=dir] [--probe] [IDS]}. Unknown options are refused.
+ * [--out=dir] [--probe] [--reverse] [IDS]}. Unknown options are refused.
  *
  * @param smoke       the smoke sizes: seconds, a few thousand records
  * @param duration    the seconds of a paced run; also sizes a drain (see {@link #drainRecords()})
@@ -21,9 +21,12 @@ import java.util.Set;
  * @param out         the directory of the results
  * @param ids         the scenario ids to run, in the order of the catalogue; never empty
  * @param probe       {@code E1} also writes its diagnosis, {@code e1-probe.csv} and {@code postgres.log}
+ * @param reverse     the scenarios that compare variants on one topic ({@code I1}, {@code I2}, {@code I3},
+ *                    {@code I5}) drain them in the reverse order, so that two runs back to back alternate them
+ *                    (A B, then B A) and the state of the host weighs on each alike
  */
 public record RunConfig(boolean smoke, int duration, int warmup, int rate, int aggregates, int connections,
-                        Path out, List<String> ids, boolean probe) {
+                        Path out, List<String> ids, boolean probe, boolean reverse) {
 
     /** The consumers of a drain: threads, each with its own partitions. */
     public static final int DRAIN_CONSUMERS = 4;
@@ -48,11 +51,14 @@ public record RunConfig(boolean smoke, int duration, int warmup, int rate, int a
         Path out = null;
         String ids = null;
         boolean probe = false;
+        boolean reverse = false;
         for (String arg : args) {
             if (arg.equals("--smoke")) {
                 smoke = true;
             } else if (arg.equals("--probe")) {
                 probe = true;
+            } else if (arg.equals("--reverse")) {
+                reverse = true;
             } else if (arg.startsWith("--duration=")) {
                 duration = positive(arg, 1);
             } else if (arg.startsWith("--warmup=")) {
@@ -101,7 +107,7 @@ public record RunConfig(boolean smoke, int duration, int warmup, int rate, int a
                 connections != null ? connections : 16,
                 out != null ? out : Path.of("build", "benchmark",
                         LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))),
-                List.copyOf(selected), probe);
+                List.copyOf(selected), probe, reverse);
     }
 
     private static int positive(String arg, int minimum) {
@@ -152,6 +158,23 @@ public record RunConfig(boolean smoke, int duration, int warmup, int rate, int a
     public String describe() {
         return "tandem-inbox-benchmark smoke=" + smoke + " duration=" + duration + "s warmup=" + warmup + "s rate="
                 + rate + "/s aggregates=" + aggregates + " connections=" + connections + " out=" + out
-                + " ids=" + String.join(",", ids) + " drainRecords=" + drainRecords();
+                + " ids=" + String.join(",", ids) + " drainRecords=" + drainRecords() + (probe ? " probe" : "")
+                + (reverse ? " reverse" : "");
+    }
+
+    /**
+     * The variants of a comparison in the order this run drains them: as given, or reversed with
+     * {@code --reverse}.
+     *
+     * @param variants the variants, in their natural order
+     * @param <T>      the type of a variant
+     * @return the order of this run
+     */
+    public <T> List<T> ordered(List<T> variants) {
+        List<T> order = new ArrayList<>(variants);
+        if (reverse) {
+            java.util.Collections.reverse(order);
+        }
+        return List.copyOf(order);
     }
 }

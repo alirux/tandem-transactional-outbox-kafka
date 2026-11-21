@@ -8,11 +8,15 @@ import com.codingful.tandem.inbox.benchmark.RunConfig;
 import com.codingful.tandem.inbox.benchmark.Scenario;
 import com.codingful.tandem.inbox.benchmark.ScenarioContext;
 import com.codingful.tandem.inbox.benchmark.ScenarioResult;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * {@code I1}: the cost of the inbox in inline mode. One topic is filled and drained three times: the effect
  * alone ({@code baseline}), the effect behind {@code MarkInbox} on the plain form ({@code inline}), and the
- * same with the metrics, the MDC recorder and an OpenTelemetry span on ({@code inline-observed}).
+ * same with the metrics, the MDC recorder and an OpenTelemetry span on ({@code inline-observed}), in this
+ * order or, with {@code --reverse}, the reverse.
  */
 public final class I1Overhead implements Scenario {
 
@@ -30,23 +34,30 @@ public final class I1Overhead implements Scenario {
         try (EventSource source = new EventSource(context.environment().bootstrapServers())) {
             sent = source.fill(topic, "i1", config.drainRecords(), config.drainAggregates(), 0);
         }
-        context.environment().resetBilling();
-        Drain.Result baseline = DrainSupport.drainAndVerify(context, report, "baseline", topic, "bench-i1-baseline",
-                sent, Processors.baseline(context.environment().billing()));
-        report.note("baseline " + DrainSupport.figure(baseline));
-        for (boolean observed : new boolean[] {false, true}) {
-            String variant = observed ? "inline-observed" : "inline";
+        Map<String, Drain.Result> drained = new LinkedHashMap<>();
+        for (String variant : config.ordered(List.of("baseline", "inline", "inline-observed"))) {
             context.environment().resetBilling();
-            try (Processors.Closeable processor = Processors.inbox(context.environment().billing(),
-                    "bench-i1-" + variant, false, observed)) {
-                Drain.Result result = DrainSupport.drainAndVerify(context, report, variant, topic,
-                        "bench-i1-" + variant, sent, processor);
-                report.rows(DrainSupport.overhead(variant, baseline, result));
-                report.note(variant + " " + DrainSupport.figure(result) + " (throughput "
-                        + String.format(java.util.Locale.ROOT, "%+.1f%%", DrainSupport.pct(
-                        result.meter().throughput() - baseline.meter().throughput(), baseline.meter().throughput()))
-                        + " against baseline)");
+            String group = "bench-i1-" + variant;
+            if (variant.equals("baseline")) {
+                drained.put(variant, DrainSupport.drainAndVerify(context, report, variant, topic, group, sent,
+                        Processors.baseline(context.environment().billing())));
+            } else {
+                try (Processors.Closeable processor = Processors.inbox(context.environment().billing(), group, false,
+                        variant.equals("inline-observed"))) {
+                    drained.put(variant, DrainSupport.drainAndVerify(context, report, variant, topic, group, sent,
+                            processor));
+                }
             }
+        }
+        Drain.Result baseline = drained.get("baseline");
+        report.note("baseline " + DrainSupport.figure(baseline));
+        for (String variant : List.of("inline", "inline-observed")) {
+            Drain.Result result = drained.get(variant);
+            report.rows(DrainSupport.overhead(variant, baseline, result));
+            report.note(variant + " " + DrainSupport.figure(result) + " (throughput "
+                    + String.format(java.util.Locale.ROOT, "%+.1f%%", DrainSupport.pct(
+                    result.meter().throughput() - baseline.meter().throughput(), baseline.meter().throughput()))
+                    + " against baseline)");
         }
         return report.finish();
     }

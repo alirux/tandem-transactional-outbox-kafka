@@ -25,9 +25,9 @@ ROOT = HERE.parent.parent
 ARCHIVE = "2026-11-21-first-release"
 BASE = HERE / ARCHIVE
 OUT = ROOT / "guide" / "assets" / "benchmark"
-RUNS = ("run1", "run2", "run3")
-CPU_RUN = "run4-cpu"
-HOST = "laptop (Intel i7-8850H, Docker Desktop), not a reference host"
+RUNS = ("run7-durable/a", "run7-durable/b", "run7-durable/c")
+CPU_RUN = "run7-durable/a"
+HOST = "laptop (Intel i7-8850H, Docker Desktop), durable PostgreSQL, not a reference host"
 
 BG = "#FFFFFF"
 INK = "#1B2430"
@@ -50,14 +50,21 @@ SANS = 'Helvetica,Arial,sans-serif'
 # --------------------------------------------------------------------------- #
 # Data
 # --------------------------------------------------------------------------- #
+# Drains disturbed by the host, named in the archive's README and left out of every figure.
+DISTURBED = {("run7-durable/b", "I3", "dup100-plain")}
+
+
 def load_results(run):
-    """{(scenario, variant, metric): float} of one run; rows whose value is not a number are skipped."""
+    """{(scenario, variant, metric): float} of one run; rows whose value is not a number, and the rows of
+    a disturbed drain, are skipped."""
     path = BASE / run / "results.csv"
     if not path.exists():
         raise SystemExit(f"missing archive: {path}")
     data = {}
     with path.open(newline="") as fh:
         for row in csv.DictReader(fh):
+            if (run, row["scenario"], row["variant"]) in DISTURBED:
+                continue
             try:
                 data[(row["scenario"], row["variant"], row["metric"])] = float(row["value"])
             except ValueError:
@@ -241,7 +248,7 @@ def chart_overhead(runs, _cpu):
             svg.text(cx, plot2.y(hi) - 8, f"{mean:.2f}", 11.5, INK, anchor="middle", weight="bold")
         svg.text(plot2.l + group * g + group / 2, plot2.t + plot2.h + 20, p, 12.5, INK, anchor="middle")
     svg.text(plot2.l + plot2.w / 2, plot2.t + plot2.h + 44, "lower is better", 11.5, MUTED, anchor="middle")
-    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run1 to run3 (results.csv, scenario I1).")
+    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run7-durable a to c (results.csv, scenario I1).")
     return svg.render()
 
 
@@ -274,7 +281,7 @@ def chart_duplicates(runs, _cpu):
             whisker(svg, cx, plot.y(lo), plot.y(hi))
             svg.text(cx, plot.y(hi) - 8, thousands(mean), 12.5, INK, anchor="middle", weight="bold")
         svg.text(plot.l + slot * gi + slot / 2, plot.t + plot.h + 22, label, 12.5, INK, anchor="middle")
-    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run1 to run3 (results.csv, scenario I3).")
+    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run7-durable a to c (results.csv, scenario I3).")
     return svg.render()
 
 
@@ -341,7 +348,7 @@ def chart_marks(runs, _cpu):
                  mark_label(c).replace(" thousand", "k").replace(" million", "M"), 12, MUTED, anchor="middle")
     svg.legend(plot2.l, plot2.t - 12, [("p99", VERMILLION), ("p50", GREEN)])
     svg.text(plot2.l + plot2.w / 2, plot2.t + plot2.h + 44, "marks in the table (log scale)", 12, MUTED, anchor="middle")
-    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run1 (results.csv, scenario I4); one run.")
+    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run7-durable/a (results.csv, scenario I4); one run.")
     return svg.render()
 
 
@@ -393,7 +400,7 @@ def chart_growth(runs, _cpu):
                  weight="bold")
         svg.text(cx - 10, plot.t + 37, f"the marks are larger from week {first_week}", 12.5, VERMILLION,
                  anchor="end")
-    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run1 (results.csv, scenario I6); sizes measured after VACUUM.")
+    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run7-durable/a (results.csv, scenario I6); sizes measured after VACUUM.")
     return svg.render()
 
 
@@ -512,7 +519,7 @@ def chart_timeline(_runs, _cpu, series=None):
 # --------------------------------------------------------------------------- #
 # g. E1: latency percentiles
 # --------------------------------------------------------------------------- #
-E1_RUNS = ("run6-e1/a", "run6-e1/b", "run6-e1/c")
+E1_RUNS = ("run8-e/a", "run8-e/b", "run8-e/c")
 
 
 def chart_latency(_runs, _cpu):
@@ -553,7 +560,7 @@ def chart_latency(_runs, _cpu):
             whisker(svg, cx, y(values[0]), y(values[-1]))
             svg.text(cx, y(values[-1]) - 8, f"{median:,.0f} ms", 12, INK, anchor="middle", weight="bold")
         svg.text(left + group * g + group / 2, top + height + 22, p, 13, INK, anchor="middle")
-    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run6-e1 a to c (results.csv, scenario E1).")
+    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run8-e a to c (results.csv, scenario E1).")
     return svg.render()
 
 
@@ -606,7 +613,7 @@ def chart_tail(_runs, _cpu):
         svg.text(X(t), top + height + 20, str(t), 11.5, MUTED, anchor="middle")
     svg.text(left + width / 2, top + height + 44, "elapsed time of the scenario, seconds", 12, MUTED,
              anchor="middle")
-    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run6-e1 diagnosis-before and probe (e1-probe.csv).")
+    svg.footer(f"Source: docs/benchmark-results/{ARCHIVE}/run6-e1 diagnosis-before and probe (e1-probe.csv), with fsync off.")
     return svg.render()
 
 

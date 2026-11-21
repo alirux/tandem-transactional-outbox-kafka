@@ -1,0 +1,34 @@
+tandem-inbox-benchmark smoke=false duration=60s warmup=20s rate=500/s aggregates=20000 connections=16 out=build/benchmark/durable-a ids=I1,I2,I3,I4,I5,I6,I7,E1,E2,E3,E4 drainRecords=60000
+host start: docker 29.5.3 on Docker Desktop, 12 CPUs, 7935 MiB; vm.swapusage: total = 2048.00M  used = 531.50M  free = 1516.50M  (encrypted)
+postgres server_version=16.14 fsync=on synchronous_commit=on full_page_writes=on wal_level=replica wal_sync_method=fdatasync shared_buffers=128MB max_wal_size=1GB checkpoint_timeout=5min autovacuum_naptime=1min max_connections=100
+--- Running I1 ---
+PASS I1: baseline 1662/s p50 2.25ms p99 3.31ms; inline 1263/s p50 2.97ms p99 4.19ms (throughput -24.0% against baseline); inline-observed 1206/s p50 3.03ms p99 5.21ms (throughput -27.5% against baseline)
+--- Running I2 ---
+PASS I2: spring-plain 1280/s p50 2.95ms p99 4.46ms; spring-annotation 1275/s p50 2.96ms p99 4.84ms
+--- Running I3 ---
+PASS I3: dup0-plain 1320/s p50 2.88ms p99 4.08ms; dup0-guarded 1242/s p50 3.07ms p99 4.42ms; dup10-plain 1297/s p50 2.94ms p99 4.13ms; dup10-guarded 1290/s p50 3.01ms p99 4.31ms; dup100-plain 1481/s p50 2.65ms p99 3.79ms; dup100-plain-reread 1568/s p50 2.45ms p99 3.54ms; dup100-guarded 1499/s p50 2.60ms p99 4.33ms; dup100-guarded-reread 2096/s p50 1.85ms p99 2.52ms
+--- Running I4 ---
+PASS I4: marks-10000: table 1 MiB, index 1 MiB, 1285/s p50 3.01ms p99 4.00ms; marks-100000: table 15 MiB, index 10 MiB, 1273/s p50 3.01ms p99 4.29ms; marks-1000000: table 134 MiB, index 99 MiB, 1243/s p50 3.00ms p99 4.36ms; marks-10000000: table 1290 MiB, index 997 MiB, 1337/s p50 2.86ms p99 4.01ms
+--- Running I5 ---
+PASS I5: marks 1308/s p50 2.96ms p99 4.13ms, processed 1372/s p50 2.95ms p99 4.08ms, cleanup 60000 rows in 0.07s
+--- Running I6 ---
+PASS I6: week1 marks 32.9 MiB, processed 61.5 MiB; week2 marks 67.0 MiB, processed 131.6 MiB; week3 marks 101.4 MiB, processed 168.7 MiB; week4 marks 135.9 MiB, processed 179.2 MiB; week5 marks 170.3 MiB, processed 181.9 MiB; week6 marks 204.8 MiB, processed 181.9 MiB; week7 marks 239.3 MiB, processed 181.9 MiB; week8 marks 273.7 MiB, processed 181.9 MiB; marks overtake processed in bytes: week 6
+--- Running I7 ---
+PASS I7: 30000 events, 9 crashes, 288 duplicates discarded, 30000 effects
+--- Running E1 ---
+PASS E1: 40000 events at 500/s, latency p50 56.4ms p99 273.2ms p99.9 350.7ms, chain 498/s; from the relay's publish p50 42.0ms p99 257.0ms
+--- Running E2 ---
+21:53:26.713 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-92, groupId=bench-e2] Offset commit failed on partition bench-e2-4d7i1gf0fd-9 at offset 1560: This is not the correct coordinator.
+21:53:26.837 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-92, groupId=bench-e2] Offset commit failed on partition bench-e2-4d7i1gf0fd-9 at offset 1560: This is not the correct coordinator.
+21:53:27.024 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-91, groupId=bench-e2] Offset commit failed on partition bench-e2-4d7i1gf0fd-2 at offset 1263: This is not the correct coordinator.
+21:53:27.070 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-92, groupId=bench-e2] Offset commit failed on partition bench-e2-4d7i1gf0fd-9 at offset 1560: This is not the correct coordinator.
+21:53:27.137 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-91, groupId=bench-e2] Offset commit failed on partition bench-e2-4d7i1gf0fd-2 at offset 1263: This is not the correct coordinator.
+21:53:27.383 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-91, groupId=bench-e2] Offset commit failed on partition bench-e2-4d7i1gf0fd-2 at offset 1263: This is not the correct coordinator.
+21:53:27.417 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-e2-92, groupId=bench-e2] Offset commit failed on partition bench-e2-4d7i1gf0fd-9 at offset 1560: This is not the correct coordinator.
+PASS E2: 35000 events written, 35000 effects, 60 duplicates discarded, 0 order violations
+--- Running E3 ---
+PASS E3: 20 reorders injected, order_violation.count 20, 100 effects
+--- Running E4 ---
+PASS E4: 100 events, 100 one trace each, 3 spans in the example trace-example.json
+host end: docker 29.5.3 on Docker Desktop, 12 CPUs, 7935 MiB; vm.swapusage: total = 2048.00M  used = 650.50M  free = 1397.50M  (encrypted)
+results: build/benchmark/durable-a/results.csv

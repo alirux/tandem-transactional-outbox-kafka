@@ -1,0 +1,34 @@
+== start 2026-11-21T22:25:49.938550+01:00[Europe/Rome]
+os Mac OS X 15.8.3 x86_64, 12 processors seen by the JVM, JVM 25.0.2
+docker 29.5.3 on Docker Desktop, 12 CPUs, 7935 MiB
+vm.swapusage: total = 2048.00M  used = 837.75M  free = 1210.25M  (encrypted)
+$ mdutil -as
+/:
+	Indexing disabled.
+/System/Volumes/Data:
+	Indexing disabled.
+/System/Volumes/Preboot:
+	Indexing disabled.
+$ pgrep -l knowledgeconstructiond|mds_stores|mediaanalysisd
+37326 knowledgeconstr
+84483 mediaanalysisd
+85717 mediaanalysisd-
+$ ps -Ao pcpu,pmem,comm -r (top 12)
+(process list left out of the published archive)
+== end 2026-11-21T22:27:21.868503+01:00[Europe/Rome]
+os Mac OS X 15.8.3 x86_64, 12 processors seen by the JVM, JVM 25.0.2
+docker 29.5.3 on Docker Desktop, 12 CPUs, 7935 MiB
+vm.swapusage: total = 2048.00M  used = 837.75M  free = 1210.25M  (encrypted)
+$ mdutil -as
+/:
+	Indexing disabled.
+/System/Volumes/Data:
+	Indexing disabled.
+/System/Volumes/Preboot:
+	Indexing disabled.
+$ pgrep -l knowledgeconstructiond|mds_stores|mediaanalysisd
+37326 knowledgeconstr
+84483 mediaanalysisd
+85717 mediaanalysisd-
+$ ps -Ao pcpu,pmem,comm -r (top 12)
+(process list left out of the published archive)

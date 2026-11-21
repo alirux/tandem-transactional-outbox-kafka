@@ -1,0 +1,19 @@
+tandem-inbox-benchmark smoke=false duration=60s warmup=20s rate=500/s aggregates=20000 connections=16 out=build/benchmark/durable-e-b ids=E1 drainRecords=60000
+host start: docker 29.5.3 on Docker Desktop, 12 CPUs, 7935 MiB; vm.swapusage: total = 2048.00M  used = 998.50M  free = 1049.50M  (encrypted)
+postgres server_version=16.14 fsync=on synchronous_commit=on full_page_writes=on wal_level=replica wal_sync_method=fdatasync shared_buffers=128MB max_wal_size=1GB checkpoint_timeout=5min autovacuum_naptime=1min max_connections=100
+--- Running E1 ---
+Nov 21, 2026 10:31:07 PM com.codingful.tandem.jdbc.WorkerPool startThreadsAndJobs
+INFO: Starting relay instanceId:tandem-host-53971-ac40, workers:2, coordination:SINGLE, bucketCount:16, batchSize:100, pollIntervalMs:50, pollIntervalFloorMs:10, pollBackoffFactor:2.0, wakeup:none, maxAttempts:10, rowLeaseMs:20000
+Nov 21, 2026 10:31:47 PM com.codingful.tandem.jdbc.RelayWorker recordProgress
+INFO: Relay worker progress workerId:tandem-relay-tandem-host-53971-ac40-w0, processed:10000, ok:10000, ko:0
+Nov 21, 2026 10:31:47 PM com.codingful.tandem.jdbc.RelayWorker recordProgress
+INFO: Relay worker progress workerId:tandem-relay-tandem-host-53971-ac40-w1, processed:10000, ok:10000, ko:0
+Nov 21, 2026 10:32:27 PM com.codingful.tandem.jdbc.RelayWorker recordProgress
+INFO: Relay worker progress workerId:tandem-relay-tandem-host-53971-ac40-w0, processed:20000, ok:20000, ko:0
+Nov 21, 2026 10:32:27 PM com.codingful.tandem.jdbc.RelayWorker recordProgress
+INFO: Relay worker progress workerId:tandem-relay-tandem-host-53971-ac40-w1, processed:20000, ok:20000, ko:0
+Nov 21, 2026 10:32:28 PM com.codingful.tandem.jdbc.WorkerPool stop
+INFO: Relay stopped instanceId:tandem-host-53971-ac40
+PASS E1: 40000 events at 500/s, latency p50 31.2ms p99 79.4ms p99.9 109.4ms, chain 495/s; from the relay's publish p50 17.0ms p99 63.0ms
+host end: docker 29.5.3 on Docker Desktop, 12 CPUs, 7935 MiB; vm.swapusage: total = 2048.00M  used = 998.50M  free = 1049.50M  (encrypted)
+results: build/benchmark/durable-e-b/results.csv

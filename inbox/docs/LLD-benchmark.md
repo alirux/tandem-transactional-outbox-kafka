@@ -38,7 +38,10 @@ its results kept as rules (§7). The other half of increment 5: [LLD-release](LL
 - `BenchmarkEnvironment` (AutoCloseable): one PostgreSQL container (`postgres:16-alpine`, the image of
   `TandemInboxTestContainer`), one Kafka container (`apache/kafka:3.9.1`, the examples' image, KRaft, single
   broker), started once per run. HikariCP pools, sized by `--connections` (default 16).
-- PostgreSQL is not tuned: default configuration, `synchronous_commit` on. Tuning would measure the tuning.
+- PostgreSQL is not tuned: default configuration, durable. Tuning would measure the tuning. Its command line
+  sets `fsync`, `synchronous_commit` and `full_page_writes` on (Testcontainers' `PostgreSQLContainer` sets
+  `fsync=off` otherwise), and `BenchmarkEnvironment.settings()` reads them back with the WAL, checkpoint
+  and memory settings; a value other than `on` fails the start (§7).
 - Two databases in the one container, as the examples: `orders` for Tandem's outbox (end to end only) and
   `billing` for the consumer: the marks, the effect, the classic inbox table.
 - **The effect** (every scenario): `UPDATE bench_balance SET amount = amount + ? WHERE customer = ?` then
@@ -47,14 +50,19 @@ its results kept as rules (§7). The other half of increment 5: [LLD-release](LL
   `(source, stream, subject, event_id)` makes an effect applied twice a failure, not a number.
 - Topics have 16 partitions; the record key is the aggregate id, as Tandem's relay.
 - Between scenarios the tables are truncated and each scenario uses its own topic and consumer group,
-  named after its id. Aggregate ids are namespaced by scenario.
+  named after its id. Aggregate ids are namespaced by scenario. The balances, refilled after each
+  truncation, are analyzed at once (§7).
 
 ## 3. Runner
 
 - `LoadTestRunner.main`: `[--smoke] [--duration=s] [--warmup=s] [--rate=events/s] [--aggregates=n]
-  [--connections=n] [--out=dir] [--probe] [IDS]`. Unknown options are refused. `IDS` is a comma separated list of
-  scenario ids (§4), all by default.
-- The first line printed is the whole configuration. Each scenario prints `--- Running <id> ---`, then one
+  [--connections=n] [--out=dir] [--probe] [--reverse] [IDS]`. Unknown options are refused. `IDS` is a comma
+  separated list of scenario ids (§4), all by default. `--reverse` makes the scenarios that compare variants on
+  one topic (`I1`, `I2`, `I3`, `I5`) drain them in the opposite order (§7).
+- The first line printed is the whole configuration, the second the state of the host (`HostState`, also
+  written to `host-state.txt` with the busiest processes, and again at the end of the run), the third the
+  settings of PostgreSQL read from `pg_settings`; the run fails before any scenario when PostgreSQL is not
+  durable (§7). Each scenario prints `--- Running <id> ---`, then one
   `PASS|FAIL <id>: <summary>` line; an exception is a `FAIL` and the run goes on. Exit code 1 when any
   failed.
 - `Scenario { String id(); ScenarioResult run(ScenarioContext) throws Exception; }`;
@@ -151,7 +159,7 @@ A producer writes with Tandem's `JdbcOutboxRepository` (`lockedWrite()`, as the 
   seconds until autovacuum analyzes the table, at a moment set by its one minute cycle. With statistics the
   claim is an index scan, which marks them and skips them after. An outbox in production has its
   statistics.
-- `E1` to `E4` shorten the relay's row lease (20 s) and delivery timeout (15 s), so that the failover of
+- `E1` to `E4` run four consumers in one group (§8, decision 15). They shorten the relay's row lease (20 s) and delivery timeout (15 s), so that the failover of
   `E2` takes seconds.
 - `E3` uses Tandem's outbox without `lockedWrite()` and two connections: the ids are allocated in the order
   of the inserts, the commits are reversed on purpose. The test holds the first commit with a latch on the
@@ -176,6 +184,9 @@ A producer writes with Tandem's `JdbcOutboxRepository` (`lockedWrite()`, as the 
 
 ## 7. Rules from Tandem's runs
 
+Tandem's own load tests, and a comparison of Tandem with a CDC pipeline and two polling libraries (with three correction notices), each found a way a benchmark
+on a laptop misleads. The rules below hold each of them.
+
 - A number published from a host that is not the reference host says so. Throughput on a laptop or a
   burstable instance is not a property of the library; overhead in % against the baseline of the same run,
   and latency at a fixed rate, are what travel.
@@ -188,6 +199,28 @@ A producer writes with Tandem's `JdbcOutboxRepository` (`lockedWrite()`, as the 
   table left to autovacuum gets its statistics at a moment that changes from run to run.
 - A tail is attributed before it is published: `--probe` puts each slow second next to what PostgreSQL,
   the relay and the consumers did in it.
+- PostgreSQL is durable, and every run proves it. Testcontainers starts it with `fsync=off`; the comparison
+  ran its first four sessions that way by mistake and withdrew them. The environment sets `fsync`,
+  `synchronous_commit` and `full_page_writes` on the command line, reads them back from `pg_settings` before
+  anything runs and fails otherwise; the log prints them with the WAL, checkpoint and memory settings.
+- The configuration in force is read, not assumed: the comparison ran a CDC connector for seven sessions with an
+  offset flush the image had overridden. What the log prints comes from the running system (`pg_settings`,
+  `docker info`), not from the arguments.
+- The variants of a comparison alternate. One run drains them in their order, `--reverse` in the opposite
+  one; the replicates of a session run back to back as A B, B A, A B, so that the first drain's colder
+  caches and any drift of the host fall on every variant. The figure of a variant is the range over the
+  replicates, never one drain.
+- The host is prepared and recorded. On a Mac swap, Spotlight indexing and `knowledgeconstructiond` moved
+  the comparison's figures by more than the differences it measured. Before a session: close what is not
+  needed, `sudo mdutil -a -i off`, `launchctl disable gui/$(id -u)/com.apple.knowledgeconstructiond` and
+  `killall knowledgeconstructiond`, nothing else running. Every run writes `host-state.txt` (swap,
+  indexing, the busiest processes, Docker's VM) at its start and end; a run visibly disturbed by the host is
+  left out of the figures and named in the archive.
+- Differences within the spread of the replicates are not findings. On this host about 10 to 15% between
+  replicates of the same drain; a smaller difference is reported as the same.
+- A duplicate is counted where it is made. The comparison counted test consumer re reads after a broker
+  pause as messages written twice. Here every duplicate is what the consumer under test discarded, and the
+  archive says what produced it (a crash before an offset commit, a rebalance, a relay re send), not more.
 
 ## 8. Decisions to confirm
 
@@ -213,8 +246,17 @@ Taken during the LLD of increment 5 without the user's confirmation:
 11. `E1` analyzes the outbox once, early in the warm up, instead of leaving it to autovacuum: the plan of a
     production outbox, and a run that does not depend on when autovacuum's cycle falls. The other `E*`
     scenarios measure correctness, not latency, and keep the plain reset.
-12. PostgreSQL keeps the `fsync=off` that Testcontainers sets on every container it starts, as in every
-    run published so far (stated in the archive): a commit never waits for the disk, so latencies are
-    lower than on a durable database, the more so for the producer and consumer transactions of `E1`. The
-    overhead against the baseline compares runs with the same setting. Turning it on (`withCommand`) would
-    price the disk of the host, which on Docker Desktop is virtualized.
+12. **Confirmed by the user (2026-11-21).** PostgreSQL is durable (`fsync`, `synchronous_commit`,
+    `full_page_writes` on, checked at start): the defaults a production database runs with. The first runs, with the `fsync=off` of Testcontainers, are withdrawn
+    and kept in the archive as superseded. A durable commit prices the disk of Docker's VM, which a
+    reference host would price differently: one more reason the throughput is the host's, while the
+    overhead against the baseline compares drains that pay the same commit.
+13. Three replicates of every comparison and of `E1` in one session, alternated (forward, `--reverse`,
+    forward), and one replicate of the scenarios that compare nothing (`I4`, `I6`, `I7`, `E2` to `E4`), whose figures are
+    sizes and counts.
+14. `HostState` records the host from inside the harness (best effort, a missing command is noted), instead
+    of a session script beside it: a run started by hand is recorded too.
+15. The consumers of the chain (`E1` to `E4`) are four, as many as a drain, instead of two. With durable
+    commits a consumer transaction takes about 4 ms, so two consumers apply about 500 events a second, the
+    rate of `E1`: the first durable runs measured their queue (p50 56 ms to 3.1 s, records waiting up to
+    600 ms in a polled batch, `e1-probe.csv`), not the chain. `I7` keeps two: it counts, it does not time.

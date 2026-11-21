@@ -22,8 +22,10 @@ import org.testcontainers.kafka.KafkaContainer;
 /**
  * The containers and the pools of a run (docs/LLD-benchmark.md §2): one PostgreSQL with two databases,
  * {@code orders} (Tandem's outbox, end to end only) and {@code billing} (the marks, the effect, the
- * classic inbox table), one single broker Kafka. PostgreSQL is not tuned: default configuration,
- * {@code synchronous_commit} on.
+ * classic inbox table), one single broker Kafka. PostgreSQL is not tuned, but durable: {@code fsync},
+ * {@code synchronous_commit} and {@code full_page_writes} are set on its command line, because Testcontainers
+ * starts it with {@code fsync=off}, and read back from {@code pg_settings} before anything runs; a run on a
+ * database that does not wait for its disk fails (docs/LLD-benchmark.md §7).
  */
 public final class BenchmarkEnvironment implements AutoCloseable {
 
@@ -43,8 +45,17 @@ public final class BenchmarkEnvironment implements AutoCloseable {
                 PRIMARY KEY (source, stream, subject, event_id));
             """;
 
+    /** The durability every run asserts: the settings, and the value each must have. */
+    static final Map<String, String> DURABLE = Map.of("fsync", "on", "synchronous_commit", "on",
+            "full_page_writes", "on");
+
+    private static final List<String> RECORDED = List.of("server_version", "fsync", "synchronous_commit",
+            "full_page_writes", "wal_level", "wal_sync_method", "shared_buffers", "max_wal_size", "checkpoint_timeout",
+            "autovacuum_naptime", "max_connections");
+
     private final int connections;
     private final PostgreSQLContainer<?> postgres;
+    private String settings = "";
     private final KafkaContainer kafka;
     private HikariDataSource billing;
     private HikariDataSource orders;
@@ -54,7 +65,8 @@ public final class BenchmarkEnvironment implements AutoCloseable {
 
     private BenchmarkEnvironment(int connections) {
         this.connections = connections;
-        this.postgres = new PostgreSQLContainer<>(System.getProperty("tandem.inbox.test.postgres.image", "postgres:16-alpine"));
+        this.postgres = new PostgreSQLContainer<>(System.getProperty("tandem.inbox.test.postgres.image", "postgres:16-alpine"))
+                .withCommand("postgres", "-c", "fsync=on", "-c", "synchronous_commit=on", "-c", "full_page_writes=on");
         this.kafka = new KafkaContainer("apache/kafka:3.9.1");
     }
 
@@ -73,6 +85,7 @@ public final class BenchmarkEnvironment implements AutoCloseable {
             environment.postgresCpu = new ContainerCpu(environment.postgres.getContainerId());
             environment.kafkaCpu = new ContainerCpu(environment.kafka.getContainerId());
             try (HikariDataSource admin = pool(environment.postgres, environment.postgres.getDatabaseName(), 2)) {
+                environment.settings = checkDurable(admin);
                 execute(admin, "CREATE DATABASE orders");
                 execute(admin, "CREATE DATABASE billing");
             }
@@ -87,6 +100,44 @@ public final class BenchmarkEnvironment implements AutoCloseable {
             environment.close();
             throw e;
         }
+    }
+
+    /**
+     * Reads the settings that shape a figure from {@code pg_settings} and fails unless the database is durable.
+     *
+     * @return the settings, as one line of {@code name=value}
+     */
+    private static String checkDurable(DataSource admin) throws SQLException {
+        Map<String, String> read = new java.util.LinkedHashMap<>();
+        try (Connection connection = admin.getConnection();
+             java.sql.PreparedStatement statement = connection.prepareStatement(
+                     "SELECT name, current_setting(name) FROM pg_settings WHERE name = ANY (?)")) {
+            statement.setArray(1, connection.createArrayOf("text", RECORDED.toArray()));
+            try (java.sql.ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    read.put(rows.getString(1), rows.getString(2));
+                }
+            }
+        }
+        DURABLE.forEach((name, value) -> {
+            if (!value.equals(read.get(name))) {
+                throw new IllegalStateException("PostgreSQL is not durable: " + name + "=" + read.get(name)
+                        + ", the benchmark needs " + name + "=" + value);
+            }
+        });
+        StringBuilder line = new StringBuilder("postgres");
+        for (String name : RECORDED) {
+            line.append(' ').append(name).append('=').append(read.getOrDefault(name, "?"));
+        }
+        return line.toString();
+    }
+
+    /**
+     * @return the settings of PostgreSQL read at the start, one line of {@code name=value} (durability,
+     *         WAL, checkpoints, memory), for the log of the run
+     */
+    public String settings() {
+        return settings;
     }
 
     private static HikariDataSource pool(PostgreSQLContainer<?> postgres, String database, int size) {
@@ -245,6 +296,7 @@ public final class BenchmarkEnvironment implements AutoCloseable {
             execute(billing, "TRUNCATE tandem_inbox_mark, tandem_inbox_operation, bench_effect, bench_balance, bench_processed");
             execute(billing, "INSERT INTO bench_balance SELECT 'c' || g, 0 FROM generate_series(0, "
                     + (Payloads.CUSTOMERS - 1) + ") g");
+            execute(billing, "ANALYZE bench_balance");
         } catch (SQLException e) {
             throw new IllegalStateException("could not reset the billing database", e);
         }

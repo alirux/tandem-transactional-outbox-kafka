@@ -37,36 +37,32 @@
   <text x="270.0" y="454.0" font-size="12" fill="#5A6678" text-anchor="middle">marks in the table (log scale)</text>
   <line x1="570.0" y1="410.0" x2="930.0" y2="410.0" stroke="#E3E8EF" stroke-width="1"/>
   <text x="562.0" y="414.0" font-size="11.5" fill="#5A6678" text-anchor="end">0</text>
-  <line x1="570.0" y1="352.0" x2="930.0" y2="352.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="562.0" y="356.0" font-size="11.5" fill="#5A6678" text-anchor="end">1</text>
-  <line x1="570.0" y1="294.0" x2="930.0" y2="294.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="562.0" y="298.0" font-size="11.5" fill="#5A6678" text-anchor="end">2</text>
-  <line x1="570.0" y1="236.0" x2="930.0" y2="236.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="562.0" y="240.0" font-size="11.5" fill="#5A6678" text-anchor="end">3</text>
-  <line x1="570.0" y1="178.0" x2="930.0" y2="178.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="562.0" y="182.0" font-size="11.5" fill="#5A6678" text-anchor="end">4</text>
+  <line x1="570.0" y1="313.3" x2="930.0" y2="313.3" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="562.0" y="317.3" font-size="11.5" fill="#5A6678" text-anchor="end">2</text>
+  <line x1="570.0" y1="216.7" x2="930.0" y2="216.7" stroke="#E3E8EF" stroke-width="1"/>
+  <text x="562.0" y="220.7" font-size="11.5" fill="#5A6678" text-anchor="end">4</text>
   <line x1="570.0" y1="120.0" x2="930.0" y2="120.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="562.0" y="124.0" font-size="11.5" fill="#5A6678" text-anchor="end">5</text>
+  <text x="562.0" y="124.0" font-size="11.5" fill="#5A6678" text-anchor="end">6</text>
   <line x1="570.0" y1="410.0" x2="930.0" y2="410.0" stroke="#8793A6" stroke-width="1"/>
   <text x="512.0" y="265.0" font-size="12" fill="#5A6678" text-anchor="middle" transform="rotate(-90 512.0 265.0)">service time of one record, ms</text>
-  <polyline points="600.0,215.6 700.0,219.2 800.0,210.7 900.0,169.4" fill="none" stroke="#D55E00" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-  <circle cx="600.0" cy="215.6" r="4.5" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.5"/>
-  <text x="600.0" y="204.6" font-size="11.5" fill="#D55E00" text-anchor="middle" font-weight="bold">3.35</text>
-  <circle cx="700.0" cy="219.2" r="4.5" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.5"/>
-  <text x="700.0" y="208.2" font-size="11.5" fill="#D55E00" text-anchor="middle" font-weight="bold">3.29</text>
-  <circle cx="800.0" cy="210.7" r="4.5" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.5"/>
-  <text x="800.0" y="199.7" font-size="11.5" fill="#D55E00" text-anchor="middle" font-weight="bold">3.44</text>
-  <circle cx="900.0" cy="169.4" r="4.5" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.5"/>
-  <text x="900.0" y="158.4" font-size="11.5" fill="#D55E00" text-anchor="middle" font-weight="bold">4.15</text>
-  <polyline points="600.0,267.4 700.0,271.6 800.0,269.4 900.0,274.9" fill="none" stroke="#009E73" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-  <circle cx="600.0" cy="267.4" r="4.5" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
-  <text x="600.0" y="256.4" font-size="11.5" fill="#009E73" text-anchor="middle" font-weight="bold">2.46</text>
-  <circle cx="700.0" cy="271.6" r="4.5" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
-  <text x="700.0" y="260.6" font-size="11.5" fill="#009E73" text-anchor="middle" font-weight="bold">2.39</text>
-  <circle cx="800.0" cy="269.4" r="4.5" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
-  <text x="800.0" y="258.4" font-size="11.5" fill="#009E73" text-anchor="middle" font-weight="bold">2.42</text>
-  <circle cx="900.0" cy="274.9" r="4.5" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
-  <text x="900.0" y="263.9" font-size="11.5" fill="#009E73" text-anchor="middle" font-weight="bold">2.33</text>
+  <polyline points="600.0,216.6 700.0,202.5 800.0,199.2 900.0,216.1" fill="none" stroke="#D55E00" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="600.0" cy="216.6" r="4.5" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="600.0" y="205.6" font-size="11.5" fill="#D55E00" text-anchor="middle" font-weight="bold">4.00</text>
+  <circle cx="700.0" cy="202.5" r="4.5" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="700.0" y="191.5" font-size="11.5" fill="#D55E00" text-anchor="middle" font-weight="bold">4.29</text>
+  <circle cx="800.0" cy="199.2" r="4.5" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="800.0" y="188.2" font-size="11.5" fill="#D55E00" text-anchor="middle" font-weight="bold">4.36</text>
+  <circle cx="900.0" cy="216.1" r="4.5" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="900.0" y="205.1" font-size="11.5" fill="#D55E00" text-anchor="middle" font-weight="bold">4.01</text>
+  <polyline points="600.0,264.4 700.0,264.5 800.0,265.1 900.0,271.8" fill="none" stroke="#009E73" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="600.0" cy="264.4" r="4.5" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="600.0" y="253.4" font-size="11.5" fill="#009E73" text-anchor="middle" font-weight="bold">3.01</text>
+  <circle cx="700.0" cy="264.5" r="4.5" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="700.0" y="253.5" font-size="11.5" fill="#009E73" text-anchor="middle" font-weight="bold">3.01</text>
+  <circle cx="800.0" cy="265.1" r="4.5" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="800.0" y="254.1" font-size="11.5" fill="#009E73" text-anchor="middle" font-weight="bold">3.00</text>
+  <circle cx="900.0" cy="271.8" r="4.5" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="900.0" y="260.8" font-size="11.5" fill="#009E73" text-anchor="middle" font-weight="bold">2.86</text>
   <text x="600.0" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">10k</text>
   <text x="700.0" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">100k</text>
   <text x="800.0" y="430.0" font-size="12" fill="#5A6678" text-anchor="middle">1M</text>
@@ -77,6 +73,6 @@
   <text x="649.0" y="108.0" font-size="12.5" fill="#1B2430" text-anchor="start">p50</text>
   <text x="750.0" y="454.0" font-size="12" fill="#5A6678" text-anchor="middle">marks in the table (log scale)</text>
   <line x1="32.0" y1="490.0" x2="948.0" y2="490.0" stroke="#E3E8EF" stroke-width="1"/>
-  <text x="32.0" y="510.0" font-size="11.5" fill="#5A6678" text-anchor="start">Source: docs/benchmark-results/2026-11-21-first-release/run1 (results.csv, scenario I4); one run.</text>
-  <text x="32.0" y="526.0" font-size="11.5" fill="#5A6678" text-anchor="start">Host: laptop (Intel i7-8850H, Docker Desktop), not a reference host.</text>
+  <text x="32.0" y="510.0" font-size="11.5" fill="#5A6678" text-anchor="start">Source: docs/benchmark-results/2026-11-21-first-release/run7-durable/a (results.csv, scenario I4); one run.</text>
+  <text x="32.0" y="526.0" font-size="11.5" fill="#5A6678" text-anchor="start">Host: laptop (Intel i7-8850H, Docker Desktop), durable PostgreSQL, not a reference host.</text>
 </svg>
