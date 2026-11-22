@@ -120,15 +120,22 @@ orders  1          4200            0.0
 
 - **The bars** are the marks written in the last minute per source and stream: what the consumer is working
   on. All at zero, the consumer applies nothing.
-- **Offsets per second** is how fast each partition's highest applied offset moves between two frames. A
-  partition that stays at `0.0` while its topic receives records is a stuck consumer, or a stopped one.
+- **Offsets per second** is how fast each partition's highest applied offset moves between two frames, timed
+  by the database's clock; the first frame has none. A partition that stays at `0.0` while its topic receives
+  new records is a stuck consumer, or a stopped one. It counts applied events only: a duplicate writes
+  nothing, so while the consumer reads again events it already applied (after its offsets were moved back)
+  the column stays at `0.0` although the consumer is working. It moves again when the consumer reaches
+  events it applies.
 - **The interval is `5s` by default**: the server reads every mark of the consumer name for each frame (about a
   quarter of a second per million marks). A frame shows at most 20 streams and 20 partitions: beyond that,
   the 20 most active, still in order of name, so a row does not jump at every frame. `--output json` writes
   every answer whole, one per line.
 
-The highest offset is read from the marks, not from Kafka: the lag, which needs the topic's end offsets, is
-your Kafka monitoring's.
+The highest offset is read from the marks, not from Kafka: each mark keeps the partition and offset of the
+last record applied to it, and the summary takes the highest per partition. It is neither the end of the
+topic nor the group's committed offset: the lag, which needs the topic's end offsets, is your Kafka
+monitoring's. A reset clears the position of the marks it lowers, so a partition's highest offset can drop
+until the consumer writes them again.
 
 ## 6. Following a reprocessing
 
