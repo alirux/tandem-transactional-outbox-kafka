@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.codingful.tandem.inbox.core.Audit;
 import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.OperationKind;
@@ -39,6 +40,66 @@ class MarksApiTest {
     private static Req getMark(String consumer, MarkKey key) {
         return get(API + "/marks/aggregate").param("consumer", consumer).param("source", key.source())
                 .param("stream", key.stream()).param("aggregateId", key.aggregateId());
+    }
+
+    @Test
+    void getMarksSummaryAnswersTheStateOfAConsumerName() {
+        apply("billing", KEY, 1, 2);
+        apply("billing", new MarkKey("/orders", "orders", "order-8"), 1);
+        apply("billing", new MarkKey("/pay", "payments", "pay-1"), 7);
+        apply("shipping", KEY, 1);
+        web.transactions.run(() -> web.admin.skip("billing", new MarkKey("/orders", "orders", "order-9"), 3,
+                new Audit("alice", "INC-9")));
+        web.run(mvc -> mvc.perform(get(API + "/marks/summary").param("consumer", "billing"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.consumer").value("billing"))
+                .andExpect(jsonPath("$.readAt").exists())
+                .andExpect(jsonPath("$.marks").value(4))
+                .andExpect(jsonPath("$.writtenLastMinute").value(4))
+                .andExpect(jsonPath("$.lastWriteAt").exists())
+                .andExpect(jsonPath("$.streamsTruncated").value(false))
+                .andExpect(jsonPath("$.streams.length()").value(2))
+                .andExpect(jsonPath("$.streams[0].stream").value("orders"))
+                .andExpect(jsonPath("$.streams[0].marks").value(3))
+                .andExpect(jsonPath("$.streams[0].partitions.length()").value(1))
+                .andExpect(jsonPath("$.streams[0].partitions[0].partition").value(2))
+                .andExpect(jsonPath("$.streams[0].partitions[0].highestOffset").value(102))
+                .andExpect(jsonPath("$.streams[1].source").value("/pay"))
+                .andExpect(jsonPath("$.latestOperation.kind").value("SKIP"))
+                .andExpect(jsonPath("$.latestOperation.operator").value("alice"))
+                .andExpect(conformsToTheContract()));
+    }
+
+    @Test
+    void getMarksSummaryOfAConsumerNameWithNoMarkIsEmpty() {
+        web.run(mvc -> mvc.perform(get(API + "/marks/summary").param("consumer", "billing"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.marks").value(0))
+                .andExpect(jsonPath("$.streams").isEmpty())
+                .andExpect(jsonPath("$.lastWriteAt").doesNotExist())
+                .andExpect(jsonPath("$.latestOperation").doesNotExist())
+                .andExpect(conformsToTheContract()));
+    }
+
+    @Test
+    void getMarksSummaryListsAtMostAHundredStreams() {
+        for (int i = 0; i < 101; i++) {
+            apply("billing", new MarkKey("/orders", String.format("t%03d", i), "a"), 1);
+        }
+        web.run(mvc -> mvc.perform(get(API + "/marks/summary").param("consumer", "billing"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.marks").value(101))
+                .andExpect(jsonPath("$.streams.length()").value(100))
+                .andExpect(jsonPath("$.streamsTruncated").value(true))
+                .andExpect(conformsToTheContract()));
+    }
+
+    @Test
+    void getMarksSummaryNeedsAConsumer() {
+        web.run(mvc -> mvc.perform(get(API + "/marks/summary"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.type").value("https://tandem.codingful.com/inbox/problems/invalid-parameter"))
+                .andExpect(conformsToTheContract()));
     }
 
     @Test

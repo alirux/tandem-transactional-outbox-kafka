@@ -159,7 +159,9 @@ A handler bug applied wrong effects to some events, and you have fixed the handl
 again:
 
 1. **Stop the consumer.** A running consumer would apply a live event above the new mark and raise it
-   again; the rewound events would then be discarded silently as redeliveries.
+   again; the rewound events would then be discarded silently as redeliveries. Once every instance is down,
+   `tandem-inbox-cli marks summary --consumer billing --watch` shows no write in the last minute and the
+   offsets standing still.
 2. **Undo or overwrite the wrong effects** if the handler does not set state (see the
    [handler contract](handler-contract.md)).
 3. **Count, then reset** the marks to just below the first event to apply again:
@@ -186,7 +188,8 @@ again:
 
 The Admin API embedded in the consumer stops with it: run the reset from the
 [standalone server](admin-api.md#3-standalone), or from the Java API in a job of your own. To follow the
-reprocessing, `tandem-inbox-cli marks get ... --watch` shows the mark climbing back.
+reprocessing, `tandem-inbox-cli marks summary ... --watch` shows the writes and the offsets moving again, and
+`marks get ... --watch` the mark of one aggregate climbing back.
 
 A reset by stream or by source is a bulk operation: it lowers every mark of that selector above the
 new mark, whatever the aggregate. For a few aggregates, reset each with `MarkSelector.aggregate`.

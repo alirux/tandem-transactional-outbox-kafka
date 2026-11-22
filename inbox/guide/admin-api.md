@@ -1,6 +1,7 @@
 # The Admin API
 
-The operations on the marks over HTTP: read the mark of an aggregate, skip a poison event, reset marks to
+The operations on the marks over HTTP: read the mark of an aggregate, see the state of a consumer name,
+skip a poison event, reset marks to
 reprocess events, delete the marks of a consumer name, and read who did what. The same operations as
 [`InboxAdmin`](recovery.md#2-the-operations), for the people who handle an incident without write access to
 the production database.
@@ -91,6 +92,7 @@ caller never chooses the operator.
 | Operation | Request | Answer |
 |---|---|---|
 | Read a mark | `GET /marks/aggregate?consumer=&source=&stream=&aggregateId=` | The mark, its last ids, its position, `updatedAt`. `404` when there is none. |
+| Summarise a consumer name | `GET /marks/summary?consumer=` | Its marks, how many were written in the last minute, the latest write, the same per source and stream, the highest offset kept on each partition, the latest operation. |
 | Skip an event | `POST /marks/skip` with `consumer`, `source`, `stream`, `aggregateId`, `eventId`, `reason` | The mark after the skip. |
 | Reset marks | `POST /marks/reset` with `consumer`, `source`, optional `stream` and `aggregateId`, `fromId`, `reason`, `dryRun`, `acknowledgeConsumerStopped` | How many marks were (or would be) lowered, and `lastWriteAt`. |
 | Delete marks | `POST /marks/delete` with `consumer`, `reason`, `dryRun`, `acknowledgeConsumerStopped` | How many marks were (or would be) removed, and `lastWriteAt`. |
@@ -103,6 +105,8 @@ curl -s -X POST https://billing.internal/tandem-inbox/admin/v1/marks/skip \
        "eventId":42,"reason":"INC-1234: payload rejected by the tax service"}'
 ```
 
+- **The summary reads every mark of the consumer name**: about a quarter of a second per million marks on
+  PostgreSQL. Poll it every few seconds, not in a loop. Its times are the database's clock (`readAt`).
 - **Selectors are values**, in the query or the body, never in the path: a `ce_source` holds slashes.
 - **A reason is required** on every write, at most 1000 characters. It is written in the audit trail and
   the log: never put a secret or a payload in it.

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -15,11 +16,33 @@ import (
 	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/output"
 )
 
-// watchMark reads the mark every interval until the context is cancelled (Ctrl+C, or a
-// deadline a test set) and redraws it, as tandem-cli's outbox dashboard (docs/LLD-cli.md
-// section 2.1). A failed request is shown in place of that frame and the loop goes on, so
-// this only returns nil (a clean stop) or an error for a problem that will not fix itself.
+// watchMark reads the mark every interval and redraws it, with how far it moved since the
+// watch started (docs/LLD-cli.md section 2.1).
 func watchMark(cmd *cobra.Command, app *App, params *client.GetMarkParams, interval time.Duration) error {
+	var first *int64
+	return watch(cmd, app, interval, "mark", func(ctx context.Context) ([]byte, error) {
+		return do(app.Client.GetMark(ctx, params))
+	}, func(w *strings.Builder, body []byte) error {
+		mark, err := decode[client.MarkView](body)
+		if err != nil {
+			return err
+		}
+		if first == nil {
+			first = &mark.Mark
+		}
+		writeMarkFrame(w, app, mark, *first)
+		return nil
+	})
+}
+
+// watch reads with fetch every interval until the context is cancelled (Ctrl+C, or a
+// deadline a test set) and draws each answer with render, as tandem-cli's outbox dashboard
+// (docs/LLD-cli.md section 2.1). With --output json each answer is written unchanged on a
+// line of its own. A failed request is shown in place of that frame and the loop goes on,
+// so this only returns nil (a clean stop) or an error for a problem that will not fix
+// itself: an answer this build cannot read, or an output that cannot be written.
+func watch(cmd *cobra.Command, app *App, interval time.Duration, what string,
+	fetch func(ctx context.Context) ([]byte, error), render func(w *strings.Builder, body []byte) error) error {
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 	defer stop()
 
@@ -27,9 +50,8 @@ func watchMark(cmd *cobra.Command, app *App, params *client.GetMarkParams, inter
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
-	var first *int64
 	for {
-		body, err := do(app.Client.GetMark(ctx, params))
+		body, err := fetch(ctx)
 		switch {
 		case err != nil && ctx.Err() != nil:
 			return nil
@@ -38,7 +60,7 @@ func watchMark(cmd *cobra.Command, app *App, params *client.GetMarkParams, inter
 		case err != nil && app.Output == output.JSON:
 			_, _ = fmt.Fprintf(app.IO.Err, "Error: %v\n", err)
 		case err != nil:
-			if derr := dash.Draw(watchFrame(interval, func(w *strings.Builder) {
+			if derr := dash.Draw(watchFrame(what, interval, func(w *strings.Builder) {
 				fmt.Fprintf(w, "Error: %v\n", err)
 			})); derr != nil {
 				return derr
@@ -48,15 +70,12 @@ func watchMark(cmd *cobra.Command, app *App, params *client.GetMarkParams, inter
 				return werr
 			}
 		default:
-			mark, derr := decode[client.MarkView](body)
-			if derr != nil {
-				return derr
+			var b strings.Builder
+			if rerr := render(&b, body); rerr != nil {
+				return rerr
 			}
-			if first == nil {
-				first = &mark.Mark
-			}
-			if derr := dash.Draw(watchFrame(interval, func(w *strings.Builder) {
-				writeMarkFrame(w, app, mark, *first)
+			if derr := dash.Draw(watchFrame(what, interval, func(w *strings.Builder) {
+				w.WriteString(b.String())
 			})); derr != nil {
 				return derr
 			}
@@ -71,10 +90,10 @@ func watchMark(cmd *cobra.Command, app *App, params *client.GetMarkParams, inter
 }
 
 // watchFrame builds one frame's text: a header with the time, then body.
-func watchFrame(interval time.Duration, body func(w *strings.Builder)) string {
+func watchFrame(what string, interval time.Duration, body func(w *strings.Builder)) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Tandem Inbox mark: %s (every %s, Ctrl+C to stop)\n\n",
-		time.Now().Format("2006-01-02 15:04:05"), interval)
+	fmt.Fprintf(&b, "Tandem Inbox %s: %s (every %s, Ctrl+C to stop)\n\n",
+		what, time.Now().Format("2006-01-02 15:04:05"), interval)
 	body(&b)
 	return b.String()
 }

@@ -66,6 +66,7 @@ nav:
           - tandem-inbox-cli: cli-reference/tandem-inbox-cli.md
           - marks: cli-reference/tandem-inbox-cli_marks.md
           - marks get: cli-reference/tandem-inbox-cli_marks_get.md
+          - marks summary: cli-reference/tandem-inbox-cli_marks_summary.md
           - marks skip: cli-reference/tandem-inbox-cli_marks_skip.md
           - marks reset: cli-reference/tandem-inbox-cli_marks_reset.md
           - marks delete: cli-reference/tandem-inbox-cli_marks_delete.md

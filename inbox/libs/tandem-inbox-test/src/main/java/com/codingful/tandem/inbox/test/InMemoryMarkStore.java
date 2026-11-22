@@ -7,6 +7,7 @@ import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.MarkSelector;
 import com.codingful.tandem.inbox.core.MarkStoreException;
+import com.codingful.tandem.inbox.core.MarkSummary;
 import com.codingful.tandem.inbox.core.OperationKind;
 import com.codingful.tandem.inbox.core.port.MarkAdminStore;
 import com.codingful.tandem.inbox.core.port.MarkStore;
@@ -205,6 +206,29 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
                 .filter(e -> e.getKey().consumer().equals(consumer))
                 .map(e -> e.getValue().updatedAt())
                 .max(Instant::compareTo);
+    }
+
+    @Override
+    public MarkSummary summary(String consumer) {
+        transactions.active();
+        failIfAsked();
+        Instant readAt = Instant.now();
+        Instant recentFrom = readAt.minus(MarkSummary.RECENT);
+        Map<List<Object>, List<Mark>> groups = new java.util.HashMap<>();
+        marks.forEach((key, mark) -> {
+            if (key.consumer().equals(consumer)) {
+                Integer partition = mark.position() == null ? null : mark.position().partition();
+                groups.computeIfAbsent(java.util.Arrays.asList(key.key().source(), key.key().stream(), partition),
+                        k -> new ArrayList<>()).add(mark);
+            }
+        });
+        List<MarkSummary.Group> rows = new ArrayList<>();
+        groups.forEach((k, group) -> rows.add(new MarkSummary.Group((String) k.get(0), (String) k.get(1),
+                (Integer) k.get(2), group.size(), group.stream().filter(m -> m.updatedAt().isAfter(recentFrom)).count(),
+                group.stream().map(Mark::updatedAt).max(Instant::compareTo).orElseThrow(),
+                k.get(2) == null ? null
+                        : group.stream().mapToLong(m -> m.position().offset()).max().orElseThrow())));
+        return MarkSummary.of(consumer, readAt, rows);
     }
 
     private void record(InMemoryTransactions.Tx tx, Operation operation) {

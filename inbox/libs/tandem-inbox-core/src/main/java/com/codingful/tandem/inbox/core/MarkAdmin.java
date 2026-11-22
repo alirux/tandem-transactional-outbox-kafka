@@ -136,6 +136,13 @@ public final class MarkAdmin implements InboxAdmin {
         return store.lastWrite(consumer);
     }
 
+    @Override
+    public MarkSummary summary(String consumer) {
+        transactions.requireActive();
+        Bounded.require(consumer, "consumer");
+        return store.summary(consumer);
+    }
+
     /** A write of the store; a failure marks the transaction rollback only, as in {@code apply}. */
     private <T> T write(Supplier<T> write) {
         try {

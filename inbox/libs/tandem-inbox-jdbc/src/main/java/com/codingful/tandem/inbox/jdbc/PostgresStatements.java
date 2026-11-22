@@ -126,6 +126,20 @@ final class PostgresStatements {
     /** The latest write to the marks of a consumer name. Parameter: consumer. */
     static final String LAST_WRITE_CONSUMER = "SELECT max(updated_at) FROM tandem_inbox_mark WHERE consumer = ?";
 
+    /**
+     * The summary of a consumer name's marks in one pass (LLD-admin §1.5): the store's clock, then one row per
+     * source, stream and partition, or one row of {@code NULL}s when it has no mark. Parameters: the recent
+     * window in seconds, consumer.
+     */
+    static final String SUMMARY = """
+            SELECT c.at, g.source, g.stream, g.last_partition, g.marks, g.recent, g.last_write, g.highest_offset
+              FROM (SELECT now() AS at) c
+              LEFT JOIN (SELECT source, stream, last_partition, count(*) AS marks,
+                                count(*) FILTER (WHERE updated_at > now() - make_interval(secs => ?)) AS recent,
+                                max(updated_at) AS last_write, max(last_offset) AS highest_offset
+                           FROM tandem_inbox_mark WHERE consumer = ?
+                          GROUP BY source, stream, last_partition) g ON true""";
+
     private PostgresStatements() {
     }
 }

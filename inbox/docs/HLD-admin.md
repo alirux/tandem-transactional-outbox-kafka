@@ -24,6 +24,7 @@ audit trail. Base path `/tandem-inbox/admin/v1`, the first part configurable.
 | Operation | Endpoint | Note |
 |---|---|---|
 | Get mark | `GET /marks/aggregate?consumer&source&stream&aggregateId` | The mark, its last ids, its position, the time of its last write. |
+| Marks summary | `GET /marks/summary?consumer` | The state of a consumer name: its marks, how many were written in the last minute, the latest write, per source and stream, the highest offset kept on each partition, the latest operation. |
 | Skip event | `POST /marks/skip` | Returns the mark after the skip. Runs with the consumer running: it is the way out of a poison event. |
 | Reset marks | `POST /marks/reset` | One aggregate, a stream or a source; `dryRun`. |
 | Delete marks | `POST /marks/delete` | Every mark of a consumer name; `dryRun`. |
@@ -75,14 +76,16 @@ audit trail. Base path `/tandem-inbox/admin/v1`, the first part configurable.
 so its writes leave the same audit trail as any HTTP call.
 
 - **Aligned with `tandem-cli`**: Go, `cobra`, a client generated with `oapi-codegen`, resource and verb
-  commands (`tandem-inbox-cli marks get|skip|reset|delete`, `operations list`) with flags named after the
+  commands (`tandem-inbox-cli marks get|summary|skip|reset|delete`, `operations list`) with flags named after the
   contract's fields, the same connection flags and environment variables under a `TANDEM_INBOX_ADMIN_`
   prefix, `human` and `json` output, exit codes keyed on the problem slug, the same colour rules, the root
   help opening with the Tandem Inbox logo drawn in, the user manual generated from the command tree.
 - **Confirmations**: skip, reset and delete ask before writing on a terminal and need `--yes` elsewhere. For
   reset and delete the confirmation is the acknowledgement that the consumer is stopped, shown with the dry
   run's count and the time of the latest write.
-- **`marks get --watch`** redraws the mark of one aggregate in place: how a reprocessing is followed.
+- **Live views**, as `tandem-cli outbox summary --watch`: `marks summary --watch` is the dashboard of a
+  consumer name (the writes of the last minute per stream as bars, each partition's offset and how fast it
+  moves), `marks get --watch` the mark of one aggregate, how a reprocessing is followed.
 - **Distribution**: binaries for macOS (arm64), Linux and Windows (amd64) on the GitHub release, tagged
   `cli-v*`, versioned independently of the library: the CLI follows the API's major version.
 - Commands inside Tandem's `tandem-cli`, once the projects share a repository, stay a proposal

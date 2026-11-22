@@ -4,6 +4,7 @@ import com.codingful.tandem.inbox.core.Audit;
 import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.MarkSelector;
+import com.codingful.tandem.inbox.core.MarkSummary;
 import com.codingful.tandem.inbox.core.Operation;
 import java.time.Instant;
 import java.util.List;
@@ -18,7 +19,7 @@ import java.util.Optional;
  * and fails with {@link IllegalStateException} when there is none. Reprocessing runs with the consumer
  * stopped: stop it, reset the marks, move the broker's offsets back, start it again. The audit trail of the
  * operations and the time of the latest write to the marks are read with {@link #operations} and
- * {@link #lastWrite(MarkSelector)}.
+ * {@link #lastWrite(MarkSelector)}, the state of a consumer name's marks with {@link #summary}.
  *
  * <p><b>Provided:</b> Tandem Inbox implements this interface ({@code MarkAdmin}); applications call it
  * and do not implement it. A minor version may add abstract methods (HLD-api-stability §2).
@@ -136,6 +137,18 @@ public interface InboxAdmin {
      * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails
      */
     Optional<Instant> lastWrite(String consumer);
+
+    /**
+     * Summarises the marks of a consumer name in one read: their count, how many were written in the last
+     * minute, the latest write, per source and stream, and the highest offset kept on each partition. Its
+     * cost grows with the consumer name's marks (LLD-admin §1.5).
+     *
+     * @param consumer the consumer name
+     * @return the summary; zero counts and no stream when it has no mark
+     * @throws IllegalStateException when no transaction is active
+     * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails
+     */
+    MarkSummary summary(String consumer);
 
     /** The largest page of {@link #operations}. */
     int MAX_OPERATIONS = 1000;

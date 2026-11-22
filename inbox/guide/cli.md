@@ -48,6 +48,7 @@ export TANDEM_INBOX_ADMIN_TOKEN=...
 | Command | Does |
 |---|---|
 | `marks get` | The mark of one aggregate. `--watch` redraws it every `--interval`. |
+| `marks summary` | The state of a consumer name. `--watch` makes it a live dashboard. |
 | `marks skip` | Skips one event of one aggregate. |
 | `marks reset` | Lowers the marks of a source, a stream or one aggregate, so their events are applied again. |
 | `marks delete` | Removes every mark of a consumer name. |
@@ -93,7 +94,42 @@ Every instance of the consumer is stopped. Proceed? [y/N]
 
 A latest write under a minute old is shown in red, with "the consumer may still be running": stop it first.
 
-## 5. Following a reprocessing
+## 5. The live dashboard
+
+`marks summary` is the state of a consumer name at a glance, as `tandem-cli outbox summary` is the outbox's: how
+many marks it has, how many were written in the last minute, the latest write and the latest operation, then
+the same per source and stream and the highest offset applied on each partition.
+
+```bash
+tandem-inbox-cli marks summary --consumer billing --watch
+```
+
+```text
+Tandem Inbox summary: 2026-11-22 10:20:20 (every 5s, Ctrl+C to stop)
+
+consumer billing: 1251 marks, 40 written in the last minute, last write 2026-11-22T10:20:19Z (1s ago)
+
+WRITTEN IN THE LAST MINUTE
+/orders orders  ██████████████████████████████  33
+/pay payments   ██████░░░░░░░░░░░░░░░░░░░░░░░░   7
+
+STREAM  PARTITION  HIGHEST_OFFSET  OFFSETS/S
+orders  0          5250            25.0
+orders  1          4200            0.0
+```
+
+- **The bars** are the marks written in the last minute per source and stream: what the consumer is working
+  on. All at zero, the consumer applies nothing.
+- **Offsets per second** is how fast each partition's highest applied offset moves between two frames. A
+  partition that stays at `0.0` while its topic receives records is a stuck consumer, or a stopped one.
+- **The interval is `5s` by default**: the server reads every mark of the consumer name for each frame (about a
+  quarter of a second per million marks). A frame shows at most 20 streams and 20 partitions; `--output json`
+  writes every answer whole, one per line.
+
+The highest offset is read from the marks, not from Kafka: the lag, which needs the topic's end offsets, is
+your Kafka monitoring's.
+
+## 6. Following a reprocessing
 
 After a reset, the offsets moved back and the consumer started, `--watch` shows the mark climbing back:
 
@@ -105,7 +141,7 @@ On a terminal the frame is redrawn in place every `--interval` (default `2s`) un
 mark moved since the watch started. With `--output json` it writes one answer per line. A failed request is
 shown and the watch goes on.
 
-## 6. Output
+## 7. Output
 
 `--output human` (the default) prints tables and `key: value` lines; `--output json` prints the API's answer
 unchanged, for `jq`. A page of operations with more after it ends with `next page: --cursor=<value>`; the CLI
@@ -114,7 +150,7 @@ never follows pages by itself.
 Colour appears on a terminal only, and never with `NO_COLOR` set or `TERM=dumb`. Values from the server are
 shown with their control characters escaped, so a value can never drive your terminal.
 
-## 7. Exit codes
+## 8. Exit codes
 
 | Code | Meaning |
 |---|---|
@@ -137,7 +173,7 @@ case $? in
 esac
 ```
 
-## 8. Shell completion
+## 9. Shell completion
 
 `tandem-inbox-cli completion bash|zsh|fish|powershell` prints a completion script; its own `--help` says how
 to load it.
