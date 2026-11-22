@@ -17,8 +17,9 @@ public final class Outcomes implements InboxMetrics {
      * @param applied         events whose effect ran and committed
      * @param duplicates      events skipped as already applied
      * @param orderViolations events that arrived out of order
+     * @param failures        failed attempts of the annotated method, each rolled back and retried
      */
-    public record Counts(long applied, long duplicates, long orderViolations) {
+    public record Counts(long applied, long duplicates, long orderViolations, long failures) {
 
         /**
          * @param earlier an earlier reading
@@ -26,13 +27,14 @@ public final class Outcomes implements InboxMetrics {
          */
         public Counts since(Counts earlier) {
             return new Counts(applied - earlier.applied, duplicates - earlier.duplicates,
-                    orderViolations - earlier.orderViolations);
+                    orderViolations - earlier.orderViolations, failures - earlier.failures);
         }
     }
 
     private final AtomicLong applied = new AtomicLong();
     private final AtomicLong duplicates = new AtomicLong();
     private final AtomicLong orderViolations = new AtomicLong();
+    private final AtomicLong failures = new AtomicLong();
 
     @Override
     public boolean isEnabled() {
@@ -54,8 +56,13 @@ public final class Outcomes implements InboxMetrics {
         orderViolations.incrementAndGet();
     }
 
+    @Override
+    public void handlerFailed(String consumer, String source, String exceptionClass) {
+        failures.incrementAndGet();
+    }
+
     /** @return the counters now */
     public Counts read() {
-        return new Counts(applied.get(), duplicates.get(), orderViolations.get());
+        return new Counts(applied.get(), duplicates.get(), orderViolations.get(), failures.get());
     }
 }

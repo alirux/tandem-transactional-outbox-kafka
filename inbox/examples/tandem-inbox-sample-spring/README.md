@@ -40,7 +40,8 @@ examples/tandem-inbox-sample-spring/run.sh        # run.cmd on Windows
 ```
 
 `run.sh --live` tells no story: it places and pays orders without end and starts the standalone Admin API
-server on the billing database, to try `tandem-inbox-cli` on a real consumer until `quit`. It builds the
+server on the billing database, to try `tandem-inbox-cli` on a real consumer until `quit`; `poison` sends an
+event billing cannot apply, to try the skip. It builds the
 server's image of this commit first. The walkthrough is in the
 [guide](../../guide/with-tandem.md#live-mode-try-the-command-line).
 

@@ -48,6 +48,9 @@ public class BalanceListener {
     private static final Pattern CUSTOMER = Pattern.compile("\"customer\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern AMOUNT = Pattern.compile("\"amount\"\\s*:\\s*(\\d+)");
 
+    /** [DEMO-ONLY] The customer whose payments billing refuses: the live mode's poison event. */
+    public static final String POISON = "mallory";
+
     /**
      * Adds the amount of a paid order to its customer's balance. Not idempotent. An {@code OrderPlaced}
      * moves no money and does nothing.
@@ -62,6 +65,11 @@ public class BalanceListener {
         Matcher amount = AMOUNT.matcher(payload);
         if (!customer.find() || !amount.find()) {
             throw new IllegalStateException("not an OrderPaid payload: " + payload);
+        }
+        // [DEMO-ONLY] A poison event for the live mode: the payment of a customer billing refuses fails at
+        // every attempt, as a payload a real handler cannot apply would, and holds its partition.
+        if (POISON.equals(customer.group(1))) {
+            throw new IllegalStateException("billing refuses customer " + POISON + ": a poison event");
         }
         jdbc.update("INSERT INTO " + table + " (customer, amount) VALUES (?, ?)"
                         + " ON CONFLICT (customer) DO UPDATE SET amount = " + table + ".amount + EXCLUDED.amount",
