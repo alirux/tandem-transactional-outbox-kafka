@@ -57,6 +57,8 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
     private final Map<Key, Mark> marks = new ConcurrentHashMap<>();
     private final AtomicReference<RuntimeException> failNext = new AtomicReference<>();
     private final List<Operation> operations = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** The marks whose latest write is a skip, as the JDBC store finds them in its trail. */
+    private final java.util.Set<Key> skippedLast = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final List<com.codingful.tandem.inbox.core.Operation> trail = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final AtomicLong nextOperationId = new AtomicLong(1);
 
@@ -105,6 +107,8 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
         Mark before = marks.get(k);
         Mark after = skipped(before, id, window);
         put(tx, k, after);
+        skippedLast.add(k);
+        tx.undo.add(() -> skippedLast.remove(k));
         record(tx, new Operation("SKIP", consumer, MarkSelector.aggregate(consumer, key), id,
                 before == null ? null : before.mark(), after.mark(), 1, audit));
         return after;
@@ -215,11 +219,15 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
         Instant readAt = Instant.now();
         Instant recentFrom = readAt.minus(MarkSummary.RECENT);
         Map<List<Object>, List<Mark>> groups = new java.util.HashMap<>();
+        java.util.Set<Mark> bySkip = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         marks.forEach((key, mark) -> {
             if (key.consumer().equals(consumer)) {
                 Integer partition = mark.position() == null ? null : mark.position().partition();
                 groups.computeIfAbsent(java.util.Arrays.asList(key.key().source(), key.key().stream(), partition),
                         k -> new ArrayList<>()).add(mark);
+                if (skippedLast.contains(key)) {
+                    bySkip.add(mark);
+                }
             }
         });
         List<MarkSummary.Group> rows = new ArrayList<>();
@@ -227,7 +235,9 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
                 (Integer) k.get(2), group.size(), group.stream().filter(m -> m.updatedAt().isAfter(recentFrom)).count(),
                 group.stream().map(Mark::updatedAt).max(Instant::compareTo).orElseThrow(),
                 k.get(2) == null ? null
-                        : group.stream().mapToLong(m -> m.position().offset()).max().orElseThrow())));
+                        : group.stream().mapToLong(m -> m.position().offset()).max().orElseThrow(),
+                group.stream().filter(m -> !bySkip.contains(m)).map(Mark::updatedAt).max(Instant::compareTo)
+                        .orElse(null))));
         return MarkSummary.of(consumer, readAt, rows);
     }
 
@@ -266,6 +276,10 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
     }
 
     private void put(InMemoryTransactions.Tx tx, Key key, Mark next) {
+        boolean wasSkipped = skippedLast.remove(key);
+        if (wasSkipped) {
+            tx.undo.add(() -> skippedLast.add(key));
+        }
         Mark previous = marks.put(key, next);
         tx.undo.add(() -> {
             if (previous == null) {

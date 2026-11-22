@@ -250,4 +250,15 @@ class MarkInboxTest {
             assertThatThrownBy(() -> rig.inbox.apply(event("a", 1, 1), null)).isInstanceOf(NullPointerException.class);
         });
     }
+
+    @Test
+    void theFailureLogCarriesTheMessageOnOneQuotedLine() {
+        assertThat(MarkInbox.message(new IllegalStateException("billing refuses customer mallory")))
+                .isEqualTo(" message=\"billing refuses customer mallory\"");
+        assertThat(MarkInbox.message(new IllegalStateException("two\nlines \"quoted\"\u001b[31m")))
+                .isEqualTo(" message=\"two lines \\\"quoted\\\" [31m\"");
+        assertThat(MarkInbox.message(new IllegalStateException())).isEmpty();
+        assertThat(MarkInbox.message(new IllegalStateException("x".repeat(400))))
+                .hasSize(" message=\"".length() + MarkInbox.MESSAGE_LIMIT + "...\"".length());
+    }
 }

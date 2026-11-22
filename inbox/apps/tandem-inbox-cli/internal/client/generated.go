@@ -161,7 +161,7 @@ type OperationPage struct {
 type PartitionOffset struct {
 	HighestOffset int64 `json:"highestOffset"`
 
-	// LastWriteAt The latest write among the marks that keep a position on this partition, by the store's clock: while the consumer runs, about when it last applied a record there. A partition whose time stays behind the others' while they move is held by a record its consumer cannot apply. Added within /v1: a client written before it ignores it.
+	// LastWriteAt The latest write by the consumer among the marks that keep a position on this partition, by the store's clock: about when it last applied a record there. A skip is not counted while it is the latest write of its mark, so that passing over a record does not make its partition look recent before it moves. A partition whose time stays behind the others' while they move is held by a record its consumer cannot apply. Added within /v1: a client written before it ignores it.
 	LastWriteAt time.Time `json:"lastWriteAt"`
 	Partition   int32     `json:"partition"`
 }

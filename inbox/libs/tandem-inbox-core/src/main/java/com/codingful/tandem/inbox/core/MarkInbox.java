@@ -199,7 +199,7 @@ public final class MarkInbox implements Inbox {
             failures.remember(event, FailureMemory.Kind.FAILED);
             metrics.handlerFailed(consumer, event.source(), e.getClass().getName());
             LOG.log(Level.WARNING, () -> "attempt failed: " + ids(event) + attempt(event)
-                    + " exception=" + e.getClass().getName());
+                    + " exception=" + e.getClass().getName() + message(e));
         }
     }
 
@@ -253,6 +253,26 @@ public final class MarkInbox implements Inbox {
         return "consumer=" + consumer + " source=" + event.source() + " id=" + event.id() + " subject="
                 + event.aggregateId() + " stream=" + event.stream()
                 + (position == null ? "" : " partition=" + position.partition() + " offset=" + position.offset());
+    }
+
+    /** The most a failure's message takes in the log line. */
+    static final int MESSAGE_LIMIT = 300;
+
+    /**
+     * The exception's message as the last field of the line, quoted, on one line and at most
+     * {@link #MESSAGE_LIMIT} characters: control characters become spaces, so a message can neither split the
+     * line nor drive a terminal. Empty when there is no message.
+     */
+    static String message(Throwable e) {
+        String text = e.getMessage();
+        if (text == null || text.isBlank()) {
+            return "";
+        }
+        String line = text.replaceAll("\\p{Cntrl}+", " ").strip();
+        if (line.length() > MESSAGE_LIMIT) {
+            line = line.substring(0, MESSAGE_LIMIT) + "...";
+        }
+        return " message=\"" + line.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     private String attempt(InboxEvent event) {

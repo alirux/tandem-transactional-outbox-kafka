@@ -201,6 +201,7 @@ public final class JdbcMarkAdminStore implements MarkAdminStore {
             try (PreparedStatement statement = connection.prepareStatement(PostgresStatements.SUMMARY)) {
                 statement.setLong(1, MarkSummary.RECENT.toSeconds());
                 statement.setString(2, consumer);
+                statement.setString(3, consumer);
                 try (ResultSet rs = statement.executeQuery()) {
                     Instant readAt = null;
                     List<MarkSummary.Group> groups = new ArrayList<>();
@@ -210,13 +211,18 @@ public final class JdbcMarkAdminStore implements MarkAdminStore {
                             Long partition = nullableLong(rs, 4);
                             groups.add(new MarkSummary.Group(rs.getString(2), rs.getString(3),
                                     partition == null ? null : partition.intValue(), rs.getLong(5), rs.getLong(6),
-                                    rs.getObject(7, OffsetDateTime.class).toInstant(), nullableLong(rs, 8)));
+                                    rs.getObject(7, OffsetDateTime.class).toInstant(), nullableLong(rs, 8),
+                                    instant(rs.getObject(9, OffsetDateTime.class))));
                         }
                     }
                     return MarkSummary.of(consumer, readAt, groups);
                 }
             }
         });
+    }
+
+    private static Instant instant(OffsetDateTime time) {
+        return time == null ? null : time.toInstant();
     }
 
     /** The operation of the current row; empty for a kind this version does not know. */
