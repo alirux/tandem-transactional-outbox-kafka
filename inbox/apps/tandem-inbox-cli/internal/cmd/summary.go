@@ -192,8 +192,35 @@ func writeSummaryDashboard(w *strings.Builder, app *App, s client.MarksSummary, 
 	if more := len(all) - len(partitions); more > 0 {
 		fmt.Fprintf(w, "and %d slower partitions\n", more)
 	}
+	if note := heldNote(all); note != "" {
+		fmt.Fprintf(w, "\n%s\n", output.Colorize(wrapWords(note, errorWidth), output.Yellow, app.IO.Color))
+	}
 	if hint := resetHint(s, all); hint != "" {
 		fmt.Fprintf(w, "\n%s\n", wrapWords(hint, errorWidth))
+	}
+}
+
+// heldNote says in words what a yellow LAST_APPLIED means, naming the held partitions:
+// the colour alone is a warning without a reason. Empty when none is held.
+func heldNote(partitions []partitionRate) string {
+	var held []string
+	for _, p := range partitions {
+		if p.held {
+			held = append(held, fmt.Sprintf("%s %d", output.Printable(p.stream), p.partition))
+		}
+	}
+	switch len(held) {
+	case 0:
+		return ""
+	case 1:
+		return fmt.Sprintf("Held: partition %s has applied nothing for over a minute while the rest of its "+
+			"stream moves on. A record there likely fails at every attempt and is retried in place: the "+
+			"consumer's WARN log \"attempt failed\" names it, and marks skip passes over it.", held[0])
+	default:
+		return fmt.Sprintf("Held: partitions %s have applied nothing for over a minute while the rest of "+
+			"their streams moves on. A record on each likely fails at every attempt and is retried in place: "+
+			"the consumer's WARN log \"attempt failed\" names them, and marks skip passes over them.",
+			strings.Join(held, ", "))
 	}
 }
 

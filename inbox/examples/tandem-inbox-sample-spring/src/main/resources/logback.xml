@@ -5,6 +5,11 @@
             <pattern>%d{HH:mm:ss.SSS} %-5level %logger{20} %msg%n</pattern>
         </encoder>
     </appender>
+    <!-- [DEMO-ONLY] Spring Kafka logs every failed attempt of a record at ERROR with its whole stack trace.
+         Tandem Inbox's WARN line "attempt failed" already names the record (consumer, ce_id, aggregate,
+         partition, offset, attempt, exception), so the live mode's poison event would otherwise bury the
+         narration under a stack trace a second. A real application decides this for itself. -->
+    <logger name="org.springframework.kafka.listener.KafkaMessageListenerContainer" level="OFF"/>
     <root level="WARN">
         <appender-ref ref="STDOUT"/>
     </root>
