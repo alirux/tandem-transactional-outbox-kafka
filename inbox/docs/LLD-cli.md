@@ -101,6 +101,11 @@ orders  1          4200            0.0        4m20s ago
   partition's age is yellow, and it is kept among the 20 rows of a frame whatever its rate. A stream with no
   write in the window holds no partition: nothing arriving and every instance stopped look the same from the
   marks, and only Kafka's lag tells them apart (guide, "Is the consumer stuck?").
+- **The reset note**: within an hour of a `RESET` that lowered marks (the latest operation of the summary), a
+  partition whose `APPLIED/S` is `0.0` brings a note under the table: the consumer may be reading again events
+  it applied, which are duplicates and write nothing, and the group's lag in Kafka says whether it reads. A
+  guess, worded as one: the marks keep no trace of a duplicate, and offsets moved without a reset go unseen.
+  Wrapped at 78 columns, as a frame's error.
 - **At most 20 streams and 20 partitions** in a frame: a frame taller than the terminal cannot be redrawn in
   place. Beyond 20, the frame shows the 20 most active (streams by writes of the last minute, partitions by
   `APPLIED/S`, held ones first) **in their usual order**, by source and stream, then partition, and ends with
@@ -235,3 +240,6 @@ Taken during the LLD of increment 12 without the user's confirmation:
     partition in yellow, added to answer ("how do I tell from the CLI that a consumer is stuck?"). It needs
     `lastWriteAt` per partition in the summary, an addition within `/v1` (LLD-admin §1.5). Telling "nothing
     arrives" from "every partition stuck" stays Kafka's lag, which the API does not read.
+12. The reset note on the dashboard, added to explain an `APPLIED/S` at zero while duplicates are
+    discarded. A guess from the latest operation rather than a reading; the reading is increment 14 of the
+    roadmap (the read position per partition), left for later.
