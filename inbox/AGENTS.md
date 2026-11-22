@@ -76,7 +76,8 @@ move it to an `AGENTS.md` in that module's folder.
   Its image is the server of the CLI's end to end test.
 - `apps/tandem-inbox-cli`: Go, outside Gradle, aligned with `../tandem/apps/tandem-cli` (docs/LLD-cli.md). After a
   change of the contract `make generate`, after a change of a command `make docs` (writes `guide/cli-reference/`);
-  CI fails on drift. Tags `cli-v*`, versioned on its own.
+  CI fails on drift. Tags `cli-v*`, versioned on its own. Mistakes already made and their rules:
+  `apps/tandem-inbox-cli/AGENTS.md`, read before any change there.
 - `tandem-inbox-bom`: java-platform, a constraint per library module of `libs/`; a new module joins it in
   the same change (`checkBomModules` fails otherwise).
 - `tandem-inbox-test`: test support only. No production module depends on it outside test scope.
@@ -87,7 +88,59 @@ move it to an `AGENTS.md` in that module's folder.
   a test of the module checks it. Every example keeps the story of docs/HLD-examples.md §3.
 - `tools/tandem-inbox-benchmark`: not published, JDK 25 toolchain, a released Tandem only; its smoke run is
   part of `check` and asserts correctness, never a number. A published figure has its run archived in
-  `docs/benchmark-results/` (docs/LLD-benchmark.md).
+  `docs/benchmark-results/` (docs/LLD-benchmark.md). Mistakes already made (runs withdrawn) and their rules:
+  `tools/tandem-inbox-benchmark/AGENTS.md`, read before any run or change there.
+
+## Lessons for any benchmark
+
+Learned the hard way on Tandem, an earlier benchmark comparison and here; they hold for any project that publishes numbers.
+Project details: `tools/tandem-inbox-benchmark/AGENTS.md`.
+
+- Never trust the defaults of test infrastructure: containers made for tests trade safety for speed (a
+  database without `fsync`). Set every setting that matters in production explicitly, read it back from the
+  running system and fail if it differs. What the log prints comes from the system, not from the arguments.
+- Prove the load generator is not the bottleneck: it sustains the offered rate (intended vs actual send
+  time), its threads do not contend with each other, its memory stays bounded. Measure latency from the
+  intended time, so a late send counts.
+- Prove the component under test is the bottleneck, and prove it again after any change of environment.
+- Every scenario starts from known state: reset, statistics refreshed after truncating or seeding, warm up.
+- Run variants alternated (A B, B A, A B) with replicates; a figure is a range, and a difference within the
+  spread of the replicates is not a finding.
+- Prepare the host and record its state at the start and end of each run; a number from a laptop says so.
+  Relative overhead and latency at a fixed rate travel between hosts, throughput does not.
+- Large run to run variance or an absurd number is a bug to diagnose, not noise to average. Attribute a tail
+  (per second probes of every stage) before publishing it.
+- Count an effect where it is produced, not where a test client happens to observe it.
+- Archive the raw run of every published number and quote the archive. A run found wrong stays archived,
+  marked withdrawn with the reason; a fix to the harness invalidates every figure before it.
+- The benchmark runs in the build as a smoke test that asserts correctness, never a number.
+
+## Lessons for any command line tool
+
+Project details: `apps/tandem-inbox-cli/AGENTS.md`.
+
+- Unit tests that compare strings do not prove what a terminal shows. Anything drawn on a terminal is done
+  only after running the built binary in a real terminal against a live system, narrow, wide and resized.
+- Redrawing in place counts rows, so long lines must not wrap (turn line wrap off, or count rows from the
+  width). Restore the terminal's state on every exit path, interrupts included.
+- A loop against a server stays bounded: it gives up after a period of consecutive failures, says when and
+  why, and exits with the error's code. A live view of unbounded data caps its rows in a stable order.
+- Machine output (json) alone on stdout, everything else on stderr, errors included; JSON not HTML escaped;
+  control characters coming from data escaped in human output.
+- Honour the standard environment (proxy variables, `NO_COLOR`, `TERM`), and clear it in tests so a
+  developer's shell never changes a result.
+- Command and flag names, environment variables and exit codes are a contract: distinct exit codes per class
+  of error, semver on the contract.
+- A destructive command offers a dry run, confirms on a terminal and needs `--yes` when not interactive.
+- Help and manual are generated from the code; the build fails on drift.
+- Following a sibling tool is a default, not a reason to copy its flaws.
+
+## Lessons for working with the user
+
+- Implement what was asked. When a request seems better served by a different mechanism (a limit of another
+  kind, another default), ask first.
+- When the user finds a defect the tests missed: add the test that would have caught it, and a lesson here
+  (general) or in the module's `AGENTS.md` (specific).
 
 ## Writing style
 
