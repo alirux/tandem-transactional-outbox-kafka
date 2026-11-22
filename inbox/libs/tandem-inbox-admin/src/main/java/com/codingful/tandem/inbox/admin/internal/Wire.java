@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -121,7 +122,8 @@ public final class Wire {
      * @param marks             how many marks
      * @param writtenLastMinute how many were written in the minute before {@code readAt}
      * @param lastWriteAt       the latest write, absent when there is no mark
-     * @param streams           per source and stream, at most {@link #MAX_STREAMS}
+     * @param streams           per source and stream, at most {@link #MAX_STREAMS}, the most active when there
+     *                          are more
      * @param streamsTruncated  whether there are more sources and streams
      * @param latestOperation   the latest operation, absent when there is none
      */
@@ -133,7 +135,12 @@ public final class Wire {
         static final int MAX_STREAMS = 100;
 
         static MarksSummary of(MarkSummary s, Operation latest) {
-            List<StreamMarks> streams = s.streams().stream().limit(MAX_STREAMS)
+            // The most active when there are too many, still listed by source then stream (LLD-admin §2.4).
+            List<StreamMarks> streams = s.streams().stream()
+                    .sorted(Comparator.comparingLong(MarkSummary.StreamMarks::writtenRecently).reversed())
+                    .limit(MAX_STREAMS)
+                    .sorted(Comparator.comparing(MarkSummary.StreamMarks::source)
+                            .thenComparing(MarkSummary.StreamMarks::stream))
                     .map(m -> new StreamMarks(m.source(), m.stream(), m.marks(), m.writtenRecently(),
                             time(m.lastWrite()), m.partitions().stream()
                                     .map(p -> new PartitionOffset(p.partition(), p.highestOffset())).toList()))

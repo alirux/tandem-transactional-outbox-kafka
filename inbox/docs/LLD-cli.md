@@ -90,8 +90,12 @@ orders  1          4200            0.0
 - **Offsets per second** per partition: the difference of the highest offsets between two frames over the
   difference of their `readAt`, blank on the first frame. A rate that stays at zero while the topic receives
   records is a stopped or stuck consumer; a negative one follows a reset.
-- **At most 20 streams and 20 partitions** in a frame, then `and N more`: a frame taller than the terminal
-  cannot be redrawn in place. `--output json` has every one.
+- **At most 20 streams and 20 partitions** in a frame: a frame taller than the terminal cannot be redrawn in
+  place. Beyond 20, the frame shows the 20 most active (streams by writes of the last minute, partitions by
+  offsets per second) **in their usual order**, by source and stream, then partition, and ends with
+  `and N quieter streams` or `and N slower partitions`. Which rows appear follows the traffic, where a row sits
+  does not: sorted by traffic, rows of similar activity would swap places at every frame and the eye would
+  lose them. A row moves only when it enters or leaves the frame. `--output json` has every one.
 
 ## 3. Connection and authentication
 
@@ -210,4 +214,5 @@ Taken during the LLD of increment 12 without the user's confirmation:
 7. The manual generated into the user guide (`guide/cli-reference/`), not kept beside the code.
 8. The end to end test against the standalone server's image, in CI.
 9. The summary's dashboard: `5s` by default rather than tandem-cli's `2s`, bars for the writes of the last
-   minute, offsets per second from the store's clock, at most 20 rows of each kind in a frame.
+   minute, offsets per second from the store's clock, at most 20 rows of each kind in a frame: the most active,
+   kept in order of name.

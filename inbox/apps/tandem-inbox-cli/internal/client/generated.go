@@ -101,10 +101,10 @@ type MarksSummary struct {
 	// ReadAt When the summary was read, by the store's clock; the last minute ends here
 	ReadAt time.Time `json:"readAt"`
 
-	// Streams The marks per source and stream, ordered by source then stream, at most 100; streamsTruncated tells when there are more
+	// Streams The marks per source and stream, ordered by source then stream, at most 100. When there are more, the 100 with the most marks written in the last minute (ties by source then stream), and streamsTruncated is true: the active ones are never left out
 	Streams []StreamMarks `json:"streams"`
 
-	// StreamsTruncated Whether the consumer name has more sources and streams than streams lists
+	// StreamsTruncated Whether the consumer name has more sources and streams than streams lists; the ones left out are the least active
 	StreamsTruncated bool `json:"streamsTruncated"`
 
 	// WrittenLastMinute How many marks were written in the minute before readAt, by the consumer or by an operation: the aggregates the consumer is working on. Zero on a consumer that applies nothing.
