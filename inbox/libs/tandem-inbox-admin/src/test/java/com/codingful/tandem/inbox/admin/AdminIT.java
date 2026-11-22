@@ -77,6 +77,7 @@ class AdminIT {
                     .andExpect(jsonPath("$.marks").value(1))
                     .andExpect(jsonPath("$.writtenLastMinute").value(1))
                     .andExpect(jsonPath("$.streams[0].partitions[0].highestOffset").value(3))
+                    .andExpect(jsonPath("$.streams[0].partitions[0].lastWriteAt").exists())
                     .andExpect(conformsToTheContract());
             mvc.perform(post(API + "/marks/skip").contentType(MediaType.APPLICATION_JSON).content(body("""
                             {"consumer":"$CONSUMER","source":"/orders","stream":"orders","aggregateId":"order-7",

@@ -29,7 +29,8 @@ class MarkSummaryTest {
         assertThat(orders.marks()).isEqualTo(19);
         assertThat(orders.writtenRecently()).isEqualTo(5);
         assertThat(orders.lastWrite()).isEqualTo(T0.minusSeconds(5));
-        assertThat(orders.partitions()).containsExactly(new PartitionOffset(0, 70), new PartitionOffset(1, 110));
+        assertThat(orders.partitions()).containsExactly(new PartitionOffset(0, 70, T0.minusSeconds(9)),
+                new PartitionOffset(1, 110, T0.minusSeconds(5)));
     }
 
     @Test

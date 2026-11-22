@@ -84,20 +84,26 @@ WRITTEN IN THE LAST MINUTE
 /orders orders  ██████████████████████████████  33
 /pay payments   ██████░░░░░░░░░░░░░░░░░░░░░░░░   7
 
-STREAM  PARTITION  HIGHEST_OFFSET  OFFSETS/S
-orders  0          5250            25.0
-orders  1          4200            0.0
+STREAM  PARTITION  HIGHEST_OFFSET  APPLIED/S  LAST_APPLIED
+orders  0          5250            25.0       1s ago
+orders  1          4200            0.0        4m20s ago
 ```
 
 - **Bars for the writes of the last minute** per source and stream, on the scale of the busiest: the
   consumer's activity, which a `marks` count (it only grows) cannot show. As tandem-cli bars the live states
   only, never the totals.
-- **Offsets per second** per partition: the difference of the highest offsets between two frames over the
-  difference of their `readAt`, blank on the first frame. A rate that stays at zero while the topic receives
-  records is a stopped or stuck consumer; a negative one follows a reset.
+- **`APPLIED/S`** per partition: the difference of the highest offsets between two frames over the
+  difference of their `readAt`, blank on the first frame. Duplicates do not move it; a negative one follows a
+  reset. Named for what it counts: records applied, not records read.
+- **`LAST_APPLIED`** per partition: the age of the partition's `lastWriteAt` at `readAt`. A partition is
+  **held** when it is older than the recent window (a minute) while its stream has writes in that window: the
+  other partitions move, this one waits, which is what a record retried in place looks like. A held
+  partition's age is yellow, and it is kept among the 20 rows of a frame whatever its rate. A stream with no
+  write in the window holds no partition: nothing arriving and every instance stopped look the same from the
+  marks, and only Kafka's lag tells them apart (guide, "Is the consumer stuck?").
 - **At most 20 streams and 20 partitions** in a frame: a frame taller than the terminal cannot be redrawn in
   place. Beyond 20, the frame shows the 20 most active (streams by writes of the last minute, partitions by
-  offsets per second) **in their usual order**, by source and stream, then partition, and ends with
+  `APPLIED/S`, held ones first) **in their usual order**, by source and stream, then partition, and ends with
   `and N quieter streams` or `and N slower partitions`. Which rows appear follows the traffic, where a row sits
   does not: sorted by traffic, rows of similar activity would swap places at every frame and the eye would
   lose them. A row moves only when it enters or leaves the frame. `--output json` has every one.
@@ -225,3 +231,7 @@ Taken during the LLD of increment 12 without the user's confirmation:
     tandem-cli's watch retries forever and kept printing `connection refused` once the server was gone. A
     healthy watch has no time limit. The name and the default are this CLI's; tandem-cli could take the same
     flag.
+11. The dashboard's partition table: `OFFSETS/S` renamed `APPLIED/S`, and `LAST_APPLIED` added with a held
+    partition in yellow, added to answer ("how do I tell from the CLI that a consumer is stuck?"). It needs
+    `lastWriteAt` per partition in the summary, an addition within `/v1` (LLD-admin §1.5). Telling "nothing
+    arrives" from "every partition stuck" stays Kafka's lag, which the API does not read.

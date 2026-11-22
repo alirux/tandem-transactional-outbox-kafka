@@ -117,6 +117,10 @@ public final class MarkAdminStoreContract {
         }
     }
 
+    private static Instant later(Instant a, Instant b) {
+        return a.isAfter(b) ? a : b;
+    }
+
     private Optional<Mark> find(String consumer, MarkKey key) {
         return tx.commit(() -> marks.find(consumer, key));
     }
@@ -301,10 +305,14 @@ public final class MarkAdminStoreContract {
         expect(summary.streams().size() == 2, "streams " + summary.streams());
         MarkSummary.StreamMarks t1 = summary.streams().get(0);
         MarkSummary.StreamMarks t2 = summary.streams().get(1);
+        Instant t1Last = later(require(c, new MarkKey("s", "t1", "a")).updatedAt(),
+                require(c, new MarkKey("s", "t1", "b")).updatedAt());
+        Instant t2Last = require(c, new MarkKey("s", "t2", "c")).updatedAt();
         expect(t1.stream().equals("t1") && t1.marks() == 2
-                && t1.partitions().equals(List.of(new MarkSummary.PartitionOffset(0, 103))), "t1 " + t1);
+                && t1.partitions().equals(List.of(new MarkSummary.PartitionOffset(0, 103, t1Last))), "t1 " + t1);
+        // The mark without a position (d, written by the skip) counts in the stream, not in the partition.
         expect(t2.stream().equals("t2") && t2.marks() == 2
-                && t2.partitions().equals(List.of(new MarkSummary.PartitionOffset(0, 102))), "t2 " + t2);
+                && t2.partitions().equals(List.of(new MarkSummary.PartitionOffset(0, 102, t2Last))), "t2 " + t2);
         expect(tx.commit(() -> admin.summary(consumer("summary-other"))).marks() == 0,
                 "another consumer name's marks counted");
     }

@@ -273,11 +273,16 @@ func capitalize(s string) string {
 
 // age renders a time as RFC 3339 in UTC with how long ago it was.
 func age(t, now time.Time) string {
+	return fmt.Sprintf("%s (%s)", t.UTC().Format(time.RFC3339), ago(t, now))
+}
+
+// ago is how long before now t was, to the second: "4m12s ago".
+func ago(t, now time.Time) string {
 	d := now.Sub(t).Round(time.Second)
 	if d < 0 {
 		d = 0
 	}
-	return fmt.Sprintf("%s (%s ago)", t.UTC().Format(time.RFC3339), d)
+	return d.String() + " ago"
 }
 
 func markPairs(_ *App, m client.MarkView) [][2]string {

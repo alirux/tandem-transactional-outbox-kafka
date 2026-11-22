@@ -143,7 +143,8 @@ public final class Wire {
                             .thenComparing(MarkSummary.StreamMarks::stream))
                     .map(m -> new StreamMarks(m.source(), m.stream(), m.marks(), m.writtenRecently(),
                             time(m.lastWrite()), m.partitions().stream()
-                                    .map(p -> new PartitionOffset(p.partition(), p.highestOffset())).toList()))
+                                    .map(p -> new PartitionOffset(p.partition(), p.highestOffset(), time(p.lastWrite())))
+                                    .toList()))
                     .toList();
             return new MarksSummary(s.consumer(), time(s.readAt()), s.marks(), s.writtenRecently(),
                     time(s.lastWrite()), streams, s.streams().size() > MAX_STREAMS,
@@ -170,8 +171,9 @@ public final class Wire {
      *
      * @param partition     the partition
      * @param highestOffset the highest offset kept on it
+     * @param lastWriteAt   the latest write among the marks that keep a position on it
      */
-    public record PartitionOffset(int partition, long highestOffset) {
+    public record PartitionOffset(int partition, long highestOffset, String lastWriteAt) {
     }
 
     /**

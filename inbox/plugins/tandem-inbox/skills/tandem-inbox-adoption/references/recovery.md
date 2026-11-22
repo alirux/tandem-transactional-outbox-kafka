@@ -162,8 +162,8 @@ again:
 
 1. **Stop the consumer.** A running consumer would apply a live event above the new mark and raise it
    again; the rewound events would then be discarded silently as redeliveries. Once every instance is down,
-   `tandem-inbox-cli marks summary --consumer billing --watch` shows no write in the last minute and the
-   offsets standing still.
+   `tandem-inbox-cli marks summary --consumer billing --watch` shows no write in the last minute and every
+   partition's `APPLIED/S` at `0.0`.
 2. **Undo or overwrite the wrong effects** if the handler does not set state (see the
    [handler contract](https://tandem-inbox.readthedocs.io/en/latest/handler-contract/)).
 3. **Count, then reset** the marks to just below the first event to apply again:

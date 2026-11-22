@@ -83,7 +83,7 @@ func TestTheCommandsDriveTheServer(t *testing.T) {
 	// The seed was written an hour ago: one mark, none in the last minute, offset 105 on partition 0.
 	out, stderr, code = cli(t, "marks", "summary", "--consumer", "billing", "--output", "json")
 	if code != 0 || !strings.Contains(out, `"marks":1,"writtenLastMinute":0`) ||
-		!strings.Contains(out, `"partitions":[{"partition":0,"highestOffset":105}]`) {
+		!strings.Contains(out, `"partitions":[{"partition":0,"highestOffset":105,"lastWriteAt":`) {
 		t.Fatalf("summary: code %d, %s %s", code, out, stderr)
 	}
 

@@ -98,7 +98,8 @@ A latest write under a minute old is shown in red, with "the consumer may still 
 
 `marks summary` is the state of a consumer name at a glance, as `tandem-cli outbox summary` is the outbox's: how
 many marks it has, how many were written in the last minute, the latest write and the latest operation, then
-the same per source and stream and the highest offset applied on each partition.
+the same per source and stream, and on each partition the highest offset applied and when a record was last
+applied there.
 
 ```bash
 tandem-inbox-cli marks summary --consumer billing --watch
@@ -113,19 +114,17 @@ WRITTEN IN THE LAST MINUTE
 /orders orders  ██████████████████████████████  33
 /pay payments   ██████░░░░░░░░░░░░░░░░░░░░░░░░   7
 
-STREAM  PARTITION  HIGHEST_OFFSET  OFFSETS/S
-orders  0          5250            25.0
-orders  1          4200            0.0
+STREAM  PARTITION  HIGHEST_OFFSET  APPLIED/S  LAST_APPLIED
+orders  0          5250            25.0       1s ago
+orders  1          4200            0.0        4m20s ago
 ```
 
 - **The bars** are the marks written in the last minute per source and stream: what the consumer is working
   on. All at zero, the consumer applies nothing.
-- **Offsets per second** is how fast each partition's highest applied offset moves between two frames, timed
-  by the database's clock; the first frame has none. A partition that stays at `0.0` while its topic receives
-  new records is a stuck consumer, or a stopped one. It counts applied events only: a duplicate writes
-  nothing, so while the consumer reads again events it already applied (after its offsets were moved back)
-  the column stays at `0.0` although the consumer is working. It moves again when the consumer reaches
-  events it applies.
+- **`APPLIED/S`** is how fast each partition's highest applied offset moves between two frames, timed by the
+  database's clock; the first frame has none. It counts applied events only: a duplicate writes nothing.
+- **`LAST_APPLIED`** is how long ago a record was last applied on the partition. In yellow, the partition
+  applied nothing for over a minute while its stream did: it is held.
 - **The interval is `5s` by default**: the server reads every mark of the consumer name for each frame (about a
   quarter of a second per million marks). A frame shows at most 20 streams and 20 partitions: beyond that,
   the 20 most active, still in order of name, so a row does not jump at every frame. `--output json` writes
@@ -136,6 +135,17 @@ last record applied to it, and the summary takes the highest per partition. It i
 topic nor the group's committed offset: the lag, which needs the topic's end offsets, is your Kafka
 monitoring's. A reset clears the position of the marks it lowers, so a partition's highest offset can drop
 until the consumer writes them again.
+
+### Is the consumer stuck?
+
+The dashboard sees what the consumer applied, never what waits for it on the topic. So it tells a consumer
+that makes no progress, and the cases differ by how many partitions stand still:
+
+| What the dashboard shows | What it means |
+|---|---|
+| One partition in yellow, the others moving | A record on that partition fails at every attempt and is retried in place: the consumer is held there and only there. Its log and `handler.failures` name the record; the way out is in [Recovery](recovery.md#3-runbook-a-poison-event). |
+| Every partition still, bars at zero | Nothing arrives, or every instance is stopped, or all are held. The dashboard cannot tell which: the lag of the group in your Kafka monitoring can. Lag growing: the consumer is stuck or stopped. No lag: nothing to apply. |
+| Bars and `APPLIED/S` at zero after the group's offsets were moved back | The consumer reads again events it applied: duplicates write nothing. It moves again when it reaches events it applies; the lag shows it working meanwhile. |
 
 ## 6. Following a reprocessing
 
