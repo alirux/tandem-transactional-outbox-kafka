@@ -63,13 +63,13 @@ func newMarksCmd() *cobra.Command {
 func newMarksGetCmd() *cobra.Command {
 	var sel selector
 	var watch bool
-	var interval time.Duration
+	var every watchEvery
 	cmd := &cobra.Command{
 		Use:   "get",
 		Short: "Show the mark of one aggregate",
 		Long: "Shows the mark of one aggregate for one consumer name: the highest event id applied, the " +
 			"last ids applied, the broker position of the last applied record and the time of the " +
-			"mark's last write. With --watch it is redrawn every --interval until interrupted: how a " +
+			"mark's last write. With --watch it is redrawn every --interval for --duration (10m by default) or until interrupted: how a " +
 			"reprocessing is followed, the mark climbing back from the reset point.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -77,10 +77,10 @@ func newMarksGetCmd() *cobra.Command {
 			params := &client.GetMarkParams{Consumer: sel.consumer, Source: sel.source, Stream: sel.stream,
 				AggregateId: sel.aggregateID}
 			if watch {
-				if interval <= 0 {
-					return exitcode.New(exitcode.UsageError, "--interval must be greater than zero")
+				if err := every.validate(); err != nil {
+					return err
 				}
-				return watchMark(cmd, app, params, interval)
+				return watchMark(cmd, app, params, every)
 			}
 			body, err := do(app.Client.GetMark(cmd.Context(), params))
 			if err != nil {
@@ -90,8 +90,7 @@ func newMarksGetCmd() *cobra.Command {
 		},
 	}
 	sel.bind(cmd, true)
-	cmd.Flags().BoolVar(&watch, "watch", false, "redraw the mark every --interval until interrupted")
-	cmd.Flags().DurationVar(&interval, "interval", 2*time.Second, "how often --watch reads the mark")
+	addWatchFlags(cmd, "mark", 2*time.Second, &watch, &every)
 	return cmd
 }
 

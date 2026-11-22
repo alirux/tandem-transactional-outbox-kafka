@@ -10,7 +10,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/client"
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/exitcode"
 	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/output"
 )
 
@@ -21,14 +20,14 @@ const dashboardRows = 20
 func newMarksSummaryCmd() *cobra.Command {
 	var consumer string
 	var watchIt bool
-	var interval time.Duration
+	var every watchEvery
 	cmd := &cobra.Command{
 		Use:   "summary",
 		Short: "Show the state of a consumer name's marks",
 		Long: "Shows the state of a consumer name's inbox at a glance: how many marks it has, how many " +
 			"were written in the last minute, when the latest was written, the same per source and " +
 			"stream, the highest offset applied on each partition, and the latest operation. With " +
-			"--watch it becomes a live dashboard, redrawn every --interval until interrupted, with the " +
+			"--watch it becomes a live dashboard, redrawn every --interval for --duration (10m by default) or until interrupted, with the " +
 			"writes of the last minute as bars and how fast each partition's offset moves. The server " +
 			"reads every mark of the consumer name for each summary, so the interval is 5s by default.",
 		Args: cobra.NoArgs,
@@ -36,10 +35,10 @@ func newMarksSummaryCmd() *cobra.Command {
 			app := appFrom(cmd)
 			params := &client.GetMarksSummaryParams{Consumer: consumer}
 			if watchIt {
-				if interval <= 0 {
-					return exitcode.New(exitcode.UsageError, "--interval must be greater than zero")
+				if err := every.validate(); err != nil {
+					return err
 				}
-				return watchSummary(cmd, app, params, interval)
+				return watchSummary(cmd, app, params, every)
 			}
 			body, err := do(app.Client.GetMarksSummary(cmd.Context(), params))
 			if err != nil {
@@ -60,8 +59,7 @@ func newMarksSummaryCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&consumer, "consumer", "", "the consumer name (by default the Kafka consumer group)")
 	_ = cmd.MarkFlagRequired("consumer")
-	cmd.Flags().BoolVar(&watchIt, "watch", false, "redraw the summary every --interval until interrupted")
-	cmd.Flags().DurationVar(&interval, "interval", 5*time.Second, "how often --watch reads the summary")
+	addWatchFlags(cmd, "summary", 5*time.Second, &watchIt, &every)
 	return cmd
 }
 
@@ -114,9 +112,9 @@ func operationLine(app *App, o client.Operation, now time.Time) string {
 }
 
 // watchSummary is the live dashboard of a consumer name (docs/LLD-cli.md section 2.2).
-func watchSummary(cmd *cobra.Command, app *App, params *client.GetMarksSummaryParams, interval time.Duration) error {
+func watchSummary(cmd *cobra.Command, app *App, params *client.GetMarksSummaryParams, every watchEvery) error {
 	var previous *client.MarksSummary
-	return watch(cmd, app, interval, "summary", func(ctx context.Context) ([]byte, error) {
+	return watch(cmd, app, every, "summary", func(ctx context.Context) ([]byte, error) {
 		return do(app.Client.GetMarksSummary(ctx, params))
 	}, func(w *strings.Builder, body []byte) error {
 		s, err := decode[client.MarksSummary](body)

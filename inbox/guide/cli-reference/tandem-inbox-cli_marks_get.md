@@ -4,7 +4,7 @@ Show the mark of one aggregate
 
 ### Synopsis
 
-Shows the mark of one aggregate for one consumer name: the highest event id applied, the last ids applied, the broker position of the last applied record and the time of the mark's last write. With --watch it is redrawn every --interval until interrupted: how a reprocessing is followed, the mark climbing back from the reset point.
+Shows the mark of one aggregate for one consumer name: the highest event id applied, the last ids applied, the broker position of the last applied record and the time of the mark's last write. With --watch it is redrawn every --interval for --duration (10m by default) or until interrupted: how a reprocessing is followed, the mark climbing back from the reset point.
 
 ```
 tandem-inbox-cli marks get [flags]
@@ -15,11 +15,12 @@ tandem-inbox-cli marks get [flags]
 ```
       --aggregate-id string   the aggregate's id, as the consumer read it
       --consumer string       the consumer name (by default the Kafka consumer group)
+      --duration duration     how long --watch runs before it stops by itself; 0 runs until Ctrl+C (default 10m0s)
   -h, --help                  help for get
       --interval duration     how often --watch reads the mark (default 2s)
       --source string         the producer's ce_source, as the consumer read it
       --stream string         the stream the consumer read (by default the topic)
-      --watch                 redraw the mark every --interval until interrupted
+      --watch                 redraw the mark every --interval until --duration or Ctrl+C
 ```
 
 ### Options inherited from parent commands
