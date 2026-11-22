@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -80,18 +81,42 @@ func TestMarksSummaryWatch_aNonPositiveIntervalIsAUsageError(t *testing.T) {
 	}
 }
 
-func TestSummaryDashboard_capsTheRowsAFrameShows(t *testing.T) {
-	s := client.MarksSummary{Consumer: "billing", ReadAt: time.Now()}
-	for i := 0; i < dashboardRows+5; i++ {
-		s.Streams = append(s.Streams, client.StreamMarks{Source: "/s", Stream: "t" + string(rune('a'+i)),
-			LastWriteAt: s.ReadAt, Partitions: []client.PartitionOffset{{Partition: 0, HighestOffset: 1}}})
-	}
-	var b strings.Builder
-	writeSummaryDashboard(&b, appWithColor(false), s, nil)
-	for _, want := range []string{"and 5 more streams", "and 5 more partitions"} {
-		if !strings.Contains(b.String(), want) {
-			t.Errorf("frame misses %q:\n%s", want, b.String())
+func TestSummaryDashboard_showsTheMostActiveRowsInTheirOwnOrder(t *testing.T) {
+	summary := func(readAt time.Time, offset func(i int) int64) client.MarksSummary {
+		s := client.MarksSummary{Consumer: "billing", ReadAt: readAt}
+		for i := 0; i < dashboardRows+5; i++ {
+			var written int64 = 1
+			if i == dashboardRows+4 {
+				written = 50 // the last stream by name is the busiest
+			}
+			s.Streams = append(s.Streams, client.StreamMarks{Source: "/s", Stream: fmt.Sprintf("t%02d", i),
+				WrittenLastMinute: written, LastWriteAt: readAt,
+				Partitions: []client.PartitionOffset{{Partition: 0, HighestOffset: offset(i)}}})
 		}
+		return s
+	}
+	t0 := time.Now()
+	before := summary(t0, func(int) int64 { return 100 })
+	// only t24's partition moves between the frames
+	after := summary(t0.Add(10*time.Second), func(i int) int64 {
+		if i == dashboardRows+4 {
+			return 600
+		}
+		return 100
+	})
+	var b strings.Builder
+	writeSummaryDashboard(&b, appWithColor(false), after, &before)
+	frame := b.String()
+	for _, want := range []string{"and 5 quieter streams", "and 5 slower partitions", "/s t24", "50.0"} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("frame misses %q:\n%s", want, frame)
+		}
+	}
+	if strings.Contains(frame, "/s t19 ") {
+		t.Errorf("a quiet stream beyond the first twenty is shown:\n%s", frame)
+	}
+	if strings.Index(frame, "/s t18") > strings.Index(frame, "/s t24") {
+		t.Errorf("the rows must keep their order:\n%s", frame)
 	}
 }
 

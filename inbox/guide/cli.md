@@ -123,8 +123,9 @@ orders  1          4200            0.0
 - **Offsets per second** is how fast each partition's highest applied offset moves between two frames. A
   partition that stays at `0.0` while its topic receives records is a stuck consumer, or a stopped one.
 - **The interval is `5s` by default**: the server reads every mark of the consumer name for each frame (about a
-  quarter of a second per million marks). A frame shows at most 20 streams and 20 partitions; `--output json`
-  writes every answer whole, one per line.
+  quarter of a second per million marks). A frame shows at most 20 streams and 20 partitions: beyond that,
+  the 20 most active, still in order of name, so a row does not jump at every frame. `--output json` writes
+  every answer whole, one per line.
 
 The highest offset is read from the marks, not from Kafka: the lag, which needs the topic's end offsets, is
 your Kafka monitoring's.

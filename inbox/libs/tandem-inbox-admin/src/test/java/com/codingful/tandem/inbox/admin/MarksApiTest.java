@@ -82,14 +82,20 @@ class MarksApiTest {
     }
 
     @Test
-    void getMarksSummaryListsAtMostAHundredStreams() {
+    void getMarksSummaryListsTheHundredMostActiveStreamsInOrder() {
         for (int i = 0; i < 101; i++) {
             apply("billing", new MarkKey("/orders", String.format("t%03d", i), "a"), 1);
         }
+        // the last by name, the busiest by writes: kept, and the last by name among the quiet ones left out
+        apply("billing", new MarkKey("/orders", "t100", "b"), 1);
         web.run(mvc -> mvc.perform(get(API + "/marks/summary").param("consumer", "billing"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.marks").value(101))
+                .andExpect(jsonPath("$.marks").value(102))
                 .andExpect(jsonPath("$.streams.length()").value(100))
+                .andExpect(jsonPath("$.streams[0].stream").value("t000"))
+                .andExpect(jsonPath("$.streams[98].stream").value("t098"))
+                .andExpect(jsonPath("$.streams[99].stream").value("t100"))
+                .andExpect(jsonPath("$.streams[99].writtenLastMinute").value(2))
                 .andExpect(jsonPath("$.streamsTruncated").value(true))
                 .andExpect(conformsToTheContract()));
     }

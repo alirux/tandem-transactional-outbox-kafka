@@ -155,7 +155,7 @@ their own in `guide/configuration.md`.
 | Operation | Calls |
 |---|---|
 | `getMark` | `admin.mark(consumer, key)` in a read only transaction; empty is `404 not-found`. |
-| `getMarksSummary` | `admin.summary(consumer)` and `admin.operations(consumer, MAX_VALUE, 1)` in one read only transaction; at most 100 sources and streams, `streamsTruncated` when there are more. |
+| `getMarksSummary` | `admin.summary(consumer)` and `admin.operations(consumer, MAX_VALUE, 1)` in one read only transaction; at most 100 sources and streams: beyond 100, the 100 with the most writes in the last minute (ties by name), still ordered by source and stream, and `streamsTruncated`. |
 | `skipEvent` | `admin.skip(...)` in a write transaction. |
 | `resetMarks` | `admin.lastWrite(selector)`, then `resetDryRun` or `reset`, in one transaction. |
 | `deleteMarks` | `admin.lastWrite(consumer)`, then `deleteMarksDryRun` or `deleteMarks`, in one transaction. |
@@ -310,5 +310,6 @@ Taken during the LLD of increment 12 without the user's confirmation:
     `405`; the problem's content type is set on the response, so an `Accept` without JSON still gets it.
 14. `GET /marks/summary`, the inbox's counterpart of Tandem's outbox summary, added after the
     first cut ("as in the outbox"): totals, per source and stream, the highest offset per partition and the
-    latest operation; a window of one minute, fixed; at most 100 sources and streams; no new index, its
+    latest operation; a window of one minute, fixed; at most 100 sources and streams, the most active, listed
+    by name; no new index, its
     cost documented instead (§1.5).

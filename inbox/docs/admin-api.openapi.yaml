@@ -546,13 +546,16 @@ components:
         streams:
           type: array
           description: >
-            The marks per source and stream, ordered by source then stream, at most 100; streamsTruncated
-            tells when there are more
+            The marks per source and stream, ordered by source then stream, at most 100. When there are more,
+            the 100 with the most marks written in the last minute (ties by source then stream), and
+            streamsTruncated is true: the active ones are never left out
           items:
             $ref: '#/components/schemas/StreamMarks'
         streamsTruncated:
           type: boolean
-          description: Whether the consumer name has more sources and streams than streams lists
+          description: >
+            Whether the consumer name has more sources and streams than streams lists; the ones left out are
+            the least active
         latestOperation:
           $ref: '#/components/schemas/Operation'
       required:

@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -148,47 +149,91 @@ func writeSummaryDashboard(w *strings.Builder, app *App, s client.MarksSummary, 
 		return
 	}
 
+	streams := mostActive(s.Streams, func(st client.StreamMarks) float64 { return float64(st.WrittenLastMinute) })
 	var scale int64
-	labels := make([]string, len(s.Streams))
+	labels := make([]string, len(streams))
 	labelWidth, valueWidth := 0, 0
-	for i, st := range s.Streams {
+	for i, st := range streams {
 		scale = max(scale, st.WrittenLastMinute)
 		labels[i] = output.Printable(st.Source + " " + st.Stream)
 		labelWidth = max(labelWidth, len(labels[i]))
 		valueWidth = max(valueWidth, len(fmt.Sprint(st.WrittenLastMinute)))
 	}
 	w.WriteString("\nWRITTEN IN THE LAST MINUTE\n")
-	for i, st := range s.Streams {
-		if i == dashboardRows {
-			fmt.Fprintf(w, "and %d more streams\n", len(s.Streams)-i)
-			break
-		}
+	for i, st := range streams {
 		fmt.Fprintf(w, "%-*s  %s  %*d\n", labelWidth, labels[i],
 			output.ColorBar(st.WrittenLastMinute, scale, barWidth, output.Green, app.IO.Color),
 			valueWidth, st.WrittenLastMinute)
 	}
+	if more := len(s.Streams) - len(streams); more > 0 {
+		fmt.Fprintf(w, "and %d quieter streams\n", more)
+	}
 
-	rows := partitionRows(app, s, previous)
-	if len(rows) == 0 {
+	all := partitionRates(s, previous)
+	if len(all) == 0 {
 		return
 	}
+	partitions := mostActive(all, func(p partitionRate) float64 { return p.rate })
+	rows := make([][]string, len(partitions))
+	for i, p := range partitions {
+		rows[i] = p.row(app)
+	}
 	w.WriteString("\n")
-	shown := rows
-	if len(rows) > dashboardRows {
-		shown = rows[:dashboardRows]
+	_ = output.Table(w, []string{"STREAM", "PARTITION", "HIGHEST_OFFSET", "OFFSETS/S"}, rows)
+	if more := len(all) - len(partitions); more > 0 {
+		fmt.Fprintf(w, "and %d slower partitions\n", more)
 	}
-	_ = output.Table(w, []string{"STREAM", "PARTITION", "HIGHEST_OFFSET", "OFFSETS/S"}, shown)
-	if len(rows) > len(shown) {
-		fmt.Fprintf(w, "and %d more partitions\n", len(rows)-len(shown))
+}
+
+// mostActive keeps the dashboardRows items with the highest activity, in their own order:
+// which rows a frame shows follows the traffic, where each row sits does not, so a row
+// moves only when it enters or leaves the frame (docs/LLD-cli.md section 2.2). Ties keep
+// the earlier items.
+func mostActive[T any](items []T, activity func(T) float64) []T {
+	if len(items) <= dashboardRows {
+		return items
 	}
+	order := make([]int, len(items))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool { return activity(items[order[a]]) > activity(items[order[b]]) })
+	keep := order[:dashboardRows]
+	sort.Ints(keep)
+	out := make([]T, len(keep))
+	for i, k := range keep {
+		out[i] = items[k]
+	}
+	return out
 }
 
 // barWidth is the cell width of every bar of the dashboard.
 const barWidth = 30
 
-// partitionRows lists each partition's highest offset and its rate since the previous
-// frame: blank on the first frame, or when the partition is new.
-func partitionRows(app *App, s client.MarksSummary, previous *client.MarksSummary) [][]string {
+// partitionRate is one partition's row of a frame; known is false on the first frame, or
+// when the partition is new, and its rate is then blank.
+type partitionRate struct {
+	stream    string
+	partition int32
+	offset    int64
+	rate      float64
+	known     bool
+}
+
+func (p partitionRate) row(app *App) []string {
+	rate := ""
+	if p.known {
+		rate = fmt.Sprintf("%.1f", p.rate)
+		if p.rate > 0 {
+			rate = output.Colorize(rate, output.Green, app.IO.Color)
+		}
+	}
+	return []string{p.stream, fmt.Sprint(p.partition), fmt.Sprint(p.offset), rate}
+}
+
+// partitionRates lists each partition's highest offset and how fast it moved since the
+// previous frame, in the order of the streams then the partitions.
+func partitionRates(s client.MarksSummary, previous *client.MarksSummary) []partitionRate {
 	before := map[string]int64{}
 	var elapsed float64
 	if previous != nil {
@@ -199,21 +244,17 @@ func partitionRows(app *App, s client.MarksSummary, previous *client.MarksSummar
 			}
 		}
 	}
-	var rows [][]string
+	var rates []partitionRate
 	for _, st := range s.Streams {
 		for _, p := range st.Partitions {
-			rate := ""
+			r := partitionRate{stream: st.Stream, partition: p.Partition, offset: p.HighestOffset}
 			if old, ok := before[partitionKey(st, p)]; ok && elapsed > 0 {
-				perSecond := float64(p.HighestOffset-old) / elapsed
-				rate = fmt.Sprintf("%.1f", perSecond)
-				if perSecond > 0 {
-					rate = output.Colorize(rate, output.Green, app.IO.Color)
-				}
+				r.rate, r.known = float64(p.HighestOffset-old)/elapsed, true
 			}
-			rows = append(rows, []string{st.Stream, fmt.Sprint(p.Partition), fmt.Sprint(p.HighestOffset), rate})
+			rates = append(rates, r)
 		}
 	}
-	return rows
+	return rates
 }
 
 func partitionKey(st client.StreamMarks, p client.PartitionOffset) string {
