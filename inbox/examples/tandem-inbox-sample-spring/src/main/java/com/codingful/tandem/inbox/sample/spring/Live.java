@@ -1,6 +1,7 @@
 package com.codingful.tandem.inbox.sample.spring;
 
 import com.codingful.tandem.inbox.sample.spring.Outcomes.Counts;
+import com.codingful.tandem.inbox.sample.spring.billing.BalanceListener;
 import com.codingful.tandem.inbox.sample.spring.orders.OrderService;
 import java.io.BufferedReader;
 import java.io.PrintStream;
@@ -23,7 +24,11 @@ import org.testcontainers.utility.DockerImageName;
  *
  * <p>Commands, one per line on the standard input, play the operator of the runbooks: {@code stop} and
  * {@code start} the billing service, {@code rewind} its group's offsets to the beginning while it is
- * stopped, {@code quit}.
+ * stopped, {@code poison} to place and pay an order whose payment billing refuses at every attempt (a poison
+ * event, to pass over with {@code tandem-inbox-cli marks skip}), {@code quit}.
+ *
+ * <p>Billing runs here with a consumer per partition, as several instances would: a poison event then holds
+ * its own partition only, and the others keep moving.
  */
 final class Live {
 
@@ -34,6 +39,9 @@ final class Live {
     private static final List<String> CUSTOMERS = List.of("alice", "bob", "carol");
     private static final Duration PACE = Duration.ofMillis(200);   // one order placed and one paid: 10 events a second
     private static final String GROUP = "billing";
+    private static final String COMMANDS = "Commands: stop | start | rewind (stopped only) | poison | quit";
+    /** One consumer per partition of the topic, as three instances of billing would be. */
+    private static final String CONSUMER_PER_PARTITION = "spring.kafka.listener.concurrency=3";
 
     private Live() {
     }
@@ -52,7 +60,7 @@ final class Live {
         ScheduledExecutorService traffic = Executors.newSingleThreadScheduledExecutor();
         try (GenericContainer<?> admin = adminServer(infrastructure);
              ConfigurableApplicationContext orders = Story.ordersContext(infrastructure)) {
-            ConfigurableApplicationContext billing = Story.billingContext(infrastructure, outcomes);
+            ConfigurableApplicationContext billing = Story.billingContext(infrastructure, outcomes, CONSUMER_PER_PARTITION);
             OrderService service = orders.getBean(OrderService.class);
             AtomicLong placed = new AtomicLong();
             traffic.scheduleWithFixedDelay(() -> {
@@ -71,8 +79,10 @@ final class Live {
                 Counts now = outcomes.read();
                 Counts delta = now.since(last[0]);
                 last[0] = now;
-                out.printf("[LIVE] %d orders placed; billing: %d APPLIED, %d DUPLICATE (+%d, +%d in the last 10s)%n",
-                        placed.get(), now.applied(), now.duplicates(), delta.applied(), delta.duplicates());
+                out.printf("[LIVE] last 10s: %d events applied, %d duplicates, %d failed attempts."
+                                + " Since the start: %d orders, %d applied, %d duplicates, %d failed attempts.%n",
+                        delta.applied(), delta.duplicates(), delta.failures(),
+                        placed.get(), now.applied(), now.duplicates(), now.failures());
             }, 10, 10, TimeUnit.SECONDS);
 
             String url = "http://" + admin.getHost() + ":" + admin.getMappedPort(8080) + "/tandem-inbox/admin/v1";
@@ -84,10 +94,12 @@ final class Live {
             out.println("  tandem-inbox-cli marks summary --consumer billing --watch --interval 2s");
             out.println();
             out.println("Consumer billing, source /orders, stream " + Infrastructure.TOPIC + ", aggregates order-1, order-2...");
-            out.println("Commands: stop | start | rewind (stopped only) | quit");
+            out.println("Every 10 seconds a [LIVE] line counts billing's events: applied, discarded as duplicates,");
+            out.println("and failed attempts (rolled back, retried in place).");
+            out.println(COMMANDS);
 
             try {
-                operate(infrastructure, outcomes, offsets, billing, out, in);
+                operate(infrastructure, outcomes, offsets, service, billing, out, in);
             } finally {
                 // The traffic stops before the services it calls are closed.
                 traffic.shutdownNow();
@@ -100,9 +112,11 @@ final class Live {
      * Applies the operator's commands until {@code quit} or the end of the input, then stops billing.
      */
     private static void operate(Infrastructure infrastructure, Outcomes outcomes,
-            Offsets offsets, ConfigurableApplicationContext running, PrintStream out, BufferedReader in)
+            Offsets offsets, OrderService service, ConfigurableApplicationContext running, PrintStream out,
+            BufferedReader in)
             throws Exception {
         ConfigurableApplicationContext billing = running;
+        int poisoned = 0;
         try {
             String line;
             while ((line = in.readLine()) != null) {
@@ -120,7 +134,7 @@ final class Live {
                         if (billing != null) {
                             out.println("[DEMO-ONLY] billing is already running");
                         } else {
-                            billing = Story.billingContext(infrastructure, outcomes);
+                            billing = Story.billingContext(infrastructure, outcomes, CONSUMER_PER_PARTITION);
                             out.println("[DEMO-ONLY] billing started: it reads from its group's committed offsets");
                         }
                     }
@@ -133,11 +147,25 @@ final class Live {
                                     + " records will come again on start; those above the marks are applied");
                         }
                     }
+                    case "poison" -> {
+                        String order = "order-" + BalanceListener.POISON + "-" + ++poisoned;
+                        service.place(order, BalanceListener.POISON, 66);
+                        long ceId = service.pay(order);
+                        out.println("[DEMO-ONLY] " + order + " placed and paid: billing refuses customer "
+                                + BalanceListener.POISON + ", so its payment (ce_id " + ceId + ") fails at every attempt and");
+                        out.println("holds its partition; the failed attempts climb. The others keep moving. To pass over it,");
+                        out.println("billing running:");
+                        out.println();
+                        out.println("  tandem-inbox-cli marks skip --consumer billing --source /orders --stream "
+                                + Infrastructure.TOPIC + " --aggregate-id " + order + " --event-id " + ceId
+                                + " --reason \"poison event\"");
+                        out.println();
+                    }
                     case "quit" -> {
                         return;
                     }
                     case "" -> { }
-                    default -> out.println("Commands: stop | start | rewind (stopped only) | quit");
+                    default -> out.println(COMMANDS);
                 }
             }
         } finally {

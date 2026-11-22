@@ -100,7 +100,9 @@ partition grows ([Errors](errors.md#1-handler-failures)). It is your decision to
     ```
 
 5. **Watch the partition move on.** The next retry of the record finds its id in the mark: an ordinary
-   duplicate, acknowledged. No unrecorded skip is reported, and `tandem.inbox.skipped` counts one.
+   duplicate, acknowledged. No unrecorded skip is reported, and `tandem.inbox.skipped` counts one. The next
+   retry comes after the back off, up to `tandem.inbox.retry.max-interval` (a minute by default) on Spring:
+   the partition may stay still that long after the skip.
 
 ### 3.1 After a number of attempts, on Spring
 

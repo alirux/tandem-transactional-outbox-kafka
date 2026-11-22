@@ -252,7 +252,18 @@ started without touching the orders one. Two deployments would need no such arra
 billing applies them, and the [standalone Admin API server](admin-api.md#3-standalone) runs on the billing
 database. It prints the URL for the [command line](cli.md) and reads commands from the terminal, the operator's
 side of the [runbooks](recovery.md): `stop` and `start` billing, `rewind` its group's offsets to the beginning
-while it is stopped, `quit`. Every 10 seconds a line counts the `APPLIED` and `DUPLICATE` events.
+while it is stopped, `poison` to send an event billing cannot apply, `quit`. Billing runs with a consumer per
+partition, as three instances would.
+
+Every 10 seconds a line counts what billing did, over the last 10 seconds and since the start:
+
+```text
+[LIVE] last 10s: 94 events applied, 0 duplicates, 0 failed attempts. Since the start: 424 orders, 847 applied, 0 duplicates, 0 failed attempts.
+```
+
+An event applied ran its effect and committed; a duplicate was discarded by the mark without running it; a
+failed attempt threw, was rolled back and will be retried in place. Orders count twice in events: placed and
+paid.
 
 ```bash
 examples/tandem-inbox-sample-spring/run.sh --live
@@ -268,6 +279,13 @@ To reprocess as after a handler bug: type `stop`, lower the marks with
 type `rewind`, then `start`. The events below 50 come back as `DUPLICATE`, those from 50 are applied again, and
 `operations list` shows the reset. The effect is not idempotent, so the balances grow by what was applied twice:
 in a real reprocessing the handler's own data is repaired first.
+
+To pass over a poison event: type `poison`. It places and pays an order for `mallory`, a customer billing refuses,
+and prints the `marks skip` command for its payment. The payment fails at every attempt (the failed attempts
+climb, its `WARN` log names it) and holds its partition: on the dashboard that partition's `LAST_APPLIED` grows
+and turns yellow after a minute while the others move. Run the printed command, billing running: at its next
+retry, up to a minute later with the default back off, the record is a duplicate, the partition moves on and
+the failed attempts stop. This is the runbook of [a poison event](recovery.md#3-runbook-a-poison-event).
 
 ## 8. Next
 

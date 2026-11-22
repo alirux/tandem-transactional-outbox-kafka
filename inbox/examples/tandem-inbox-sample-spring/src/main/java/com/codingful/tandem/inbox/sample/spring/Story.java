@@ -204,9 +204,11 @@ public final class Story {
                 .run();
     }
 
-    static ConfigurableApplicationContext billingContext(Infrastructure infrastructure, Outcomes outcomes) {
+    static ConfigurableApplicationContext billingContext(Infrastructure infrastructure, Outcomes outcomes,
+            String... extra) {
         return new SpringApplicationBuilder(BillingApplication.class)
                 .web(WebApplicationType.NONE)
+                .properties(extra)
                 .properties("spring.config.name=billing",
                         "spring.datasource.url=" + infrastructure.jdbcUrl("billing"),
                         "spring.datasource.username=" + infrastructure.username(),

@@ -96,7 +96,10 @@ its own ([Why](background.md#226-why-the-spring-example-runs-two-contexts-in-one
 - The billing package (`...sample.spring.billing`) imports no Tandem class, as in §4.
 - **A live mode, outside the story** (`run.sh --live`): orders without end, the standalone Admin API server of
   the same commit in a container on the billing database, and the operator's commands (`stop`, `start`,
-  `rewind`, `quit`) from the terminal, to try the command line on a real consumer. No check, no exit code.
+  `rewind`, `poison`, `quit`) from the terminal, to try the command line on a real consumer. Billing runs a
+  consumer per partition there, so a poison event holds its partition only; its payload is a customer the
+  listener refuses (`mallory`), the one rule of the billing package that exists for the demo. No check, no
+  exit code.
 
 ## 7. Open questions
 
