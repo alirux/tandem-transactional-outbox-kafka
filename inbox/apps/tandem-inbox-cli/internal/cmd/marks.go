@@ -69,8 +69,9 @@ func newMarksGetCmd() *cobra.Command {
 		Short: "Show the mark of one aggregate",
 		Long: "Shows the mark of one aggregate for one consumer name: the highest event id applied, the " +
 			"last ids applied, the broker position of the last applied record and the time of the " +
-			"mark's last write. With --watch it is redrawn every --interval for --duration (10m by default) or until interrupted: how a " +
-			"reprocessing is followed, the mark climbing back from the reset point.",
+			"mark's last write. With --watch it is redrawn every --interval until interrupted: how a " +
+			"reprocessing is followed, the mark climbing back from the reset point. When every reading " +
+			"fails for --error-timeout (30s by default), the watch gives up with the last error.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			app := appFrom(cmd)

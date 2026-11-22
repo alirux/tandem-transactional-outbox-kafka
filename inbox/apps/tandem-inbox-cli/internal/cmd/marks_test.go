@@ -355,50 +355,64 @@ func TestMarksGetWatch_jsonStopsWhenStdoutCannotBeWritten(t *testing.T) {
 	}
 }
 
-func TestMarksGetWatch_stopsByItselfAfterItsDuration(t *testing.T) {
-	server := newRecordingServer(t, map[string][]route{"GET /marks/aggregate": {{200, "mark.json"}}})
+func TestMarksGetWatch_givesUpWithTheLastErrorWhenEveryReadingFailsForTheErrorTimeout(t *testing.T) {
+	server := newRecordingServer(t, map[string][]route{"GET /marks/aggregate": {{500, "problem_internal_error.json"}}})
 	start := time.Now()
-	stdout, _, err := watchUntilCancelled(t, server.URL, 10*time.Second, "--interval", "20ms", "--duration", "100ms")
-	if err != nil {
-		t.Fatalf("Execute() error = %v", err)
+	stdout, _, err := watchUntilCancelled(t, server.URL, 10*time.Second, "--interval", "20ms", "--error-timeout", "100ms")
+	if err == nil {
+		t.Fatal("want the last error once the watch gives up")
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
-		t.Errorf("the watch ran %v, want it to stop after its duration", elapsed)
+		t.Errorf("the watch ran %v, want it to give up after its error timeout", elapsed)
 	}
-	if !strings.Contains(stdout, ", until ") {
-		t.Errorf("the header should say when the watch stops: %s", stdout)
+	if code := exitcode.CodeOf(err); code != exitcode.UnexpectedError {
+		t.Errorf("exit code = %d, want the last error's, %d", code, exitcode.UnexpectedError)
 	}
-	if !strings.HasSuffix(stdout, "Stopped after 100ms: --duration sets how long a watch runs, 0 until Ctrl+C.\n") {
-		t.Errorf("stdout = %s", stdout)
+	if !strings.Contains(err.Error(), "no answer for 100ms, the watch gives up (--error-timeout)") {
+		t.Errorf("err = %v", err)
+	}
+	if !strings.Contains(stdout, "Retrying every 20ms, giving up at ") {
+		t.Errorf("a failing frame should say when the watch gives up: %s", stdout)
 	}
 }
 
-func TestMarksGetWatch_jsonSaysItStoppedOnStderr(t *testing.T) {
-	server := newRecordingServer(t, map[string][]route{"GET /marks/aggregate": {{200, "mark.json"}}})
-	stdout, stderr, err := watchUntilCancelled(t, server.URL, 10*time.Second, "--interval", "20ms", "--duration", "100ms",
+func TestMarksGetWatch_aReadingThatSucceedsStartsTheErrorTimeoutAgain(t *testing.T) {
+	// Fails, answers, fails again: never 100ms of failures in a row, so it runs until cancelled.
+	routes := []route{}
+	for range 200 {
+		routes = append(routes, route{500, "problem_internal_error.json"}, route{500, "problem_internal_error.json"},
+			route{200, "mark.json"})
+	}
+	server := newRecordingServer(t, map[string][]route{"GET /marks/aggregate": routes})
+	if _, _, err := watchUntilCancelled(t, server.URL, 400*time.Millisecond, "--interval", "20ms",
+		"--error-timeout", "100ms"); err != nil {
+		t.Fatalf("Execute() error = %v, want the watch to keep going", err)
+	}
+}
+
+func TestMarksGetWatch_jsonGivesUpWithStdoutClean(t *testing.T) {
+	server := newRecordingServer(t, map[string][]route{"GET /marks/aggregate": {{500, "problem_internal_error.json"}}})
+	stdout, stderr, err := watchUntilCancelled(t, server.URL, 10*time.Second, "--interval", "20ms", "--error-timeout", "100ms",
 		"--output", "json")
-	if err != nil {
-		t.Fatalf("Execute() error = %v", err)
-	}
-	if strings.Contains(stdout, "Stopped") || !strings.Contains(stderr, "Stopped after 100ms") {
-		t.Errorf("stdout = %q, stderr = %q", stdout, stderr)
+	if err == nil || stdout != "" || !strings.Contains(stderr, "giving up at") {
+		t.Errorf("err = %v, stdout = %q, stderr = %q", err, stdout, stderr)
 	}
 }
 
-func TestMarksGetWatch_aZeroDurationRunsUntilInterruptedWithoutANote(t *testing.T) {
-	server := newRecordingServer(t, map[string][]route{"GET /marks/aggregate": {{200, "mark.json"}}})
-	stdout, _, err := watchUntilCancelled(t, server.URL, 130*time.Millisecond, "--interval", "20ms", "--duration", "0")
+func TestMarksGetWatch_aZeroErrorTimeoutRetriesUntilInterrupted(t *testing.T) {
+	server := newRecordingServer(t, map[string][]route{"GET /marks/aggregate": {{500, "problem_internal_error.json"}}})
+	stdout, _, err := watchUntilCancelled(t, server.URL, 200*time.Millisecond, "--interval", "20ms", "--error-timeout", "0")
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	if strings.Contains(stdout, "until ") || strings.Contains(stdout, "Stopped") {
+	if !strings.Contains(stdout, "Retrying every 20ms until Ctrl+C.") {
 		t.Errorf("stdout = %s", stdout)
 	}
 }
 
-func TestMarksGetWatch_aNegativeDurationIsAUsageError(t *testing.T) {
+func TestMarksGetWatch_aNegativeErrorTimeoutIsAUsageError(t *testing.T) {
 	_, _, code := executeNoServer(t, append([]string{"--base-url", "http://unused.invalid"},
-		append(args("marks get "+consumerFlags), "--watch", "--duration", "-1s")...)...)
+		append(args("marks get "+consumerFlags), "--watch", "--error-timeout", "-1s")...)...)
 	if code != exitcode.UsageError {
 		t.Errorf("exit code = %d, want %d", code, exitcode.UsageError)
 	}

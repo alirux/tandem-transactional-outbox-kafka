@@ -35,85 +35,82 @@ func watchMark(cmd *cobra.Command, app *App, params *client.GetMarkParams, every
 	})
 }
 
-// watchEvery is how a watch runs: a reading every interval, for at most duration (0 until
-// interrupted).
+// watchEvery is how a watch runs: a reading every interval, until interrupted or until the
+// readings have failed for errorTimeout without a break (0 never gives up).
 type watchEvery struct {
-	interval time.Duration
-	duration time.Duration
+	interval     time.Duration
+	errorTimeout time.Duration
 }
 
-// defaultWatchDuration is how long a watch runs unless --duration says otherwise: a
-// forgotten watch stops asking the server by itself.
-const defaultWatchDuration = 10 * time.Minute
+// defaultErrorTimeout is how long a watch keeps retrying a server that does not answer
+// before it gives up: long enough for a restart, short enough not to print the same error
+// for the rest of the day.
+const defaultErrorTimeout = 30 * time.Second
 
-// addWatchFlags registers --watch, --interval and --duration on a command that has a live
-// view; validate checks them once the flags are parsed.
+// addWatchFlags registers --watch, --interval and --error-timeout on a command that has a
+// live view; validate checks them once the flags are parsed.
 func addWatchFlags(cmd *cobra.Command, what string, interval time.Duration, watchIt *bool, every *watchEvery) {
-	cmd.Flags().BoolVar(watchIt, "watch", false, "redraw the "+what+" every --interval until --duration or Ctrl+C")
+	cmd.Flags().BoolVar(watchIt, "watch", false, "redraw the "+what+" every --interval until interrupted")
 	cmd.Flags().DurationVar(&every.interval, "interval", interval, "how often --watch reads the "+what)
-	cmd.Flags().DurationVar(&every.duration, "duration", defaultWatchDuration,
-		"how long --watch runs before it stops by itself; 0 runs until Ctrl+C")
+	cmd.Flags().DurationVar(&every.errorTimeout, "error-timeout", defaultErrorTimeout,
+		"how long --watch retries while every reading fails before it gives up; 0 retries until Ctrl+C")
 }
 
 func (e watchEvery) validate() error {
 	if e.interval <= 0 {
 		return exitcode.New(exitcode.UsageError, "--interval must be greater than zero")
 	}
-	if e.duration < 0 {
-		return exitcode.New(exitcode.UsageError, "--duration must not be negative")
+	if e.errorTimeout < 0 {
+		return exitcode.New(exitcode.UsageError, "--error-timeout must not be negative")
 	}
 	return nil
 }
 
 // watch reads with fetch every interval until the context is cancelled (Ctrl+C, or a
-// deadline a test set) or the watch's duration is over, and draws each answer with render,
-// as tandem-cli's outbox dashboard (docs/LLD-cli.md section 2.1). With --output json each
-// answer is written unchanged on a line of its own. A failed request is shown in place of
-// that frame and the loop goes on, so this only returns nil (a clean stop) or an error for
-// a problem that will not fix itself: an answer this build cannot read, or an output that
+// deadline a test set) and draws each answer with render, as tandem-cli's outbox dashboard
+// (docs/LLD-cli.md section 2.1). With --output json each answer is written unchanged on a
+// line of its own. A failed request is shown in place of that frame, with when the watch
+// gives up, and the loop goes on; once the readings have failed for errorTimeout without a
+// break, it returns the last error, with that error's exit code. A reading that succeeds
+// starts the count again. Otherwise this returns nil (a clean stop) or an error for a
+// problem that will not fix itself: an answer this build cannot read, or an output that
 // cannot be written.
 func watch(cmd *cobra.Command, app *App, every watchEvery, what string,
 	fetch func(ctx context.Context) ([]byte, error), render func(w *strings.Builder, body []byte) error) error {
-	parent, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 	defer stop()
-	ctx := parent
-	var until time.Time
-	if every.duration > 0 {
-		until = time.Now().Add(every.duration)
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithDeadline(parent, until)
-		defer cancel()
-	}
-	// done ends the loop cleanly; when the duration is what ended it, it says so, on stderr
-	// in json mode so that stdout stays a stream of answers.
-	done := func() error {
-		if parent.Err() != nil || until.IsZero() {
-			return nil
-		}
-		to := app.IO.Out
-		if app.Output == output.JSON {
-			to = app.IO.Err
-		}
-		_, _ = fmt.Fprintf(to, "Stopped after %s: --duration sets how long a watch runs, 0 until Ctrl+C.\n", every.duration)
-		return nil
-	}
 
 	dash := &dashboardWriter{w: app.IO.Out, inPlace: app.Output == output.Human && app.IO.TTY}
 	ticker := time.NewTicker(every.interval)
 	defer ticker.Stop()
+	var failingSince time.Time
 
 	for {
 		body, err := fetch(ctx)
+		if err != nil && ctx.Err() != nil {
+			return nil
+		}
+		if err == nil {
+			failingSince = time.Time{}
+		} else {
+			now := time.Now()
+			if failingSince.IsZero() {
+				failingSince = now
+			}
+			if every.errorTimeout > 0 && now.Sub(failingSince) >= every.errorTimeout {
+				return exitcode.Wrap(exitcode.CodeOf(err), err,
+					"no answer for %s, the watch gives up (--error-timeout)", every.errorTimeout)
+			}
+		}
+		retry := retryNote(every, failingSince)
 		switch {
-		case err != nil && ctx.Err() != nil:
-			return done()
 		// A failure in JSON mode goes to stderr, never stdout: stdout is a stream of JSON
 		// lines, and the frame's text would corrupt it on the first hiccup.
 		case err != nil && app.Output == output.JSON:
-			_, _ = fmt.Fprintf(app.IO.Err, "Error: %v\n", err)
+			_, _ = fmt.Fprintf(app.IO.Err, "Error: %v (%s)\n", err, retry)
 		case err != nil:
-			if derr := dash.Draw(watchFrame(what, every.interval, until, func(w *strings.Builder) {
-				fmt.Fprintf(w, "Error: %v\n", err)
+			if derr := dash.Draw(watchFrame(what, every.interval, func(w *strings.Builder) {
+				fmt.Fprintf(w, "%s\n\n%s.\n", wrapWords("Error: "+err.Error(), errorWidth), upperFirst(retry))
 			})); derr != nil {
 				return derr
 			}
@@ -126,7 +123,7 @@ func watch(cmd *cobra.Command, app *App, every watchEvery, what string,
 			if rerr := render(&b, body); rerr != nil {
 				return rerr
 			}
-			if derr := dash.Draw(watchFrame(what, every.interval, until, func(w *strings.Builder) {
+			if derr := dash.Draw(watchFrame(what, every.interval, func(w *strings.Builder) {
 				w.WriteString(b.String())
 			})); derr != nil {
 				return derr
@@ -135,22 +132,59 @@ func watch(cmd *cobra.Command, app *App, every watchEvery, what string,
 
 		select {
 		case <-ctx.Done():
-			return done()
+			return nil
 		case <-ticker.C:
 		}
 	}
 }
 
-// watchFrame builds one frame's text: a header with the time and, when the watch has a
-// duration, when it stops by itself, then body.
-func watchFrame(what string, interval time.Duration, until time.Time, body func(w *strings.Builder)) string {
-	var b strings.Builder
-	stops := ""
-	if !until.IsZero() {
-		stops = ", until " + until.Format("15:04:05")
+// retryNote says what a failing watch does next: retry, and give up at what time.
+func retryNote(every watchEvery, failingSince time.Time) string {
+	if every.errorTimeout == 0 {
+		return fmt.Sprintf("retrying every %s until Ctrl+C", every.interval)
 	}
-	fmt.Fprintf(&b, "Tandem Inbox %s: %s (every %s%s, Ctrl+C to stop)\n\n",
-		what, time.Now().Format("2006-01-02 15:04:05"), interval, stops)
+	return fmt.Sprintf("retrying every %s, giving up at %s (--error-timeout)", every.interval,
+		failingSince.Add(every.errorTimeout).Format("15:04:05"))
+}
+
+// errorWidth is the width an error is wrapped at in a frame: a frame is drawn with the
+// terminal's line wrap off, so a longer line would be cut at the terminal's edge, and the
+// cause of an error is at its end. 80 columns is what every terminal is assumed to have.
+const errorWidth = 78
+
+// wrapWords breaks s at spaces into lines of at most width characters; a word longer than
+// width (a URL) stays whole on a line of its own.
+func wrapWords(s string, width int) string {
+	var b strings.Builder
+	line := 0
+	for i, word := range strings.Fields(s) {
+		switch {
+		case i == 0:
+		case line+1+len(word) > width:
+			b.WriteString("\n")
+			line = 0
+		default:
+			b.WriteString(" ")
+			line++
+		}
+		b.WriteString(word)
+		line += len(word)
+	}
+	return b.String()
+}
+
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// watchFrame builds one frame's text: a header with the time, then body.
+func watchFrame(what string, interval time.Duration, body func(w *strings.Builder)) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Tandem Inbox %s: %s (every %s, Ctrl+C to stop)\n\n",
+		what, time.Now().Format("2006-01-02 15:04:05"), interval)
 	body(&b)
 	return b.String()
 }

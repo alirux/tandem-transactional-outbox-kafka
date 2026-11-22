@@ -27,9 +27,10 @@ func newMarksSummaryCmd() *cobra.Command {
 		Long: "Shows the state of a consumer name's inbox at a glance: how many marks it has, how many " +
 			"were written in the last minute, when the latest was written, the same per source and " +
 			"stream, the highest offset applied on each partition, and the latest operation. With " +
-			"--watch it becomes a live dashboard, redrawn every --interval for --duration (10m by default) or until interrupted, with the " +
+			"--watch it becomes a live dashboard, redrawn every --interval until interrupted, with the " +
 			"writes of the last minute as bars and how fast each partition's offset moves. The server " +
-			"reads every mark of the consumer name for each summary, so the interval is 5s by default.",
+			"reads every mark of the consumer name for each summary, so the interval is 5s by default. " +
+			"When every reading fails for --error-timeout (30s by default), the watch gives up with the last error.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			app := appFrom(cmd)

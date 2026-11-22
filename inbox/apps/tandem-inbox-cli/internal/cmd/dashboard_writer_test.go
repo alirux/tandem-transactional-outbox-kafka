@@ -108,3 +108,16 @@ func TestDashboardWriter_writesAFrameWithTheLineWrapOffSoALongLineTakesOneLine(t
 		t.Errorf("got %q, want the cursor up by the 3 lines of the previous frame", buf.String())
 	}
 }
+
+func TestWrapWords_keepsAnErrorWithin80ColumnsSoItsCauseIsNotCut(t *testing.T) {
+	msg := `Error: connecting to the Admin API: Get "http://localhost:57950/tandem-inbox/admin/v1/marks/summary?consumer=billing": dial tcp 127.0.0.1:57950: connect: connection refused`
+	got := wrapWords(msg, 78)
+	for _, line := range strings.Split(got, "\n") {
+		if len(line) > 78 && strings.Contains(line, " ") {
+			t.Errorf("line of %d characters: %q", len(line), line)
+		}
+	}
+	if !strings.HasSuffix(got, "connection refused") || strings.Join(strings.Fields(got), " ") != msg {
+		t.Errorf("got %q, want the same words, the cause last", got)
+	}
+}
