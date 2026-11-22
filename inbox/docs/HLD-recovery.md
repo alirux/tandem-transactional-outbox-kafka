@@ -1,8 +1,8 @@
 # Tandem Inbox: Recovery and Operations
 
 Status: draft. Part of the [HLD](HLD.md); decisions only, the scenarios with examples are in
-[background.md](background.md#4-recovery-scenarios). The REST Admin API and the CLI (§3) are direction
-only, not designed yet ([HLD §6.1](HLD.md#61-roadmap-after-the-first-release)).
+[background.md](background.md#4-recovery-scenarios). The REST Admin API and the CLI (§3) are designed in
+[HLD-admin](HLD-admin.md), increment 12.
 
 ## 1. What needs no tool
 
@@ -44,10 +44,10 @@ Following Tandem's layering:
 
 1. **Java API** (`InboxAdmin`, in core, with the JDBC implementation): the operations of §2. Usable
    from the application's own endpoints and from tests.
-2. **REST Admin API** (opt-in, later, direction only): an OpenAPI contract written before the code, a
-   thin layer over the Java API, with an audit trail.
-3. **CLI** (later, direction only): a frontend over the REST API, never a second control path. It
-   holds no database access.
+2. **REST Admin API** (opt-in, increment 12): an OpenAPI contract written before the code, a thin layer
+   over the Java API, with an audit trail ([HLD-admin §1 to §4](HLD-admin.md#1-contract-first)).
+3. **CLI** (increment 12): a frontend over the REST API, never a second control path. It holds no
+   database access ([HLD-admin §5](HLD-admin.md#5-the-cli)).
 
 An operation is useful only if the problem is seen: the signals are in
 [HLD-observability](HLD-observability.md).
@@ -84,4 +84,5 @@ The new events are discarded.
 - Durable mode: a definition of skip and reset of its own, since its mark means "received", not
   "applied" ([HLD-modes §3](HLD-modes.md#3-durable-opt-in-later)).
 - A combined "reprocess" operation that also moves the Kafka offsets, or a runbook only.
-- The CLI: its own binary, or commands added to `tandem-cli` once Tandem leaves its release candidate.
+- The CLI: its own binary for now ([HLD-admin §5](HLD-admin.md#5-the-cli)); commands added to `tandem-cli` once the
+  projects share a repository stay a proposal.

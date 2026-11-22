@@ -1,0 +1,688 @@
+openapi: 3.0.3
+info:
+  title: Tandem Inbox Admin API
+  version: 1.0.0
+  description: >
+    Operational REST API for Tandem Inbox, the consumer side of Tandem: read the high-water mark of an
+    aggregate, skip a poison event, reset marks to reprocess events, delete the marks of a consumer name,
+    and read the audit trail of these operations. Every operation acts on the marks of a consumer name,
+    never on the business state (docs/HLD-recovery.md section 2).
+
+
+    This contract is the source of truth: the implementation conforms to it and every change starts here.
+    The API is optional and off by default; when enabled the host application secures it. Tandem Inbox
+    ships the endpoints, not the authentication.
+
+
+    Compatibility. Within a major version (/v1) the contract evolves additively: new optional fields,
+    endpoints and operations only. Fields are never removed, renamed, retyped or made required, value
+    ranges are never narrowed, problem slugs never change. A breaking change ships under /v2 beside /v1.
+    Consumers are tolerant readers: they ignore unknown response fields and unknown enum values. Response
+    schemas are open on purpose.
+
+
+    Errors. Every response under {basePath}/v1 that is not a success is an RFC 9457 problem
+    (application/problem+json), including the ones no operation declares because no operation was
+    matched: an unknown path answers 404 `not-found`, a method the path does not define answers 405
+    `method-not-allowed` with an Allow header. 401 and 403 come from the host's security, not from this
+    API, and their body is the host's.
+
+
+    Reprocessing runs with the consumer stopped: stop every instance of it, reset the marks, move the
+    broker's offsets back with the broker's own tools, start it again. A running consumer could apply a
+    live event above the new mark and raise it again, and the rewound events would then be discarded as
+    redeliveries.
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+
+servers:
+  - url: '{basePath}/v1'
+    description: >
+      Configurable base path and a fixed major version segment. Default effective URL:
+      /tandem-inbox/admin/v1.
+    variables:
+      basePath:
+        default: /tandem-inbox/admin
+
+security:
+  - bearerAuth: []
+  - apiKeyAuth: []
+
+tags:
+  - name: Marks
+    description: Read and act on the high-water marks of a consumer name
+  - name: Operations
+    description: The audit trail of the operations on the marks
+
+paths:
+  /marks/aggregate:
+    get:
+      tags:
+        - Marks
+      summary: Get the mark of one aggregate
+      description: >
+        The mark of one aggregate for one consumer name: the highest event id applied, the last ids applied
+        (the window that tells a republish from a lost event), the broker position of the last applied
+        record, and the time of the mark's last write.
+      operationId: getMark
+      parameters:
+        - $ref: '#/components/parameters/Consumer'
+        - name: source
+          in: query
+          required: true
+          description: The producer's ce_source, as the consumer read it
+          schema:
+            $ref: '#/components/schemas/Name'
+        - name: stream
+          in: query
+          required: true
+          description: The stream the consumer read the event from (by default the Kafka topic)
+          schema:
+            $ref: '#/components/schemas/Name'
+        - name: aggregateId
+          in: query
+          required: true
+          description: The aggregate's id, as the consumer read it (the record key by default)
+          schema:
+            $ref: '#/components/schemas/Name'
+      responses:
+        '200':
+          description: The mark
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarkView'
+        '400':
+          $ref: '#/components/responses/InvalidParameter'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/StoreUnavailable'
+
+  /marks/skip:
+    post:
+      tags:
+        - Marks
+      summary: Skip one event of an aggregate
+      description: >
+        Raises the mark to eventId when it is below it and puts eventId among the last ids, so that the
+        retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the position. With no
+        mark, creates one at eventId. Recorded in the audit trail. The event's effect is never applied:
+        to apply it later, reset the mark below it and move the offsets back. Runs while the consumer runs.
+      operationId: skipEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkipRequest'
+      responses:
+        '200':
+          description: Skipped; the mark after the skip
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarkView'
+        '400':
+          $ref: '#/components/responses/InvalidParameter'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/StoreUnavailable'
+
+  /marks/reset:
+    post:
+      tags:
+        - Marks
+      summary: Reset marks to reprocess events
+      description: >
+        Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied
+        again once the offsets are moved back. Removes the ids above the new mark from each mark's last ids
+        and clears its position. Never raises a mark. The selector is a source, optionally narrowed to a
+        stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it
+        changes nothing. A dry run writes nothing and answers how many marks the reset would lower.
+        Anything but a dry run needs acknowledgeConsumerStopped set to true.
+      operationId: resetMarks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetRequest'
+      responses:
+        '200':
+          description: Reset, or the dry run's count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarksResult'
+        '400':
+          description: >
+            A field could not be read or is invalid (`invalid-parameter`), or the request is not a dry run
+            and does not acknowledge that the consumer is stopped (`consumer-stop-not-acknowledged`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              examples:
+                invalidParameter:
+                  value:
+                    type: https://tandem.codingful.com/inbox/problems/invalid-parameter
+                    title: Invalid request parameter
+                    status: 400
+                consumerStopNotAcknowledged:
+                  value:
+                    type: https://tandem.codingful.com/inbox/problems/consumer-stop-not-acknowledged
+                    title: The consumer must be stopped
+                    status: 400
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/StoreUnavailable'
+
+  /marks/delete:
+    post:
+      tags:
+        - Marks
+      summary: Delete every mark of a consumer name
+      description: >
+        Removes every mark of a consumer name, for the cleanup after a rebuild under a new name. A consumer
+        that reads again under this name applies every event it receives as new. Recorded in the audit
+        trail. A dry run writes nothing and answers how many marks the delete would remove. Anything but a
+        dry run needs acknowledgeConsumerStopped set to true.
+      operationId: deleteMarks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteRequest'
+      responses:
+        '200':
+          description: Deleted, or the dry run's count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarksResult'
+        '400':
+          description: >
+            A field could not be read or is invalid (`invalid-parameter`), or the request is not a dry run
+            and does not acknowledge that the consumer is stopped (`consumer-stop-not-acknowledged`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              examples:
+                invalidParameter:
+                  value:
+                    type: https://tandem.codingful.com/inbox/problems/invalid-parameter
+                    title: Invalid request parameter
+                    status: 400
+                consumerStopNotAcknowledged:
+                  value:
+                    type: https://tandem.codingful.com/inbox/problems/consumer-stop-not-acknowledged
+                    title: The consumer must be stopped
+                    status: 400
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/StoreUnavailable'
+
+  /operations:
+    get:
+      tags:
+        - Operations
+      summary: List the operations made on the marks of a consumer name
+      description: >
+        The audit trail: every skip, reset and delete made on the marks of a consumer name, through this API,
+        the Java API or the Spring recoverer, newest first. Paginated by cursor.
+      operationId: listOperations
+      parameters:
+        - $ref: '#/components/parameters/Consumer'
+        - name: limit
+          in: query
+          description: The largest number of operations in the page
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 500
+            default: 50
+        - name: cursor
+          in: query
+          description: The nextCursor of the previous page; absent for the first page
+          schema:
+            type: string
+      responses:
+        '200':
+          description: One page of operations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationPage'
+        '400':
+          $ref: '#/components/responses/InvalidParameter'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/StoreUnavailable'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+
+  parameters:
+    Consumer:
+      name: consumer
+      in: query
+      required: true
+      description: The consumer name (by default the Kafka consumer group)
+      schema:
+        $ref: '#/components/schemas/Name'
+
+  responses:
+    InvalidParameter:
+      description: >
+        A query parameter or a field of the body could not be read or is invalid (a missing required value,
+        a blank name, a number out of range, an unknown cursor), or the body could not be read (missing, not
+        JSON, a field of the wrong type)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://tandem.codingful.com/inbox/problems/invalid-parameter
+            title: Invalid request parameter
+            status: 400
+            detail: 'consumer must not be blank'
+    Unauthorized:
+      description: The host's security refused the request for missing or invalid credentials. The body is the host's.
+    Forbidden:
+      description: The host's security refused the request for the caller's permissions. The body is the host's.
+    NotFound:
+      description: No mark for this aggregate and consumer name, or no such path
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://tandem.codingful.com/inbox/problems/not-found
+            title: Resource not found
+            status: 404
+    NotAcceptable:
+      description: >
+        The request's Accept header admits no representation the operation returns (application/json, and
+        application/problem+json for an error). The problem is still sent as application/problem+json.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://tandem.codingful.com/inbox/problems/not-acceptable
+            title: No acceptable representation
+            status: 406
+    UnsupportedMediaType:
+      description: The request body is not sent as application/json
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://tandem.codingful.com/inbox/problems/unsupported-media-type
+            title: Unsupported media type
+            status: 415
+    MethodNotAllowed:
+      description: >
+        The path exists but does not accept this HTTP method; the Allow header lists the ones it accepts.
+        Never attached to an operation, since it answers the methods a path does not define; listed for
+        reference.
+      headers:
+        Allow:
+          description: The methods the path accepts
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://tandem.codingful.com/inbox/problems/method-not-allowed
+            title: Method not allowed
+            status: 405
+    InternalServerError:
+      description: Unexpected internal error
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://tandem.codingful.com/inbox/problems/internal-error
+            title: Unexpected internal error
+            status: 500
+    StoreUnavailable:
+      description: >
+        The store of the marks failed (the database is unreachable, a statement failed, the schema is
+        missing or too old). Nothing was written. Retry once the store is back.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://tandem.codingful.com/inbox/problems/store-unavailable
+            title: The store of the marks is unavailable
+            status: 503
+
+  schemas:
+    Name:
+      type: string
+      minLength: 1
+      maxLength: 255
+      description: A non blank name of at most 255 characters
+
+    Reason:
+      type: string
+      minLength: 1
+      maxLength: 1000
+      description: Why the operation is made, written in the audit trail; not blank, at most 1000 characters
+
+    Position:
+      type: object
+      description: The broker position of the last record applied to the mark
+      properties:
+        partition:
+          type: integer
+          format: int32
+          minimum: 0
+        offset:
+          type: integer
+          format: int64
+          minimum: 0
+      required:
+        - partition
+        - offset
+
+    MarkView:
+      type: object
+      description: The mark of one aggregate for one consumer name
+      properties:
+        consumer:
+          type: string
+        source:
+          type: string
+        stream:
+          type: string
+        aggregateId:
+          type: string
+        mark:
+          type: integer
+          format: int64
+          description: The highest event id applied, or set by an operation
+        recentIds:
+          type: array
+          description: The last ids applied, newest first; may be empty after a reset
+          items:
+            type: integer
+            format: int64
+        position:
+          $ref: '#/components/schemas/Position'
+        updatedAt:
+          type: string
+          format: date-time
+          description: The time of the mark's last write, by the consumer or by an operation
+      required:
+        - consumer
+        - source
+        - stream
+        - aggregateId
+        - mark
+        - recentIds
+        - updatedAt
+
+    SkipRequest:
+      type: object
+      properties:
+        consumer:
+          $ref: '#/components/schemas/Name'
+        source:
+          $ref: '#/components/schemas/Name'
+        stream:
+          $ref: '#/components/schemas/Name'
+        aggregateId:
+          $ref: '#/components/schemas/Name'
+        eventId:
+          type: integer
+          format: int64
+          description: The ce_id of the event to skip
+        reason:
+          $ref: '#/components/schemas/Reason'
+      required:
+        - consumer
+        - source
+        - stream
+        - aggregateId
+        - eventId
+        - reason
+
+    ResetRequest:
+      type: object
+      properties:
+        consumer:
+          $ref: '#/components/schemas/Name'
+        source:
+          $ref: '#/components/schemas/Name'
+        stream:
+          $ref: '#/components/schemas/Name'
+        aggregateId:
+          allOf:
+            - $ref: '#/components/schemas/Name'
+          description: One aggregate of the stream; needs stream
+        fromId:
+          type: integer
+          format: int64
+          minimum: -9223372036854775807
+          description: The first event id to apply again; the selected marks above it are lowered to fromId - 1
+        reason:
+          $ref: '#/components/schemas/Reason'
+        dryRun:
+          type: boolean
+          default: false
+          description: Write nothing; answer how many marks the reset would lower
+        acknowledgeConsumerStopped:
+          type: boolean
+          default: false
+          description: >
+            The caller states that every instance of the consumer is stopped. Required true unless dryRun.
+      required:
+        - consumer
+        - source
+        - fromId
+        - reason
+
+    DeleteRequest:
+      type: object
+      properties:
+        consumer:
+          $ref: '#/components/schemas/Name'
+        reason:
+          $ref: '#/components/schemas/Reason'
+        dryRun:
+          type: boolean
+          default: false
+          description: Write nothing; answer how many marks the delete would remove
+        acknowledgeConsumerStopped:
+          type: boolean
+          default: false
+          description: >
+            The caller states that every instance of the consumer is stopped. Required true unless dryRun.
+      required:
+        - consumer
+        - reason
+
+    MarksResult:
+      type: object
+      description: The outcome of a reset or a delete, or of its dry run
+      properties:
+        dryRun:
+          type: boolean
+          description: Whether nothing was written
+        marks:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How many marks were lowered or removed, or would be on a dry run
+        lastWriteAt:
+          type: string
+          format: date-time
+          description: >
+            The latest write to the selected marks before this request, by the consumer or by an operation;
+            absent when none is selected. A recent time on a consumer meant to be stopped says that it is not.
+      required:
+        - dryRun
+        - marks
+
+    OperationKind:
+      type: string
+      description: The kind of operation. Tolerant readers accept values added later.
+      enum:
+        - SKIP
+        - RESET
+        - DELETE
+
+    Operation:
+      type: object
+      description: One operation on the marks, as recorded in the audit trail
+      properties:
+        id:
+          type: integer
+          format: int64
+        kind:
+          $ref: '#/components/schemas/OperationKind'
+        consumer:
+          type: string
+        source:
+          type: string
+          description: Absent for a delete
+        stream:
+          type: string
+          description: Absent when the selector names none
+        aggregateId:
+          type: string
+          description: Absent for an operation on many marks
+        eventId:
+          type: integer
+          format: int64
+          description: The skipped id for a skip, the first id to apply again for a reset
+        markBefore:
+          type: integer
+          format: int64
+          description: The mark before the operation, for one aggregate; absent when it had none
+        markAfter:
+          type: integer
+          format: int64
+          description: The mark after a skip or a reset
+        marksChanged:
+          type: integer
+          format: int64
+          minimum: 0
+        operator:
+          type: string
+          description: Who made it; `unauthenticated` when the host authenticated no one
+        reason:
+          type: string
+        performedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - kind
+        - consumer
+        - marksChanged
+        - operator
+        - reason
+        - performedAt
+
+    OperationPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Operation'
+        nextCursor:
+          type: string
+          description: The cursor of the next page; absent on the last page
+      required:
+        - items
+
+    ProblemDetail:
+      type: object
+      description: >
+        RFC 9457 problem details, sent as application/problem+json. Members beyond the standard ones are
+        permitted.
+      additionalProperties: true
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: >
+            The problem type: always https://tandem.codingful.com/inbox/problems/{slug}, never about:blank. The
+            slug (kebab-case) is the stable identifier to match on; it never changes once published. Each URL
+            resolves to a page that documents the problem type.
+        title:
+          type: string
+          description: Short, human-readable summary of the problem type
+        status:
+          type: integer
+          description: HTTP status code
+        detail:
+          type: string
+          description: Human-readable explanation of this occurrence
+        instance:
+          type: string
+          format: uri-reference
+          description: URI reference of this occurrence

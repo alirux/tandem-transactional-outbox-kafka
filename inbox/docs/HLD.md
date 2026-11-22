@@ -11,6 +11,7 @@ This file holds the core of the design and the plan of increments. Each topic ha
 |---|---|
 | [HLD-modes.md](HLD-modes.md) | Inline, parallel per aggregate and durable modes. |
 | [HLD-recovery.md](HLD-recovery.md) | Recovery scenarios and the operations on the marks. |
+| [HLD-admin.md](HLD-admin.md) | The REST Admin API, its OpenAPI contract, the standalone server and the CLI. |
 | [HLD-observability.md](HLD-observability.md) | Metrics, logs, traces. |
 | [HLD-spring.md](HLD-spring.md) | Spring Boot integration. |
 | [HLD-quarkus.md](HLD-quarkus.md) | Quarkus integration. Direction only. |
@@ -218,6 +219,8 @@ public enum Outcome { APPLIED, DUPLICATE, ORDER_VIOLATION }
 | `tandem-inbox-sample`, `tandem-inbox-sample-spring` | Examples with Tandem on the producer side, not published ([HLD-examples](HLD-examples.md)). | 1, 2 |
 | `tandem-inbox-benchmark` | Benchmarks, not published ([HLD-benchmark](HLD-benchmark.md)). | 5 |
 | `tandem-inbox-bom` | The bill of materials, no code. | 5 |
+| `tandem-inbox-admin` | The REST Admin API on Spring MVC, embedded or standalone ([HLD-admin](HLD-admin.md)). | 12 |
+| `tandem-inbox-admin-server`, `tandem-inbox-cli` | The standalone Admin API server (image and jar) and the command line, not on Maven Central ([HLD-admin](HLD-admin.md)). | 12 |
 | `tandem-inbox-rabbitmq`, `tandem-inbox-spring-rabbit` | The RabbitMQ transport ([HLD-rabbitmq](HLD-rabbitmq.md)). | 8 |
 | `tandem-inbox-quarkus` | Quarkus extension, Kafka and RabbitMQ ([HLD-quarkus](HLD-quarkus.md)). | 9 |
 | `tandem-inbox-mongodb`, `tandem-inbox-dynamodb` | Document and key value stores ([HLD-stores](HLD-stores.md)). | 11 |
@@ -338,7 +341,7 @@ its topic file is marked as direction until then.
 | 9 | Quarkus: the extension on SmallRye Reactive Messaging, imperative model. | [HLD-quarkus](HLD-quarkus.md) |
 | 10 | Durable mode on relational stores, for slow handlers and reordering strategies. | [HLD-modes §3](HLD-modes.md#3-durable-opt-in-later) |
 | 11 | Document and key value stores (MongoDB, then DynamoDB), with the embedded shape as a distinct API. | [HLD-stores](HLD-stores.md) |
-| 12 | REST Admin API and CLI. | [HLD-recovery §3](HLD-recovery.md#3-layers) |
+| 12 | REST Admin API, its standalone server and the CLI. Designed: the next increment. | [HLD-admin](HLD-admin.md) |
 | 13 | The adaptive conditional write on relational stores: the plain form by default, the guarded form on a partition after a duplicate until the next new event, so that a replay or a re read after a crash does not wait for the disk on every duplicate (about 35% faster on a full re read with durable commits) and new events keep the cheaper plain form. | [HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark) |
 
 ## 7. Open questions

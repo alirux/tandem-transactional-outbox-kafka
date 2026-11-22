@@ -1344,3 +1344,69 @@ The final 1.0.0 waits for Tandem's 1.0.0, the floor of the producer this release
 Tandem's site is in Tandem's repository, frozen during its release candidate. Preparing the section
 here, in the format of that site, makes the later change a copy; a site of its own in the meantime
 would split the family's shop window and have to be retired.
+
+## 26. The Admin API and the CLI
+
+The reasons behind [HLD-admin](HLD-admin.md), increment 12.
+
+### 26.1 What Tandem corrected after shipping
+
+Tandem's Admin API and `tandem-cli` went through a release candidate cycle, and each correction it made
+is a decision taken here from the start, so that none of them has to be found again:
+
+| Tandem's correction | Here |
+|---|---|
+| A Jackson databind type in a bean signature stopped the module on every Boot 4 application (Jackson 3), and no test ran on a stock Boot 4 classpath. | The module names Jackson annotations only; a test source set runs on a Boot 4 classpath without Jackson 2 and checks it is absent. |
+| An advice without a package scope rendered the host's own errors. | Every advice is scoped to the module's package. |
+| An unknown path and a method the path does not define were answered by the host's error page, not a problem. | A resolver scoped to the base path renders them as problems. |
+| An unreadable body, and a body not sent as JSON, were answered `500`. | `400 invalid-parameter` for an unreadable body, `415 unsupported-media-type` for another media type. |
+| A parsed parameter could answer a `400` its operation did not declare; a failure that was not the request's answered `400`. | Every operation with a parameter or a body declares its `400`, and `400` is only for a value of the request; a failure of the store is `503`. |
+| The switch was read as a boolean in one place and as the text `true` in another, so `yes` served the API without the warning. | One reading, `true` exactly, shared by every class that asks. |
+| The autoconfiguration ran before the beans it depends on. | Ordered after the inbox's autoconfiguration, by name. |
+| The tests that set up MockMvc on their own lost the order of the advices. | One shared MockMvc setup. |
+| The CLI escaped `<`, `>`, `&` in JSON payloads; let control characters of server values reach the terminal; ignored the proxy environment; read the developer's environment variables in its tests. | Each one has its test in the CLI from the first commit. |
+| `--reason` was required by the CLI but optional in the contract, which could not tighten it without a break. | The reason is required in the contract. |
+| The CLI could not be tested against a live Admin API: no runnable distribution existed. | The standalone server ships with the increment, and the CLI's end to end tests run against its image. |
+| A problem type was added without its page. | A test fails when a slug of the contract has no page. |
+| The README claimed limits the shipped API no longer had. | The READMEs change in the same commit as the API. |
+
+### 26.2 Why the selectors are fields, not path segments
+
+A natural path would be `/consumers/{consumer}/marks/{source}/{stream}/{aggregateId}`. A `ce_source` is a
+URI reference (`/orders-service`, `urn:acme:orders`), and Tomcat refuses an encoded slash in a path by
+default; an aggregate id may hold any character too. Query parameters on the read and fields of a JSON body
+on the writes carry any value, and the four names stay the ones of the Java API.
+
+### 26.3 Why the consumer's stop is acknowledged, not checked
+
+The API runs in another process than the consumer, possibly in none of its instances, and a consumer group
+can be inactive for reasons unrelated to an operator. No check from the database can prove that every
+instance is stopped. What the API can do is make the precondition explicit, as Tandem's discard asks to
+acknowledge the break of the order, and show the evidence it has: the time of the latest write to the
+selected marks. A consumer still applying events writes them every few milliseconds; a reset whose dry run
+shows a write a second ago is the mistake of [§4.3](#43-reprocessing-after-a-handler-bug) about to happen.
+
+### 26.4 Why the operator is the principal
+
+The audit record is worth what its operator field is worth. A field of the request is whatever the caller
+writes in it. The authenticated principal is what the host's security vouches for; when the host
+authenticates no one, `unauthenticated` says exactly that, and a reader of the trail sees that the API ran
+open.
+
+### 26.5 Why a standalone server
+
+A reset and a delete need every instance of the consumer stopped. An API embedded in the consumer stops with
+it, so the embedded API alone cannot serve the runbook it documents, except by keeping the application up
+with its listeners stopped, which every application would have to build. A server with the module, a
+datasource and no consumer is the general answer; as an image it is also what the CLI's end to end tests
+start. It is versioned with the library, since it is the library's module in a box: an image tag is the
+library release inside it.
+
+### 26.6 Why the CLI follows `tandem-cli`
+
+An operator of a system built on Tandem uses both CLIs, often in the same incident. The same flags, the same
+environment variables with another prefix, the same exit codes for the same failures, the same output modes
+and colours make the second one known already. The choices behind `tandem-cli` (Go for a static binary, a
+generated client, a generated manual, independent versioning) hold for the same reasons
+(`../tandem/docs/LLD-cli.md` §1, §8, §9). A separate binary for now, because Tandem's repository is frozen
+during its release candidate; commands of `tandem-cli` later, as a proposal.
