@@ -98,7 +98,9 @@ orders  1          4200            0.0        4m20s ago
 - **`LAST_APPLIED`** per partition: the age of the partition's `lastWriteAt` at `readAt`. A partition is
   **held** when it is older than the recent window (a minute) while its stream has writes in that window: the
   other partitions move, this one waits, which is what a record retried in place looks like. A held
-  partition's age is yellow, and it is kept among the 20 rows of a frame whatever its rate. A stream with no
+  partition's age is yellow, and it is kept among the 20 rows of a frame whatever its rate. A yellow note under
+  the table names the held partitions (every one, shown or not) and what a held partition is: a colour alone
+  warns without a reason. A stream with no
   write in the window holds no partition: nothing arriving and every instance stopped look the same from the
   marks, and only Kafka's lag tells them apart (guide, "Is the consumer stuck?").
 - **The reset note**: within an hour of a `RESET` that lowered marks (the latest operation of the summary), a

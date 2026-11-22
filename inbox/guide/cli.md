@@ -124,7 +124,8 @@ orders  1          4200            0.0        4m20s ago
 - **`APPLIED/S`** is how fast each partition's highest applied offset moves between two frames, timed by the
   database's clock; the first frame has none. It counts applied events only: a duplicate writes nothing.
 - **`LAST_APPLIED`** is how long ago a record was last applied on the partition. In yellow, the partition
-  applied nothing for over a minute while its stream did: it is held.
+  applied nothing for over a minute while its stream did: it is held, and a note under the table names it and
+  says what to do.
 - **The interval is `5s` by default**: the server reads every mark of the consumer name for each frame (about a
   quarter of a second per million marks). A frame shows at most 20 streams and 20 partitions: beyond that,
   the 20 most active, still in order of name, so a row does not jump at every frame. `--output json` writes

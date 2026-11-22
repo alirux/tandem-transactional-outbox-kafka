@@ -149,8 +149,12 @@ func TestSummaryDashboard_aPartitionHeldWhileItsStreamMovesIsYellowAndAlwaysShow
 	if !strings.Contains(frame, "\033[33m5m10s ago") {
 		t.Errorf("the held partition's last application should be yellow:\n%q", frame)
 	}
-	if strings.Count(frame, "\033[33m") != 1 {
-		t.Errorf("only the held partition is yellow:\n%q", frame)
+	if strings.Count(frame, "\033[33m") != 2 {
+		t.Errorf("only the held partition and its note are yellow:\n%q", frame)
+	}
+	note := fmt.Sprintf("Held: partition orders %d has applied nothing for over a minute", dashboardRows+2)
+	if !strings.Contains(strings.Join(strings.Fields(frame), " "), note) {
+		t.Errorf("a note should say why it is yellow:\n%s", frame)
 	}
 }
 
@@ -211,5 +215,16 @@ func TestSummaryDashboard_explainsAStillPartitionSoonAfterAReset(t *testing.T) {
 		if strings.Contains(got, "A reset") {
 			t.Errorf("%s: no hint expected:\n%s", name, got)
 		}
+	}
+}
+
+func TestHeldNote_namesEveryHeldPartition(t *testing.T) {
+	if got := heldNote([]partitionRate{{stream: "orders", partition: 1}}); got != "" {
+		t.Errorf("no held partition, got %q", got)
+	}
+	got := heldNote([]partitionRate{{stream: "orders", partition: 1, held: true}, {stream: "orders", partition: 2},
+		{stream: "payments", partition: 0, held: true}})
+	if !strings.HasPrefix(got, "Held: partitions orders 1, payments 0 have applied nothing") {
+		t.Errorf("got %q", got)
 	}
 }
