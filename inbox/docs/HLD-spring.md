@@ -72,8 +72,8 @@ a silent loss, and an ordering break for the aggregate.
 - Metrics bind to the application's `MeterRegistry` when Micrometer is present.
 - When Spring Kafka's observation is enabled, it already opens the listener span: Tandem Inbox adds its
   attributes and outcome to it instead of opening a second span.
-- Later, as separate increments (direction only): the durable mode's worker as a `SmartLifecycle` bean, and the REST
-  Admin API ([HLD-recovery §3](HLD-recovery.md#3-layers)).
+- The REST Admin API is a module of its own, `tandem-inbox-admin` ([HLD-admin](HLD-admin.md)). Later, as a
+  separate increment (direction only): the durable mode's worker as a `SmartLifecycle` bean.
 
 ## 5. Open questions
 

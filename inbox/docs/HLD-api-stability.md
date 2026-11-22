@@ -15,7 +15,8 @@ From 1.0.0, semantic versioning covers these contracts. Before it, they may chan
 | Message reading | The envelopes read by the built in readers, and their header names ([HLD §2.1](HLD.md#21-envelope-readers)). |
 | Configuration | Every `tandem.inbox.*` property on Spring and Quarkus, with its type and default. |
 | Names | Metric names with their types, units and tag keys; span names and attribute keys; logger names at package level; each jar's `Automatic-Module-Name`; autoconfiguration class names. |
-| Admin API | Its `/v1` OpenAPI contract, once it exists ([HLD-recovery §3](HLD-recovery.md#3-layers)). |
+| Admin API | Its `/v1` OpenAPI contract, [admin-api.openapi.yaml](admin-api.openapi.yaml), with its problem slugs ([HLD-admin](HLD-admin.md)). |
+| CLI | Command and flag names, environment variables, exit codes of `tandem-inbox-cli`, under its own version ([HLD-admin §5](HLD-admin.md#5-the-cli)). |
 
 - **Defaults are part of the contract**: a default changes only in a major version.
 - **The guarantee is part of the contract**: a change that lets an event's effect be applied twice, or
