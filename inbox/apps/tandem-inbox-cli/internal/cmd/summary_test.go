@@ -63,8 +63,8 @@ func TestMarksSummaryWatch_drawsBarsAndTheOffsetRateFromTheSecondFrame(t *testin
 	if n := strings.Count(stdout, "Tandem Inbox summary:"); n < 2 {
 		t.Fatalf("want several frames, got %d:\n%s", n, stdout)
 	}
-	for _, want := range []string{`consumer "billing": 1250 marks, 37 written in the last minute`,
-		"WRITTEN IN THE LAST MINUTE", "/orders orders", "█", "OFFSETS/S",
+	for _, want := range []string{`Consumer "billing": 1250 marks, 37 written in the last minute`,
+		"Latest operation: #", "WRITTEN IN THE LAST MINUTE", "/orders orders", "█", "OFFSETS/S",
 		"25.0", // partition 0 moved 250 offsets in 10 s of the store's clock
 		"0.0"} {
 		if !strings.Contains(stdout, want) {
