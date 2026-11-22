@@ -5,9 +5,12 @@ import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.MarkSelector;
+import com.codingful.tandem.inbox.core.Operation;
+import com.codingful.tandem.inbox.core.OperationKind;
 import com.codingful.tandem.inbox.core.Position;
 import com.codingful.tandem.inbox.core.port.MarkAdminStore;
 import com.codingful.tandem.inbox.core.port.MarkStore;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -16,10 +19,11 @@ import java.util.UUID;
 
 /**
  * The contract every {@link MarkAdminStore} passes (HLD-testing §2, LLD-test §9): the skip, the reset,
- * the delete and their dry runs, and no trace of a rolled back operation. The marks are seeded and read
+ * the delete and their dry runs, no trace of a rolled back operation, the audit trail read back and the
+ * latest write to a selection of marks (LLD-admin §1). The marks are seeded and read
  * back through the {@link MarkStore} of the same database. Framework neutral: {@link #verify()} throws
- * one {@link AssertionError} listing every violation. The record of each operation is store specific and
- * is left to the adapter's own tests.
+ * one {@link AssertionError} listing every violation. How each operation is recorded is store specific and
+ * left to the adapter's own tests; reading the records back is part of the contract.
  *
  * <p>Each run uses consumer names of its own, so it needs no empty store.
  */
@@ -64,6 +68,8 @@ public final class MarkAdminStoreContract {
         check("6 bulk reset and its dry run", this::bulkReset);
         check("7 delete and its dry run", this::delete);
         check("8 rolled back operation leaves no trace", this::rollbackLeavesNoTrace);
+        check("9 operations read back newest first", this::operationsReadBack);
+        check("10 last write over each selector", this::lastWrite);
         if (!violations.isEmpty()) {
             throw new AssertionError("MarkAdminStore contract violated:\n  " + String.join("\n  ", violations));
         }
@@ -216,5 +222,60 @@ public final class MarkAdminStoreContract {
         tx.rollback(() -> admin.skip(c, key("new"), 1, WINDOW, AUDIT));
         expect(before.equals(require(c, key("a"))), "a rolled back operation changed the mark");
         expect(find(c, key("new")).isEmpty(), "a rolled back skip left a mark");
+        expect(tx.commit(() -> admin.operations(c, Long.MAX_VALUE, 10)).isEmpty(),
+                "a rolled back operation left a record");
+    }
+
+    private void operationsReadBack() {
+        String c = consumer("operations");
+        seed(c, key("a"), 5);
+        tx.commit(() -> admin.skip(c, key("a"), 9, WINDOW, AUDIT));
+        tx.commit(() -> admin.reset(MarkSelector.stream(c, "source", "stream"), 3, AUDIT));
+        tx.commit(() -> admin.delete(c, AUDIT));
+        tx.commit(() -> admin.skip(c + "-other", key("a"), 1, WINDOW, AUDIT));
+        List<Operation> all = tx.commit(() -> admin.operations(c, Long.MAX_VALUE, 10));
+        expect(all.size() == 3, "read " + all.size() + " operations, expected 3");
+        expect(all.stream().map(Operation::kind).toList()
+                        .equals(List.of(OperationKind.DELETE, OperationKind.RESET, OperationKind.SKIP)),
+                "kinds " + all.stream().map(Operation::kind).toList() + ", expected newest first");
+        expect(all.get(0).id() > all.get(1).id() && all.get(1).id() > all.get(2).id(), "ids not decreasing");
+        Operation skip = all.get(2);
+        expect("source".equals(skip.source()) && "stream".equals(skip.stream()) && "a".equals(skip.aggregateId())
+                        && Long.valueOf(9).equals(skip.eventId()) && Long.valueOf(5).equals(skip.markBefore())
+                        && Long.valueOf(9).equals(skip.markAfter()) && skip.marksChanged() == 1,
+                "skip read back as " + skip);
+        expect(AUDIT.operator().equals(skip.operator()) && AUDIT.reason().equals(skip.reason()),
+                "audit read back as " + skip.operator() + ", " + skip.reason());
+        Operation reset = all.get(1);
+        expect("stream".equals(reset.stream()) && reset.aggregateId() == null
+                        && Long.valueOf(4).equals(reset.eventId()) && reset.marksChanged() == 1,
+                "reset read back as " + reset);
+        Operation delete = all.get(0);
+        expect(delete.source() == null && delete.eventId() == null && delete.marksChanged() == 1,
+                "delete read back as " + delete);
+        List<Operation> page = tx.commit(() -> admin.operations(c, all.get(0).id(), 1));
+        expect(page.size() == 1 && page.get(0).id() == all.get(1).id(), "the page below the newest is " + page);
+        expect(tx.commit(() -> admin.operations(c, all.get(2).id(), 10)).isEmpty(), "a page below the oldest");
+    }
+
+    private void lastWrite() {
+        String c = consumer("last-write");
+        expect(tx.commit(() -> admin.lastWrite(c)).isEmpty(), "a consumer with no mark has a last write");
+        expect(tx.commit(() -> admin.lastWrite(MarkSelector.source(c, "s"))).isEmpty(),
+                "a source with no mark has a last write");
+        seed(c, new MarkKey("s", "t1", "a"), 1);
+        seed(c, new MarkKey("s", "t2", "b"), 1);
+        Instant t1 = require(c, new MarkKey("s", "t1", "a")).updatedAt();
+        Instant t2 = require(c, new MarkKey("s", "t2", "b")).updatedAt();
+        Instant latest = t1.isAfter(t2) ? t1 : t2;
+        expect(tx.commit(() -> admin.lastWrite(c)).equals(Optional.of(latest)), "lastWrite(consumer)");
+        expect(tx.commit(() -> admin.lastWrite(MarkSelector.source(c, "s"))).equals(Optional.of(latest)),
+                "lastWrite(source)");
+        expect(tx.commit(() -> admin.lastWrite(MarkSelector.stream(c, "s", "t1"))).equals(Optional.of(t1)),
+                "lastWrite(stream)");
+        expect(tx.commit(() -> admin.lastWrite(MarkSelector.aggregate(c, new MarkKey("s", "t2", "b"))))
+                .equals(Optional.of(t2)), "lastWrite(aggregate)");
+        expect(tx.commit(() -> admin.lastWrite(MarkSelector.source(c, "other"))).isEmpty(),
+                "lastWrite of another source");
     }
 }

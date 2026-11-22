@@ -31,6 +31,22 @@ japicmp-gradle-plugin = "0.4.6"
 # Build only: Maven Central publishing (docs/LLD-release.md §2), Tandem's version.
 vanniktech-maven-publish = "0.37.0"
 opentelemetry = "1.38.0"
+# tandem-inbox-admin (docs/LLD-admin.md section 2.1), Tandem's versions and reasons. The Servlet API MockMvc
+# needs on the test classpath (spring-web declares it provided), at the level of Spring Framework 6.1.
+jakarta-servlet = "6.0.0"
+# OpenAPI conformance of the responses, test only: the last release under the pre-rename name, the renamed
+# line is Java 21 bytecode. Only its core artifact, behind a small Jakarta adapter (OpenApiConformance).
+openapi-request-validator = "2.46.1"
+# Floors for what the validator drags onto test classpaths at a flagged version.
+jackson = "2.21.4"
+rhino = "1.7.14.1"
+# Jackson 3, test only: the jacksonThreeTest source set, a stock Boot 4 classpath.
+jackson3 = "3.0.2"
+# Build only, never a dependency: the oasdiff image behind checkOpenApi (docs/LLD-admin.md section 5), by tag and
+# by the digest of its multi-platform index, as Tandem pins it.
+oasdiff-image = "tufin/oasdiff:v1.33.0@sha256:6263a96dd2ef0726c54e21fea9b8e1607eac4841add0079324b424c1f52b819c"
+# The standalone server (apps/tandem-inbox-admin-server): an application, on the latest Boot line.
+spring-boot-admin-server = "4.1.1"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -79,6 +95,22 @@ micrometer-observation = { module = "io.micrometer:micrometer-observation", vers
 spring-boot-actuator-autoconfigure = { module = "org.springframework.boot:spring-boot-actuator-autoconfigure" }
 spring-boot-micrometer-metrics = { module = "org.springframework.boot:spring-boot-micrometer-metrics" }
 spring-boot-micrometer-observation = { module = "org.springframework.boot:spring-boot-micrometer-observation" }
+spring-web = { module = "org.springframework:spring-web" }
+spring-webmvc = { module = "org.springframework:spring-webmvc" }
+spring-test = { module = "org.springframework:spring-test" }
+jakarta-servlet-api = { module = "jakarta.servlet:jakarta.servlet-api", version.ref = "jakarta-servlet" }
+# The one Jackson artifact tandem-inbox-admin compiles against: Jackson 2 and 3 share it.
+jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind" }
+jackson-bom = { module = "com.fasterxml.jackson:jackson-bom", version.ref = "jackson" }
+jackson3-databind = { module = "tools.jackson.core:jackson-databind" }
+jackson3-bom = { module = "tools.jackson:jackson-bom", version.ref = "jackson3" }
+openapi-request-validator-core = { module = "com.atlassian.oai:swagger-request-validator-core", version.ref = "openapi-request-validator" }
+rhino = { module = "org.mozilla:rhino", version.ref = "rhino" }
+# MockMvc's JSON assertions, versions from the Boot BOM of each line.
+json-path = { module = "com.jayway.jsonpath:json-path" }
+hamcrest = { module = "org.hamcrest:hamcrest" }
+spring-boot-dependencies-admin-server = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot-admin-server" }
 opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api", version.ref = "opentelemetry" }
 # Test only: a real SDK exporting into memory, for the tests of tandem-inbox-tracing-otel.
 opentelemetry-bom = { module = "io.opentelemetry:opentelemetry-bom", version.ref = "opentelemetry" }
@@ -96,4 +128,6 @@ picocli = { module = "info.picocli:picocli" }
 commons-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "commons-lang3" }
 
 [plugins]
+# Applied by the standalone server alone, the one module that is a Spring Boot application.
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot-admin-server" }
 vanniktech-maven-publish = { id = "com.vanniktech.maven.publish", version.ref = "vanniktech-maven-publish" }

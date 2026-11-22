@@ -160,7 +160,9 @@ MarkAdminStoreContract.of(adminStore, markStore, transactions).verify();
 | 5 | A reset of one aggregate lowers its mark, keeps in the window only the ids at or below it (possibly none), clears the position; a reset at or above the mark changes nothing and counts 0. |
 | 6 | A reset by source, and by source and stream, lowers exactly the selected marks above the new mark and counts them; `countAbove` reports the same count before, and writes nothing. |
 | 7 | A delete removes every mark of the consumer name and no other; `count` reports the same count before. |
-| 8 | Every operation rolled back leaves no trace. |
+| 8 | Every operation rolled back leaves no trace, no record included. |
+| 9 | Increment 12 ([LLD-admin §1](LLD-admin.md#1-the-java-api-grows-by-the-reads-the-contract-needs)): the records read back newest first, with their fields, below a given id, at most a limit, of one consumer name only. |
+| 10 | Increment 12: the latest write over a consumer name and over each selector shape, empty with no mark. |
 
 `InMemoryMarkStore` implements `MarkAdminStore` too, keeps the records of the operations
 (`operations()`, for assertions) and runs the suite in `InMemoryMarkAdminStoreContractTest`. Its

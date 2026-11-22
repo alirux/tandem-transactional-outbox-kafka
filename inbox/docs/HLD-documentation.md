@@ -33,6 +33,7 @@ window, the skill for integrating. None of them repeats another; each links to t
 | The handler contract | 1 |
 | Errors, poison events and unrecorded skips | 1, 2 |
 | Recovery runbooks: redelivery, restore of either database, rebuild, reprocess, skip | 3 |
+| The Admin API, the command line and its reference, generated from the command tree | 12 |
 | Observability: metrics, alerts, traces | 4 |
 | Configuration reference, generated from the configuration metadata | 2 |
 | Modes, stores, RabbitMQ, Quarkus (roadmap) | 6 to 11 |

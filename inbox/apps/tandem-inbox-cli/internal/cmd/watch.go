@@ -1,0 +1,118 @@
+package cmd
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/client"
+	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/exitcode"
+	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/output"
+)
+
+// watchMark reads the mark every interval until the context is cancelled (Ctrl+C, or a
+// deadline a test set) and redraws it, as tandem-cli's outbox dashboard (docs/LLD-cli.md
+// section 2.1). A failed request is shown in place of that frame and the loop goes on, so
+// this only returns nil (a clean stop) or an error for a problem that will not fix itself.
+func watchMark(cmd *cobra.Command, app *App, params *client.GetMarkParams, interval time.Duration) error {
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
+	defer stop()
+
+	dash := &dashboardWriter{w: app.IO.Out, inPlace: app.Output == output.Human && app.IO.TTY}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	var first *int64
+	for {
+		body, err := do(app.Client.GetMark(ctx, params))
+		switch {
+		case err != nil && ctx.Err() != nil:
+			return nil
+		// A failure in JSON mode goes to stderr, never stdout: stdout is a stream of JSON
+		// lines, and the frame's text would corrupt it on the first hiccup.
+		case err != nil && app.Output == output.JSON:
+			_, _ = fmt.Fprintf(app.IO.Err, "Error: %v\n", err)
+		case err != nil:
+			if derr := dash.Draw(watchFrame(interval, func(w *strings.Builder) {
+				fmt.Fprintf(w, "Error: %v\n", err)
+			})); derr != nil {
+				return derr
+			}
+		case app.Output == output.JSON:
+			if werr := writeErr(output.Raw(app.IO.Out, body)); werr != nil {
+				return werr
+			}
+		default:
+			mark, derr := decode[client.MarkView](body)
+			if derr != nil {
+				return derr
+			}
+			if first == nil {
+				first = &mark.Mark
+			}
+			if derr := dash.Draw(watchFrame(interval, func(w *strings.Builder) {
+				writeMarkFrame(w, app, mark, *first)
+			})); derr != nil {
+				return derr
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
+}
+
+// watchFrame builds one frame's text: a header with the time, then body.
+func watchFrame(interval time.Duration, body func(w *strings.Builder)) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Tandem Inbox mark: %s (every %s, Ctrl+C to stop)\n\n",
+		time.Now().Format("2006-01-02 15:04:05"), interval)
+	body(&b)
+	return b.String()
+}
+
+// writeMarkFrame renders the mark and how far it moved since the watch started: the
+// difference of the marks, not a count of events, since ids need not be contiguous.
+func writeMarkFrame(w *strings.Builder, app *App, mark client.MarkView, first int64) {
+	pairs := markPairs(app, mark)
+	pairs = append(pairs, [2]string{"since the watch started", fmt.Sprintf("%+d", mark.Mark-first)})
+	width := 0
+	for _, p := range pairs {
+		width = max(width, len(p[0])+1)
+	}
+	for _, p := range pairs {
+		fmt.Fprintf(w, "%-*s %s\n", width, p[0]+":", output.Printable(p[1]))
+	}
+}
+
+// dashboardWriter redraws successive frames in place on a real terminal: move the cursor
+// up by exactly the previous frame's line count, then erase from there to the end of the
+// screen, before printing the new one. Never a full-screen clear, which would also wipe what
+// was on screen before --watch started. Off a terminal (inPlace false), frames follow one
+// another.
+type dashboardWriter struct {
+	w       io.Writer
+	inPlace bool
+	lines   int
+}
+
+func (d *dashboardWriter) Draw(frame string) error {
+	if d.inPlace && d.lines > 0 {
+		if _, err := fmt.Fprintf(d.w, "\033[%dA\033[J", d.lines); err != nil {
+			return exitcode.Wrap(exitcode.UnexpectedError, err, "writing output")
+		}
+	}
+	if _, err := io.WriteString(d.w, frame); err != nil {
+		return exitcode.Wrap(exitcode.UnexpectedError, err, "writing output")
+	}
+	d.lines = strings.Count(frame, "\n")
+	return nil
+}

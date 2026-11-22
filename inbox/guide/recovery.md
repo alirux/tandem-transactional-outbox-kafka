@@ -31,7 +31,15 @@ Offsets are moved with Kafka's own tools; Tandem Inbox does not wrap them.
 | Reset marks | `reset(selector, fromId, audit)`, `resetDryRun(selector, fromId)` | Reprocessing (section 5), a regression of the producer's ids (section 7). |
 | Delete marks | `deleteMarks(consumer, audit)`, `deleteMarksDryRun(consumer)` | Cleanup after a rebuild under a new name (section 8). |
 
-Like `Inbox.apply`, every operation runs **in the caller's transaction**, and fails fast without one.
+They are reachable three ways, the same operations with the same record:
+
+- **The Java API**, `InboxAdmin`, below: from your own endpoint, job or test.
+- **The [Admin API](admin-api.md)**, over HTTP, embedded in your application or as a standalone server.
+- **The [command line](cli.md)**, `tandem-inbox-cli`, over the Admin API. The runbooks below show it beside
+  the Java code.
+
+Like `Inbox.apply`, every operation of the Java API runs **in the caller's transaction**, and fails fast
+without one.
 
 In plain Java, build it on the same `JdbcTransactions` as the inbox:
 
@@ -82,6 +90,13 @@ partition grows ([Errors](errors.md#1-handler-failures)). It is your decision to
     ```java
     admin.skip("billing", new MarkKey("orders-service", "orders", "order-17"), 42,
             new Audit("alice", "INC-1234: payload rejected by the tax service"));
+    ```
+
+    Or with the command line:
+
+    ```bash
+    tandem-inbox-cli marks skip --consumer billing --source orders-service --stream orders \
+      --aggregate-id order-17 --event-id 42 --reason "INC-1234: payload rejected by the tax service"
     ```
 
 5. **Watch the partition move on.** The next retry of the record finds its id in the mark: an ordinary
@@ -155,12 +170,23 @@ again:
     admin.reset(selector, firstId, new Audit("alice", "INC-1250: VAT rounding bug, reprocess from " + firstId));
     ```
 
+    With the command line, which sends the dry run first and asks:
+
+    ```bash
+    tandem-inbox-cli marks reset --consumer billing --source orders-service --stream orders \
+      --from-id 1200 --reason "INC-1250: VAT rounding bug, reprocess from 1200"
+    ```
+
     `fromId` is the first id to apply again: each selected mark above it drops to `fromId - 1`. A mark
     already below is left alone. The reset also forgets the position of the last applied record, so the
     rewound records are applied, not mistaken for redeliveries.
 4. **Move the group's offsets back** to before the first record to apply again.
 5. **Start the consumer.** Every event from `fromId` on is applied again, once, in order. The events
    below it are duplicates.
+
+The Admin API embedded in the consumer stops with it: run the reset from the
+[standalone server](admin-api.md#3-standalone), or from the Java API in a job of your own. To follow the
+reprocessing, `tandem-inbox-cli marks get ... --watch` shows the mark climbing back.
 
 A reset by stream or by source is a bulk operation: it lowers every mark of that selector above the
 new mark, whatever the aggregate. For a few aggregates, reset each with `MarkSelector.aggregate`.
@@ -218,6 +244,12 @@ SELECT performed_at, kind, consumer, source, stream, aggregate_id, event_id, mar
   FROM tandem_inbox_operation
  ORDER BY id DESC
  LIMIT 50;
+```
+
+The same trail through the Admin API, or the command line, without access to the database:
+
+```bash
+tandem-inbox-cli operations list --consumer billing
 ```
 
 The table is never cleaned by the library: one row per operation.

@@ -53,6 +53,8 @@ nav:
       - The Handler Contract: handler-contract.md
       - Errors and Poison Events: errors.md
       - Recovery and Operations: recovery.md
+      - The Admin API: admin-api.md
+      - The Command Line: cli.md
       - Observability: observability.md
       - Testing: testing.md
       - Troubleshooting: troubleshooting.md
@@ -60,3 +62,13 @@ nav:
   - Reference:
       - Compatibility: compatibility.md
       - Performance: performance.md
+      - Command Line Reference:
+          - tandem-inbox-cli: cli-reference/tandem-inbox-cli.md
+          - marks: cli-reference/tandem-inbox-cli_marks.md
+          - marks get: cli-reference/tandem-inbox-cli_marks_get.md
+          - marks skip: cli-reference/tandem-inbox-cli_marks_skip.md
+          - marks reset: cli-reference/tandem-inbox-cli_marks_reset.md
+          - marks delete: cli-reference/tandem-inbox-cli_marks_delete.md
+          - operations: cli-reference/tandem-inbox-cli_operations.md
+          - operations list: cli-reference/tandem-inbox-cli_operations_list.md
+          - completion: cli-reference/tandem-inbox-cli_completion.md

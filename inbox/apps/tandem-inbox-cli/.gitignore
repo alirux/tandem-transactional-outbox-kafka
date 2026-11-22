@@ -1,0 +1,5 @@
+/bin/
+/dist/
+__pycache__/
+/RELEASE_BODY.md
+/coverage.out

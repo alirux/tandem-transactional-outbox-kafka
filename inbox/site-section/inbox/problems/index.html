@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Problem types: Tandem Inbox Admin API</title>
+<meta name="description" content="Every RFC 9457 problem type the Tandem Inbox Admin API can return, with its stable slug, its HTTP status, and what a caller should do about it.">
+<link rel="icon" href="/assets/logo.png">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
+    <nav>
+      <a href="/inbox/">Inbox</a>
+      <a href="/inbox/problems/">All problem types</a>
+      <a href="https://github.com/alirux/tandem-inbox/blob/main/docs/admin-api.openapi.yaml">OpenAPI</a>
+      <a href="https://github.com/alirux/tandem-inbox">GitHub</a>
+    </nav>
+  </div>
+</div>
+
+<div class="problem">
+  <div class="wrap">
+    <p class="kicker">Tandem Inbox Admin API</p>
+    <h1>Problem types</h1>
+    <div class="prose">
+      <p>Every error the Tandem Inbox Admin API returns is an
+        <a href="https://www.rfc-editor.org/rfc/rfc9457.html">RFC 9457</a> problem, served as
+        <code>application/problem+json</code>. Its <code>type</code> is always a URL under
+        <code>https://tandem.codingful.com/inbox/problems/</code>, never <code>about:blank</code>.</p>
+      <p>The slug is the <strong>stable identifier</strong>: match on it, not on <code>title</code> or
+        <code>detail</code>, which are for people and may be reworded. A published slug never changes its
+        meaning; a new problem type gets a new slug. <code>401</code> and <code>403</code> come from the
+        security of the application serving the API, and their body is its own.</p>
+    </div>
+
+    <table style="margin-top:32px">
+      <thead>
+      <tr><th>Type</th><th>Status</th><th>Meaning</th></tr>
+      </thead>
+      <tbody>
+      <tr>
+        <td><a href="invalid-parameter/"><code>invalid-parameter</code></a></td>
+        <td><span class="status s4">400</span></td>
+        <td>A value of the request cannot be accepted: a required parameter or field is missing, a name is blank or longer than 255 characters, a reason is blank or longer than 1000, a number is out of range, a cursor is not one the API returned, or the body is not readable JSON with fields of the right types.</td>
+      </tr>
+      <tr>
+        <td><a href="consumer-stop-not-acknowledged/"><code>consumer-stop-not-acknowledged</code></a></td>
+        <td><span class="status s4">400</span></td>
+        <td>A reset or a delete of marks that is not a dry run was sent without acknowledgeConsumerStopped: true.</td>
+      </tr>
+      <tr>
+        <td><a href="not-found/"><code>not-found</code></a></td>
+        <td><span class="status s4">404</span></td>
+        <td>The aggregate has no mark for this consumer name: the consumer never applied an event of it, the marks were deleted, or one of the four names differs from the one the consumer used.</td>
+      </tr>
+      <tr>
+        <td><a href="method-not-allowed/"><code>method-not-allowed</code></a></td>
+        <td><span class="status s4">405</span></td>
+        <td>The path exists but does not accept this HTTP method.</td>
+      </tr>
+      <tr>
+        <td><a href="not-acceptable/"><code>not-acceptable</code></a></td>
+        <td><span class="status s4">406</span></td>
+        <td>The request&#x27;s Accept header admits neither application/json nor application/problem+json, the only representations the API returns.</td>
+      </tr>
+      <tr>
+        <td><a href="unsupported-media-type/"><code>unsupported-media-type</code></a></td>
+        <td><span class="status s4">415</span></td>
+        <td>The request body was sent with another Content-Type than application/json.</td>
+      </tr>
+      <tr>
+        <td><a href="internal-error/"><code>internal-error</code></a></td>
+        <td><span class="status s5">500</span></td>
+        <td>Something failed that is neither the request nor the store of the marks.</td>
+      </tr>
+      <tr>
+        <td><a href="store-unavailable/"><code>store-unavailable</code></a></td>
+        <td><span class="status s5">503</span></td>
+        <td>The database holding the marks failed: it is unreachable, a statement failed, a transaction could not start, or its schema is missing or older than the library needs.</td>
+      </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="/inbox/problems/">All problem types</a>
+      <a href="https://github.com/alirux/tandem-inbox/blob/main/docs/admin-api.openapi.yaml">OpenAPI contract</a>
+      <a href="https://github.com/alirux/tandem-inbox/blob/main/docs/HLD-admin.md">Admin API design</a>
+      <a href="/privacy/">Privacy</a>
+    </div>
+    <p>Match on the slug, never on the title or the detail.</p>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,58 @@
+name: CLI Release
+
+# tandem-inbox-cli is versioned and released independently of the library (docs/LLD-cli.md section 9): its own tag
+# prefix, its own workflow, its own goreleaser configuration. cli-v* never matches release.yml's v* and the reverse.
+on:
+  push:
+    tags:
+      - 'cli-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/tandem-inbox-cli
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0   # annotated tag objects, so the tag message is readable below
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/tandem-inbox-cli/go.mod
+          cache-dependency-path: apps/tandem-inbox-cli/go.sum
+
+      # The annotated tag's message is the release notes: its first line the title, the rest the body. GoReleaser
+      # OSS parses the current tag as plain semver only, so it gets the version without the cli- prefix and only
+      # builds; the release is published below against the real cli-v* tag.
+      - name: Extract tag message
+        id: tag_message
+        run: |
+          git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > RELEASE_BODY.md
+          echo "title=$(git tag -l --format='%(contents:subject)' "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
+          echo "semver=${GITHUB_REF_NAME#cli-}" >> "$GITHUB_OUTPUT"
+
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          workdir: apps/tandem-inbox-cli
+          version: '~> v2'
+          args: release --clean --skip=publish,validate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ steps.tag_message.outputs.semver }}
+
+      # --latest=false: "Latest" is one badge for the repository and belongs to the library's newest release.
+      - name: Publish the GitHub Release
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "${{ steps.tag_message.outputs.title }}" \
+            --notes-file RELEASE_BODY.md \
+            --latest=false \
+            dist/*.tar.gz dist/*.zip dist/checksums.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

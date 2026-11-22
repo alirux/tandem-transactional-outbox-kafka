@@ -1,0 +1,36 @@
+# The end to end test of tandem-inbox-cli (docs/LLD-cli.md section 8): PostgreSQL with the Tandem Inbox schema and
+# one mark, and the standalone Admin API server built from the same commit. Ports are published on 127.0.0.1 only.
+name: tandem-inbox-cli-e2e
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: inbox
+      POSTGRES_USER: inbox
+      POSTGRES_PASSWORD: inbox
+    volumes:
+      - ../../../schema/postgres/tandem-inbox-baseline.sql:/docker-entrypoint-initdb.d/1-schema.sql:ro
+      - ./seed.sql:/docker-entrypoint-initdb.d/2-seed.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "inbox", "-d", "inbox"]
+      interval: 1s
+      retries: 60
+
+  admin:
+    image: ${TANDEM_INBOX_ADMIN_SERVER_IMAGE:-tandem-inbox-admin-server:local}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/inbox
+      SPRING_DATASOURCE_USERNAME: inbox
+      SPRING_DATASOURCE_PASSWORD: inbox
+    ports:
+      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:18081:8081"
+    healthcheck:
+      # The image has no curl: bash's /dev/tcp asks the readiness probe.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 2s
+      retries: 60

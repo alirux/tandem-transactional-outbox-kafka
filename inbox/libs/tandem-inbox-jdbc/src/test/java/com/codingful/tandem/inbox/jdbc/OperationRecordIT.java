@@ -56,6 +56,18 @@ class OperationRecordIT extends AbstractPostgresIT {
     }
 
     @Test
+    void aRecordOfAKindThisVersionDoesNotKnowIsLeftOutOfTheTrail() throws Exception {
+        tx.run(c -> admin.skip("c", KEY, 1, 8, AUDIT));
+        try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO tandem_inbox_operation (kind, consumer, marks_changed, operator, reason)"
+                    + " VALUES ('REWIND', 'c', 0, 'later', 'a kind of a later version')");
+        }
+        tx.run(c -> admin.skip("c", KEY, 2, 8, AUDIT));
+        List<com.codingful.tandem.inbox.core.Operation> trail = tx.call(c -> admin.operations("c", Long.MAX_VALUE, 10));
+        assertThat(trail).extracting(com.codingful.tandem.inbox.core.Operation::eventId).containsExactly(2L, 1L);
+    }
+
+    @Test
     void aRolledBackOperationLeavesNoRecord() throws Exception {
         assertThatThrownBy(() -> tx.run(c -> {
             admin.skip("c", KEY, 1, 8, AUDIT);

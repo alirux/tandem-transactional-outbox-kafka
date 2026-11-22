@@ -1,0 +1,56 @@
+# goreleaser config for tandem-inbox-cli, run by ../../.github/workflows/cli-release.yml on a
+# cli-v* tag (docs/LLD-cli.md section 9), independently of the library's own release.yml, which
+# triggers on v* and never fires for this tag shape.
+version: 2
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: tandem-inbox-cli
+    dir: .
+    main: ./cmd/tandem-inbox-cli
+    binary: tandem-inbox-cli
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      # darwin: arm64 only (Apple Silicon); linux/windows: amd64 only - the ops boxes
+      # this CLI actually runs from, not every combination goos x goarch permits.
+      - goos: darwin
+        goarch: amd64
+      - goos: linux
+        goarch: arm64
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w -X github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/cmd.Version={{ .Version }}
+
+archives:
+  - id: tandem-inbox-cli
+    ids: [tandem-inbox-cli]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: >-
+      tandem-inbox-cli_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  disable: true # the annotated tag's own message is the release notes
+
+# No `release:` section on purpose: the workflow runs goreleaser with --skip=publish and
+# creates the GitHub Release itself with `gh`. GoReleaser OSS can only parse a plain-semver
+# current tag, and this module's tags carry a cli- prefix (docs/LLD-cli.md section 9); honouring a
+# prefixed tag is monorepo.tag_prefix, a Pro-only feature. So goreleaser builds and archives
+# here, and cli-release.yml publishes against the real cli-v* tag.

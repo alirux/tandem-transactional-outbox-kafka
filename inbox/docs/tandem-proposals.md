@@ -21,6 +21,7 @@ writing ([LLD-release §10](LLD-release.md#10-decisions-to-confirm)), so check b
 | 6 | A replay marker, and a `lockedWrite()` marker | `docs/HLD-cloudevents.md`, relay, write side |
 | 7 | An additive header carrying the aggregate type | `docs/HLD-cloudevents.md`, relay |
 | 8 | A Tandem Inbox skill in the same marketplace | `.claude-plugin/marketplace.json` |
+| 9 | The inbox's commands in `tandem-cli` | `apps/tandem-cli/`, `docs/LLD-cli.md` |
 
 ## 1. Point `tandem-projection` to Tandem Inbox
 
@@ -245,3 +246,18 @@ The version is pinned to a release of Tandem Inbox, and moved in the same change
 the documentation of the two projects, install commands then read `/plugin install tandem@<marketplace>`
 and `/plugin install tandem-inbox@<marketplace>`. A shared marketplace also gives both skills a common
 place to say which one handles the producer and which the consumer.
+
+## 9. The inbox's commands in `tandem-cli`
+
+**Files:** `apps/tandem-cli/` and `docs/LLD-cli.md` of Tandem.
+
+**Today:** `tandem-cli` drives Tandem's Admin API only (`outbox`, `relay`); Tandem Inbox ships its own
+`tandem-inbox-cli` ([HLD-admin §5](HLD-admin.md#5-the-cli)), built on the same layout, flags, output and exit codes,
+because Tandem's repository is frozen during its release candidate.
+
+**Proposed**, for when the projects share a repository (the monorepo of the recommendation in this project's
+notes) or Tandem leaves its release candidate: an `inbox` resource in `tandem-cli`, with the commands of
+`tandem-inbox-cli` under it (`tandem-cli inbox marks get`, ..., `tandem-cli inbox operations list`), a second
+generated client from `admin-api.openapi.yaml` of Tandem Inbox, its base URL from `--inbox-base-url` or
+`TANDEM_INBOX_ADMIN_URL`, and exit code 9 for `store-unavailable`. `tandem-inbox-cli` then stays for one minor
+version, printing where its commands moved, and is retired. Until then nothing is shared but the conventions.

@@ -4,6 +4,9 @@ import com.codingful.tandem.inbox.core.Audit;
 import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.MarkSelector;
+import com.codingful.tandem.inbox.core.Operation;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -13,7 +16,9 @@ import java.util.Optional;
  *
  * <p>Every method runs in the transaction current on the calling thread, as {@link Inbox#apply} does,
  * and fails with {@link IllegalStateException} when there is none. Reprocessing runs with the consumer
- * stopped: stop it, reset the marks, move the broker's offsets back, start it again.
+ * stopped: stop it, reset the marks, move the broker's offsets back, start it again. The audit trail of the
+ * operations and the time of the latest write to the marks are read with {@link #operations} and
+ * {@link #lastWrite(MarkSelector)}.
  *
  * <p><b>Provided:</b> Tandem Inbox implements this interface ({@code MarkAdmin}); applications call it
  * and do not implement it. A minor version may add abstract methods (HLD-api-stability §2).
@@ -96,4 +101,42 @@ public interface InboxAdmin {
      * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails
      */
     long deleteMarksDryRun(String consumer);
+
+    /**
+     * Reads the audit trail of a consumer name: its operations with an id below {@code beforeId}, newest
+     * first (LLD-admin §1.2).
+     *
+     * @param consumer the consumer name
+     * @param beforeId the operations returned have a lower id; {@link Long#MAX_VALUE} for the newest
+     * @param limit    the largest number of operations returned, 1 to {@value #MAX_OPERATIONS}
+     * @return the operations, newest first; empty when there are no more
+     * @throws IllegalArgumentException when {@code limit} is out of range
+     * @throws IllegalStateException    when no transaction is active
+     * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails
+     */
+    List<Operation> operations(String consumer, long beforeId, int limit);
+
+    /**
+     * The latest write to the selected marks, by the consumer or by an operation: on a consumer meant to be
+     * stopped, a recent time says that it is not.
+     *
+     * @param selector the marks
+     * @return the latest {@code updatedAt} among them, empty when none is selected
+     * @throws IllegalStateException when no transaction is active
+     * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails
+     */
+    Optional<Instant> lastWrite(MarkSelector selector);
+
+    /**
+     * The latest write to every mark of a consumer name; see {@link #lastWrite(MarkSelector)}.
+     *
+     * @param consumer the consumer name
+     * @return the latest {@code updatedAt} among its marks, empty when it has none
+     * @throws IllegalStateException when no transaction is active
+     * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails
+     */
+    Optional<Instant> lastWrite(String consumer);
+
+    /** The largest page of {@link #operations}. */
+    int MAX_OPERATIONS = 1000;
 }

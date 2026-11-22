@@ -4,6 +4,9 @@ import com.codingful.tandem.inbox.core.Audit;
 import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.MarkSelector;
+import com.codingful.tandem.inbox.core.Operation;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -90,4 +93,37 @@ public interface MarkAdminStore {
      * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails
      */
     long count(String consumer);
+
+    /**
+     * Reads the recorded operations of a consumer name with an id below {@code beforeId}, newest first. A
+     * record this version cannot read (a kind written by a later version) is left out.
+     *
+     * @param consumer the consumer name
+     * @param beforeId the operations returned have a lower id
+     * @param limit    the largest number of operations returned, at least 1
+     * @return the operations, newest first
+     * @throws IllegalStateException when no transaction is active
+     * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails
+     */
+    List<Operation> operations(String consumer, long beforeId, int limit);
+
+    /**
+     * The latest {@code updatedAt} among the selected marks.
+     *
+     * @param selector the marks
+     * @return the latest write, empty when none is selected
+     * @throws IllegalStateException when no transaction is active
+     * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails
+     */
+    Optional<Instant> lastWrite(MarkSelector selector);
+
+    /**
+     * The latest {@code updatedAt} among the marks of a consumer name.
+     *
+     * @param consumer the consumer name
+     * @return the latest write, empty when it has no mark
+     * @throws IllegalStateException when no transaction is active
+     * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails
+     */
+    Optional<Instant> lastWrite(String consumer);
 }
