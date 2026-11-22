@@ -84,6 +84,11 @@ public final class Infrastructure implements AutoCloseable {
         return "jdbc:postgresql://" + postgres.getHost() + ":" + postgres.getMappedPort(5432) + "/" + database;
     }
 
+    /** @return the host port of the PostgreSQL container */
+    public int postgresPort() {
+        return postgres.getMappedPort(5432);
+    }
+
     /** @return the user of the PostgreSQL container */
     public String username() {
         return postgres.getUsername();

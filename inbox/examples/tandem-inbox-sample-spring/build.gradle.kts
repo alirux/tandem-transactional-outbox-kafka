@@ -37,3 +37,8 @@ dependencies {
     implementation(libs.testcontainers.kafka)
     implementation(libs.postgresql)
 }
+
+// The live mode (run.sh --live) reads the operator's commands from the terminal.
+tasks.named<JavaExec>("run") {
+    standardInput = System.`in`
+}

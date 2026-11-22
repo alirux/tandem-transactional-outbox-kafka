@@ -21,6 +21,7 @@ configuration file.
 | Type | Role |
 |---|---|
 | `sample.spring.SampleSpringApplication` | The entry point: starts the infrastructure, runs the story, exits non zero if a check fails. |
+| `sample.spring.Live` | Demo only: the live mode, orders without end and the standalone Admin API server, driven from the terminal. |
 | `sample.spring.Story` | The five steps and the final check, callable from a test; starts and stops the two contexts. |
 | `sample.spring.Infrastructure`, `Offsets`, `Outcomes` | Demo only: PostgreSQL with two databases and Kafka; the admin client that moves the group's offsets; the `InboxMetrics` that counts the inbox's decisions for the narration. |
 | `sample.spring.orders.OrderService` | The producer: an order and its event in one transaction, with Tandem's `TransactionalOutboxTemplate` and `lockedWrite()`. Tandem's relay starts itself from `orders.yml`. |
@@ -37,6 +38,11 @@ Docker is the only prerequisite. From any directory:
 ```bash
 examples/tandem-inbox-sample-spring/run.sh        # run.cmd on Windows
 ```
+
+`run.sh --live` tells no story: it places and pays orders without end and starts the standalone Admin API
+server on the billing database, to try `tandem-inbox-cli` on a real consumer until `quit`. It builds the
+server's image of this commit first. The walkthrough is in the
+[guide](../../guide/with-tandem.md#live-mode-try-the-command-line).
 
 ## Tests
 

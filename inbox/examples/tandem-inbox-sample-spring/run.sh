@@ -4,6 +4,7 @@
 # Usage (from any directory):
 #   examples/tandem-inbox-sample-spring/run.sh
 #   ./run.sh            (when inside examples/tandem-inbox-sample-spring/)
+#   run.sh --live       orders without end and the Admin API server, to try tandem-inbox-cli
 #
 # The script navigates to the project root automatically so that Gradle can find the build
 # regardless of where you call it from.
@@ -17,4 +18,11 @@ until [[ -f "$ROOT/settings.gradle.kts" ]]; do
 done
 
 cd "$ROOT"
+if [[ "${1:-}" == --live ]]; then
+    # The standalone Admin API server of this commit, as the image the live mode starts.
+    ./gradlew -q :tandem-inbox-admin-server:bootJar
+    docker build -q --build-arg VERSION=0.1.0-SNAPSHOT --tag tandem-inbox-admin-server:local \
+        apps/tandem-inbox-admin-server >/dev/null
+    exec ./gradlew -q :tandem-inbox-sample-spring:run --console=plain --args=--live
+fi
 ./gradlew :tandem-inbox-sample-spring:run --console=plain
