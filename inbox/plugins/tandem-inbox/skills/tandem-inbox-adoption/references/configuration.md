@@ -22,3 +22,15 @@ completion.
 | `tandem.inbox.window` | int | `8` | How many recent event ids each mark keeps, to tell a duplicate from an ordering violation. At least 1. |
 
 <!-- generated:end -->
+
+The [Admin API](https://tandem-inbox.readthedocs.io/en/latest/admin-api/) has two properties of its own, generated from the metadata of
+`tandem-inbox-admin`:
+
+<!-- generated:admin:start -->
+
+| Property | Type | Default | Meaning |
+|---|---|---|---|
+| `tandem.inbox.admin.base-path` | String | `/tandem-inbox/admin` | The base path of the Admin API; the operations are under it, after /v1. Starts with / and does not end with it. |
+| `tandem.inbox.admin.enabled` | Boolean | `false` | Whether the Admin API is served. Only the value true turns it on: it is an open surface that writes the marks, secured by the application. |
+
+<!-- generated:admin:end -->

@@ -1,0 +1,16 @@
+{
+  "properties": [
+    {
+      "name": "tandem.inbox.admin.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": false,
+      "description": "Whether the Admin API is served. Only the value true turns it on: it is an open surface that writes the marks, secured by the application."
+    },
+    {
+      "name": "tandem.inbox.admin.base-path",
+      "type": "java.lang.String",
+      "defaultValue": "/tandem-inbox/admin",
+      "description": "The base path of the Admin API; the operations are under it, after /v1. Starts with / and does not end with it."
+    }
+  ]
+}

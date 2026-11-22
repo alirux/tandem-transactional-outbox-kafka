@@ -63,7 +63,10 @@ See [docs/HLD.md](docs/HLD.md).
 | [`tandem-inbox-spring-kafka`](libs/tandem-inbox-spring-kafka/README.md) | `@KafkaListener` support, the default error handler and the recorded skip. |
 | [`tandem-inbox-micrometer`](libs/tandem-inbox-micrometer/README.md) | The metrics on a Micrometer `MeterRegistry`. |
 | [`tandem-inbox-tracing-otel`](libs/tandem-inbox-tracing-otel/README.md) | One OpenTelemetry span per record, child of the producer's trace. |
+| [`tandem-inbox-admin`](libs/tandem-inbox-admin/README.md) | The REST Admin API over the operations on the marks, on Spring MVC, off by default. |
 | [`tandem-inbox-test`](libs/tandem-inbox-test/README.md) | Test support for applications and adapter authors. |
+| [`tandem-inbox-admin-server`](apps/tandem-inbox-admin-server/README.md) | The Admin API with no consumer, as a container image and a jar under `apps/`, not on Maven Central. |
+| [`tandem-inbox-cli`](apps/tandem-inbox-cli/README.md) | The command line over the Admin API, a Go binary under `apps/` released on its own. |
 | [`tandem-inbox-sample`](examples/tandem-inbox-sample/README.md) | A runnable example with Tandem, not published. |
 | [`tandem-inbox-sample-spring`](examples/tandem-inbox-sample-spring/README.md) | The same example on Spring Boot, not published. |
 | [`tandem-inbox-benchmark`](tools/tandem-inbox-benchmark/README.md) | The benchmark harness under `tools/`, not published. |
@@ -79,12 +82,14 @@ not depend on Tandem's classes, so it works with any Tandem release that keeps t
 ./gradlew build
 ```
 
-Requires JDK 17 or later (the toolchain is provisioned automatically).
+Requires JDK 17 or later (the toolchain is provisioned automatically). The command line is a Go module
+outside the Gradle build: `make -C apps/tandem-inbox-cli build test`.
 
 ## Documentation and adoption
 
 The user guide is on [Read the Docs](https://tandem-inbox.readthedocs.io): getting started, the handler
-contract, errors, recovery, observability, troubleshooting, compatibility and performance. Its sources are
+contract, errors, recovery, the Admin API and the command line, observability, troubleshooting, compatibility
+and performance. Its sources are
 in [guide/](guide/index.md); the design is in [docs/](docs/HLD.md).
 
 A Claude Code skill adds Tandem Inbox to a consumer: it inspects the application, asks for the decisions
@@ -101,7 +106,8 @@ What it does and never does is in the [guide](guide/adoption.md).
 
 Increments 1 to 5 are implemented: the plain tier on PostgreSQL, the Spring Kafka tier, the operations on
 the marks (skip, reset, delete, each recorded), the observability adapters (Micrometer, OpenTelemetry, the
-MDC), and the first release. The first release is prepared as version `1.0.0-rc.1` and is not yet on
+MDC), and the first release. Increment 12 adds the REST Admin API, its standalone server and the command
+line. The first release is prepared as version `1.0.0-rc.1` and is not yet on
 Maven Central; the [guide](guide/index.md#adding-it-to-your-build) has the coordinates.
 
 ## License

@@ -49,9 +49,10 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 | Java API | `checkJavaApi` per library module, japicmp (`me.champeau.gradle.japicmp` 0.4.6) | yes | A binary incompatible change outside `*.internal*`, not declared (item: a japicmp class or method pattern). |
 | Interface kinds | `checkInterfaceKinds` per library module | no | A public top level interface whose Javadoc carries neither or both of `<b>SPI:</b>` and `<b>Provided:</b>`. |
 | Changesets | `checkShippedChangesets` in `tandem-inbox-jdbc` | yes | A changeset of the baseline jar missing or changed; the baseline's includes not a prefix of the current master. No declaration accepts it. |
-| Configuration | `checkSpringMetadata` in `tandem-inbox-spring` | yes | A property of the baseline's `spring-configuration-metadata.json` removed, its type or default changed, not declared (item: the property). |
+| Configuration | `checkSpringMetadata` in `tandem-inbox-spring` and `tandem-inbox-admin` | yes | A property of the baseline's `spring-configuration-metadata.json` removed, its type or default changed, not declared (item: the property). |
 | BOM | `checkBomModules` in `tandem-inbox-bom` | no, and yes | A published library module missing from the BOM; a module of the baseline's BOM gone, not declared. |
 | Names | reference file tests | no | A line of `meters.txt` (`tandem-inbox-micrometer`) or `spans.txt` (`tandem-inbox-core`) changed or removed. |
+| Admin API | `checkOpenApi` in `tandem-inbox-admin`, oasdiff from a pinned image (increment 12, [LLD-admin §5](LLD-admin.md#5-the-contracts-gate)) | no, and yes | The document invalid; against the baseline's document, a break under Tandem's severity policy, a problem slug or a server URL gone, not declared (item: `finding <fingerprint>`, `problem-type <slug>`, `server <level> <template>`). `checkOpenApiCases` runs the gate's acceptance cases. |
 
 - Each gate joins its module's `check` and the root `checkCompatibility`.
 - **Reference files** live in `src/test/resources/reference/` of their module. `meters.txt`:
@@ -74,6 +75,8 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 | `postgres` | `./gradlew integrationTest` with `-Ptandem.inbox.test.postgres.image=` `postgres:14-alpine` and `postgres:18-alpine` (16 is the default of `build`). |
 | `kafka-latest` | The integration tests with `-Ptandem.inbox.test.kafka=4.1.1`: `kafka-clients` forced to that version on the test runtime classpaths. |
 | `guide` | `mkdocs build --strict` with `guide/requirements.txt`. |
+| `cli` | Increment 12: the generated client and the guide's command reference regenerated without a difference, `make lint`, `make test` ([LLD-cli §10](LLD-cli.md#10-ci)). |
+| `cli-e2e` | Increment 12: the standalone server's image built from its jar, then the CLI's end to end test against it. |
 
 - The two `-Ptandem.inbox.test.*` properties are new and change only test tasks.
 - No Docker Hub mirror, no coverage upload: Tandem's are for its quotas and its badge.

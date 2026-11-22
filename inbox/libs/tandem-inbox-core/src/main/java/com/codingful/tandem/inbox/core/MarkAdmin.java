@@ -6,6 +6,8 @@ import com.codingful.tandem.inbox.core.port.MarkAdminStore;
 import com.codingful.tandem.inbox.core.port.TransactionContext;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -108,6 +110,30 @@ public final class MarkAdmin implements InboxAdmin {
         long count = store.count(consumer);
         LOG.log(Level.DEBUG, () -> "delete marks dry run: consumer=" + consumer + " would remove=" + count);
         return count;
+    }
+
+    @Override
+    public List<Operation> operations(String consumer, long beforeId, int limit) {
+        transactions.requireActive();
+        Bounded.require(consumer, "consumer");
+        if (limit < 1 || limit > MAX_OPERATIONS) {
+            throw new IllegalArgumentException("limit must be 1 to " + MAX_OPERATIONS + ": " + limit);
+        }
+        return List.copyOf(store.operations(consumer, beforeId, limit));
+    }
+
+    @Override
+    public Optional<Instant> lastWrite(MarkSelector selector) {
+        transactions.requireActive();
+        Objects.requireNonNull(selector, "selector");
+        return store.lastWrite(selector);
+    }
+
+    @Override
+    public Optional<Instant> lastWrite(String consumer) {
+        transactions.requireActive();
+        Bounded.require(consumer, "consumer");
+        return store.lastWrite(consumer);
     }
 
     /** A write of the store; a failure marks the transaction rollback only, as in {@code apply}. */

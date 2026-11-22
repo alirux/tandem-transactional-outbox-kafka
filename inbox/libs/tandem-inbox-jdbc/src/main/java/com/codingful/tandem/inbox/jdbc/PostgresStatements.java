@@ -109,6 +109,23 @@ final class PostgresStatements {
                operator, reason)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""";
 
+    /**
+     * The audit trail of a consumer name, newest first (LLD-admin §1.3). Parameters: consumer, before id, limit.
+     */
+    static final String OPERATIONS = """
+            SELECT id, kind, consumer, source, stream, aggregate_id, event_id, mark_before, mark_after, marks_changed,
+                   operator, reason, performed_at
+              FROM tandem_inbox_operation WHERE consumer = ? AND id < ? ORDER BY id DESC LIMIT ?""";
+
+    /** The latest write to the selected marks, by selector shape. Parameters: the selector's values. */
+    static final String[] LAST_WRITE = {
+        "SELECT max(updated_at) FROM tandem_inbox_mark" + BY_SOURCE,
+        "SELECT max(updated_at) FROM tandem_inbox_mark" + BY_STREAM,
+        "SELECT max(updated_at) FROM tandem_inbox_mark" + BY_AGGREGATE};
+
+    /** The latest write to the marks of a consumer name. Parameter: consumer. */
+    static final String LAST_WRITE_CONSUMER = "SELECT max(updated_at) FROM tandem_inbox_mark WHERE consumer = ?";
+
     private PostgresStatements() {
     }
 }

@@ -1,0 +1,1 @@
+{"consumer":"billing","source":"/orders","stream":"orders","aggregateId":"order-7","mark":42,"recentIds":[42,41,40],"position":{"partition":3,"offset":1042},"updatedAt":"2026-11-22T10:15:30.123456Z","addedLater":"ignored"}

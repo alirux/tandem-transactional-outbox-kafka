@@ -37,5 +37,18 @@ The steps a person runs for a release, in order. The design behind them is in
    `tandemInboxBaseline=<version>` in `gradle.properties`, empty `gradle/accepted-breaks.txt` and put the
    line `baseline <version>` in it. Run `./gradlew checkCompatibility`: every gate now compares with the
    release.
-9. **Read the Docs is built for the tag** (`https://tandem-inbox.readthedocs.io`, versioned by tag, `latest`
+9. **The Admin API server is checked.** The `Release` workflow pushes `ghcr.io/alirux/tandem-inbox-admin-server:<version>`
+   (and `latest` for a final release) and attaches its jar to the GitHub release. Pull the image and start it
+   on a database with the schema: the readiness probe on 8081 answers `UP`. Make the package public on GHCR
+   the first time.
+10. **Read the Docs is built for the tag** (`https://tandem-inbox.readthedocs.io`, versioned by tag, `latest`
    following `main`); open the version and the troubleshooting and compatibility pages.
+
+## The command line, on its own cadence
+
+`tandem-inbox-cli` is released apart from the library ([LLD-cli §9](LLD-cli.md#9-distribution-and-versioning)):
+
+1. The `cli` and `cli-e2e` jobs of CI are green on the commit to tag.
+2. `git tag -a cli-v<semver>`: the first line of the message is the title, the rest the notes. Push it.
+3. The `CLI Release` workflow attaches the binaries and `checksums.txt` to a release that is never "Latest".
+   Download one, run `--version`: it prints the version and the Admin API major version it speaks.

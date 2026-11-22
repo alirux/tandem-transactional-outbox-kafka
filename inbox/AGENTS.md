@@ -20,8 +20,8 @@ mark on `ce_id`. Design: [docs/HLD.md](docs/HLD.md).
 ## Build
 
 - Gradle Kotlin DSL, Java 17 toolchain, JUnit + AssertJ, Testcontainers for integration tests.
-- Modules live under `libs/` (published), `examples/` and `tools/` (not published) with flat project
-  paths; root package `com.codingful.tandem.inbox.<module>`.
+- Modules live under `libs/` (published), `examples/`, `tools/` and `apps/` (not on Maven Central) with flat
+  project paths; root package `com.codingful.tandem.inbox.<module>`.
 - Publishing uses `com.vanniktech.maven.publish` (docs/LLD-release.md §2): never `withSourcesJar` or
   `withJavadocJar` on a published module. The version comes from the tag (`VERSION`).
 - Compatibility gates live in `buildSrc` (`checkCompatibility`, part of `check`). `tandemInboxBaseline` in
@@ -67,6 +67,16 @@ move it to an `AGENTS.md` in that module's folder.
   OpenTelemetry adapter depends on the API only, never the SDK. Metric names, span names and attribute
   keys are frozen contracts (`InboxSpanAttributes`, the constants of `MicrometerInboxMetrics`), held by
   the reference files `meters.txt` and `spans.txt`.
+- `tandem-inbox-admin`: the OpenAPI contract `docs/admin-api.openapi.yaml` changes first, additively within
+  `/v1`; `checkOpenApi` (oasdiff, Docker) gates it. Jackson annotations only, never a databind type
+  (`JacksonFootprintTest`, `jacksonThreeTest`). Advice scoped to its package, errors under the base path always
+  RFC 9457 problems; a new problem slug gets its page in `site-section/inbox/problems/` (`ProblemTypePagesTest`).
+  Served only for `tandem.inbox.admin.enabled=true`, read by `AdminEnabled` alone.
+- `apps/tandem-inbox-admin-server`: Java 25, Spring Boot 4, the library of the same commit; applies no schema.
+  Its image is the server of the CLI's end to end test.
+- `apps/tandem-inbox-cli`: Go, outside Gradle, aligned with `../tandem/apps/tandem-cli` (docs/LLD-cli.md). After a
+  change of the contract `make generate`, after a change of a command `make docs` (writes `guide/cli-reference/`);
+  CI fails on drift. Tags `cli-v*`, versioned on its own.
 - `tandem-inbox-bom`: java-platform, a constraint per library module of `libs/`; a new module joins it in
   the same change (`checkBomModules` fails otherwise).
 - `tandem-inbox-test`: test support only. No production module depends on it outside test scope.

@@ -46,7 +46,7 @@ Optional<Instant> lastWrite(String consumer);
 
 | Method | Returns |
 |---|---|
-| `operations` | The operations of the consumer name with an id below `beforeId`, newest first, at most `limit` (1 to 500). `Long.MAX_VALUE` for the first page. |
+| `operations` | The operations of the consumer name with an id below `beforeId`, newest first, at most `limit` (1 to 1000; the contract's page is at most 500, the extra row of §3.4 always fits). `Long.MAX_VALUE` for the first page. |
 | `lastWrite(selector)` | The latest `updatedAt` among the selected marks; empty when none is selected. |
 | `lastWrite(consumer)` | The same over every mark of the consumer name. |
 
@@ -89,28 +89,35 @@ classpath (Jackson 3, no Jackson 2 databind, asserted absent) and serves one req
 
 | Type | Kind | Content |
 |---|---|---|
-| `TandemInboxAdminAutoConfiguration` | Public autoconfiguration | §2.3. |
-| `TandemInboxAdminProperties` | Public, `tandem.inbox.admin.*` | `enabled` (default `false`), `basePath` (default `/tandem-inbox/admin`). |
-| `internal.*` | Not part of the API | Controllers, wire records, error handling, the operator. |
+| `TandemInboxAdminAutoConfiguration` | Public autoconfiguration, the module's one public type | §2.3. |
+| `internal.*` | Not part of the API | Controllers, wire records, problems, error handling, `AdminEnabled`, `AdminTransactions`. |
+
+The two properties, `tandem.inbox.admin.enabled` (default `false`) and `tandem.inbox.admin.base-path` (default
+`/tandem-inbox/admin`), are read from the environment, with no properties class: their metadata is written in
+`additional-spring-configuration-metadata.json`, and `ConfigurationReferenceTest` renders them into a block of
+their own in `guide/configuration.md`.
 
 ### 2.3 Autoconfiguration
 
 ```java
-@AutoConfiguration(afterName = "com.codingful.tandem.inbox.spring.TandemInboxAutoConfiguration")
+@AutoConfiguration(afterName = {"com.codingful.tandem.inbox.spring.TandemInboxAutoConfiguration",
+        /* the transaction and DataSource transaction manager autoconfigurations, Boot 3 and 4 names */})
 @ConditionalOnWebApplication(type = SERVLET)
 @ConditionalOnClass(name = "org.springframework.web.servlet.DispatcherServlet")
 @Conditional(AdminEnabled.class)
+@ConditionalOnBean(InboxAdmin.class)
 ```
 
 - `AdminEnabled` reads `tandem.inbox.admin.enabled` as the text `true`, ignoring case, and nothing else;
   every class that needs to know whether the API is served asks `AdminEnabled.isEnabled(Environment)`.
-- Beans, each needing an `InboxAdmin` and a `PlatformTransactionManager` (`@ConditionalOnBean`, after the
-  inbox's autoconfiguration): the two controllers, the exception handler, the path resolver. A
-  `TransactionTemplate` of its own per request kind: read only for the reads, default for the writes.
+- Beans: the two controllers, the exception handler, the path resolver, and `AdminTransactions` on the
+  application's `PlatformTransactionManager` (`@ConditionalOnMissingBean`): a `TransactionTemplate` per request
+  kind, read only for the reads, default for the writes. The tests replace it with one over
+  `InMemoryTransactions`.
 - At startup, one `INFO` line: the API is served at the base path, with no authentication of its own.
-- The base path is applied through `PathMatchConfigurer.addPathPrefix` with a predicate on the module's
-  controllers, so the host's paths are untouched. A base path that does not start with `/`, or ends with
-  `/`, stops the context with a message naming the property.
+- The base path is a placeholder in each controller's `@RequestMapping`
+  (`${tandem.inbox.admin.base-path:/tandem-inbox/admin}/v1/...`), so the host's paths are untouched. A base path
+  that does not start with `/`, or ends with `/`, stops the context with a message naming the property.
 
 ### 2.4 Controllers
 
@@ -150,17 +157,19 @@ classpath (Jackson 3, no Jackson 2 databind, asserted absent) and serves one req
 | `internal-error` | 500 | Anything else; logged at `ERROR` with the stack, the body says nothing of it. |
 | `store-unavailable` | 503 | `MarkStoreException`, `DataAccessException`, `TransactionException`; logged at `WARN`. |
 
-- `AdminExceptionHandler`: `@RestControllerAdvice(basePackageClasses = MarksController.class)`, so it never
-  sees the host's controllers. Each problem is built by `Problems`, with `type`
-  `https://tandem.codingful.com/inbox/problems/{slug}`, `title`, `status`, `detail` and `instance` (the
-  request path), as `application/problem+json`. The `detail` of a `400` names the field; the others carry no
-  exception message.
+- `AdminExceptionHandler`: `@RestControllerAdvice(basePackageClasses = ...)` on its own package, so it never
+  sees the host's controllers, and ordered first, so a host's unscoped advice never renders the API's errors.
+  The framework's exceptions are matched as `Exception` and tested by type, so no handler signature names a
+  Servlet type. Each problem is the enum `Problems`: `type` `https://tandem.codingful.com/inbox/problems/{slug}`,
+  `title`, `status` and a `detail` always present, no `instance`, sent as `application/problem+json` with the
+  content type set on the response, so an `Accept` without JSON does not stop it. The `detail` of a `400` names
+  the field; the others carry no exception message.
 - `AdminPathExceptionResolver`: a `HandlerExceptionResolver` ordered first, acting only on requests whose
   path starts with the base path, for what is raised before a controller is chosen (`NoHandlerFoundException`
   and `NoResourceFoundException` as 404, `HttpRequestMethodNotSupportedException` as 405 with `Allow`,
-  `HttpMediaTypeNotSupportedException` as 415). An unknown path needs Spring to raise it: the module turns
-  on `throwExceptionIfNoHandlerFound` for its prefix only, by a handler mapping of lowest precedence that
-  maps `{basePath}/**` to a handler throwing `NoHandlerFoundException`.
+  `HttpMediaTypeNotSupportedException` as 415, `HttpMediaTypeNotAcceptableException` as 406). Spring
+  Framework 6.1, the floor of Boot 3.3, raises an unknown path as `NoHandlerFoundException` or
+  `NoResourceFoundException` by default, so the module adds no handler mapping of its own.
 
 ### 2.6 Logs
 
@@ -226,16 +235,21 @@ Tandem's OpenAPI gate, ported into `buildSrc` (`../tandem/docs/LLD-api-stability
 | `MarkAdminTest` (core) | The three reads: no transaction refused; the bounds of `limit`; delegation to the store. |
 | `MarkAdminStoreContract` (test) | `operations`: newest first, below `beforeId`, at most `limit`, one consumer only; `lastWrite` over each selector shape, empty with no mark. |
 | `JdbcMarkAdminStoreContractIT` (jdbc) | The contract on PostgreSQL; a row of an unknown kind skipped. |
-| `MarksControllerTest`, `OperationsControllerTest` | Each operation on MockMvc over `MarkAdmin` and `InMemoryMarkStore`: success, every `400`, the acknowledgement, `404`, the operator from the principal or `unauthenticated`; every response validated against the contract. |
-| `ErrorsTest` | `404` on an unknown path, `405` with `Allow`, `406`, `415`, an unreadable body, `500` and `503`, each a problem validated against the contract; a host controller outside the base path keeps its own errors. |
-| `AutoConfigurationTest` | Off by default; on with `true` only (`yes`, `1`, `TRUE ` refused); no bean without an `InboxAdmin`; the base path applied and validated. |
+| `MarksApiTest`, `OperationsApiTest` | Each operation on MockMvc over `MarkAdmin` and `InMemoryMarkStore`: success, every `400`, the acknowledgement, `404`, `503`, the operator from the principal or `unauthenticated`, paging; every response validated against the contract. |
+| `ErrorsTest` | `404` on an unknown path, `405` with `Allow`, `406`, `415`, an unreadable body, `500`, each a problem; a problem whatever the `Accept`; a host controller keeps its own errors. |
+| `AutoConfigurationTest` | Off by default; on with `true` only, ignoring case and blanks (`yes`, `on`, `1` refused); not served without an `InboxAdmin` or outside a servlet application; the base path applied and validated. |
+| `ConfigurationReferenceTest` | The two properties rendered in `guide/configuration.md`. |
 | `ProblemTypePagesTest` | Every slug in the contract has a page in `site-section/inbox/problems/`, and every page a slug. |
 | `JacksonFootprintTest` | No class of the module references a databind type. |
 | `AdminIT` | The five operations on PostgreSQL through MockMvc and the real `JdbcMarkAdminStore`, the audit rows written with the operator. |
-| `jacksonThreeTest` source set | One request of each operation on a stock Boot 4 classpath. |
-| `TandemInboxAdminServerIT` (server) | The application starts on PostgreSQL with the schema, answers a `getMark`, exposes the probes on 8081. |
+| `StockBootFourTest` (`jacksonThreeTest` source set) | Jackson 2 databind absent, Jackson 3 present; one request of each operation. |
+| `TandemInboxAdminServerIT` (server) | The application starts on PostgreSQL with the schema, answers a `getMark` and a problem for an unknown path, exposes the probes on the management port only. |
 
-- One MockMvc setup shared by every web test (`AdminMockMvc`), so the advices keep their order.
+- One web setup shared by every web test (`AdminWeb`): a real servlet context with `@EnableWebMvc` and the
+  autoconfiguration, so the advice and the resolver run in their real order.
+- Requests are built by a small `RequestBuilder` of the tests (`Req`) on `MockHttpServletRequest`: Spring
+  Framework 7 changed the return types of `MockHttpServletRequestBuilder`, so test code compiled on the Boot 3
+  baseline would not link on the Boot 4 line.
 - Responses are validated with `swagger-request-validator` against the document, as Tandem's.
 
 ## 7. Decisions to confirm
@@ -256,5 +270,10 @@ Taken during the LLD of increment 12 without the user's confirmation:
 9. A standalone server under a new `apps/` directory, versioned and released with the library, image on
    GHCR; Java 25 as Tandem's relay.
 10. Tandem's OpenAPI gate ported whole, with its severity policy and its acceptance cases.
-11. The Spring example serves the API embedded (`tandem.inbox.admin.enabled=true`), its test reads a mark
-    through it.
+11. No change to the Spring example: the Admin API is not an integration tier
+    ([HLD-examples §2](HLD-examples.md#2-the-modules)), and the example's story stays as it is. The standalone
+    server and the CLI's end to end test are the runnable demonstration.
+12. `AdminTransactions`, an interface of the module's internals, between the controllers and Spring's
+    transactions, so the web tests run on the in memory store.
+13. `415` and `406` raised around the choice of a handler are rendered by the path resolver, as `404` and
+    `405`; the problem's content type is set on the response, so an `Accept` without JSON still gets it.

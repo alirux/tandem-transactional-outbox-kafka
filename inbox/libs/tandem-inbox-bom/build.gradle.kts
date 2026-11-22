@@ -19,6 +19,7 @@ dependencies {
         api(project(":tandem-inbox-spring-kafka"))
         api(project(":tandem-inbox-micrometer"))
         api(project(":tandem-inbox-tracing-otel"))
+        api(project(":tandem-inbox-admin"))
     }
 }
 

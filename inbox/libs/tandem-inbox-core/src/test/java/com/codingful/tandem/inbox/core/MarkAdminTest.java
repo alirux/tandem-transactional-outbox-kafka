@@ -35,6 +35,10 @@ class MarkAdminTest {
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> admin.deleteMarks(CONSUMER, AUDIT)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> admin.deleteMarksDryRun(CONSUMER)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> admin.operations(CONSUMER, Long.MAX_VALUE, 10)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> admin.lastWrite(CONSUMER)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> admin.lastWrite(MarkSelector.source(CONSUMER, SOURCE)))
+                .isInstanceOf(IllegalStateException.class);
         // the injected failure is still pending: no operation reached the store
         assertThatThrownBy(() -> rig.transactions.call(() -> admin.mark(CONSUMER, key("A"))))
                 .isInstanceOf(MarkStoreException.class);
@@ -55,6 +59,38 @@ class MarkAdminTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> MarkAdmin.builder(rig.store, rig.transactions).window(0))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void readsTheAuditTrailNewestFirstWithinItsLimit() {
+        applyAll("A", 1, 2);
+        rig.transactions.run(() -> {
+            admin.skip(CONSUMER, key("A"), 5, AUDIT);
+            admin.reset(MarkSelector.source(CONSUMER, SOURCE), 2, AUDIT);
+        });
+        java.util.List<Operation> all = rig.transactions.call(() -> admin.operations(CONSUMER, Long.MAX_VALUE, 10));
+        assertThat(all).extracting(Operation::kind).containsExactly(OperationKind.RESET, OperationKind.SKIP);
+        assertThat(all.get(1).operator()).isEqualTo("alice");
+        assertThat(rig.transactions.call(() -> admin.operations(CONSUMER, all.get(0).id(), 10)))
+                .extracting(Operation::kind).containsExactly(OperationKind.SKIP);
+        assertThat(rig.transactions.call(() -> admin.operations(CONSUMER, Long.MAX_VALUE, 1))).hasSize(1);
+        rig.transactions.run(() -> {
+            assertThatThrownBy(() -> admin.operations(CONSUMER, Long.MAX_VALUE, 0))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> admin.operations(CONSUMER, Long.MAX_VALUE, com.codingful.tandem.inbox.core.port.InboxAdmin.MAX_OPERATIONS + 1))
+                    .isInstanceOf(IllegalArgumentException.class);
+        });
+    }
+
+    @Test
+    void readsTheLatestWriteOfASelection() {
+        assertThat(rig.transactions.call(() -> admin.lastWrite(CONSUMER))).isEmpty();
+        applyAll("A", 1);
+        java.time.Instant written = rig.transactions.call(() -> admin.mark(CONSUMER, key("A"))).orElseThrow().updatedAt();
+        assertThat(rig.transactions.call(() -> admin.lastWrite(CONSUMER))).contains(written);
+        assertThat(rig.transactions.call(() -> admin.lastWrite(MarkSelector.aggregate(CONSUMER, key("A")))))
+                .contains(written);
+        assertThat(rig.transactions.call(() -> admin.lastWrite(MarkSelector.aggregate(CONSUMER, key("B"))))).isEmpty();
     }
 
     @Test

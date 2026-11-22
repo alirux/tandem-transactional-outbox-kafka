@@ -26,7 +26,8 @@ val junitLauncher = libs.junit.platform.launcher
 // Modules that are applications, not libraries: not published, out of the BOM. They keep the Java
 // toolchain, the test/integrationTest split and `check`, but build no sources or javadoc jar and
 // run no javadoc (as Tandem's `unpublishedModules`, docs/HLD-examples.md section 1).
-val unpublishedModules = setOf("tandem-inbox-sample", "tandem-inbox-sample-spring", "tandem-inbox-benchmark")
+val unpublishedModules = setOf("tandem-inbox-sample", "tandem-inbox-sample-spring", "tandem-inbox-benchmark",
+        "tandem-inbox-admin-server")
 
 // The BOM carries no code: no java-library, no toolchain, no tests (libs/tandem-inbox-bom).
 val bomModule = "tandem-inbox-bom"
@@ -36,7 +37,7 @@ val bomModule = "tandem-inbox-bom"
 val libraryModules = subprojects.filter { it.projectDir.parentFile.name == "libs" }.map { it.name }.toSet() - bomModule
 
 // The library modules whose jar carries Spring configuration metadata: each runs checkSpringMetadata.
-val springMetadataModules = setOf("tandem-inbox-spring")
+val springMetadataModules = setOf("tandem-inbox-spring", "tandem-inbox-admin")
 
 // The root task that runs every gate; each gate adds itself to it as it is registered
 // (CompatibilityBaseline.registerGate), so this task keeps no list of them.

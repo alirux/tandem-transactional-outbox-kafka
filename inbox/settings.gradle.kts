@@ -24,11 +24,16 @@ val modulesByDirectory = mapOf(
         "tandem-inbox-spring-kafka",
         "tandem-inbox-micrometer",
         "tandem-inbox-tracing-otel",
+        "tandem-inbox-admin",
     ),
     // Runnable examples: not published (docs/HLD-examples.md).
     "examples" to listOf(
         "tandem-inbox-sample",
         "tandem-inbox-sample-spring",
+    ),
+    // Applications shipped as an executable jar and a container image, not on Maven Central (docs/LLD-admin.md §4).
+    "apps" to listOf(
+        "tandem-inbox-admin-server",
     ),
     // Tools that are neither libraries nor examples: not published (docs/LLD-benchmark.md §1).
     "tools" to listOf(

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unsupported media type: Tandem Inbox problem types</title>
+<meta name="description" content="Tandem Inbox Admin API problem type unsupported-media-type (415): what it means and what to do about it.">
+<link rel="icon" href="/assets/logo.png">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
+    <nav>
+      <a href="/inbox/">Inbox</a>
+      <a href="/inbox/problems/">All problem types</a>
+      <a href="https://github.com/alirux/tandem-inbox/blob/main/docs/admin-api.openapi.yaml">OpenAPI</a>
+      <a href="https://github.com/alirux/tandem-inbox">GitHub</a>
+    </nav>
+  </div>
+</div>
+
+<div class="problem">
+  <div class="wrap prose">
+    <p class="kicker"><a href="/inbox/problems/">Tandem Inbox problem types</a></p>
+    <p><span class="status s4">415</span></p>
+    <h1>Unsupported media type</h1>
+    <p class="uri">https://tandem.codingful.com/inbox/problems/unsupported-media-type</p>
+    <h2>What it means</h2>
+    <p>The request body was sent with another <code>Content-Type</code> than <code>application/json</code>. Nothing was written.</p>
+
+    <h2>What to do</h2>
+    <p>Send the body as JSON with <code>Content-Type: application/json</code>.</p>
+
+    <h2>Example</h2>
+<pre>{
+  "type": "https://tandem.codingful.com/inbox/problems/unsupported-media-type",
+  "title": "Unsupported media type",
+  "status": 415,
+  "detail": "The request body must be sent as application/json"
+}</pre>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="/inbox/problems/">All problem types</a>
+      <a href="https://github.com/alirux/tandem-inbox/blob/main/docs/admin-api.openapi.yaml">OpenAPI contract</a>
+      <a href="https://github.com/alirux/tandem-inbox/blob/main/docs/HLD-admin.md">Admin API design</a>
+      <a href="/privacy/">Privacy</a>
+    </div>
+    <p>Match on the slug, never on the title or the detail.</p>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -5,12 +5,18 @@ import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.MarkSelector;
 import com.codingful.tandem.inbox.core.MarkStoreException;
+import com.codingful.tandem.inbox.core.Operation;
+import com.codingful.tandem.inbox.core.OperationKind;
 import com.codingful.tandem.inbox.core.port.MarkAdminStore;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -27,6 +33,8 @@ import java.util.Optional;
  * <p>The first call checks the schema version in {@code tandem_inbox_meta}, once.
  */
 public final class JdbcMarkAdminStore implements MarkAdminStore {
+
+    private static final System.Logger LOG = System.getLogger("com.codingful.tandem.inbox.jdbc");
 
     private final ConnectionSource connections;
     private volatile boolean schemaChecked;
@@ -138,6 +146,80 @@ public final class JdbcMarkAdminStore implements MarkAdminStore {
                 return count(statement);
             }
         });
+    }
+
+    @Override
+    public List<Operation> operations(String consumer, long beforeId, int limit) {
+        Objects.requireNonNull(consumer, "consumer");
+        if (limit < 1) {
+            throw new IllegalArgumentException("limit must be at least 1: " + limit);
+        }
+        return work("operations read failed: consumer=" + consumer, connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(PostgresStatements.OPERATIONS)) {
+                statement.setString(1, consumer);
+                statement.setLong(2, beforeId);
+                statement.setInt(3, limit);
+                List<Operation> operations = new ArrayList<>();
+                try (ResultSet rs = statement.executeQuery()) {
+                    while (rs.next()) {
+                        operation(rs).ifPresent(operations::add);
+                    }
+                }
+                return operations;
+            }
+        });
+    }
+
+    @Override
+    public Optional<Instant> lastWrite(MarkSelector selector) {
+        Objects.requireNonNull(selector, "selector");
+        return work("last write read failed: " + selector, connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    PostgresStatements.LAST_WRITE[shape(selector)])) {
+                bindSelector(statement, 1, selector);
+                return instant(statement);
+            }
+        });
+    }
+
+    @Override
+    public Optional<Instant> lastWrite(String consumer) {
+        Objects.requireNonNull(consumer, "consumer");
+        return work("last write read failed: consumer=" + consumer, connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(PostgresStatements.LAST_WRITE_CONSUMER)) {
+                statement.setString(1, consumer);
+                return instant(statement);
+            }
+        });
+    }
+
+    /** The operation of the current row; empty for a kind this version does not know. */
+    private static Optional<Operation> operation(ResultSet rs) throws SQLException {
+        String kind = rs.getString(2);
+        OperationKind known;
+        try {
+            known = OperationKind.valueOf(kind);
+        } catch (IllegalArgumentException e) {
+            long id = rs.getLong(1);
+            LOG.log(System.Logger.Level.WARNING, () -> "operation " + id + " of unknown kind " + kind + " skipped");
+            return Optional.empty();
+        }
+        return Optional.of(new Operation(rs.getLong(1), known, rs.getString(3), rs.getString(4), rs.getString(5),
+                rs.getString(6), nullableLong(rs, 7), nullableLong(rs, 8), nullableLong(rs, 9), rs.getLong(10),
+                rs.getString(11), rs.getString(12), rs.getObject(13, OffsetDateTime.class).toInstant()));
+    }
+
+    private static Long nullableLong(ResultSet rs, int column) throws SQLException {
+        long value = rs.getLong(column);
+        return rs.wasNull() ? null : value;
+    }
+
+    private static Optional<Instant> instant(PreparedStatement statement) throws SQLException {
+        try (ResultSet rs = statement.executeQuery()) {
+            rs.next();
+            OffsetDateTime value = rs.getObject(1, OffsetDateTime.class);
+            return Optional.ofNullable(value).map(OffsetDateTime::toInstant);
+        }
     }
 
     private <T> T work(String failure, ConnectionSource.SqlWork<T> work) {

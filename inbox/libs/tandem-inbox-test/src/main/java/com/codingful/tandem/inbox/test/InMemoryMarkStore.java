@@ -7,6 +7,7 @@ import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.MarkSelector;
 import com.codingful.tandem.inbox.core.MarkStoreException;
+import com.codingful.tandem.inbox.core.OperationKind;
 import com.codingful.tandem.inbox.core.port.MarkAdminStore;
 import com.codingful.tandem.inbox.core.port.MarkStore;
 import java.time.Instant;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -54,6 +56,8 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
     private final Map<Key, Mark> marks = new ConcurrentHashMap<>();
     private final AtomicReference<RuntimeException> failNext = new AtomicReference<>();
     private final List<Operation> operations = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<com.codingful.tandem.inbox.core.Operation> trail = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final AtomicLong nextOperationId = new AtomicLong(1);
 
     /**
      * @param transactions the transactions this store works in
@@ -165,9 +169,58 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
                 .toList();
     }
 
+    @Override
+    public List<com.codingful.tandem.inbox.core.Operation> operations(String consumer, long beforeId, int limit) {
+        transactions.active();
+        failIfAsked();
+        if (limit < 1) {
+            throw new IllegalArgumentException("limit must be at least 1: " + limit);
+        }
+        return trail.stream()
+                .filter(o -> o.consumer().equals(consumer) && o.id() < beforeId)
+                .sorted((a, b) -> Long.compare(b.id(), a.id()))
+                .limit(limit)
+                .toList();
+    }
+
+    @Override
+    public Optional<Instant> lastWrite(MarkSelector selector) {
+        transactions.active();
+        failIfAsked();
+        return marks.entrySet().stream()
+                .filter(e -> e.getKey().consumer().equals(selector.consumer())
+                        && e.getKey().key().source().equals(selector.source())
+                        && (selector.stream() == null || e.getKey().key().stream().equals(selector.stream()))
+                        && (selector.aggregateId() == null
+                                || e.getKey().key().aggregateId().equals(selector.aggregateId())))
+                .map(e -> e.getValue().updatedAt())
+                .max(Instant::compareTo);
+    }
+
+    @Override
+    public Optional<Instant> lastWrite(String consumer) {
+        transactions.active();
+        failIfAsked();
+        return marks.entrySet().stream()
+                .filter(e -> e.getKey().consumer().equals(consumer))
+                .map(e -> e.getValue().updatedAt())
+                .max(Instant::compareTo);
+    }
+
     private void record(InMemoryTransactions.Tx tx, Operation operation) {
         operations.add(operation);
-        tx.undo.add(() -> operations.remove(operation));
+        MarkSelector selector = operation.selector();
+        com.codingful.tandem.inbox.core.Operation row = new com.codingful.tandem.inbox.core.Operation(
+                nextOperationId.getAndIncrement(), OperationKind.valueOf(operation.kind()), operation.consumer(),
+                selector == null ? null : selector.source(), selector == null ? null : selector.stream(),
+                selector == null ? null : selector.aggregateId(), operation.eventId(), operation.markBefore(),
+                operation.markAfter(), operation.marksChanged(), operation.audit().operator(),
+                operation.audit().reason(), Instant.now());
+        trail.add(row);
+        tx.undo.add(() -> {
+            operations.remove(operation);
+            trail.remove(row);
+        });
     }
 
     private static Mark skipped(Mark current, long id, int window) {
@@ -207,7 +260,7 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
     }
 
     /**
-     * Makes the next {@code advance} or {@code find} throw a {@link MarkStoreException} with this cause.
+     * Makes the next call of the store throw a {@link MarkStoreException} with this cause.
      *
      * @param cause the store's own failure
      */

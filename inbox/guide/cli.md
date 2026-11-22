@@ -1,0 +1,143 @@
+# The Command Line
+
+`tandem-inbox-cli` drives the [Admin API](admin-api.md) from a terminal or a script: the same operations,
+typed flags instead of hand written JSON, confirmations before a write, exit codes a script can branch on.
+It talks to the Admin API only, never to a database, so what it does is recorded like any other call.
+
+!!! question "The question this page answers"
+    **How do I read and act on the marks from a terminal or a script?**
+
+It follows Tandem's own `tandem-cli`: the same flags, the same output modes, the same exit codes for the
+same failures. Every command and flag is in the [command reference](cli-reference/tandem-inbox-cli.md).
+
+## 1. Install
+
+Download the binary for your platform (macOS arm64, Linux amd64, Windows amd64) from a `cli-v*` release of
+[the repository](https://github.com/alirux/tandem-inbox/releases), or build it with Go:
+
+```bash
+go install github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/cmd/tandem-inbox-cli@latest
+```
+
+The CLI has its own version: it follows the Admin API's major version, not the library's.
+`tandem-inbox-cli --version` prints both (`0.1.0 (Admin API v1)`).
+
+## 2. Connect
+
+| Setting | Flag | Variable |
+|---|---|---|
+| Base URL, required | `--base-url` | `TANDEM_INBOX_ADMIN_URL` |
+| Bearer token | `--token` | `TANDEM_INBOX_ADMIN_TOKEN` |
+| API key, sent as `X-API-Key` | `--api-key` | `TANDEM_INBOX_ADMIN_API_KEY` |
+| Any other header, repeatable | `--header 'Name: value'` | |
+| CA bundle of a private CA | `--ca-cert` | `TANDEM_INBOX_ADMIN_CA_CERT` |
+| Skip TLS verification, with a warning | `--insecure` | |
+| Timeout of a request, `0` none | `--timeout` (default `60s`) | |
+
+The base URL includes the base path and the version: `https://billing.internal/tandem-inbox/admin/v1`. No
+credential is required by the CLI: it sends what you give it and lets the server decide. The proxy variables
+(`HTTPS_PROXY`, `NO_PROXY`) are honoured.
+
+```bash
+export TANDEM_INBOX_ADMIN_URL=https://billing.internal/tandem-inbox/admin/v1
+export TANDEM_INBOX_ADMIN_TOKEN=...
+```
+
+## 3. Commands
+
+| Command | Does |
+|---|---|
+| `marks get` | The mark of one aggregate. `--watch` redraws it every `--interval`. |
+| `marks skip` | Skips one event of one aggregate. |
+| `marks reset` | Lowers the marks of a source, a stream or one aggregate, so their events are applied again. |
+| `marks delete` | Removes every mark of a consumer name. |
+| `operations list` | The audit trail of a consumer name, newest first. |
+
+An aggregate is named by four flags: `--consumer` (by default the Kafka consumer group), `--source` (the
+`ce_source`), `--stream` (by default the topic) and `--aggregate-id`.
+
+```bash
+tandem-inbox-cli marks get --consumer billing --source /orders --stream orders --aggregate-id order-7
+```
+
+```text
+consumer:    billing
+source:      /orders
+stream:      orders
+aggregateId: order-7
+mark:        42
+recentIds:   42, 41, 40
+position:    partition 3, offset 1042
+updatedAt:   2026-11-22T10:15:30Z (3s ago)
+```
+
+## 4. Writes and confirmations
+
+| Command | On a terminal | In a script |
+|---|---|---|
+| `marks skip` | Asks before writing. | Needs `--yes`, else exits 7 before any request. |
+| `marks reset`, `marks delete` | Sends the dry run, shows how many marks would change and when they were last written, then asks whether every instance of the consumer is stopped. | Needs `--yes`, which states that the consumer is stopped, else exits 7. |
+| `--dry-run` | Counts, writes nothing, never asks. | The same. |
+
+Every write needs `--reason`, written in the audit trail.
+
+```bash
+tandem-inbox-cli marks reset --consumer billing --source /orders --stream orders \
+  --from-id 120 --reason "INC-1250: VAT rounding bug, reprocess from 120"
+```
+
+```text
+Reset of consumer "billing", source "/orders", stream "orders" from id 120: 37 marks would be lowered; last written 2026-11-22T09:02:11Z (1h4m0s ago).
+Every instance of the consumer is stopped. Proceed? [y/N]
+```
+
+A latest write under a minute old is shown in red, with "the consumer may still be running": stop it first.
+
+## 5. Following a reprocessing
+
+After a reset, the offsets moved back and the consumer started, `--watch` shows the mark climbing back:
+
+```bash
+tandem-inbox-cli marks get --consumer billing --source /orders --stream orders --aggregate-id order-7 --watch
+```
+
+On a terminal the frame is redrawn in place every `--interval` (default `2s`) until Ctrl+C, with how far the
+mark moved since the watch started. With `--output json` it writes one answer per line. A failed request is
+shown and the watch goes on.
+
+## 6. Output
+
+`--output human` (the default) prints tables and `key: value` lines; `--output json` prints the API's answer
+unchanged, for `jq`. A page of operations with more after it ends with `next page: --cursor=<value>`; the CLI
+never follows pages by itself.
+
+Colour appears on a terminal only, and never with `NO_COLOR` set or `TERM=dumb`. Values from the server are
+shown with their control characters escaped, so a value can never drive your terminal.
+
+## 7. Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Unexpected: `internal-error`, or an answer the CLI cannot classify |
+| 2 | Usage: a flag or argument, a missing base URL |
+| 3 | Refused by the server's security: `401` or `403` |
+| 4 | Not found: no mark for that aggregate |
+| 5 | Invalid parameter: `invalid-parameter`, `unsupported-media-type`, `not-acceptable` |
+| 7 | Confirmation required or declined, locally or `consumer-stop-not-acknowledged` |
+| 8 | No connection: DNS, TCP, TLS, timeout |
+| 9 | The database of the marks is unavailable: retry once it is back |
+
+```bash
+tandem-inbox-cli marks get --consumer billing --source /orders --stream orders --aggregate-id order-7 --output json
+case $? in
+  0) echo "has a mark" ;;
+  4) echo "never applied an event of it" ;;
+  *) echo "something else went wrong" ;;
+esac
+```
+
+## 8. Shell completion
+
+`tandem-inbox-cli completion bash|zsh|fish|powershell` prints a completion script; its own `--help` says how
+to load it.
