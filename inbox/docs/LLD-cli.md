@@ -55,9 +55,10 @@ As tandem-cli's `outbox summary --watch` (tandem-cli §3.1): every `--interval` 
 interrupted; on a terminal the frame is redrawn in place (cursor up, erase to the end of the screen, never a
 full clear); redirected, frames follow one another; `--output json` writes one response body per line,
 nothing added; a failed request during the loop shows `Error: ...` in place of the frame (on stderr in json
-mode) and the loop goes on. The loop stops by itself after `--duration` (default `10m`, `0` for no limit, below
-zero a usage error), which the header shows as `until HH:MM:SS`, with a last line saying why (on stderr in json
-mode); Ctrl+C stops it at any time, with exit code 0 either way. A frame is written with the terminal's line
+mode) and the loop goes on. A failing reading's frame says when the watch gives up; once every reading has
+failed for `--error-timeout` (default `30s`, `0` never, below zero a usage error) the loop returns the last
+error, with its exit code, wrapped in a message naming the flag. A reading that succeeds starts the count
+again. Ctrl+C stops it at any time, with exit code 0. A frame is written with the terminal's line
 wrap off (DECAWM), so a line wider than the terminal is cut at its edge and the count of newlines stays the
 count of lines to move up at the next redraw.
 
@@ -75,7 +76,7 @@ the partitions. Ages are measured from the answer's `readAt`, the store's clock.
 consumer name for each summary ([LLD-admin §1.5](LLD-admin.md#15-the-summary-of-a-consumer-name)). Its frame:
 
 ```text
-Tandem Inbox summary: 2026-11-22 10:20:20 (every 5s, until 10:30:18, Ctrl+C to stop)
+Tandem Inbox summary: 2026-11-22 10:20:20 (every 5s, Ctrl+C to stop)
 
 consumer billing: 1251 marks, 40 written in the last minute, last write 2026-11-22T10:20:19Z (1s ago)
 
@@ -220,6 +221,7 @@ Taken during the LLD of increment 12 without the user's confirmation:
 9. The summary's dashboard: `5s` by default rather than tandem-cli's `2s`, bars for the writes of the last
    minute, offsets per second from the store's clock, at most 20 rows of each kind in a frame: the most active,
    kept in order of name.
-10. A watch stops by itself after `--duration`, `10m` by default, added after a test: tandem-cli's
-    watch has no limit, and a forgotten one keeps reading the server, or keeps printing `connection refused`
-    once the server is gone. The name and the default are this CLI's; tandem-cli could take the same flag.
+10. A watch gives up after `--error-timeout`, `30s` of failed readings in a row, added after a test:
+    tandem-cli's watch retries forever and kept printing `connection refused` once the server was gone. A
+    healthy watch has no time limit. The name and the default are this CLI's; tandem-cli could take the same
+    flag.

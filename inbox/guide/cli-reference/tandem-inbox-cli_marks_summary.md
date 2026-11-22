@@ -4,7 +4,7 @@ Show the state of a consumer name's marks
 
 ### Synopsis
 
-Shows the state of a consumer name's inbox at a glance: how many marks it has, how many were written in the last minute, when the latest was written, the same per source and stream, the highest offset applied on each partition, and the latest operation. With --watch it becomes a live dashboard, redrawn every --interval for --duration (10m by default) or until interrupted, with the writes of the last minute as bars and how fast each partition's offset moves. The server reads every mark of the consumer name for each summary, so the interval is 5s by default.
+Shows the state of a consumer name's inbox at a glance: how many marks it has, how many were written in the last minute, when the latest was written, the same per source and stream, the highest offset applied on each partition, and the latest operation. With --watch it becomes a live dashboard, redrawn every --interval until interrupted, with the writes of the last minute as bars and how fast each partition's offset moves. The server reads every mark of the consumer name for each summary, so the interval is 5s by default. When every reading fails for --error-timeout (30s by default), the watch gives up with the last error.
 
 ```
 tandem-inbox-cli marks summary [flags]
@@ -13,11 +13,11 @@ tandem-inbox-cli marks summary [flags]
 ### Options
 
 ```
-      --consumer string     the consumer name (by default the Kafka consumer group)
-      --duration duration   how long --watch runs before it stops by itself; 0 runs until Ctrl+C (default 10m0s)
-  -h, --help                help for summary
-      --interval duration   how often --watch reads the summary (default 5s)
-      --watch               redraw the summary every --interval until --duration or Ctrl+C
+      --consumer string          the consumer name (by default the Kafka consumer group)
+      --error-timeout duration   how long --watch retries while every reading fails before it gives up; 0 retries until Ctrl+C (default 30s)
+  -h, --help                     help for summary
+      --interval duration        how often --watch reads the summary (default 5s)
+      --watch                    redraw the summary every --interval until interrupted
 ```
 
 ### Options inherited from parent commands

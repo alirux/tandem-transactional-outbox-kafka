@@ -105,7 +105,7 @@ tandem-inbox-cli marks summary --consumer billing --watch
 ```
 
 ```text
-Tandem Inbox summary: 2026-11-22 10:20:20 (every 5s, until 10:30:18, Ctrl+C to stop)
+Tandem Inbox summary: 2026-11-22 10:20:20 (every 5s, Ctrl+C to stop)
 
 consumer billing: 1251 marks, 40 written in the last minute, last write 2026-11-22T10:20:19Z (1s ago)
 
@@ -142,9 +142,11 @@ On a terminal the frame is redrawn in place every `--interval` (default `2s`), w
 mark moved since the watch started. With `--output json` it writes one answer per line. A failed request is
 shown and the watch goes on.
 
-A watch stops by itself after `--duration`, `10m` by default, and says so; the header shows when. A
-forgotten watch thus stops asking the server. `--duration 0` runs until Ctrl+C, a longer value covers a long
-reprocessing. Both `marks get --watch` and `marks summary --watch` take it.
+When the server stops answering, the frame shows the error and when the watch gives up. If every reading
+fails for `--error-timeout`, `30s` by default, the watch ends with the last error and its exit code (8 when
+the server cannot be reached), so a script sees it. One reading that succeeds starts the count again, so a
+restart of the server is ridden out. `--error-timeout 0` retries until Ctrl+C. Both `marks get --watch` and
+`marks summary --watch` take it.
 
 ## 7. Output
 
