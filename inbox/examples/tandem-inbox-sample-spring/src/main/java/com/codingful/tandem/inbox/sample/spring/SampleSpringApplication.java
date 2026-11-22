@@ -1,5 +1,10 @@
 package com.codingful.tandem.inbox.sample.spring;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
 /**
  * <h2>Tandem and Tandem Inbox together, on Spring Boot</h2>
  *
@@ -46,6 +51,9 @@ package com.codingful.tandem.inbox.sample.spring;
  * </ul>
  *
  * <p>The guide chapter "Tandem and Tandem Inbox Together" walks through this code.
+ *
+ * <p>With {@code --live} it tells no story: orders are placed without end and the standalone Admin API server
+ * runs on the billing database, to try the command line on a real consumer ({@link Live}).
  */
 public final class SampleSpringApplication {
 
@@ -53,7 +61,7 @@ public final class SampleSpringApplication {
     }
 
     /**
-     * @param args ignored
+     * @param args {@code --live} for the live mode, else nothing
      * @throws Exception when the infrastructure or a step fails
      */
     public static void main(String[] args) throws Exception {
@@ -62,11 +70,17 @@ public final class SampleSpringApplication {
         System.out.println("=".repeat(64));
         System.out.println();
         System.out.println("[DEMO-ONLY] Starting PostgreSQL and Kafka (Docker)...");
-        boolean ok;
+        boolean live = List.of(args).contains("--live");
+        boolean ok = true;
         try (Infrastructure infrastructure = new Infrastructure().start()) {
             System.out.println("[DEMO-ONLY] ready. PostgreSQL " + infrastructure.jdbcUrl("postgres")
                     + " (databases orders and billing), Kafka " + infrastructure.bootstrapServers());
-            ok = Story.run(infrastructure, System.out).ok();
+            if (live) {
+                Live.run(infrastructure, System.out, new BufferedReader(
+                        new InputStreamReader(System.in, StandardCharsets.UTF_8)));
+            } else {
+                ok = Story.run(infrastructure, System.out).ok();
+            }
         }
         System.out.println();
         System.out.println(ok ? "Done." : "Failed: see the lines marked FAILED above.");

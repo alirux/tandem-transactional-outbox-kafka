@@ -192,7 +192,7 @@ public final class Story {
 
     // ---------------------------------------------------------------------- the two contexts
 
-    private static ConfigurableApplicationContext ordersContext(Infrastructure infrastructure) {
+    static ConfigurableApplicationContext ordersContext(Infrastructure infrastructure) {
         return new SpringApplicationBuilder(OrdersApplication.class)
                 .web(WebApplicationType.NONE)
                 .properties("spring.config.name=orders",
@@ -204,7 +204,7 @@ public final class Story {
                 .run();
     }
 
-    private static ConfigurableApplicationContext billingContext(Infrastructure infrastructure, Outcomes outcomes) {
+    static ConfigurableApplicationContext billingContext(Infrastructure infrastructure, Outcomes outcomes) {
         return new SpringApplicationBuilder(BillingApplication.class)
                 .web(WebApplicationType.NONE)
                 .properties("spring.config.name=billing",

@@ -94,6 +94,9 @@ its own ([Why](background.md#226-why-the-spring-example-runs-two-contexts-in-one
   applied events and the duplicates for the narration, since the annotated method does not run on a
   duplicate.
 - The billing package (`...sample.spring.billing`) imports no Tandem class, as in §4.
+- **A live mode, outside the story** (`run.sh --live`): orders without end, the standalone Admin API server of
+  the same commit in a container on the billing database, and the operator's commands (`stop`, `start`,
+  `rewind`, `quit`) from the terminal, to try the command line on a real consumer. No check, no exit code.
 
 ## 7. Open questions
 

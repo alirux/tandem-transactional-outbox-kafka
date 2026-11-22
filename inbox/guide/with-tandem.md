@@ -246,6 +246,29 @@ The two services are two Spring Boot contexts in one process, each with the bean
 and its own configuration file (`orders.yml`, `billing.yml`), so the billing context can be stopped and
 started without touching the orders one. Two deployments would need no such arrangement.
 
+### Live mode: try the command line
+
+`run.sh --live` runs the same two services without a story: an order is placed and another paid every 200 ms,
+billing applies them, and the [standalone Admin API server](admin-api.md#3-standalone) runs on the billing
+database. It prints the URL for the [command line](cli.md) and reads commands from the terminal, the operator's
+side of the [runbooks](recovery.md): `stop` and `start` billing, `rewind` its group's offsets to the beginning
+while it is stopped, `quit`. Every 10 seconds a line counts the `APPLIED` and `DUPLICATE` events.
+
+```bash
+examples/tandem-inbox-sample-spring/run.sh --live
+```
+
+```bash
+export TANDEM_INBOX_ADMIN_URL=http://localhost:55515/tandem-inbox/admin/v1    # the URL it prints
+tandem-inbox-cli marks summary --consumer billing --watch --interval 2s
+```
+
+To reprocess as after a handler bug: type `stop`, lower the marks with
+`tandem-inbox-cli marks reset --consumer billing --source /orders --stream order-topic --from-id 50 --reason "..."`,
+type `rewind`, then `start`. The events below 50 come back as `DUPLICATE`, those from 50 are applied again, and
+`operations list` shows the reset. The effect is not idempotent, so the balances grow by what was applied twice:
+in a real reprocessing the handler's own data is repaired first.
+
 ## 8. Next
 
 - [Prerequisites](prerequisites.md): the conditions on the producer and the consumer, with a checklist.
