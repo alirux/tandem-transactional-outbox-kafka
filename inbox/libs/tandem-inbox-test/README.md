@@ -16,7 +16,7 @@ scope only.
 | `InMemoryTransactions` | The transaction of those tests, serial by construction. |
 | `RecordingMetrics` | Asserting on metrics without a registry, the stuck partitions included. |
 | `MarkStoreContract` | The suite a store adapter runs, ours or a third party's: the conditional write, what it reports, and no write outside the caller's transaction. |
-| `MarkAdminStoreContract` | The suite the store side of the operations runs: the skip, the reset, the delete, their dry runs, and no trace of a rolled back operation. |
+| `MarkAdminStoreContract` | The suite the store side of the operations runs: the skip, the reset, the delete, their dry runs, no trace of a rolled back operation, the audit trail, the latest write and the summary read back. |
 | `ContractTransactions` | What a store adapter gives the contract suite to open and end its transactions. |
 | `EnvelopeReaderContract` | The suite a custom envelope reader runs. |
 | `Redelivery` | Drives a handler through a crash before the commit, an offset rewind, a republish, an unserialized producer and a reset, and reports how many times each effect was invoked and committed. |

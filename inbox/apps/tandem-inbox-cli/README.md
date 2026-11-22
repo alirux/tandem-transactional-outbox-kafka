@@ -15,7 +15,7 @@ exit codes for the same failures, and the root help opens with the logo drawn in
 
 | Path | Role |
 |---|---|
-| `internal/cmd` | The commands (`marks get/skip/reset/delete`, `operations list`), confirmations, the watch, the logo. |
+| `internal/cmd` | The commands (`marks get/summary/skip/reset/delete`, `operations list`), confirmations, the live views, the logo. |
 | `internal/client` | The generated client; `generated.go` is committed. |
 | `internal/auth`, `internal/output`, `internal/exitcode` | Connection and TLS, the human and json renderers, the exit codes. |
 | `cmd/gendocs` | Writes the command reference into [guide/cli-reference](../../guide/cli-reference/tandem-inbox-cli.md). Never released. |

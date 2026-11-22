@@ -4,6 +4,7 @@ import com.codingful.tandem.inbox.core.Audit;
 import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.MarkSelector;
+import com.codingful.tandem.inbox.core.MarkSummary;
 import com.codingful.tandem.inbox.core.Operation;
 import com.codingful.tandem.inbox.core.port.InboxAdmin;
 import java.time.Instant;
@@ -56,5 +57,10 @@ class AdminWebDelegate implements InboxAdmin {
     @Override
     public Optional<Instant> lastWrite(String consumer) {
         return Optional.empty();
+    }
+
+    @Override
+    public MarkSummary summary(String consumer) {
+        return MarkSummary.of(consumer, Instant.EPOCH, List.of());
     }
 }

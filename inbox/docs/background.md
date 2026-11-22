@@ -1410,3 +1410,21 @@ and colours make the second one known already. The choices behind `tandem-cli` (
 generated client, a generated manual, independent versioning) hold for the same reasons
 (`../tandem/docs/LLD-cli.md` §1, §8, §9). A separate binary for now, because Tandem's repository is frozen
 during its release candidate; commands of `tandem-cli` later, as a proposal.
+
+### 26.7 Why a summary of the marks, and what it can show
+
+Tandem's operator opens `outbox summary --watch` first: the counts by status say at a glance whether the relay
+keeps up. The inbox has no statuses: a mark is a high-water mark, rewritten in place, and its count only grows.
+What changes while the consumer works is which marks are written and where the partitions are, so the summary
+shows the marks written in the last minute and the highest offset each partition's marks keep. Both answer the
+two questions of an incident: is the consumer applying events (before a reset it must not be, after one it
+must), and is a partition stuck.
+
+It cannot show Kafka's lag: that needs the topic's end offsets, which only the broker has, and the Admin API
+reads the database alone (§26.5). The highest offset kept in the marks is a gauge of progress: a duplicate does
+not move a position and a reset clears the positions it lowers.
+
+The read is one pass over the consumer name's marks, measured at about a quarter of a second per million. An
+index on `updated_at` would speed up the count of the last minute, but every write of the consumer would pay for
+it, on the hot path, for a read an operator makes during an incident. So no index, a documented cost, and a
+dashboard that polls every five seconds by default.

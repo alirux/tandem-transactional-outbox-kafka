@@ -51,11 +51,12 @@ func newMarksCmd() *cobra.Command {
 	marks := &cobra.Command{
 		Use:   "marks",
 		Short: "Read and act on the high-water marks of a consumer name",
-		Long: "Read the mark of an aggregate, skip a poison event, reset marks to reprocess events, " +
+		Long: "Read the mark of an aggregate or the state of a consumer name's marks, skip a poison " +
+			"event, reset marks to reprocess events, " +
 			"or delete every mark of a consumer name. Every write is recorded with its reason and " +
 			"the operator the Admin API authenticated.",
 	}
-	marks.AddCommand(newMarksGetCmd(), newMarksSkipCmd(), newMarksResetCmd(), newMarksDeleteCmd())
+	marks.AddCommand(newMarksGetCmd(), newMarksSummaryCmd(), newMarksSkipCmd(), newMarksResetCmd(), newMarksDeleteCmd())
 	return marks
 }
 

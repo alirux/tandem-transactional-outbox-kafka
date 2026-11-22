@@ -85,6 +85,32 @@ type MarksResult struct {
 	Marks int64 `json:"marks"`
 }
 
+// MarksSummary The state of the marks of one consumer name
+type MarksSummary struct {
+	Consumer string `json:"consumer"`
+
+	// LastWriteAt The latest write to a mark of the consumer name; absent when it has none
+	LastWriteAt *time.Time `json:"lastWriteAt,omitempty"`
+
+	// LatestOperation One operation on the marks, as recorded in the audit trail
+	LatestOperation *Operation `json:"latestOperation,omitempty"`
+
+	// Marks How many marks the consumer name has, one per aggregate it applied an event of
+	Marks int64 `json:"marks"`
+
+	// ReadAt When the summary was read, by the store's clock; the last minute ends here
+	ReadAt time.Time `json:"readAt"`
+
+	// Streams The marks per source and stream, ordered by source then stream, at most 100; streamsTruncated tells when there are more
+	Streams []StreamMarks `json:"streams"`
+
+	// StreamsTruncated Whether the consumer name has more sources and streams than streams lists
+	StreamsTruncated bool `json:"streamsTruncated"`
+
+	// WrittenLastMinute How many marks were written in the minute before readAt, by the consumer or by an operation: the aggregates the consumer is working on. Zero on a consumer that applies nothing.
+	WrittenLastMinute int64 `json:"writtenLastMinute"`
+}
+
 // Name A non blank name of at most 255 characters
 type Name = string
 
@@ -129,6 +155,12 @@ type OperationPage struct {
 
 	// NextCursor The cursor of the next page; absent on the last page
 	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// PartitionOffset The highest offset among the positions the marks keep on a partition: while the consumer runs, about the offset of the latest record it applied there. A mark keeps the position of its aggregate's last applied record only, and a reset clears the positions of the marks it lowers.
+type PartitionOffset struct {
+	HighestOffset int64 `json:"highestOffset"`
+	Partition     int32 `json:"partition"`
 }
 
 // Position The broker position of the last record applied to the mark
@@ -207,6 +239,18 @@ type SkipRequest struct {
 	Stream Name `json:"stream"`
 }
 
+// StreamMarks The marks of one source and stream of a consumer name
+type StreamMarks struct {
+	LastWriteAt time.Time `json:"lastWriteAt"`
+	Marks       int64     `json:"marks"`
+
+	// Partitions The highest offset applied on each partition, ordered by partition. Only the marks that keep a position count: none on RabbitMQ, after a reset, or for a retry or dead letter record.
+	Partitions        []PartitionOffset `json:"partitions"`
+	Source            string            `json:"source"`
+	Stream            string            `json:"stream"`
+	WrittenLastMinute int64             `json:"writtenLastMinute"`
+}
+
 // Consumer A non blank name of at most 255 characters
 type Consumer = Name
 
@@ -241,6 +285,12 @@ type GetMarkParams struct {
 
 	// AggregateId The aggregate's id, as the consumer read it (the record key by default)
 	AggregateId Name `form:"aggregateId" json:"aggregateId"`
+}
+
+// GetMarksSummaryParams defines parameters for GetMarksSummary.
+type GetMarksSummaryParams struct {
+	// Consumer The consumer name (by default the Kafka consumer group)
+	Consumer Consumer `form:"consumer" json:"consumer"`
 }
 
 // ListOperationsParams defines parameters for ListOperations.
@@ -527,6 +577,13 @@ type ClientInterface interface {
 	// Corresponds with POST /marks/skip (the `SkipEvent` operationId).
 	SkipEvent(ctx context.Context, body SkipEventJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetMarksSummary Summarise the marks of a consumer name
+	//
+	// The state of a consumer name's inbox at a glance: how many marks it has, when they were last written, how many were written in the last minute, the same per source and stream, the highest offset applied on each partition, and the latest operation. Read in one pass over the consumer name's marks, so its cost grows with them: poll it every few seconds, not in a tight loop. Times are the store's clock, as readAt.
+	//
+	// Corresponds with GET /marks/summary (the `GetMarksSummary` operationId).
+	GetMarksSummary(ctx context.Context, params *GetMarksSummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListOperations List the operations made on the marks of a consumer name
 	//
 	// The audit trail: every skip, reset and delete made on the marks of a consumer name, through this API, the Java API or the Spring recoverer, newest first. Paginated by cursor.
@@ -656,6 +713,23 @@ func (c *Client) SkipEventWithBody(ctx context.Context, contentType string, body
 // Corresponds with POST /marks/skip (the `SkipEvent` operationId).
 func (c *Client) SkipEvent(ctx context.Context, body SkipEventJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSkipEventRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMarksSummary Summarise the marks of a consumer name
+//
+// The state of a consumer name's inbox at a glance: how many marks it has, when they were last written, how many were written in the last minute, the same per source and stream, the highest offset applied on each partition, and the latest operation. Read in one pass over the consumer name's marks, so its cost grows with them: poll it every few seconds, not in a tight loop. Times are the store's clock, as readAt.
+//
+// Corresponds with GET /marks/summary (the `GetMarksSummary` operationId).
+func (c *Client) GetMarksSummary(ctx context.Context, params *GetMarksSummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMarksSummaryRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -877,6 +951,56 @@ func NewSkipEventRequestWithBody(server string, contentType string, body io.Read
 	return req, nil
 }
 
+// NewGetMarksSummaryRequest constructs an http.Request for the GetMarksSummary method
+func NewGetMarksSummaryRequest(server string, params *GetMarksSummaryParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/marks/summary")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "consumer", params.Consumer, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListOperationsRequest constructs an http.Request for the ListOperations method
 func NewListOperationsRequest(server string, params *ListOperationsParams) (*http.Request, error) {
 	var err error
@@ -1057,6 +1181,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /marks/skip (the `SkipEvent` operationId).
 	SkipEventWithResponse(ctx context.Context, body SkipEventJSONRequestBody, reqEditors ...RequestEditorFn) (*SkipEventResponse, error)
+
+	// GetMarksSummaryWithResponse Summarise the marks of a consumer name
+	//
+	// The state of a consumer name's inbox at a glance: how many marks it has, when they were last written, how many were written in the last minute, the same per source and stream, the highest offset applied on each partition, and the latest operation. Read in one pass over the consumer name's marks, so its cost grows with them: poll it every few seconds, not in a tight loop. Times are the store's clock, as readAt.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /marks/summary (the `GetMarksSummary` operationId).
+	GetMarksSummaryWithResponse(ctx context.Context, params *GetMarksSummaryParams, reqEditors ...RequestEditorFn) (*GetMarksSummaryResponse, error)
 
 	// ListOperationsWithResponse List the operations made on the marks of a consumer name
 	//
@@ -1372,6 +1505,75 @@ func (r SkipEventResponse) ContentType() string {
 	return ""
 }
 
+type GetMarksSummaryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MarksSummary
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *InvalidParameter
+	// ApplicationproblemJSON406 the response for an HTTP 406 `application/problem+json` response
+	ApplicationproblemJSON406 *NotAcceptable
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *InternalServerError
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *StoreUnavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMarksSummaryResponse) GetJSON200() *MarksSummary {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetMarksSummaryResponse) GetApplicationproblemJSON400() *InvalidParameter {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON406 returns the response for an HTTP 406 `application/problem+json` response
+func (r GetMarksSummaryResponse) GetApplicationproblemJSON406() *NotAcceptable {
+	return r.ApplicationproblemJSON406
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetMarksSummaryResponse) GetApplicationproblemJSON500() *InternalServerError {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetMarksSummaryResponse) GetApplicationproblemJSON503() *StoreUnavailable {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMarksSummaryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMarksSummaryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMarksSummaryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMarksSummaryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListOperationsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -1544,6 +1746,21 @@ func (c *ClientWithResponses) SkipEventWithResponse(ctx context.Context, body Sk
 		return nil, err
 	}
 	return ParseSkipEventResponse(rsp)
+}
+
+// GetMarksSummaryWithResponse Summarise the marks of a consumer name
+//
+// The state of a consumer name's inbox at a glance: how many marks it has, when they were last written, how many were written in the last minute, the same per source and stream, the highest offset applied on each partition, and the latest operation. Read in one pass over the consumer name's marks, so its cost grows with them: poll it every few seconds, not in a tight loop. Times are the store's clock, as readAt.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /marks/summary (the `GetMarksSummary` operationId).
+func (c *ClientWithResponses) GetMarksSummaryWithResponse(ctx context.Context, params *GetMarksSummaryParams, reqEditors ...RequestEditorFn) (*GetMarksSummaryResponse, error) {
+	rsp, err := c.GetMarksSummary(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMarksSummaryResponse(rsp)
 }
 
 // ListOperationsWithResponse List the operations made on the marks of a consumer name
@@ -1809,6 +2026,66 @@ func ParseSkipEventResponse(rsp *http.Response) (*SkipEventResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON415 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest StoreUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMarksSummaryResponse parses an HTTP response from a GetMarksSummaryWithResponse call
+func ParseGetMarksSummaryResponse(rsp *http.Response) (*GetMarksSummaryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMarksSummaryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MarksSummary
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidParameter
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 406:
+		var dest NotAcceptable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON406 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerError

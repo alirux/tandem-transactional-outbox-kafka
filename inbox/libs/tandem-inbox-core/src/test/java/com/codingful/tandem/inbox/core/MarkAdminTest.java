@@ -37,6 +37,7 @@ class MarkAdminTest {
         assertThatThrownBy(() -> admin.deleteMarksDryRun(CONSUMER)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> admin.operations(CONSUMER, Long.MAX_VALUE, 10)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> admin.lastWrite(CONSUMER)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> admin.summary(CONSUMER)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> admin.lastWrite(MarkSelector.source(CONSUMER, SOURCE)))
                 .isInstanceOf(IllegalStateException.class);
         // the injected failure is still pending: no operation reached the store
@@ -91,6 +92,24 @@ class MarkAdminTest {
         assertThat(rig.transactions.call(() -> admin.lastWrite(MarkSelector.aggregate(CONSUMER, key("A")))))
                 .contains(written);
         assertThat(rig.transactions.call(() -> admin.lastWrite(MarkSelector.aggregate(CONSUMER, key("B"))))).isEmpty();
+    }
+
+    @Test
+    void summarisesTheMarksOfAConsumerName() {
+        assertThat(rig.transactions.call(() -> admin.summary(CONSUMER)).marks()).isZero();
+        applyAll("A", 1, 2);
+        applyAll("B", 1);
+        MarkSummary summary = rig.transactions.call(() -> admin.summary(CONSUMER));
+        assertThat(summary.consumer()).isEqualTo(CONSUMER);
+        assertThat(summary.marks()).isEqualTo(2);
+        assertThat(summary.writtenRecently()).isEqualTo(2);
+        assertThat(summary.streams()).singleElement().satisfies(s -> {
+            assertThat(s.source()).isEqualTo(SOURCE);
+            assertThat(s.marks()).isEqualTo(2);
+            assertThat(s.partitions()).isNotEmpty();
+        });
+        assertThatThrownBy(() -> rig.transactions.call(() -> admin.summary(" ")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

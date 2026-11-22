@@ -4,8 +4,8 @@ info:
   version: 1.0.0
   description: >
     Operational REST API for Tandem Inbox, the consumer side of Tandem: read the high-water mark of an
-    aggregate, skip a poison event, reset marks to reprocess events, delete the marks of a consumer name,
-    and read the audit trail of these operations. Every operation acts on the marks of a consumer name,
+    aggregate, summarise the marks of a consumer name, skip a poison event, reset marks to reprocess
+    events, delete the marks of a consumer name, and read the audit trail of these operations. Every operation acts on the marks of a consumer name,
     never on the business state (docs/HLD-recovery.md section 2).
 
 
@@ -101,6 +101,40 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/StoreUnavailable'
+
+  /marks/summary:
+    get:
+      tags:
+        - Marks
+      summary: Summarise the marks of a consumer name
+      description: >
+        The state of a consumer name's inbox at a glance: how many marks it has, when they were last written,
+        how many were written in the last minute, the same per source and stream, the highest offset applied
+        on each partition, and the latest operation. Read in one pass over the consumer name's marks, so its
+        cost grows with them: poll it every few seconds, not in a tight loop. Times are the store's clock, as
+        readAt.
+      operationId: getMarksSummary
+      parameters:
+        - $ref: '#/components/parameters/Consumer'
+      responses:
+        '200':
+          description: The summary; zero counts and no streams when the consumer name has no mark
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarksSummary'
+        '400':
+          $ref: '#/components/responses/InvalidParameter'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '406':
           $ref: '#/components/responses/NotAcceptable'
         '500':
@@ -482,6 +516,105 @@ components:
         - mark
         - recentIds
         - updatedAt
+
+    MarksSummary:
+      type: object
+      description: The state of the marks of one consumer name
+      properties:
+        consumer:
+          type: string
+        readAt:
+          type: string
+          format: date-time
+          description: When the summary was read, by the store's clock; the last minute ends here
+        marks:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How many marks the consumer name has, one per aggregate it applied an event of
+        writtenLastMinute:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            How many marks were written in the minute before readAt, by the consumer or by an operation: the
+            aggregates the consumer is working on. Zero on a consumer that applies nothing.
+        lastWriteAt:
+          type: string
+          format: date-time
+          description: The latest write to a mark of the consumer name; absent when it has none
+        streams:
+          type: array
+          description: >
+            The marks per source and stream, ordered by source then stream, at most 100; streamsTruncated
+            tells when there are more
+          items:
+            $ref: '#/components/schemas/StreamMarks'
+        streamsTruncated:
+          type: boolean
+          description: Whether the consumer name has more sources and streams than streams lists
+        latestOperation:
+          $ref: '#/components/schemas/Operation'
+      required:
+        - consumer
+        - readAt
+        - marks
+        - writtenLastMinute
+        - streams
+        - streamsTruncated
+
+    StreamMarks:
+      type: object
+      description: The marks of one source and stream of a consumer name
+      properties:
+        source:
+          type: string
+        stream:
+          type: string
+        marks:
+          type: integer
+          format: int64
+          minimum: 0
+        writtenLastMinute:
+          type: integer
+          format: int64
+          minimum: 0
+        lastWriteAt:
+          type: string
+          format: date-time
+        partitions:
+          type: array
+          description: >
+            The highest offset applied on each partition, ordered by partition. Only the marks that keep a
+            position count: none on RabbitMQ, after a reset, or for a retry or dead letter record.
+          items:
+            $ref: '#/components/schemas/PartitionOffset'
+      required:
+        - source
+        - stream
+        - marks
+        - writtenLastMinute
+        - lastWriteAt
+        - partitions
+
+    PartitionOffset:
+      type: object
+      description: >
+        The highest offset among the positions the marks keep on a partition: while the consumer runs, about
+        the offset of the latest record it applied there. A mark keeps the position of its aggregate's last
+        applied record only, and a reset clears the positions of the marks it lowers.
+      properties:
+        partition:
+          type: integer
+          format: int32
+          minimum: 0
+        highestOffset:
+          type: integer
+          format: int64
+          minimum: 0
+      required:
+        - partition
+        - highestOffset
 
     SkipRequest:
       type: object

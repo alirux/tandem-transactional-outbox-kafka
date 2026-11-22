@@ -4,9 +4,12 @@ import com.codingful.tandem.inbox.core.Audit;
 import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.MarkSelector;
+import com.codingful.tandem.inbox.core.MarkSummary;
+import com.codingful.tandem.inbox.core.Operation;
 import com.codingful.tandem.inbox.core.port.InboxAdmin;
 import java.security.Principal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * The operations on the marks (the {@code Marks} tag of the contract, LLD-admin §2.4): {@code getMark},
- * {@code skipEvent}, {@code resetMarks}, {@code deleteMarks}, each over {@link InboxAdmin} in a transaction of its
+ * {@code getMarksSummary}, {@code skipEvent}, {@code resetMarks}, {@code deleteMarks}, each over {@link InboxAdmin} in a transaction of its
  * own. The values are checked before any transaction; the operator is the authenticated principal.
  */
 @RestController
@@ -48,6 +51,16 @@ public class MarksController {
         Optional<Mark> mark = transactions.read(() -> admin.mark(c, key));
         return mark.map(m -> Wire.MarkView.of(c, key, m)).orElseThrow(() -> new AdminException(Problems.NOT_FOUND,
                 "No mark for this aggregate and consumer name"));
+    }
+
+    @GetMapping("/summary")
+    Wire.MarksSummary getMarksSummary(@RequestParam(name = "consumer", required = false) String consumer) {
+        String c = Requests.name("consumer", consumer);
+        return transactions.read(() -> {
+            MarkSummary summary = admin.summary(c);
+            List<Operation> latest = admin.operations(c, Long.MAX_VALUE, 1);
+            return Wire.MarksSummary.of(summary, latest.isEmpty() ? null : latest.get(0));
+        });
     }
 
     @PostMapping("/skip")

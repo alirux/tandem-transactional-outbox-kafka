@@ -5,6 +5,7 @@ import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.MarkSelector;
 import com.codingful.tandem.inbox.core.MarkStoreException;
+import com.codingful.tandem.inbox.core.MarkSummary;
 import com.codingful.tandem.inbox.core.Operation;
 import com.codingful.tandem.inbox.core.OperationKind;
 import com.codingful.tandem.inbox.core.port.MarkAdminStore;
@@ -189,6 +190,31 @@ public final class JdbcMarkAdminStore implements MarkAdminStore {
             try (PreparedStatement statement = connection.prepareStatement(PostgresStatements.LAST_WRITE_CONSUMER)) {
                 statement.setString(1, consumer);
                 return instant(statement);
+            }
+        });
+    }
+
+    @Override
+    public MarkSummary summary(String consumer) {
+        Objects.requireNonNull(consumer, "consumer");
+        return work("summary read failed: consumer=" + consumer, connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(PostgresStatements.SUMMARY)) {
+                statement.setLong(1, MarkSummary.RECENT.toSeconds());
+                statement.setString(2, consumer);
+                try (ResultSet rs = statement.executeQuery()) {
+                    Instant readAt = null;
+                    List<MarkSummary.Group> groups = new ArrayList<>();
+                    while (rs.next()) {
+                        readAt = rs.getObject(1, OffsetDateTime.class).toInstant();
+                        if (rs.getString(2) != null) {
+                            Long partition = nullableLong(rs, 4);
+                            groups.add(new MarkSummary.Group(rs.getString(2), rs.getString(3),
+                                    partition == null ? null : partition.intValue(), rs.getLong(5), rs.getLong(6),
+                                    rs.getObject(7, OffsetDateTime.class).toInstant(), nullableLong(rs, 8)));
+                        }
+                    }
+                    return MarkSummary.of(consumer, readAt, groups);
+                }
             }
         });
     }

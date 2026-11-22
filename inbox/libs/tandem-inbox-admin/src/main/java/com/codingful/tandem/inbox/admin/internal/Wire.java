@@ -2,6 +2,7 @@ package com.codingful.tandem.inbox.admin.internal;
 
 import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
+import com.codingful.tandem.inbox.core.MarkSummary;
 import com.codingful.tandem.inbox.core.Operation;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -110,6 +111,60 @@ public final class Wire {
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record MarksResult(boolean dryRun, long marks, String lastWriteAt) {
+    }
+
+    /**
+     * {@code MarksSummary}.
+     *
+     * @param consumer          the consumer name
+     * @param readAt            when it was read, by the store's clock
+     * @param marks             how many marks
+     * @param writtenLastMinute how many were written in the minute before {@code readAt}
+     * @param lastWriteAt       the latest write, absent when there is no mark
+     * @param streams           per source and stream, at most {@link #MAX_STREAMS}
+     * @param streamsTruncated  whether there are more sources and streams
+     * @param latestOperation   the latest operation, absent when there is none
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record MarksSummary(String consumer, String readAt, long marks, long writtenLastMinute, String lastWriteAt,
+            List<StreamMarks> streams, boolean streamsTruncated, OperationView latestOperation) {
+
+        /** The most sources and streams a summary lists. */
+        static final int MAX_STREAMS = 100;
+
+        static MarksSummary of(MarkSummary s, Operation latest) {
+            List<StreamMarks> streams = s.streams().stream().limit(MAX_STREAMS)
+                    .map(m -> new StreamMarks(m.source(), m.stream(), m.marks(), m.writtenRecently(),
+                            time(m.lastWrite()), m.partitions().stream()
+                                    .map(p -> new PartitionOffset(p.partition(), p.highestOffset())).toList()))
+                    .toList();
+            return new MarksSummary(s.consumer(), time(s.readAt()), s.marks(), s.writtenRecently(),
+                    time(s.lastWrite()), streams, s.streams().size() > MAX_STREAMS,
+                    latest == null ? null : OperationView.of(latest));
+        }
+    }
+
+    /**
+     * {@code StreamMarks}.
+     *
+     * @param source            the source
+     * @param stream            the stream
+     * @param marks             how many marks
+     * @param writtenLastMinute how many were written in the last minute
+     * @param lastWriteAt       the latest write
+     * @param partitions        the highest offset kept on each partition
+     */
+    public record StreamMarks(String source, String stream, long marks, long writtenLastMinute, String lastWriteAt,
+            List<PartitionOffset> partitions) {
+    }
+
+    /**
+     * {@code PartitionOffset}.
+     *
+     * @param partition     the partition
+     * @param highestOffset the highest offset kept on it
+     */
+    public record PartitionOffset(int partition, long highestOffset) {
     }
 
     /**

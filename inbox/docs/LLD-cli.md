@@ -39,6 +39,7 @@ One subcommand per `operationId`, flags named after the contract's fields in keb
 | `operationId` | Command |
 |---|---|
 | `getMark` | `tandem-inbox-cli marks get --consumer --source --stream --aggregate-id [--watch] [--interval <dur>]` |
+| `getMarksSummary` | `tandem-inbox-cli marks summary --consumer [--watch] [--interval <dur>]` |
 | `skipEvent` | `tandem-inbox-cli marks skip --consumer --source --stream --aggregate-id --event-id --reason [--yes]` |
 | `resetMarks` | `tandem-inbox-cli marks reset --consumer --source [--stream] [--aggregate-id] --from-id --reason [--dry-run] [--yes]` |
 | `deleteMarks` | `tandem-inbox-cli marks delete --consumer --reason [--dry-run] [--yes]` |
@@ -59,6 +60,38 @@ mode) and the loop goes on.
 The human frame: the mark, the number of ids applied since the watch started (the difference of marks, not a
 count of events), the last ids, the position and the age of the last write. How a reprocessing is followed:
 the mark climbs from the reset point back to the head.
+
+### 2.2 `marks summary` and its dashboard
+
+The counterpart of `outbox summary`: the state of a consumer name. Read once, it prints the totals as
+`key: value` lines (the latest operation on one line), then a table of the sources and streams and a table of
+the partitions. Ages are measured from the answer's `readAt`, the store's clock.
+
+`--watch` runs the loop of §2.1, with `5s` as the default interval: the server reads every mark of the
+consumer name for each summary ([LLD-admin §1.5](LLD-admin.md#15-the-summary-of-a-consumer-name)). Its frame:
+
+```text
+Tandem Inbox summary: 2026-11-22 10:20:20 (every 5s, Ctrl+C to stop)
+
+consumer billing: 1251 marks, 40 written in the last minute, last write 2026-11-22T10:20:19Z (1s ago)
+
+WRITTEN IN THE LAST MINUTE
+/orders orders  ██████████████████████████████  33
+/pay payments   ██████░░░░░░░░░░░░░░░░░░░░░░░░   7
+
+STREAM  PARTITION  HIGHEST_OFFSET  OFFSETS/S
+orders  0          5250            25.0
+orders  1          4200            0.0
+```
+
+- **Bars for the writes of the last minute** per source and stream, on the scale of the busiest: the
+  consumer's activity, which a `marks` count (it only grows) cannot show. As tandem-cli bars the live states
+  only, never the totals.
+- **Offsets per second** per partition: the difference of the highest offsets between two frames over the
+  difference of their `readAt`, blank on the first frame. A rate that stays at zero while the topic receives
+  records is a stopped or stuck consumer; a negative one follows a reset.
+- **At most 20 streams and 20 partitions** in a frame, then `and N more`: a frame taller than the terminal
+  cannot be redrawn in place. `--output json` has every one.
 
 ## 3. Connection and authentication
 
@@ -166,7 +199,9 @@ Taken during the LLD of increment 12 without the user's confirmation:
 
 1. A binary of its own, `tandem-inbox-cli`, in this repository; commands of `tandem-cli` stay a proposal.
 2. Flags for every selector, no positional arguments.
-3. `marks get --watch` as this CLI's live view, in place of tandem-cli's outbox dashboard.
+3. Two live views: `marks summary --watch`, the dashboard of a consumer name as tandem-cli's
+   `outbox summary --watch`, added after the first cut, and `marks get --watch` for
+   one aggregate.
 4. Skip confirmed as well as reset and delete; for reset and delete the confirmation is the acknowledgement
    of the stopped consumer, preceded by the dry run.
 5. Exit code 9 for `store-unavailable`; 401 and 403 both exit 3, read from the status since their body is
@@ -174,3 +209,5 @@ Taken during the LLD of increment 12 without the user's confirmation:
 6. The logo with the name on two rows, to stay within 80 columns.
 7. The manual generated into the user guide (`guide/cli-reference/`), not kept beside the code.
 8. The end to end test against the standalone server's image, in CI.
+9. The summary's dashboard: `5s` by default rather than tandem-cli's `2s`, bars for the writes of the last
+   minute, offsets per second from the store's clock, at most 20 rows of each kind in a frame.

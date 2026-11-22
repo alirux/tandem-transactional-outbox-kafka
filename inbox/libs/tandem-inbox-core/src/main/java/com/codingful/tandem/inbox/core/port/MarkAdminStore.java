@@ -4,6 +4,7 @@ import com.codingful.tandem.inbox.core.Audit;
 import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.MarkSelector;
+import com.codingful.tandem.inbox.core.MarkSummary;
 import com.codingful.tandem.inbox.core.Operation;
 import java.time.Instant;
 import java.util.List;
@@ -126,4 +127,15 @@ public interface MarkAdminStore {
      * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails
      */
     Optional<Instant> lastWrite(String consumer);
+
+    /**
+     * Summarises the marks of a consumer name, reading them once, with {@link MarkSummary#of}: one group per
+     * source, stream and partition of the kept positions, the recent window ending at the store's clock.
+     *
+     * @param consumer the consumer name
+     * @return the summary
+     * @throws IllegalStateException when no transaction is active
+     * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails
+     */
+    MarkSummary summary(String consumer);
 }

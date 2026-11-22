@@ -1,7 +1,7 @@
 # tandem-inbox-admin
 
-The REST Admin API of Tandem Inbox: the operations on the marks (read a mark, skip an event, reset marks,
-delete the marks of a consumer name) and their audit trail over HTTP, on Spring MVC, embedded in a consumer's
+The REST Admin API of Tandem Inbox: the operations on the marks (read a mark, summarise the marks of a consumer name,
+skip an event, reset marks, delete the marks of a consumer name) and their audit trail over HTTP, on Spring MVC, embedded in a consumer's
 Spring Boot application. Off by default; the application secures it.
 
 - **Artifact**: `com.codingful:tandem-inbox-admin`.

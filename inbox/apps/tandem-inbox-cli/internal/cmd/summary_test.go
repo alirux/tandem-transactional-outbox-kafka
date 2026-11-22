@@ -1,0 +1,110 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/client"
+	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/exitcode"
+)
+
+func TestMarksSummary_humanShowsTotalsStreamsPartitionsAndTheLatestOperation(t *testing.T) {
+	server := newRecordingServer(t, map[string][]route{"GET /marks/summary": {{200, "summary.json"}}})
+	stdout, _, code := execute(t, server.URL, args("marks summary --consumer=billing")...)
+	if code != exitcode.Success {
+		t.Fatalf("exit code = %d", code)
+	}
+	for _, want := range []string{"marks:", "1250", "writtenLastMinute:", "37",
+		"2026-11-22T10:20:08Z (2s ago)", "#12 RESET by bob, 2026-11-22T09:20:10Z (1h0m0s ago): bug 42 fixed",
+		"SOURCE", "LAST_MINUTE", "/pay", "payments", "(30s ago)", "HIGHEST_OFFSET", "5000", "4200"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout misses %q:\n%s", want, stdout)
+		}
+	}
+	if got := server.sent()[0].query; got != "consumer=billing" {
+		t.Errorf("query = %q", got)
+	}
+}
+
+func TestMarksSummary_jsonIsTheBodyUnchanged(t *testing.T) {
+	server := newRecordingServer(t, map[string][]route{"GET /marks/summary": {{200, "summary.json"}}})
+	stdout, _, _ := execute(t, server.URL, args("marks summary --consumer=billing --output json")...)
+	if !strings.Contains(stdout, `"futureField":true`) {
+		t.Errorf("json output must be the body unchanged, got %q", stdout)
+	}
+}
+
+func TestMarksSummary_aConsumerNameWithNoMarkShowsZeros(t *testing.T) {
+	server := newRecordingServer(t, map[string][]route{"GET /marks/summary": {{200, "summary_empty.json"}}})
+	stdout, _, code := execute(t, server.URL, args("marks summary --consumer=billing")...)
+	if code != exitcode.Success || !strings.Contains(stdout, "marks:") || strings.Contains(stdout, "SOURCE") {
+		t.Errorf("exit code = %d, stdout:\n%s", code, stdout)
+	}
+}
+
+func TestMarksSummary_needsAConsumer(t *testing.T) {
+	_, _, code := executeNoServer(t, "--base-url", "http://unused.invalid", "marks", "summary")
+	if code != exitcode.UsageError {
+		t.Errorf("exit code = %d, want %d", code, exitcode.UsageError)
+	}
+}
+
+func TestMarksSummaryWatch_drawsBarsAndTheOffsetRateFromTheSecondFrame(t *testing.T) {
+	server := newRecordingServer(t, map[string][]route{"GET /marks/summary": {
+		{200, "summary.json"}, {200, "summary_later.json"}}})
+	stdout, _, err := watchSummaryUntilCancelled(t, server.URL, 130*time.Millisecond, "--interval", "20ms")
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if n := strings.Count(stdout, "Tandem Inbox summary:"); n < 2 {
+		t.Fatalf("want several frames, got %d:\n%s", n, stdout)
+	}
+	for _, want := range []string{"consumer billing: 1250 marks, 37 written in the last minute",
+		"WRITTEN IN THE LAST MINUTE", "/orders orders", "█", "OFFSETS/S",
+		"25.0", // partition 0 moved 250 offsets in 10 s of the store's clock
+		"0.0"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout misses %q:\n%s", want, stdout)
+		}
+	}
+}
+
+func TestMarksSummaryWatch_aNonPositiveIntervalIsAUsageError(t *testing.T) {
+	_, _, code := executeNoServer(t, "--base-url", "http://unused.invalid", "marks", "summary",
+		"--consumer=billing", "--watch", "--interval", "0s")
+	if code != exitcode.UsageError {
+		t.Errorf("exit code = %d, want %d", code, exitcode.UsageError)
+	}
+}
+
+func TestSummaryDashboard_capsTheRowsAFrameShows(t *testing.T) {
+	s := client.MarksSummary{Consumer: "billing", ReadAt: time.Now()}
+	for i := 0; i < dashboardRows+5; i++ {
+		s.Streams = append(s.Streams, client.StreamMarks{Source: "/s", Stream: "t" + string(rune('a'+i)),
+			LastWriteAt: s.ReadAt, Partitions: []client.PartitionOffset{{Partition: 0, HighestOffset: 1}}})
+	}
+	var b strings.Builder
+	writeSummaryDashboard(&b, appWithColor(false), s, nil)
+	for _, want := range []string{"and 5 more streams", "and 5 more partitions"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("frame misses %q:\n%s", want, b.String())
+		}
+	}
+}
+
+func watchSummaryUntilCancelled(t *testing.T, baseURL string, after time.Duration, extra ...string) (string, string, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), after)
+	defer cancel()
+	root := NewRootCmd()
+	root.SetContext(ctx)
+	var out, errOut bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.SetArgs(append([]string{"--base-url", baseURL, "marks", "summary", "--consumer=billing", "--watch"}, extra...))
+	err := root.Execute()
+	return out.String(), errOut.String(), err
+}

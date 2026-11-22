@@ -15,7 +15,7 @@ is in [LLD-cli](LLD-cli.md).
 
 ## 1. The Java API grows by the reads the contract needs
 
-The contract reads two things the Java API of increment 3 does not: the audit trail and the time of the
+The contract reads three things the Java API of increment 3 does not: the audit trail, the summary of a consumer name (§1.5) and the time of the
 latest write to a selection of marks.
 
 ### 1.1 Values, in `core`
@@ -75,6 +75,35 @@ SELECT max(updated_at) FROM tandem_inbox_mark WHERE consumer = ? [AND source = ?
 `InMemoryMarkStore` keeps its operations in a list and implements the three methods;
 `MarkAdminStoreContract` gains their cases (§6).
 
+### 1.5 The summary of a consumer name
+
+`InboxAdmin.summary(consumer)` and `MarkAdminStore.summary(consumer)` return a `MarkSummary` (core): the
+count of the marks, how many were written in the minute before the read (`MarkSummary.RECENT`), the latest
+write, per source and stream the same with the highest offset kept on each partition, and `readAt`, the
+store's clock. A store reads one group per source, stream and partition and builds the value with
+`MarkSummary.of`, so the arithmetic is the same on every store.
+
+```sql
+SELECT c.at, g.source, g.stream, g.last_partition, g.marks, g.recent, g.last_write, g.highest_offset
+  FROM (SELECT now() AS at) c
+  LEFT JOIN (SELECT source, stream, last_partition, count(*) AS marks,
+                    count(*) FILTER (WHERE updated_at > now() - make_interval(secs => ?)) AS recent,
+                    max(updated_at) AS last_write, max(last_offset) AS highest_offset
+               FROM tandem_inbox_mark WHERE consumer = ?
+              GROUP BY source, stream, last_partition) g ON true
+```
+
+- **One pass over the consumer name's marks, no new index**: about 0.26 s per million marks of the consumer
+  name on PostgreSQL 16 (a parallel scan of three workers, measured on a laptop with a table of two million).
+  An index on `updated_at` would make every write of the consumer pay for a read an operator makes; a
+  dashboard polls every few seconds, so the CLI's default interval for it is `5s` ([LLD-cli §2.2](LLD-cli.md#22-marks-summary-and-its-dashboard)).
+- **The store's clock** for the window and for `readAt`: ages and rates computed by a client never depend on
+  its own clock.
+- **The highest offset** is the highest `last_offset` among the marks of a partition: while the consumer runs,
+  about the offset of the latest record it applied there. A reset clears the positions it lowers, and a
+  duplicate does not move a position, so it is a gauge of progress, not a committed offset. Kafka's lag needs
+  the broker, which the API never reads.
+
 ## 2. `tandem-inbox-admin`
 
 ### 2.1 Build
@@ -126,12 +155,13 @@ their own in `guide/configuration.md`.
 | Operation | Calls |
 |---|---|
 | `getMark` | `admin.mark(consumer, key)` in a read only transaction; empty is `404 not-found`. |
+| `getMarksSummary` | `admin.summary(consumer)` and `admin.operations(consumer, MAX_VALUE, 1)` in one read only transaction; at most 100 sources and streams, `streamsTruncated` when there are more. |
 | `skipEvent` | `admin.skip(...)` in a write transaction. |
 | `resetMarks` | `admin.lastWrite(selector)`, then `resetDryRun` or `reset`, in one transaction. |
 | `deleteMarks` | `admin.lastWrite(consumer)`, then `deleteMarksDryRun` or `deleteMarks`, in one transaction. |
 | `listOperations` | `admin.operations(consumer, beforeId, limit + 1)`; the extra row says whether a next page exists. |
 
-- The wire records (`MarkView`, `SkipRequest`, `ResetRequest`, `DeleteRequest`, `MarksResult`,
+- The wire records (`MarkView`, `MarksSummary`, `StreamMarks`, `PartitionOffset`, `SkipRequest`, `ResetRequest`, `DeleteRequest`, `MarksResult`,
   `OperationView`, `OperationPage`) are Java records with `@JsonInclude(NON_NULL)` and `@JsonFormat` on the
   instants (ISO 8601, UTC). No databind type anywhere in the module.
 - Validation in the controller, before any transaction, into `InvalidParameterException` with a `detail`
@@ -232,8 +262,9 @@ Tandem's OpenAPI gate, ported into `buildSrc` (`../tandem/docs/LLD-api-stability
 
 | Class | Covers |
 |---|---|
-| `MarkAdminTest` (core) | The three reads: no transaction refused; the bounds of `limit`; delegation to the store. |
-| `MarkAdminStoreContract` (test) | `operations`: newest first, below `beforeId`, at most `limit`, one consumer only; `lastWrite` over each selector shape, empty with no mark. |
+| `MarkAdminTest` (core) | The reads: no transaction refused; the bounds of `limit`; delegation to the store. |
+| `MarkSummaryTest` (core) | The groups summed per source and stream and in total, ordered, partitions without a position left out. |
+| `MarkAdminStoreContract` (test) | `operations`: newest first, below `beforeId`, at most `limit`, one consumer only; `lastWrite` over each selector shape, empty with no mark; `summary` per source, stream and partition, a mark without a position counted but in no partition, another consumer name left out. |
 | `JdbcMarkAdminStoreContractIT` (jdbc) | The contract on PostgreSQL; a row of an unknown kind skipped. |
 | `MarksApiTest`, `OperationsApiTest` | Each operation on MockMvc over `MarkAdmin` and `InMemoryMarkStore`: success, every `400`, the acknowledgement, `404`, `503`, the operator from the principal or `unauthenticated`, paging; every response validated against the contract. |
 | `ErrorsTest` | `404` on an unknown path, `405` with `Allow`, `406`, `415`, an unreadable body, `500`, each a problem; a problem whatever the `Accept`; a host controller keeps its own errors. |
@@ -241,7 +272,7 @@ Tandem's OpenAPI gate, ported into `buildSrc` (`../tandem/docs/LLD-api-stability
 | `ConfigurationReferenceTest` | The two properties rendered in `guide/configuration.md`. |
 | `ProblemTypePagesTest` | Every slug in the contract has a page in `site-section/inbox/problems/`, and every page a slug. |
 | `JacksonFootprintTest` | No class of the module references a databind type. |
-| `AdminIT` | The five operations on PostgreSQL through MockMvc and the real `JdbcMarkAdminStore`, the audit rows written with the operator. |
+| `AdminIT` | The six operations on PostgreSQL through MockMvc and the real `JdbcMarkAdminStore`, the audit rows written with the operator. |
 | `StockBootFourTest` (`jacksonThreeTest` source set) | Jackson 2 databind absent, Jackson 3 present; one request of each operation. |
 | `TandemInboxAdminServerIT` (server) | The application starts on PostgreSQL with the schema, answers a `getMark` and a problem for an unknown path, exposes the probes on the management port only. |
 
@@ -277,3 +308,7 @@ Taken during the LLD of increment 12 without the user's confirmation:
     transactions, so the web tests run on the in memory store.
 13. `415` and `406` raised around the choice of a handler are rendered by the path resolver, as `404` and
     `405`; the problem's content type is set on the response, so an `Accept` without JSON still gets it.
+14. `GET /marks/summary`, the inbox's counterpart of Tandem's outbox summary, added after the
+    first cut ("as in the outbox"): totals, per source and stream, the highest offset per partition and the
+    latest operation; a window of one minute, fixed; at most 100 sources and streams; no new index, its
+    cost documented instead (§1.5).

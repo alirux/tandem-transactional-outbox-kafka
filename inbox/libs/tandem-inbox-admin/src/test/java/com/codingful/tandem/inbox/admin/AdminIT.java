@@ -72,6 +72,12 @@ class AdminIT {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.mark").value(3))
                     .andExpect(conformsToTheContract());
+            mvc.perform(get(API + "/marks/summary").param("consumer", consumer))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.marks").value(1))
+                    .andExpect(jsonPath("$.writtenLastMinute").value(1))
+                    .andExpect(jsonPath("$.streams[0].partitions[0].highestOffset").value(3))
+                    .andExpect(conformsToTheContract());
             mvc.perform(post(API + "/marks/skip").contentType(MediaType.APPLICATION_JSON).content(body("""
                             {"consumer":"$CONSUMER","source":"/orders","stream":"orders","aggregateId":"order-7",
                              "eventId":4,"reason":"INC-7 poison"}""")).principal(() -> "alice"))

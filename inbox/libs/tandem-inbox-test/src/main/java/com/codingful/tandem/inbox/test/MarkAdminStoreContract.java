@@ -5,6 +5,7 @@ import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.MarkSelector;
+import com.codingful.tandem.inbox.core.MarkSummary;
 import com.codingful.tandem.inbox.core.Operation;
 import com.codingful.tandem.inbox.core.OperationKind;
 import com.codingful.tandem.inbox.core.Position;
@@ -20,7 +21,7 @@ import java.util.UUID;
 /**
  * The contract every {@link MarkAdminStore} passes (HLD-testing §2, LLD-test §9): the skip, the reset,
  * the delete and their dry runs, no trace of a rolled back operation, the audit trail read back and the
- * latest write to a selection of marks (LLD-admin §1). The marks are seeded and read
+ * latest write to a selection of marks, the summary of a consumer name (LLD-admin §1). The marks are seeded and read
  * back through the {@link MarkStore} of the same database. Framework neutral: {@link #verify()} throws
  * one {@link AssertionError} listing every violation. How each operation is recorded is store specific and
  * left to the adapter's own tests; reading the records back is part of the contract.
@@ -70,6 +71,7 @@ public final class MarkAdminStoreContract {
         check("8 rolled back operation leaves no trace", this::rollbackLeavesNoTrace);
         check("9 operations read back newest first", this::operationsReadBack);
         check("10 last write over each selector", this::lastWrite);
+        check("11 summary per source, stream and partition", this::summary);
         if (!violations.isEmpty()) {
             throw new AssertionError("MarkAdminStore contract violated:\n  " + String.join("\n  ", violations));
         }
@@ -277,5 +279,33 @@ public final class MarkAdminStoreContract {
                 .equals(Optional.of(t2)), "lastWrite(aggregate)");
         expect(tx.commit(() -> admin.lastWrite(MarkSelector.source(c, "other"))).isEmpty(),
                 "lastWrite of another source");
+    }
+
+    private void summary() {
+        String c = consumer("summary");
+        MarkSummary empty = tx.commit(() -> admin.summary(c));
+        expect(empty.marks() == 0 && empty.streams().isEmpty() && empty.lastWrite() == null,
+                "a consumer with no mark summarised as " + empty);
+        expect(empty.readAt() != null, "no readAt");
+        seed(c, new MarkKey("s", "t1", "a"), 3);
+        seed(c, new MarkKey("s", "t1", "b"), 1);
+        seed(c, new MarkKey("s", "t2", "c"), 2);
+        MarkKey noPosition = new MarkKey("s", "t2", "d");
+        tx.commit(() -> admin.skip(c, noPosition, 5, WINDOW, AUDIT));
+        Instant latest = require(c, noPosition).updatedAt();
+        MarkSummary summary = tx.commit(() -> admin.summary(c));
+        expect(summary.consumer().equals(c), "consumer " + summary.consumer());
+        expect(summary.marks() == 4, "marks " + summary.marks());
+        expect(summary.writtenRecently() == 4, "writtenRecently " + summary.writtenRecently());
+        expect(latest.equals(summary.lastWrite()), "lastWrite " + summary.lastWrite() + ", expected " + latest);
+        expect(summary.streams().size() == 2, "streams " + summary.streams());
+        MarkSummary.StreamMarks t1 = summary.streams().get(0);
+        MarkSummary.StreamMarks t2 = summary.streams().get(1);
+        expect(t1.stream().equals("t1") && t1.marks() == 2
+                && t1.partitions().equals(List.of(new MarkSummary.PartitionOffset(0, 103))), "t1 " + t1);
+        expect(t2.stream().equals("t2") && t2.marks() == 2
+                && t2.partitions().equals(List.of(new MarkSummary.PartitionOffset(0, 102))), "t2 " + t2);
+        expect(tx.commit(() -> admin.summary(consumer("summary-other"))).marks() == 0,
+                "another consumer name's marks counted");
     }
 }
