@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="560" viewBox="0 0 1320 560" role="img"
+     aria-label="Three Kafka records moving through Tandem Inbox: the record arrives, the mark of its aggregate advances, the handler runs, the transaction commits and then the offset. Event 42 of order-7 is applied and its mark goes from 41 to 42; the redelivery of event 41 finds the mark at 42 and is discarded without running the handler; order-9 advances on its own mark.">
+  <style>
+    <![CDATA[
+    text{ font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; }
+    .mono{ font-family:Menlo,"DejaVu Sans Mono",monospace; }
+
+    .card{ animation-timing-function:ease-in-out; animation-iteration-count:infinite; }
+    .lbl{ opacity:0; animation-timing-function:linear; animation-iteration-count:infinite; }
+
+    /* Lane 1: order-7, event 42, applied. Its mark moves from 41 to 42 when the card reaches the
+       commit, never before: the mark is written in the transaction of the effect. */
+    .l1 .card{ animation-name:travel; animation-duration:8s; }
+    .l1 .lbl{ animation-duration:8s; }
+
+    /* Lane 2: order-7 again, the redelivery of event 41. Same duration as lane 1 and no delay,
+       so it reaches the comparison only after lane 1 has committed mark 42. */
+    .l2 .card{ animation-name:travel-dup; animation-duration:8s; }
+    .l2 .lbl{ animation-duration:8s; }
+
+    /* Lane 3: order-9, its own mark, at its own pace (negative delay). */
+    .l3 .card{ animation-name:travel; animation-duration:7s; animation-delay:-2.6s; }
+    .l3 .lbl{ animation-duration:7s; animation-delay:-2.6s; }
+
+    /* As in Tandem's message flow: stroke and transform change on the same stops, and stroke is
+       restated at the last keyframe, so no frame shows a color drifting ahead of its position. */
+    @keyframes travel{
+      0%   { transform:translateX(0);     opacity:0; stroke:#212B3B; }
+      3%   { opacity:1; }
+      14%  { transform:translateX(0);     stroke:#212B3B; }
+      16%  { transform:translateX(296px); stroke:#7E8CA8; }
+      32%  { transform:translateX(296px); stroke:#7E8CA8; }
+      34%  { transform:translateX(593px); stroke:#D8D000; }
+      52%  { transform:translateX(593px); stroke:#D8D000; }
+      56%  { transform:translateX(890px); stroke:#12B412; }
+      96%  { opacity:1; stroke:#12B412; }
+      100% { transform:translateX(890px); opacity:0; stroke:#12B412; }
+    }
+    /* The duplicate passes the handler by: from the comparison straight to the commit. */
+    @keyframes travel-dup{
+      0%   { transform:translateX(0);     opacity:0; stroke:#212B3B; }
+      40%  { transform:translateX(0);     opacity:0; stroke:#212B3B; }
+      43%  { opacity:1; }
+      58%  { transform:translateX(0);     stroke:#212B3B; }
+      60%  { transform:translateX(296px); stroke:#FF9F1A; }
+      76%  { transform:translateX(296px); stroke:#FF9F1A; }
+      80%  { transform:translateX(890px); stroke:#FF9F1A; }
+      96%  { opacity:1; stroke:#FF9F1A; }
+      100% { transform:translateX(890px); opacity:0; stroke:#FF9F1A; }
+    }
+
+    @keyframes lblRecord  { 0%,12%{opacity:1;} 16%,100%{opacity:0;} }
+    @keyframes lblAdvance { 0%,14%{opacity:0;} 18%,30%{opacity:1;} 34%,100%{opacity:0;} }
+    @keyframes lblHandler { 0%,32%{opacity:0;} 36%,50%{opacity:1;} 54%,100%{opacity:0;} }
+    @keyframes lblApplied { 0%,54%{opacity:0;} 58%,94%{opacity:1;} 100%{opacity:0;} }
+    @keyframes lblMarkOld { 0%{opacity:0;} 3%,53%{opacity:1;} 56%,100%{opacity:0;} }
+    @keyframes lblMarkNew { 0%,53%{opacity:0;} 56%,96%{opacity:1;} 100%{opacity:0;} }
+
+    @keyframes lblDupRecord { 0%,40%{opacity:0;} 43%,56%{opacity:1;} 60%,100%{opacity:0;} }
+    @keyframes lblDupCompare{ 0%,58%{opacity:0;} 62%,74%{opacity:1;} 78%,100%{opacity:0;} }
+    @keyframes lblDupDone   { 0%,78%{opacity:0;} 82%,94%{opacity:1;} 100%{opacity:0;} }
+
+    .lbl.record  { animation-name:lblRecord;  fill:#C6D0E0; }
+    .lbl.advance { animation-name:lblAdvance; fill:#7E8CA8; }
+    .lbl.handler { animation-name:lblHandler; fill:#D8D000; }
+    .lbl.applied { animation-name:lblApplied; fill:#12B412; }
+    .lbl.markold { animation-name:lblMarkOld; fill:#7E8CA8; }
+    .lbl.marknew { animation-name:lblMarkNew; fill:#12B412; }
+    .lbl.duprecord { animation-name:lblDupRecord;  fill:#C6D0E0; }
+    .lbl.dupcompare{ animation-name:lblDupCompare; fill:#FF9F1A; }
+    .lbl.dupdone   { animation-name:lblDupDone;    fill:#FF9F1A; }
+
+    @media (prefers-reduced-motion: reduce){
+      .card, .lbl{ animation-duration:32s !important; }
+    }
+    ]]>
+  </style>
+
+  <rect x="0" y="0" width="1320" height="560" rx="18" fill="#080A0F"/>
+
+  <!-- stage header -->
+  <g font-size="15" font-weight="700" fill="#7E8CA8" text-anchor="middle">
+    <circle cx="284" cy="42" r="13" fill="none" stroke="#212B3B" stroke-width="1.5"/>
+    <text x="284" y="47" class="mono">1</text>
+    <text x="284" y="72" fill="#C6D0E0" font-size="16" font-weight="600">Record arrives</text>
+
+    <circle cx="580" cy="42" r="13" fill="none" stroke="#212B3B" stroke-width="1.5"/>
+    <text x="580" y="47" class="mono">2</text>
+    <text x="580" y="72" fill="#C6D0E0" font-size="16" font-weight="600">ce_id &gt; mark?</text>
+
+    <circle cx="877" cy="42" r="13" fill="none" stroke="#212B3B" stroke-width="1.5"/>
+    <text x="877" y="47" class="mono">3</text>
+    <text x="877" y="72" fill="#C6D0E0" font-size="16" font-weight="600">Handler runs</text>
+
+    <circle cx="1174" cy="42" r="13" fill="none" stroke="#212B3B" stroke-width="1.5"/>
+    <text x="1174" y="47" class="mono">4</text>
+    <text x="1174" y="72" fill="#C6D0E0" font-size="16" font-weight="600">Commit, then offset</text>
+  </g>
+  <!-- the transaction: from the conditional write of the mark to the commit -->
+  <path d="M450 92 V100 H1260 V92" fill="none" stroke="#212B3B" stroke-width="1.5"/>
+  <text x="855" y="120" text-anchor="middle" font-size="13" fill="#5C6B87">one database transaction: the mark and the effect commit together</text>
+
+  <!-- lane 1: order-7, event 42, applied -->
+  <g class="l1">
+    <text x="40" y="172" class="mono" font-size="15" fill="#FFFFFF">order-7</text>
+    <text x="40" y="192" class="mono lbl markold" font-size="12.5">mark 41</text>
+    <text x="40" y="192" class="mono lbl marknew" font-size="12.5">mark 42</text>
+    <line x1="220" y1="180" x2="1240" y2="180" stroke="#212B3B" stroke-width="1"/>
+    <circle cx="284" cy="180" r="3" fill="#212B3B"/><circle cx="580" cy="180" r="3" fill="#212B3B"/>
+    <circle cx="877" cy="180" r="3" fill="#212B3B"/><circle cx="1174" cy="180" r="3" fill="#212B3B"/>
+    <g class="card">
+      <rect x="209" y="155" width="150" height="50" rx="10" fill="#161C28" stroke-width="2"/>
+      <g class="mono" font-size="16" font-weight="600" text-anchor="middle">
+        <text x="284" y="186" class="lbl record">ce_id 42</text>
+        <text x="284" y="186" class="lbl advance">41 &#8594; 42</text>
+        <text x="284" y="186" class="lbl handler">EFFECT</text>
+        <text x="284" y="186" class="lbl applied">APPLIED</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- lane 2: order-7, the redelivery of event 41, discarded -->
+  <g class="l2">
+    <text x="40" y="302" class="mono" font-size="15" fill="#FF9F1A">order-7</text>
+    <text x="40" y="322" font-size="12.5" fill="#7E8CA8">event 41, redelivered</text>
+    <line x1="220" y1="310" x2="1240" y2="310" stroke="#212B3B" stroke-width="1"/>
+    <circle cx="284" cy="310" r="3" fill="#212B3B"/><circle cx="580" cy="310" r="3" fill="#212B3B"/>
+    <circle cx="877" cy="310" r="3" fill="#212B3B"/><circle cx="1174" cy="310" r="3" fill="#212B3B"/>
+    <text x="877" y="350" text-anchor="middle" font-size="12.5" fill="#5C6B87">the handler does not run</text>
+    <g class="card">
+      <rect x="209" y="285" width="150" height="50" rx="10" fill="#161C28" stroke-width="2"/>
+      <g class="mono" font-size="16" font-weight="600" text-anchor="middle">
+        <text x="284" y="316" class="lbl duprecord">ce_id 41</text>
+        <text x="284" y="316" class="lbl dupcompare">41 &#8804; 42</text>
+        <text x="284" y="316" class="lbl dupdone">DUPLICATE</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- lane 3: order-9, its own mark -->
+  <g class="l3">
+    <text x="40" y="432" class="mono" font-size="15" fill="#FFFFFF">order-9</text>
+    <text x="40" y="452" class="mono lbl markold" font-size="12.5">mark 6</text>
+    <text x="40" y="452" class="mono lbl marknew" font-size="12.5">mark 7</text>
+    <line x1="220" y1="440" x2="1240" y2="440" stroke="#212B3B" stroke-width="1"/>
+    <circle cx="284" cy="440" r="3" fill="#212B3B"/><circle cx="580" cy="440" r="3" fill="#212B3B"/>
+    <circle cx="877" cy="440" r="3" fill="#212B3B"/><circle cx="1174" cy="440" r="3" fill="#212B3B"/>
+    <g class="card">
+      <rect x="209" y="415" width="150" height="50" rx="10" fill="#161C28" stroke-width="2"/>
+      <g class="mono" font-size="16" font-weight="600" text-anchor="middle">
+        <text x="284" y="446" class="lbl record">ce_id 7</text>
+        <text x="284" y="446" class="lbl advance">6 &#8594; 7</text>
+        <text x="284" y="446" class="lbl handler">EFFECT</text>
+        <text x="284" y="446" class="lbl applied">APPLIED</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- footer -->
+  <text x="660" y="522" text-anchor="middle" font-size="17" fill="#5C6B87">one number per aggregate, no message stored: a redelivery is discarded however late it comes</text>
+</svg>
