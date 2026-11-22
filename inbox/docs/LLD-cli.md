@@ -78,7 +78,7 @@ consumer name for each summary ([LLD-admin §1.5](LLD-admin.md#15-the-summary-of
 ```text
 Tandem Inbox summary: 2026-11-22 10:20:20 (every 5s, Ctrl+C to stop)
 
-consumer billing: 1251 marks, 40 written in the last minute, last write 2026-11-22T10:20:19Z (1s ago)
+consumer "billing": 1251 marks, 40 written in the last minute, last write 2026-11-22T10:20:19Z (1s ago)
 
 WRITTEN IN THE LAST MINUTE
 /orders orders  ██████████████████████████████  33
