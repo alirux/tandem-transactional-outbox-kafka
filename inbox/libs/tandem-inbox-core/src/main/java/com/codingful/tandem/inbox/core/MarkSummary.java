@@ -70,7 +70,7 @@ public record MarkSummary(String consumer, Instant readAt, long marks, long writ
                 streamRecent += group.writtenRecently();
                 streamLast = later(streamLast, group.lastWrite());
                 if (group.partition() != null && group.highestOffset() != null) {
-                    partitions.add(new PartitionOffset(group.partition(), group.highestOffset()));
+                    partitions.add(new PartitionOffset(group.partition(), group.highestOffset(), group.lastWrite()));
                 }
             }
             partitions.sort(Comparator.comparingInt(PartitionOffset::partition));
@@ -127,8 +127,17 @@ public record MarkSummary(String consumer, Instant readAt, long marks, long writ
      *
      * @param partition     the partition
      * @param highestOffset the highest offset
+     * @param lastWrite     the latest write among the marks that keep a position on this partition: while the
+     *                      consumer runs, about when it last applied a record there
      */
-    public record PartitionOffset(int partition, long highestOffset) {
+    public record PartitionOffset(int partition, long highestOffset, Instant lastWrite) {
+
+        /**
+         * @throws NullPointerException when {@code lastWrite} is {@code null}
+         */
+        public PartitionOffset {
+            Objects.requireNonNull(lastWrite, "lastWrite");
+        }
     }
 
     /**

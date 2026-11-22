@@ -160,7 +160,10 @@ type OperationPage struct {
 // PartitionOffset The highest offset among the positions the marks keep on a partition: while the consumer runs, about the offset of the latest record it applied there. A mark keeps the position of its aggregate's last applied record only, and a reset clears the positions of the marks it lowers.
 type PartitionOffset struct {
 	HighestOffset int64 `json:"highestOffset"`
-	Partition     int32 `json:"partition"`
+
+	// LastWriteAt The latest write among the marks that keep a position on this partition, by the store's clock: while the consumer runs, about when it last applied a record there. A partition whose time stays behind the others' while they move is held by a record its consumer cannot apply. Added within /v1: a client written before it ignores it.
+	LastWriteAt time.Time `json:"lastWriteAt"`
+	Partition   int32     `json:"partition"`
 }
 
 // Position The broker position of the last record applied to the mark

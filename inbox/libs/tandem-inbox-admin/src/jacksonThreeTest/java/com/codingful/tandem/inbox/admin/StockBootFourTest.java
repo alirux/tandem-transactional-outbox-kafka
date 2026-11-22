@@ -76,7 +76,7 @@ class StockBootFourTest {
                             .contains("\"updatedAt\":\"").contains("\"position\":{\"partition\":1,\"offset\":40}");
                     assertThat(get(mvc, base + "/marks/summary?consumer=billing")).startsWith("200 ")
                             .contains("\"marks\":1")
-                            .contains("\"partitions\":[{\"partition\":1,\"highestOffset\":40}]");
+                            .contains("\"partitions\":[{\"partition\":1,\"highestOffset\":40,\"lastWriteAt\":\"");
                     assertThat(post(mvc, base + "/marks/skip", "{\"consumer\":\"billing\",\"source\":\"/orders\","
                             + "\"stream\":\"orders\",\"aggregateId\":\"order-7\",\"eventId\":5,\"reason\":\"poison\"}"))
                             .startsWith("200 ").contains("\"mark\":5");

@@ -64,6 +64,7 @@ class MarksApiTest {
                 .andExpect(jsonPath("$.streams[0].partitions.length()").value(1))
                 .andExpect(jsonPath("$.streams[0].partitions[0].partition").value(2))
                 .andExpect(jsonPath("$.streams[0].partitions[0].highestOffset").value(102))
+                .andExpect(jsonPath("$.streams[0].partitions[0].lastWriteAt").exists())
                 .andExpect(jsonPath("$.streams[1].source").value("/pay"))
                 .andExpect(jsonPath("$.latestOperation.kind").value("SKIP"))
                 .andExpect(jsonPath("$.latestOperation.operator").value("alice"))

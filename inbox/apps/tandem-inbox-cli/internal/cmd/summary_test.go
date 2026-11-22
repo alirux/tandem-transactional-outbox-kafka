@@ -20,7 +20,8 @@ func TestMarksSummary_humanShowsTotalsStreamsPartitionsAndTheLatestOperation(t *
 	}
 	for _, want := range []string{"marks:", "1250", "writtenLastMinute:", "37",
 		"2026-11-22T10:20:08Z (2s ago)", "#12 RESET by bob, 2026-11-22T09:20:10Z (1h0m0s ago): bug 42 fixed",
-		"SOURCE", "LAST_MINUTE", "/pay", "payments", "(30s ago)", "HIGHEST_OFFSET", "5000", "4200"} {
+		"SOURCE", "LAST_MINUTE", "/pay", "payments", "(30s ago)", "HIGHEST_OFFSET", "5000", "4200",
+		"LAST_APPLIED", "2026-11-22T10:16:00Z (4m10s ago)"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout misses %q:\n%s", want, stdout)
 		}
@@ -64,8 +65,9 @@ func TestMarksSummaryWatch_drawsBarsAndTheOffsetRateFromTheSecondFrame(t *testin
 		t.Fatalf("want several frames, got %d:\n%s", n, stdout)
 	}
 	for _, want := range []string{`Consumer "billing": 1250 marks, 37 written in the last minute`,
-		"Latest operation: #", "WRITTEN IN THE LAST MINUTE", "/orders orders", "█", "OFFSETS/S",
-		"25.0", // partition 0 moved 250 offsets in 10 s of the store's clock
+		"Latest operation: #", "WRITTEN IN THE LAST MINUTE", "/orders orders", "█", "APPLIED/S", "LAST_APPLIED",
+		"4m20s ago", // partition 1 applied nothing since 10:16:00 while partition 0 moved
+		"25.0",      // partition 0 moved 250 offsets in 10 s of the store's clock
 		"0.0"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout misses %q:\n%s", want, stdout)
@@ -91,7 +93,7 @@ func TestSummaryDashboard_showsTheMostActiveRowsInTheirOwnOrder(t *testing.T) {
 			}
 			s.Streams = append(s.Streams, client.StreamMarks{Source: "/s", Stream: fmt.Sprintf("t%02d", i),
 				WrittenLastMinute: written, LastWriteAt: readAt,
-				Partitions: []client.PartitionOffset{{Partition: 0, HighestOffset: offset(i)}}})
+				Partitions: []client.PartitionOffset{{Partition: 0, HighestOffset: offset(i), LastWriteAt: readAt}}})
 		}
 		return s
 	}
@@ -117,6 +119,51 @@ func TestSummaryDashboard_showsTheMostActiveRowsInTheirOwnOrder(t *testing.T) {
 	}
 	if strings.Index(frame, "/s t18") > strings.Index(frame, "/s t24") {
 		t.Errorf("the rows must keep their order:\n%s", frame)
+	}
+}
+
+func TestSummaryDashboard_aPartitionHeldWhileItsStreamMovesIsYellowAndAlwaysShown(t *testing.T) {
+	t0 := time.Now()
+	summary := func(readAt time.Time, moving int64) client.MarksSummary {
+		s := client.MarksSummary{Consumer: "billing", ReadAt: readAt}
+		st := client.StreamMarks{Source: "/s", Stream: "orders", WrittenLastMinute: 40, LastWriteAt: readAt}
+		for p := int32(0); p < dashboardRows+3; p++ {
+			po := client.PartitionOffset{Partition: p, HighestOffset: moving, LastWriteAt: readAt}
+			if p == dashboardRows+2 { // the last by number, held for five minutes
+				po = client.PartitionOffset{Partition: p, HighestOffset: 7, LastWriteAt: t0.Add(-5 * time.Minute)}
+			}
+			st.Partitions = append(st.Partitions, po)
+		}
+		s.Streams = []client.StreamMarks{st}
+		return s
+	}
+	before := summary(t0, 100)
+	after := summary(t0.Add(10*time.Second), 200)
+	var b strings.Builder
+	writeSummaryDashboard(&b, appWithColor(true), after, &before)
+	frame := b.String()
+	held := fmt.Sprintf("orders  %d", dashboardRows+2)
+	if !strings.Contains(frame, held) {
+		t.Fatalf("the held partition must be among the rows shown, though it is the slowest:\n%s", frame)
+	}
+	if !strings.Contains(frame, "\033[33m5m10s ago") {
+		t.Errorf("the held partition's last application should be yellow:\n%q", frame)
+	}
+	if strings.Count(frame, "\033[33m") != 1 {
+		t.Errorf("only the held partition is yellow:\n%q", frame)
+	}
+}
+
+func TestSummaryDashboard_aStreamWithNoRecentWriteHoldsNoPartition(t *testing.T) {
+	// Nothing arrives at all: every partition is old, none is held behind the others.
+	t0 := time.Now()
+	s := client.MarksSummary{Consumer: "billing", ReadAt: t0, Streams: []client.StreamMarks{{Source: "/s",
+		Stream: "orders", LastWriteAt: t0.Add(-time.Hour), Partitions: []client.PartitionOffset{
+			{Partition: 0, HighestOffset: 5, LastWriteAt: t0.Add(-time.Hour)}}}}}
+	var b strings.Builder
+	writeSummaryDashboard(&b, appWithColor(true), s, nil)
+	if strings.Contains(b.String(), "\033[33m") {
+		t.Errorf("an idle stream is not held:\n%q", b.String())
 	}
 }
 

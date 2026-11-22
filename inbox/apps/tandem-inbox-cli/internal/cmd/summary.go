@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -79,13 +80,13 @@ func writeSummary(w *strings.Builder, app *App, s client.MarksSummary) {
 				fmt.Sprint(st.WrittenLastMinute), age(st.LastWriteAt, s.ReadAt)})
 			for _, p := range st.Partitions {
 				partitionRows = append(partitionRows, []string{st.Stream, fmt.Sprint(p.Partition),
-					fmt.Sprint(p.HighestOffset)})
+					fmt.Sprint(p.HighestOffset), age(p.LastWriteAt, s.ReadAt)})
 			}
 		}
 		_ = output.Table(w, []string{"SOURCE", "STREAM", "MARKS", "LAST_MINUTE", "LAST_WRITE"}, streamRows)
 		if len(partitionRows) > 0 {
 			w.WriteString("\n")
-			_ = output.Table(w, []string{"STREAM", "PARTITION", "HIGHEST_OFFSET"}, partitionRows)
+			_ = output.Table(w, []string{"STREAM", "PARTITION", "HIGHEST_OFFSET", "LAST_APPLIED"}, partitionRows)
 		}
 	}
 	if s.StreamsTruncated {
@@ -131,8 +132,9 @@ func watchSummary(cmd *cobra.Command, app *App, params *client.GetMarksSummaryPa
 // writeSummaryDashboard renders a frame: the totals on one line, a bar per stream of the
 // marks written in the last minute (the consumer's activity, on the scale of the busiest
 // stream), then each partition's highest offset with how fast it moved since the previous
-// frame, measured on the store's clock. A stream at zero and offsets that stop moving are
-// what a stopped or stuck consumer looks like.
+// frame (APPLIED/S) and how long ago a record was last applied there (LAST_APPLIED), both on
+// the store's clock. A partition held behind while the rest of its stream moves, in yellow,
+// is what a record its consumer cannot apply looks like (docs/LLD-cli.md section 2.2).
 func writeSummaryDashboard(w *strings.Builder, app *App, s client.MarksSummary, previous *client.MarksSummary) {
 	last := "never"
 	if s.LastWriteAt != nil {
@@ -174,13 +176,19 @@ func writeSummaryDashboard(w *strings.Builder, app *App, s client.MarksSummary, 
 	if len(all) == 0 {
 		return
 	}
-	partitions := mostActive(all, func(p partitionRate) float64 { return p.rate })
+	// A held partition is the row to see: it comes first among those a frame keeps.
+	partitions := mostActive(all, func(p partitionRate) float64 {
+		if p.held {
+			return math.Inf(1)
+		}
+		return p.rate
+	})
 	rows := make([][]string, len(partitions))
 	for i, p := range partitions {
 		rows[i] = p.row(app)
 	}
 	w.WriteString("\n")
-	_ = output.Table(w, []string{"STREAM", "PARTITION", "HIGHEST_OFFSET", "OFFSETS/S"}, rows)
+	_ = output.Table(w, []string{"STREAM", "PARTITION", "HIGHEST_OFFSET", "APPLIED/S", "LAST_APPLIED"}, rows)
 	if more := len(all) - len(partitions); more > 0 {
 		fmt.Fprintf(w, "and %d slower partitions\n", more)
 	}
@@ -212,14 +220,21 @@ func mostActive[T any](items []T, activity func(T) float64) []T {
 const barWidth = 30
 
 // partitionRate is one partition's row of a frame; known is false on the first frame, or
-// when the partition is new, and its rate is then blank.
+// when the partition is new, and its rate is then blank. held is true when nothing was
+// applied on the partition for longer than the recent window while its stream had writes
+// in it: the other partitions move, this one waits.
 type partitionRate struct {
 	stream    string
 	partition int32
 	offset    int64
 	rate      float64
 	known     bool
+	last      string
+	held      bool
 }
+
+// recentWindow is the server's "last minute" (writtenLastMinute).
+const recentWindow = time.Minute
 
 func (p partitionRate) row(app *App) []string {
 	rate := ""
@@ -229,7 +244,11 @@ func (p partitionRate) row(app *App) []string {
 			rate = output.Colorize(rate, output.Green, app.IO.Color)
 		}
 	}
-	return []string{p.stream, fmt.Sprint(p.partition), fmt.Sprint(p.offset), rate}
+	last := p.last
+	if p.held {
+		last = output.Colorize(last, output.Yellow, app.IO.Color)
+	}
+	return []string{p.stream, fmt.Sprint(p.partition), fmt.Sprint(p.offset), rate, last}
 }
 
 // partitionRates lists each partition's highest offset and how fast it moved since the
@@ -248,7 +267,9 @@ func partitionRates(s client.MarksSummary, previous *client.MarksSummary) []part
 	var rates []partitionRate
 	for _, st := range s.Streams {
 		for _, p := range st.Partitions {
-			r := partitionRate{stream: st.Stream, partition: p.Partition, offset: p.HighestOffset}
+			r := partitionRate{stream: st.Stream, partition: p.Partition, offset: p.HighestOffset,
+				last: ago(p.LastWriteAt, s.ReadAt),
+				held: st.WrittenLastMinute > 0 && s.ReadAt.Sub(p.LastWriteAt) > recentWindow}
 			if old, ok := before[partitionKey(st, p)]; ok && elapsed > 0 {
 				r.rate, r.known = float64(p.HighestOffset-old)/elapsed, true
 			}

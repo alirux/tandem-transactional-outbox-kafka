@@ -24,7 +24,7 @@ audit trail. Base path `/tandem-inbox/admin/v1`, the first part configurable.
 | Operation | Endpoint | Note |
 |---|---|---|
 | Get mark | `GET /marks/aggregate?consumer&source&stream&aggregateId` | The mark, its last ids, its position, the time of its last write. |
-| Marks summary | `GET /marks/summary?consumer` | The state of a consumer name: its marks, how many were written in the last minute, the latest write, per source and stream, the highest offset kept on each partition, the latest operation. |
+| Marks summary | `GET /marks/summary?consumer` | The state of a consumer name: its marks, how many were written in the last minute, the latest write, per source and stream, the highest offset kept on each partition and its latest write, the latest operation. |
 | Skip event | `POST /marks/skip` | Returns the mark after the skip. Runs with the consumer running: it is the way out of a poison event. |
 | Reset marks | `POST /marks/reset` | One aggregate, a stream or a source; `dryRun`. |
 | Delete marks | `POST /marks/delete` | Every mark of a consumer name; `dryRun`. |

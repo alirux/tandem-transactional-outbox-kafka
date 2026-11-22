@@ -92,7 +92,7 @@ caller never chooses the operator.
 | Operation | Request | Answer |
 |---|---|---|
 | Read a mark | `GET /marks/aggregate?consumer=&source=&stream=&aggregateId=` | The mark, its last ids, its position, `updatedAt`. `404` when there is none. |
-| Summarise a consumer name | `GET /marks/summary?consumer=` | Its marks, how many were written in the last minute, the latest write, the same per source and stream, the highest offset kept on each partition, the latest operation. |
+| Summarise a consumer name | `GET /marks/summary?consumer=` | Its marks, how many were written in the last minute, the latest write, the same per source and stream, the highest offset kept on each partition and when it was last written, the latest operation. |
 | Skip an event | `POST /marks/skip` with `consumer`, `source`, `stream`, `aggregateId`, `eventId`, `reason` | The mark after the skip. |
 | Reset marks | `POST /marks/reset` with `consumer`, `source`, optional `stream` and `aggregateId`, `fromId`, `reason`, `dryRun`, `acknowledgeConsumerStopped` | How many marks were (or would be) lowered, and `lastWriteAt`. |
 | Delete marks | `POST /marks/delete` with `consumer`, `reason`, `dryRun`, `acknowledgeConsumerStopped` | How many marks were (or would be) removed, and `lastWriteAt`. |
