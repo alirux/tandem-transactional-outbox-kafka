@@ -192,6 +192,33 @@ func writeSummaryDashboard(w *strings.Builder, app *App, s client.MarksSummary, 
 	if more := len(all) - len(partitions); more > 0 {
 		fmt.Fprintf(w, "and %d slower partitions\n", more)
 	}
+	if hint := resetHint(s, all); hint != "" {
+		fmt.Fprintf(w, "\n%s\n", wrapWords(hint, errorWidth))
+	}
+}
+
+// resetHintWindow is how long after a reset the dashboard explains a still APPLIED/S.
+const resetHintWindow = time.Hour
+
+// resetHint explains a partition whose APPLIED/S is 0.0 soon after a reset: the consumer
+// may be reading again events it already applied, which are duplicates and write nothing,
+// so the marks cannot show it working. A guess from the latest operation, not a reading:
+// the marks keep no trace of a duplicate, and offsets moved without a reset go unseen
+// (docs/LLD-cli.md section 2.2). Empty when it does not apply.
+func resetHint(s client.MarksSummary, partitions []partitionRate) string {
+	op := s.LatestOperation
+	if op == nil || op.Kind != client.RESET || op.MarksChanged == 0 || s.ReadAt.Sub(op.PerformedAt) > resetHintWindow {
+		return ""
+	}
+	for _, p := range partitions {
+		if p.known && p.rate == 0 {
+			return fmt.Sprintf("A reset %s lowered marks. While the consumer reads those events again, "+
+				"the ones it had already applied are duplicates, which write nothing: APPLIED/S stays at 0.0 "+
+				"until it reaches events it applies. The group's lag in Kafka shows whether it is reading.",
+				ago(op.PerformedAt, s.ReadAt))
+		}
+	}
+	return ""
 }
 
 // mostActive keeps the dashboardRows items with the highest activity, in their own order:

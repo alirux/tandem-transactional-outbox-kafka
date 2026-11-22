@@ -145,7 +145,7 @@ that makes no progress, and the cases differ by how many partitions stand still:
 |---|---|
 | One partition in yellow, the others moving | A record on that partition fails at every attempt and is retried in place: the consumer is held there and only there. Its log and `handler.failures` name the record; the way out is in [Recovery](recovery.md#3-runbook-a-poison-event). |
 | Every partition still, bars at zero | Nothing arrives, or every instance is stopped, or all are held. The dashboard cannot tell which: the lag of the group in your Kafka monitoring can. Lag growing: the consumer is stuck or stopped. No lag: nothing to apply. |
-| Bars and `APPLIED/S` at zero after the group's offsets were moved back | The consumer reads again events it applied: duplicates write nothing. It moves again when it reaches events it applies; the lag shows it working meanwhile. |
+| Bars and `APPLIED/S` at zero after the group's offsets were moved back | The consumer reads again events it applied: duplicates write nothing. It moves again when it reaches events it applies; the lag shows it working meanwhile. Within an hour of a reset that lowered marks, a note under the table says so. Offsets moved without a reset leave no trace in the marks, so no note. |
 
 ## 6. Following a reprocessing
 
