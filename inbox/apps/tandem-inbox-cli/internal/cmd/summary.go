@@ -138,8 +138,10 @@ func writeSummaryDashboard(w *strings.Builder, app *App, s client.MarksSummary, 
 	if s.LastWriteAt != nil {
 		last = age(*s.LastWriteAt, s.ReadAt)
 	}
-	fmt.Fprintf(w, "consumer %s: %d marks, %d written in the last minute, last write %s\n",
-		output.Printable(s.Consumer), s.Marks, s.WrittenLastMinute, last)
+	// The name is quoted, as in the confirmations of reset and delete: a value, not a word of the
+	// sentence. %q also escapes what Printable would.
+	fmt.Fprintf(w, "consumer %q: %d marks, %d written in the last minute, last write %s\n",
+		s.Consumer, s.Marks, s.WrittenLastMinute, last)
 	if s.LatestOperation != nil {
 		fmt.Fprintf(w, "latest operation: %s\n", operationLine(app, *s.LatestOperation, s.ReadAt))
 	}
