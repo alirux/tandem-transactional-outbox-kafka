@@ -103,9 +103,14 @@ SELECT c.at, g.source, g.stream, g.last_partition, g.marks, g.recent, g.last_wri
   about the offset of the latest record it applied there. A reset clears the positions it lowers, and a
   duplicate does not move a position, so it is a gauge of progress, not a committed offset. Kafka's lag needs
   the broker, which the API never reads.
-- **The latest write per partition** (`lastWriteAt` of a partition) is the `max(updated_at)` of the same group,
-  already read by the query: about when the consumer last applied a record there. A partition behind the
-  others of its stream is held by a record retried in place. Added within `/v1`, required in the answer.
+- **The latest write per partition** (`lastWriteAt` of a partition) is the `max(updated_at)` of the same group
+  over the marks whose latest write is not a skip: about when the consumer last applied a record there. A
+  partition behind the others of its stream is held by a record retried in place, and the skip that passes over
+  that record must not make it look recent before it moves. A mark's latest write is a skip when its
+  `updated_at` equals the `performed_at` of a skip of its aggregate in the trail: both are the `now()` of the
+  skip's transaction. The trail of a consumer name is read once per summary, without an index on it: operations
+  are few. When every mark of a partition was last written by a skip, the plain `max(updated_at)` stands. Added
+  within `/v1`, required in the answer.
 
 ## 2. `tandem-inbox-admin`
 

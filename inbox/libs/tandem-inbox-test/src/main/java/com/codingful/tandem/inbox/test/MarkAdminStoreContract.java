@@ -315,5 +315,16 @@ public final class MarkAdminStoreContract {
                 && t2.partitions().equals(List.of(new MarkSummary.PartitionOffset(0, 102, t2Last))), "t2 " + t2);
         expect(tx.commit(() -> admin.summary(consumer("summary-other"))).marks() == 0,
                 "another consumer name's marks counted");
+
+        // A skip of a mark that keeps a position does not make its partition look recent: the partition's
+        // latest write stays the consumer's (a's, written before b), while the stream's moves to the skip.
+        MarkKey b = new MarkKey("s", "t1", "b");
+        Instant aLast = require(c, new MarkKey("s", "t1", "a")).updatedAt();
+        tx.commit(() -> admin.skip(c, b, 9, WINDOW, AUDIT));
+        Instant skippedAt = require(c, b).updatedAt();
+        MarkSummary.StreamMarks t1After = tx.commit(() -> admin.summary(c)).streams().get(0);
+        expect(t1After.lastWrite().equals(skippedAt), "t1 lastWrite after the skip " + t1After);
+        expect(t1After.partitions().size() == 1 && t1After.partitions().get(0).lastWrite().equals(aLast),
+                "t1's partition after a skip of b: " + t1After.partitions() + ", expected the last write of a " + aLast);
     }
 }

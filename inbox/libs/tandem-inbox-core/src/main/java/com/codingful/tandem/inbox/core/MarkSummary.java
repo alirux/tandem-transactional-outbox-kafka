@@ -70,7 +70,8 @@ public record MarkSummary(String consumer, Instant readAt, long marks, long writ
                 streamRecent += group.writtenRecently();
                 streamLast = later(streamLast, group.lastWrite());
                 if (group.partition() != null && group.highestOffset() != null) {
-                    partitions.add(new PartitionOffset(group.partition(), group.highestOffset(), group.lastWrite()));
+                    partitions.add(new PartitionOffset(group.partition(), group.highestOffset(),
+                            group.lastApplied() != null ? group.lastApplied() : group.lastWrite()));
                 }
             }
             partitions.sort(Comparator.comparingInt(PartitionOffset::partition));
@@ -127,8 +128,10 @@ public record MarkSummary(String consumer, Instant readAt, long marks, long writ
      *
      * @param partition     the partition
      * @param highestOffset the highest offset
-     * @param lastWrite     the latest write among the marks that keep a position on this partition: while the
-     *                      consumer runs, about when it last applied a record there
+     * @param lastWrite     the latest write by the consumer among the marks that keep a position on this
+     *                      partition, about when it last applied a record there: a mark whose latest write is a
+     *                      skip counts only when every mark of the partition is in that case, so that a skip does
+     *                      not make a held partition look recent
      */
     public record PartitionOffset(int partition, long highestOffset, Instant lastWrite) {
 
@@ -150,9 +153,11 @@ public record MarkSummary(String consumer, Instant readAt, long marks, long writ
      * @param writtenRecently how many were written in the {@link #RECENT} window before the read
      * @param lastWrite       the latest write among them
      * @param highestOffset   the highest kept offset; {@code null} with no partition
+     * @param lastApplied     the latest write among the marks whose latest write is not a skip; {@code null}
+     *                        when every mark of the group was last written by a skip
      */
     public record Group(String source, String stream, Integer partition, long marks, long writtenRecently,
-            Instant lastWrite, Long highestOffset) {
+            Instant lastWrite, Long highestOffset, Instant lastApplied) {
 
         /**
          * @throws NullPointerException     when {@code source}, {@code stream} or {@code lastWrite} is {@code null}

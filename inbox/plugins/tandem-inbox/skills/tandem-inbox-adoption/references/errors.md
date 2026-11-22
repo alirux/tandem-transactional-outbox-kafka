@@ -151,7 +151,7 @@ no configuration shipped. Route it to your logging system: the JDK default goes 
 | Logger | Level | Event |
 |---|---|---|
 | `com.codingful.tandem.inbox.core` | `DEBUG` | A duplicate (redelivery or republish). |
-| `com.codingful.tandem.inbox.core` | `WARN` | A handler or store failure, with the attempt number. |
+| `com.codingful.tandem.inbox.core` | `WARN` | A handler or store failure, with the attempt number, the exception's class and its message (on one line, at most 300 characters): keep secrets and payloads out of your exceptions' messages. |
 | `com.codingful.tandem.inbox.core` | `ERROR` | An ordering violation, under either policy. |
 | `com.codingful.tandem.inbox.core` | `WARN` | An unrecorded skip. |
 | `com.codingful.tandem.inbox.jdbc` | `WARN` | A completion callback that threw. |
