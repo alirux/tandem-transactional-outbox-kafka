@@ -12,7 +12,7 @@ func TestDashboardWriter_firstFrameHasNoCursorMovement(t *testing.T) {
 	d := &dashboardWriter{w: &buf, inPlace: true}
 	draw(t, d, "line one\nline two\n")
 
-	if strings.Contains(buf.String(), "\033[") {
+	if strings.Contains(buf.String(), "A\033[J") {
 		t.Errorf("first frame must not move the cursor, nothing was drawn yet: %q", buf.String())
 	}
 }
@@ -30,7 +30,7 @@ func TestDashboardWriter_laterFramesMoveCursorUpByThePreviousFrameLineCountThenE
 	if !strings.HasPrefix(got, wantPrefix) {
 		t.Errorf("got %q, want it to start with cursor-up-3 + erase-to-end %q", got, wantPrefix)
 	}
-	if !strings.HasSuffix(got, "x\ny\n") {
+	if !strings.HasSuffix(got, "x\ny\n"+wrapOn) {
 		t.Errorf("got %q, want the new frame's content after the escape codes", got)
 	}
 }
@@ -89,5 +89,22 @@ func draw(t *testing.T, d *dashboardWriter, frame string) {
 	t.Helper()
 	if err := d.Draw(frame); err != nil {
 		t.Fatalf("Draw(%q) = %v, want nil", frame, err)
+	}
+}
+
+func TestDashboardWriter_writesAFrameWithTheLineWrapOffSoALongLineTakesOneLine(t *testing.T) {
+	// A line wider than the terminal would wrap onto two lines and the next cursor-up would
+	// stop one line short, leaving the previous header on screen at every frame.
+	var buf bytes.Buffer
+	d := &dashboardWriter{w: &buf, inPlace: true}
+	long := strings.Repeat("x", 300) + "\n"
+	draw(t, d, "header\n\n"+long)
+	if got := buf.String(); got != wrapOff+"header\n\n"+long+wrapOn {
+		t.Errorf("got %q, want the frame between wrap off and wrap on", got)
+	}
+	buf.Reset()
+	draw(t, d, "next\n")
+	if !strings.HasPrefix(buf.String(), "\033[3A\033[J") {
+		t.Errorf("got %q, want the cursor up by the 3 lines of the previous frame", buf.String())
 	}
 }

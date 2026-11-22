@@ -355,6 +355,55 @@ func TestMarksGetWatch_jsonStopsWhenStdoutCannotBeWritten(t *testing.T) {
 	}
 }
 
+func TestMarksGetWatch_stopsByItselfAfterItsDuration(t *testing.T) {
+	server := newRecordingServer(t, map[string][]route{"GET /marks/aggregate": {{200, "mark.json"}}})
+	start := time.Now()
+	stdout, _, err := watchUntilCancelled(t, server.URL, 10*time.Second, "--interval", "20ms", "--duration", "100ms")
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("the watch ran %v, want it to stop after its duration", elapsed)
+	}
+	if !strings.Contains(stdout, ", until ") {
+		t.Errorf("the header should say when the watch stops: %s", stdout)
+	}
+	if !strings.HasSuffix(stdout, "Stopped after 100ms: --duration sets how long a watch runs, 0 until Ctrl+C.\n") {
+		t.Errorf("stdout = %s", stdout)
+	}
+}
+
+func TestMarksGetWatch_jsonSaysItStoppedOnStderr(t *testing.T) {
+	server := newRecordingServer(t, map[string][]route{"GET /marks/aggregate": {{200, "mark.json"}}})
+	stdout, stderr, err := watchUntilCancelled(t, server.URL, 10*time.Second, "--interval", "20ms", "--duration", "100ms",
+		"--output", "json")
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if strings.Contains(stdout, "Stopped") || !strings.Contains(stderr, "Stopped after 100ms") {
+		t.Errorf("stdout = %q, stderr = %q", stdout, stderr)
+	}
+}
+
+func TestMarksGetWatch_aZeroDurationRunsUntilInterruptedWithoutANote(t *testing.T) {
+	server := newRecordingServer(t, map[string][]route{"GET /marks/aggregate": {{200, "mark.json"}}})
+	stdout, _, err := watchUntilCancelled(t, server.URL, 130*time.Millisecond, "--interval", "20ms", "--duration", "0")
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if strings.Contains(stdout, "until ") || strings.Contains(stdout, "Stopped") {
+		t.Errorf("stdout = %s", stdout)
+	}
+}
+
+func TestMarksGetWatch_aNegativeDurationIsAUsageError(t *testing.T) {
+	_, _, code := executeNoServer(t, append([]string{"--base-url", "http://unused.invalid"},
+		append(args("marks get "+consumerFlags), "--watch", "--duration", "-1s")...)...)
+	if code != exitcode.UsageError {
+		t.Errorf("exit code = %d, want %d", code, exitcode.UsageError)
+	}
+}
+
 func TestMarksGetWatch_aNonPositiveIntervalIsAUsageError(t *testing.T) {
 	_, _, code := executeNoServer(t, append([]string{"--base-url", "http://unused.invalid"},
 		append(args("marks get "+consumerFlags), "--watch", "--interval", "0s")...)...)
