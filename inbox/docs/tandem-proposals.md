@@ -22,6 +22,7 @@ writing ([LLD-release §10](LLD-release.md#10-decisions-to-confirm)), so check b
 | 7 | An additive header carrying the aggregate type | `docs/HLD-cloudevents.md`, relay |
 | 8 | A Tandem Inbox skill in the same marketplace | `.claude-plugin/marketplace.json` |
 | 9 | The inbox's commands in `tandem-cli` | `apps/tandem-cli/`, `docs/LLD-cli.md` |
+| 10 | To discuss: an event id the producer can sign | Write side, `docs/HLD-cloudevents.md` |
 
 ## 1. Point `tandem-projection` to Tandem Inbox
 
@@ -261,3 +262,27 @@ notes) or Tandem leaves its release candidate: an `inbox` resource in `tandem-cl
 generated client from `admin-api.openapi.yaml` of Tandem Inbox, its base URL from `--inbox-base-url` or
 `TANDEM_INBOX_ADMIN_URL`, and exit code 9 for `store-unavailable`. `tandem-inbox-cli` then stays for one minor
 version, printing where its commands moved, and is retired. Until then nothing is shared but the conventions.
+
+## 10. An id the producer can sign
+
+To discuss with the maintainer before Tandem 1.0, not ready to apply: unlike the other sections, it changes
+when an existing value is assigned, not only what is written about it.
+
+**Files:** the write side (the insert of the outbox row, and `lockedWrite()`) and `docs/HLD-cloudevents.md`.
+
+**Today:** `ce_id` is the outbox row id, an identity assigned by the insert. A producer that signs its events
+(a signature carried as an extension, for example a detached JWS) signs before the insert, so the signature
+cannot cover the id.
+
+**Why:** a consumer that keeps a high-water mark trusts the id: a record with an id above the producer's
+sequence, written by a bug, by hand or by another sender, raises the mark and makes every later event of
+its aggregate look old ([HLD §3.6](HLD.md#36-limit-the-mark-trusts-the-ids-it-reads)). Only a signature
+covering `(source, subject, id)` lets the consumer reject it before the mark is touched; a signature without
+the id also lets a valid signed record be republished with a higher id and applied twice.
+
+**Proposed:** an opt-in on the write side that draws the id from the outbox sequence before the insert
+(`nextval`), inside the transaction and, for serialized writers, after the lock of `lockedWrite()`, then
+writes the row with that id. The id stays numeric, increasing per aggregate under serialized writers, and
+equal to the row id, so nothing changes on the wire or for the relay; a signing hook then sees the id. A
+producer generated id of another form (a UUID, even version 7) would not serve: it is not increasing per
+aggregate across producer instances.

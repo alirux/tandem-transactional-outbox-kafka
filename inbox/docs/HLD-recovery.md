@@ -74,7 +74,23 @@ The new events are discarded.
 - The guide's runbook states all of it, and the producer's own runbook for a restore or a failover
   should name the consumers to warn.
 
-## 5. Open questions
+## 5. A mark raised above the producer's ids
+
+A record whose `ce_id` is above the producer's sequence raises the mark of its aggregate, when it is
+applied or skipped ([HLD §3.6](HLD.md#36-limit-the-mark-trusts-the-ids-it-reads)).
+
+- **How it shows up**: ordering violations on one aggregate, or on the few aggregates the record named,
+  from one moment on, with the event ids far below the mark. The mark's partition and offset point at
+  the record that raised it; with an operator's skip, the operation's audit names it instead.
+- **Ways out**: the same as §4, on one aggregate. Stop the consumer, reset the mark to just below the
+  first legitimate id it discarded, which removes the foreign id from the last N; then bring the
+  discarded events back, by moving the offsets back on Kafka or by a replay from the producer's outbox.
+  If the foreign record was applied, its effect is the application's to undo.
+- **Today a skip can cause it too**: the skip of a poison event raises the mark to that event's id,
+  whoever performs it. Before skipping a record, check that its id is plausible for its producer.
+- The guide's runbook states all of it ([backlog](backlog.md), item 1).
+
+## 6. Open questions
 
 - Skip event: whether to keep the payload of the skipped event (a dead letter table) or only its ids.
   Increment 3 keeps the ids only; the payload goes to a dead letter topic through the

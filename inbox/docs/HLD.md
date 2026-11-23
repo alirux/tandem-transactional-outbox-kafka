@@ -24,6 +24,9 @@ This file holds the core of the design and the plan of increments. Each topic ha
 | [HLD-testing.md](HLD-testing.md) | The library's tests and the `tandem-inbox-test` module. |
 | [HLD-tandem.md](HLD-tandem.md) | Boundaries with Tandem, its projection inbox, changes to propose to it. |
 | [HLD-examples.md](HLD-examples.md) | Runnable examples that use Tandem and Tandem Inbox together. |
+| [HLD-trust.md](HLD-trust.md) | What the inbox trusts, signatures, the personal data it holds, erasure. Direction only. |
+
+Work found outside the increments, with its priority, is in the [backlog](backlog.md).
 
 ## 1. Goal
 
@@ -145,6 +148,32 @@ violations; a reused id that is among the last N ids of the same aggregate is cl
 republish, a silent loss. It needs an operator's action on the consumer, which also brings back the
 new events discarded before it ([HLD-recovery §4](HLD-recovery.md#4-a-regression-of-the-producers-ids)).
 ([Why](background.md#45-a-regression-of-the-producers-ids))
+
+### 3.6 Limit: the mark trusts the ids it reads
+
+The mark is raised by an applied event and by a skip (an operator's, or the automatic one of
+`InboxSkipRecoverer`). Neither checks that the id came from the producer's sequence: a record whose
+`ce_id` is above it **poisons the mark** of its aggregate. Every later event of that aggregate falls
+below the mark and is reported as an ordering violation: discarded under the `discard` policy (a loss
+until recovered), held under `fail` (the partition stops).
+
+- **Causes are mostly bugs and human errors**, not attacks: a test or hand written message on a
+  production topic, two producers configured with the same `ce_source`, an envelope reader or encoder
+  that reads or writes the wrong attribute, an operator's skip with a mistyped id. A deliberate forgery
+  is the same case.
+- **A failing handler does not protect**: a record the handler cannot process becomes a poison event,
+  and the skip that ends its retries raises the mark to its id.
+- **The blast radius is the stream**: the stream is in the key of the mark, so a record can poison only
+  the marks of the stream it was read from, whatever `ce_source` it carries. On a stream written by one
+  producer only, the producer can harm only its own marks; on a stream with several writers (a topic of
+  commands) a writer can poison the marks of another.
+- **Not silent**: the violations are counted and logged at `ERROR`, and the mark keeps the partition
+  and offset of the record that raised it. Recovery is a reset and a replay
+  ([HLD-recovery §5](HLD-recovery.md#5-a-mark-raised-above-the-producers-ids)).
+- The defenses are in the [backlog](backlog.md) (items 1 to 6), at priority P2; the verification of a
+  producer's signature, which needs an id the producer can sign, is direction
+  ([HLD-trust §2](HLD-trust.md#2-what-the-inbox-trusts)).
+  ([Why](background.md#46-a-mark-raised-above-the-producers-ids))
 
 ## 4. Contract with the application
 
