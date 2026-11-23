@@ -50,7 +50,9 @@ module's entry outgrows about ten lines, or a module brings a world of its own (
 move it to an `AGENTS.md` in that module's folder.
 
 - `tandem-inbox-core`: no runtime dependency, JDK only. Anything that needs a library belongs in an
-  adapter module.
+  adapter module. Any path that raises a mark (apply, skip, recoverer, a new operation) must say what an id
+  the producer never wrote does to it: bugs and human errors poison marks (docs/HLD.md §3.6).
+- Work found outside the increments goes to `docs/backlog.md` with a priority; item numbers never change.
 - `tandem-inbox-jdbc`: a released changeset under `schema/postgres/changelog` is immutable, evolution
   is a new additive changeset. After any change to the changelog run
   `./gradlew :tandem-inbox-jdbc:generateBaselineSql` and commit the baseline (`check` fails on drift).

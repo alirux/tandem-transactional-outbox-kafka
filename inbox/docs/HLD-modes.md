@@ -69,5 +69,10 @@ Direction only. The message is stored on receipt and applied later by a worker.
 
 - Parallel mode: the size of the worker pool, the read ahead bound, the behaviour on rebalance.
 - Durable mode: how workers claim aggregates, the retry policy, the retention period.
+- Durable mode: the stored payloads are personal data where the events carry it; stored as received
+  (still encrypted where the producer encrypted it), with a mandatory retention and a deletion by subject
+  ([HLD-trust §3](HLD-trust.md#3-personal-data-the-inbox-holds)).
+- Durable mode as the acceptance of commands: accept (deduplicate and store) in the listener's
+  transaction, execute later, in order per key; a use case for its design ([backlog](backlog.md), item 22).
 - Durable mode: what the skip and reset operations mean when the mark is "received"
-  ([HLD-recovery §5](HLD-recovery.md#5-open-questions)).
+  ([HLD-recovery §5](HLD-recovery.md#6-open-questions)).

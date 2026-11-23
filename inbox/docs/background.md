@@ -350,6 +350,58 @@ before that point are the old events, which must not be applied again.
 The consumer's own restore needs no tool (§4.1) because the marks go back with the effects. The
 producer's restore is the opposite case: the producer goes back and the consumer does not.
 
+### 4.6 A mark raised above the producer's ids
+
+The mirror of §4.5: there the producer's ids go back below the marks; here one mark jumps above the
+producer's ids. The mark cannot tell an id the producer wrote from one it did not: it compares numbers.
+
+Example: the producer `/orders/service` is at id 90,000, and the mark of `order-1` is 89,990. Someone
+sends a test message to the production topic, with `ce_source` `/orders/service`, `ce_subject`
+`order-1` and an id copied from a timestamp, 1,732,000,000,000. The handler cannot parse its payload
+and throws; after the configured attempts the error handler gives up, and `InboxSkipRecoverer` skips
+it, raising the mark to 1,732,000,000,000. The next real event of `order-1`, id 90,010, is below the
+mark, at a new offset, not among the last N: an ordering violation. So is every later one, for as long
+as the producer's sequence stays below the timestamp, which is forever in practice.
+
+Had the handler accepted the payload, the result would be the same, with an effect written as well.
+The skip is the worse path because it looks like the safe one: it was designed for a legitimate event
+that cannot be processed, and the id of such an event is below the next one by construction.
+
+Why bugs and human errors weigh more than attacks: a forgery needs write access to the topic, which
+permissions on the topics restrict to the producer; a misconfiguration has it by definition. The usual
+suspects:
+
+- a message written by hand or by a test tool to a production topic;
+- two services, or two environments, configured with the same `ce_source` and writing to one topic,
+  each from its own sequence;
+- an encoder or an envelope reader that maps the wrong attribute to the id, so that the id is a
+  timestamp, an offset or a hash;
+- an operator's skip with a mistyped id, 15,000 for 1,500: the skip raises the mark, the reset never
+  raises it.
+
+Why the stream bounds it: the key of the mark is `(consumer, source, stream, aggregate)`, and the
+stream comes from the transport, never from the envelope (HLD §2.1). A record read from topic `orders`
+can only touch marks of the stream `orders`, even if it claims another producer's `ce_source`. Hence
+the difference between a topic of events, written by its owner alone, and a topic of commands, written
+by every sender: on the second, one sender's bug can stop another sender's aggregates.
+
+The defenses go in layers, from the cheapest (the backlog, items 1 to 6):
+
+1. Say it: the violation's log carries how far the id is below the mark, so the case is told apart from
+   a reordering at a glance.
+2. Bind sources to streams: a consumer declares which `ce_source` values a stream may carry, and a
+   record from another source is rejected before the mark is touched. It closes the misrouted record
+   and the second producer sharing a topic, not the second producer sharing a `ce_source`.
+3. A rejected record never moves the mark: it is passed over like an unreadable one, never skipped.
+4. A skip does not raise the mark: it puts the id among the last N, and the conditional write refuses
+   an id found there. The mark then rises only by an applied event. It changes what the `mark` column
+   means and the statement on the hot path, so it needs a decision and a benchmark.
+5. Guard the operator: the skip of an id far above the mark asks for confirmation and shows the jump.
+6. Sign the id: only a signature that covers `(source, subject, id)` tells the producer's records from
+   the others. Tandem's id is the outbox row id, assigned by the insert, which the producer cannot sign
+   before writing; drawing it from the sequence before the insert would make it signable
+   ([tandem-proposals §10](tandem-proposals.md#10-an-id-the-producer-can-sign)).
+
 ## 5. Observability
 
 ### 5.1 The critical signals
