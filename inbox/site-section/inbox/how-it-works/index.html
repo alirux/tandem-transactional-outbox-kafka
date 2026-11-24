@@ -4,15 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How an event is consumed with Tandem Inbox</title>
-<meta name="description" content="The consumer side of Tandem's chain: a record, a conditional write on the mark of its aggregate, the handler, the commit, then the offset; and the branch a duplicate takes.">
+<meta name="description" content="Tandem's chain animated, event by event, with the failures it survives; then the consumer side: a conditional write on the mark of its aggregate, the handler, the commit, then the offset.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="How an event is consumed with Tandem Inbox">
-<meta property="og:description" content="The consumer side of Tandem's chain: a record, a conditional write on the mark of its aggregate, the handler, the commit, then the offset; and the branch a duplicate takes.">
+<meta property="og:description" content="Tandem's chain animated, event by event, with the failures it survives; then the consumer side: a conditional write on the mark of its aggregate, the handler, the commit, then the offset.">
 <meta property="og:image" content="https://tandem.codingful.com/assets/social-preview.png">
 <meta property="og:url" content="https://tandem.codingful.com/inbox/how-it-works/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/assets/logo.png">
 <link rel="stylesheet" href="/assets/style.css">
+<script src="/assets/inbox-flow.js" defer></script>
 </head>
 <body>
 
@@ -36,14 +37,41 @@
   <div class="wrap">
     <p class="kicker">Consumer side</p>
     <h1>How an event is consumed</h1>
-    <p class="lede">Tandem's relay publishes each event at least once. Below is what the consumer does with
-      one record: a conditional write on the mark of its aggregate decides whether the handler runs, and the
-      mark and the effect commit together.</p>
+    <p class="lede">Tandem's relay publishes each event at least once. Below, the whole chain event by event,
+      then what the consumer does with one record: a conditional write on the mark of its aggregate decides
+      whether the handler runs, and the mark and the effect commit together.</p>
   </div>
 </header>
 
 <section>
   <div class="wrap">
+    <tandem-inbox-flow></tandem-inbox-flow>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap prose">
+    <p class="kicker">What you are looking at</p>
+    <p>Each dot is an event. The producer writes its change and the outbox row in the same transaction,
+      Tandem's relay publishes the row to Kafka with the CloudEvents headers, and Tandem Inbox applies it only
+      if <code>ce_id</code> is above the mark of its aggregate. The relay sometimes publishes again: that
+      duplicate arrives, is compared with the mark and dropped.</p>
+    <p>In the relay a poison pill is a row that can never be sent, for example an event the encoder cannot
+      encode. The error is permanent: the row becomes <code>FAILED</code> at once, and the next events of its
+      aggregate stay in the outbox until an operator runs <code>replay</code> (after removing the cause) or
+      <code>discard</code>. A transient error, such as a leader change or the network to Kafka going down,
+      puts the row back to <code>PENDING</code> instead: the relay retries with a backoff, and only after
+      its attempts run out does the row become <code>FAILED</code>. The other aggregates go on.</p>
+    <p>In the consumer a poison pill is an event the handler can never apply. Every attempt rolls back, the
+      mark does not move and its partition stops while the others go on, until an operator skips it, or
+      <code>InboxSkipRecoverer</code> does after a few attempts and sends the record to the dead letter
+      topic.</p>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <p class="kicker">One record, step by step</p>
     <figure class="figure framed">
       <img src="/assets/inbox-flow.svg" alt="A Kafka record enters a database transaction. A conditional write advances the mark of its aggregate only if the event id is above it. If it advanced, the handler runs, the mark and the effect commit together, then the Kafka offset is committed. If it did not advance, the event is a duplicate: the handler is skipped and the offset is committed.">
       <figcaption>A new event runs the handler. A duplicate takes the dashed branch: nothing is written and

@@ -17,7 +17,10 @@
 The consumer side of [Tandem](https://github.com/alirux/tandem-transactional-outbox-kafka): it turns Tandem's at-least-once
 delivery into an effect applied exactly once.
 
-<img src="docs/tandem-inbox-flow.svg" alt="Three Kafka records moving through Tandem Inbox: event 42 of order-7 advances its mark from 41 to 42 and its handler runs in the same transaction; the redelivery of event 41 finds the mark at 42 and is discarded without running the handler; order-9 advances on its own mark" width="100%" />
+<img src="docs/tandem-flow.svg" alt="Tandem's chain animated: the order service writes its change and an outbox row in one transaction; Tandem's relay publishes the row to Kafka, one partition per aggregate; Tandem Inbox applies each event whose id is above the mark of its aggregate; event 1042 of order-7, published again by the relay, finds the mark at 1042 and is dropped" width="100%" />
+
+A simplified simulation, to show how the pieces work together: times are shortened and failures are left
+out.
 
 **An inbox that stores no messages.** The default mode does not store the messages it receives.
 It keeps one number per aggregate: the highest `ce_id` applied, written in the same transaction as the
@@ -28,6 +31,8 @@ and a full re-read of the topic is safe.
 The price is one row per aggregate ever seen, which is never removed. It suits aggregates that
 receive many events; with short lived aggregates the rows can outgrow a table of processed messages
 that has a retention window.
+
+<img src="docs/tandem-inbox-flow.svg" alt="Three Kafka records moving through Tandem Inbox: event 42 of order-7 advances its mark from 41 to 42 and its handler runs in the same transaction; the redelivery of event 41 finds the mark at 42 and is discarded without running the handler; order-9 advances on its own mark" width="100%" />
 
 ## Modes
 

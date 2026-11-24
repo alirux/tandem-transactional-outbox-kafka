@@ -104,6 +104,7 @@ says where each file goes. In short:
 | `inbox/index.html` | `inbox/index.html` |
 | `inbox/how-it-works/index.html` | `inbox/how-it-works/index.html` |
 | `assets/inbox-flow.svg` | `assets/inbox-flow.svg`, and a line in `build.sh` if the SVG is single sourced from `docs/` like the others |
+| `assets/inbox-flow.js` | `assets/inbox-flow.js` |
 
 **Today:** the top bar of every page of Tandem's site (`index.html`, `how-it-works/index.html`,
 `performance/index.html`, `problems/`, `privacy/`, `404.html`) lists *Quickstart, How it works,
@@ -118,7 +119,7 @@ Performance, Install, Design, Javadoc, GitHub*.
 and one row in the layout table of `site/README.md`:
 
 ```markdown
-| `inbox/index.html`, `inbox/how-it-works/index.html` | The Tandem Inbox section: the consumer side, a static diagram (`assets/inbox-flow.svg`). Copy, not documentation: it cites the Tandem Inbox guide. |
+| `inbox/index.html`, `inbox/how-it-works/index.html` | The Tandem Inbox section: the consumer side, the whole chain animated (`assets/inbox-flow.js`, `<tandem-inbox-flow>`) and a static diagram (`assets/inbox-flow.svg`). Copy, not documentation: it cites the Tandem Inbox guide. |
 ```
 
 On the landing page of Tandem, one card in *Read on*:
