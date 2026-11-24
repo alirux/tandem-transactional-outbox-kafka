@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1400" height="440" viewBox="20 90 1400 440" role="img"
-     aria-label="Tandem's chain animated: the order service writes its change and an outbox row in one transaction; Tandem's relay publishes the row to a Kafka topic with three partitions, one per aggregate; Tandem Inbox applies each event whose id is above the mark of its aggregate and the billing consumer runs; event 1042 of order-7, published again by the relay, finds the mark at 1042 and is dropped.">
+     aria-label="Tandem's chain animated: the order service writes its change and an outbox row in one transaction; Tandem's relay publishes the row to a Kafka topic with three partitions, one per aggregate; Tandem Inbox consumes the partitions in parallel and applies each event whose id is above the mark of its aggregate and the billing consumer runs; event 1042 of order-7, published again by the relay, finds the mark at 1042 and is dropped.">
   <title>Tandem's chain: producer, outbox, relay, Kafka, Tandem Inbox, consumer</title>
   <style>
     <![CDATA[
@@ -52,11 +52,13 @@
 
   <path class="rail arrowed" d="M210 260 L270 260"/>
   <path class="rail arrowed" d="M470 260 L530 260"/>
-  <path class="rail arrowed" d="M680 260 C715 260 725 205 760 205 L930 205 C965 205 975 260 1010 260"/>
+  <path class="rail arrowed" d="M680 260 C715 260 725 205 760 205 L1010 205"/>
   <path class="rail arrowed" d="M680 260 L1010 260"/>
-  <path class="rail arrowed" d="M680 260 C715 260 725 315 760 315 L930 315 C965 315 975 260 1010 260"/>
+  <path class="rail arrowed" d="M680 260 C715 260 725 315 760 315 L1010 315"/>
+  <path class="rail arrowed" d="M1170 205 L1230 205"/>
   <path class="rail arrowed" d="M1170 260 L1230 260"/>
-  <path class="rail arrowed" d="M1130 340 L1130 455"/>
+  <path class="rail arrowed" d="M1170 315 L1230 315"/>
+  <path class="rail arrowed" d="M1150 370 L1150 455"/>
 
   <rect class="box app" x="40" y="195" width="170" height="130" rx="18"/>
   <text class="title" x="58" y="226">Order service</text>
@@ -81,30 +83,31 @@
   <text class="lane a3" x="762" y="306">P2  order-131</text>
   <text class="sub" x="758" y="356">key = ce_subject (aggregate)</text>
 
-  <rect class="box" x="1010" y="180" width="160" height="160" rx="18"/>
-  <text class="title" x="1028" y="208">Tandem Inbox</text>
-  <text class="sub" x="1028" y="226">ce_id &gt; mark ?</text>
+  <rect class="box" x="1010" y="150" width="160" height="220" rx="18"/>
+  <text class="title" x="1028" y="176">Tandem Inbox</text>
+  <text class="sub" x="1046" y="360">ce_id &gt; mark ?</text>
 
-  <rect class="box" x="1070" y="455" width="150" height="58" rx="14" style="fill:var(--petal-2)"/>
-  <text class="sub" x="1145" y="490" text-anchor="middle">dropped duplicates</text>
+  <rect class="box" x="1075" y="455" width="150" height="58" rx="14" style="fill:var(--petal-2)"/>
+  <text class="sub" x="1150" y="490" text-anchor="middle">dropped duplicates</text>
 
-  <rect class="box app" x="1230" y="175" width="180" height="170" rx="18"/>
-  <text class="title" x="1248" y="206">Billing consumer</text>
-  <rect class="inner" x="1246" y="220" width="148" height="40" rx="8"/>
-  <text class="mono" x="1256" y="245">invoices</text>
-  <rect class="inner" x="1246" y="274" width="148" height="40" rx="8"/>
-  <text class="mono" x="1256" y="299">tandem_inbox_mark</text>
+  <rect class="box app" x="1230" y="150" width="180" height="220" rx="18"/>
+  <text class="title" x="1248" y="178">Billing consumer</text>
+  <rect class="inner" x="1258" y="222" width="140" height="40" rx="8"/>
+  <text class="mono" x="1268" y="247">invoices</text>
+  <rect class="inner" x="1258" y="290" width="140" height="40" rx="8"/>
+  <text class="mono" x="1268" y="315">tandem_inbox_mark</text>
 
   <circle class="node" cx="210" cy="260" r="5"/><circle class="node" cx="470" cy="260" r="5"/>
-  <circle class="node" cx="680" cy="260" r="5"/><circle class="node" cx="1170" cy="260" r="5"/>
-  <circle class="node" cx="1130" cy="340" r="5"/>
+  <circle class="node" cx="680" cy="260" r="5"/>
+  <circle class="node" cx="1170" cy="205" r="5"/><circle class="node" cx="1170" cy="260" r="5"/><circle class="node" cx="1170" cy="315" r="5"/>
+  <circle class="node" cx="1150" cy="370" r="5"/>
 
-    <text class="mono st a1" x="1028" y="300" opacity="0">1041 &gt; mark: apply<animate attributeName="opacity" dur="19.51s" repeatCount="indefinite" keyTimes="0;0.3548;0.3553;0.4419;0.4424;1" values="0;0;1;1;0;0"/></text>
-  <text class="mono st a2" x="1028" y="300" opacity="0">1042 &gt; mark: apply<animate attributeName="opacity" dur="19.51s" repeatCount="indefinite" keyTimes="0;0.4601;0.4606;0.5472;0.5478;1" values="0;0;1;1;0;0"/></text>
-  <text class="mono st a3" x="1028" y="300" opacity="0">1043 &gt; mark: apply<animate attributeName="opacity" dur="19.51s" repeatCount="indefinite" keyTimes="0;0.6008;0.6013;0.6879;0.6885;1" values="0;0;1;1;0;0"/></text>
-  <text class="mono st bad" x="1028" y="300" opacity="0">1042 ≤ mark: drop<animate attributeName="opacity" dur="19.51s" repeatCount="indefinite" keyTimes="0;0.8057;0.8062;0.8928;0.8933;1" values="0;0;1;1;0;0"/></text>
-    <g class="tok a1" opacity="0"><circle r="9"/><text y="-15">1041</text><animateMotion dur="19.51s" repeatCount="indefinite" calcMode="linear" path="M210 260 L270 260 M470 260 L605 260 L680 260 C715 260 725 205 760 205 L930 205 C965 205 975 260 1010 260 L1090 260 L1230 260 L1268 260" keyTimes="0;0.0001;0.0256;0.0513;0.0518;0.1094;0.1299;0.162;0.3206;0.3548;0.3907;0.4505;0.4667;1" keyPoints="0;0;0.0667;0.0667;0.0667;0.2168;0.2168;0.3002;0.7131;0.8021;0.8021;0.9577;1;1"/><animate attributeName="opacity" dur="19.51s" repeatCount="indefinite" keyTimes="0;0.0001;0.0103;0.4505;0.4667;1" values="0;0;1;1;0;0"/></g>
-  <g class="tok a2" opacity="0"><circle r="9"/><text y="-15">1042</text><animateMotion dur="19.51s" repeatCount="indefinite" calcMode="linear" path="M210 260 L270 260 M470 260 L605 260 L680 260 L1010 260 L1090 260 L1230 260 L1268 260" keyTimes="0;0.123;0.1486;0.1743;0.1748;0.2324;0.2529;0.285;0.4259;0.4601;0.496;0.5558;0.572;1" keyPoints="0;0;0.0699;0.0699;0.0699;0.2273;0.2273;0.3147;0.6993;0.7925;0.7925;0.9557;1;1"/><animate attributeName="opacity" dur="19.51s" repeatCount="indefinite" keyTimes="0;0.123;0.1333;0.5558;0.572;1" values="0;0;1;1;0;0"/></g>
-  <g class="tok a3" opacity="0"><circle r="9"/><text y="-15">1043</text><animateMotion dur="19.51s" repeatCount="indefinite" calcMode="linear" path="M210 260 L270 260 M470 260 L605 260 L680 260 C715 260 725 315 760 315 L930 315 C965 315 975 260 1010 260 L1090 260 L1230 260 L1268 260" keyTimes="0;0.246;0.2717;0.2973;0.2978;0.3555;0.376;0.408;0.5666;0.6008;0.6367;0.6965;0.7127;1" keyPoints="0;0;0.0667;0.0667;0.0667;0.2168;0.2168;0.3002;0.7131;0.8021;0.8021;0.9577;1;1"/><animate attributeName="opacity" dur="19.51s" repeatCount="indefinite" keyTimes="0;0.246;0.2563;0.6965;0.7127;1" values="0;0;1;1;0;0"/></g>
-  <g class="tok a2 dup" opacity="0"><circle r="9"/><text y="-15">1042</text><animateMotion dur="19.51s" repeatCount="indefinite" calcMode="linear" path="M605 260 L680 260 L1010 260 L1090 260 L1130 340 L1130 455 L1130 478" keyTimes="0;0.578;0.5985;0.6305;0.7715;0.8057;0.8415;0.8797;0.9289;0.9387;1" keyPoints="0;0;0;0.1053;0.5685;0.6808;0.6808;0.8063;0.9677;1;1"/><animate attributeName="opacity" dur="19.51s" repeatCount="indefinite" keyTimes="0;0.578;0.5985;0.9289;0.9387;1" values="0;0;1;1;0;0"/></g>
+    <text class="mono st a1" x="1020" y="226" opacity="0">1041 &gt; mark: apply<animate attributeName="opacity" dur="28.93s" repeatCount="indefinite" keyTimes="0;0.342;0.3424;0.4815;0.4819;1" values="0;0;1;1;0;0"/></text>
+  <text class="mono st a2" x="1020" y="281" opacity="0">1042 &gt; mark: apply<animate attributeName="opacity" dur="28.93s" repeatCount="indefinite" keyTimes="0;0.3759;0.3763;0.5154;0.5158;1" values="0;0;1;1;0;0"/></text>
+  <text class="mono st a3" x="1020" y="336" opacity="0">1043 &gt; mark: apply<animate attributeName="opacity" dur="28.93s" repeatCount="indefinite" keyTimes="0;0.4284;0.4288;0.568;0.5683;1" values="0;0;1;1;0;0"/></text>
+  <text class="mono st bad" x="1020" y="281" opacity="0">1042 ≤ mark: drop<animate attributeName="opacity" dur="28.93s" repeatCount="indefinite" keyTimes="0;0.7337;0.7341;0.925;0.9254;1" values="0;0;1;1;0;0"/></text>
+    <g class="tok a1" opacity="0"><circle r="9"/><text y="-15">1041</text><animateMotion dur="28.93s" repeatCount="indefinite" calcMode="linear" path="M210 260 L270 260 M470 260 L605 260 L680 260 C715 260 725 205 760 205 L1010 205 L1040 205 L1230 205 L1244 205" keyTimes="0;0.0001;0.027;0.054;0.0545;0.1153;0.1369;0.1707;0.3285;0.342;0.396;0.4815;0.4878;0.5148;1" keyPoints="0;0;0.0702;0.0702;0.0702;0.2282;0.2282;0.3159;0.7262;0.7613;0.7613;0.9836;1;1;1"/><animate attributeName="opacity" dur="28.93s" repeatCount="indefinite" keyTimes="0;0.0001;0.0069;0.4878;0.5148;1" values="0;0;1;1;0;0"/></g>
+  <g class="tok a2" opacity="0"><circle r="9"/><text y="-15">1042</text><animateMotion dur="28.93s" repeatCount="indefinite" calcMode="linear" path="M210 260 L270 260 M470 260 L605 260 L680 260 L1010 260 L1040 260 L1230 260 L1244 260" keyTimes="0;0.0432;0.0702;0.0972;0.0978;0.1585;0.1801;0.2139;0.3624;0.3759;0.4299;0.5154;0.5217;0.5487;1" keyPoints="0;0;0.0719;0.0719;0.0719;0.2338;0.2338;0.3237;0.7194;0.7554;0.7554;0.9832;1;1;1"/><animate attributeName="opacity" dur="28.93s" repeatCount="indefinite" keyTimes="0;0.0432;0.0501;0.5217;0.5487;1" values="0;0;1;1;0;0"/></g>
+  <g class="tok a3" opacity="0"><circle r="9"/><text y="-15">1043</text><animateMotion dur="28.93s" repeatCount="indefinite" calcMode="linear" path="M210 260 L270 260 M470 260 L605 260 L680 260 C715 260 725 315 760 315 L1010 315 L1040 315 L1230 315 L1244 315" keyTimes="0;0.0864;0.1134;0.1404;0.141;0.2017;0.2233;0.2571;0.4149;0.4284;0.4824;0.568;0.5743;0.6013;1" keyPoints="0;0;0.0702;0.0702;0.0702;0.2282;0.2282;0.3159;0.7262;0.7613;0.7613;0.9836;1;1;1"/><animate attributeName="opacity" dur="28.93s" repeatCount="indefinite" keyTimes="0;0.0864;0.0933;0.5743;0.6013;1" values="0;0;1;1;0;0"/></g>
+  <g class="tok a2 dup" opacity="0"><circle r="9"/><text y="-15">1042</text><animateMotion dur="28.93s" repeatCount="indefinite" calcMode="linear" path="M605 260 L680 260 L1010 260 L1040 260 L1150 260 L1150 370 L1150 455 L1150 478" keyTimes="0;0.5163;0.5379;0.5717;0.7202;0.7337;0.7877;0.8372;0.8867;0.925;0.9354;1" keyPoints="0;0;0;0.0983;0.5308;0.5701;0.5701;0.7143;0.8585;0.9699;1;1"/><animate attributeName="opacity" dur="28.93s" repeatCount="indefinite" keyTimes="0;0.5163;0.5302;0.925;0.9354;1" values="0;0;1;1;0;0"/></g>
 </svg>

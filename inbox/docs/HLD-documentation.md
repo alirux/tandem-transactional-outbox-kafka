@@ -50,11 +50,12 @@ window, the skill for integrating. None of them repeats another; each links to t
 - The consumer side "how it works" page opens with the whole chain animated, event by event (producer,
   outbox, relay, Kafka, inbox, consumer), with the failures a reader can trigger: a republished
   duplicate, transient and permanent errors in the relay, a poison event in the consumer and what an
-  operator does about each. It is a self-contained custom element, `<tandem-inbox-flow>` in
+  operator does about each. The inbox shows one row per partition, processed in parallel and each in
+  order, as with a listener concurrency of three. It is a self-contained custom element, `<tandem-inbox-flow>` in
   `assets/inbox-flow.js`, on the model of Tandem's `<tandem-message-flow>`: shadow DOM, the site's dark
   palette, no library. The static diagram of one record stays below it.
-- The README carries the same chain as a plain animated SVG (`docs/tandem-flow.svg`): events flowing
-  and one duplicate dropped, no failure and no control, because GitHub renders an SVG image but runs
+- The README carries the same chain as a plain animated SVG (`docs/tandem-flow.svg`): events flowing,
+  the partitions consumed in parallel and one duplicate dropped, no failure and no control, because GitHub renders an SVG image but runs
   no script.
 - In the same change, Tandem's guide chapter on consuming events links to Tandem Inbox where it
   describes remembering processed events.
