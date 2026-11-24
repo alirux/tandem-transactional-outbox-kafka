@@ -128,9 +128,10 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
   leaves its release candidate:
   - `site-section/inbox/index.html`: the shop window (the problem, one number per aggregate, the price,
     links to the README, the guide, the performance page);
-  - `site-section/inbox/how-it-works/index.html` with `site-section/assets/inbox-flow.svg`: the consumer
-    side of the chain, a static diagram (record in, conditional write, handler, commit, offset; the
-    duplicate branch).
+  - `site-section/inbox/how-it-works/index.html` with `site-section/assets/inbox-flow.js` and
+    `site-section/assets/inbox-flow.svg`: the whole chain animated, with the failures a reader can
+    trigger, then the consumer side on a static diagram (record in, conditional write, handler, commit,
+    offset; the duplicate branch).
   - `site-section/README.md`: what goes where in Tandem's site, and that it cites rather than documents.
 - Not built or deployed from here.
 
