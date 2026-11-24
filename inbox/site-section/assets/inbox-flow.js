@@ -63,7 +63,7 @@ svg text { font-family: var(--f-font-body); fill: var(--f-ink); }
 .rail.thin { stroke-width: 1.5; stroke-dasharray: 5 6; }
 .node { fill: var(--f-rail); }
 .arrow { fill: var(--f-rail); }
-#pA, #pB, #pC0, #pC1, #pC2, #pE, #pX, #pD { marker-end: url(#arrowHead); }
+#pA, #pB, #pC0, #pC1, #pC2, #pE0, #pE1, #pE2, #pX, #pD { marker-end: url(#arrowHead); }
 button:disabled { opacity: .45; cursor: not-allowed; }
 .tok.poison circle { stroke: var(--f-bad); stroke-width: 4; }
 .tok.poison text { fill: var(--f-bad); }
@@ -80,6 +80,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .t-ok { fill: var(--f-ok); font-weight: 600; }
 .t-a1 { fill: var(--f-a1); font-weight: 600; } .t-a2 { fill: var(--f-a2); font-weight: 600; } .t-a3 { fill: var(--f-a3); font-weight: 600; }
 .t-bad { fill: var(--f-bad); font-weight: 600; }
+.t-row { font-size: 11px; }
 .tok circle { stroke: var(--f-bg); stroke-width: 2.5; }
 .tok text { font-family: var(--f-font-mono); font-size: 11px; font-weight: 600; text-anchor: middle; }
 .tok.a1 circle { fill: var(--f-a1); } .tok.a1 text { fill: var(--f-a1); }
@@ -123,15 +124,15 @@ td.mark.flash { background: var(--f-petal); }
 `;
 
   const HTML = `<div class="wrap">
-  <p class="note"><b>A simplified simulation.</b> It is here to show how the pieces work together, not how fast they are: times are shortened, there are three aggregates on three partitions and one consumer, and Tandem's batching, buckets and consumer groups are left out.</p>
+  <p class="note"><b>A simplified simulation.</b> It is here to show how the pieces work together, not how fast they are: times are shortened, there are three aggregates on three partitions and one consumer that processes its partitions in parallel (as with a listener concurrency of three), and Tandem's batching, buckets and consumer groups are left out.</p>
   <div class="controls">
     <div class="simbar">
       <button id="play" class="primary" type="button">Pause</button>
       <label for="speed">Speed
         <select id="speed">
-          <option value="0.5">0.5×</option>
-          <option value="1" selected>1×</option>
-          <option value="2">2×</option>
+          <option value="0.5">Slow</option>
+          <option value="1" selected>Normal</option>
+          <option value="2">Fast</option>
         </select>
       </label>
     </div>
@@ -203,14 +204,16 @@ td.mark.flash { background: var(--f-petal); }
       <!-- rails -->
       <path id="pA" class="rail" d="M210 260 L270 260"/>
       <path id="pB" class="rail" d="M470 260 L530 260"/>
-      <path id="pC0" class="rail" d="M680 260 C715 260 725 205 760 205 L930 205 C965 205 975 260 1010 260"/>
+      <path id="pC0" class="rail" d="M680 260 C715 260 725 205 760 205 L1010 205"/>
       <path id="pC1" class="rail" d="M680 260 L1010 260"/>
-      <path id="pC2" class="rail" d="M680 260 C715 260 725 315 760 315 L930 315 C965 315 975 260 1010 260"/>
-      <path id="pE" class="rail" d="M1170 260 L1230 260"/>
-      <path id="pX" class="rail" d="M1130 340 L1130 455"/>
-      <path id="pD" class="rail" d="M1150 340 L1150 405 Q1150 420 1165 420 L1315 420 Q1330 420 1330 435 L1330 455"/>
-      <path id="pO" class="rail thin" d="M1030 340 L1030 545 Q1030 560 1015 560 L860 560 Q845 560 845 545 L845 370"/>
-      <path id="pOlit" class="lit-trail" d="M1030 340 L1030 545 Q1030 560 1015 560 L860 560 Q845 560 845 545 L845 370"/>
+      <path id="pC2" class="rail" d="M680 260 C715 260 725 315 760 315 L1010 315"/>
+      <path id="pE0" class="rail" d="M1170 205 L1230 205"/>
+      <path id="pE1" class="rail" d="M1170 260 L1230 260"/>
+      <path id="pE2" class="rail" d="M1170 315 L1230 315"/>
+      <path id="pX" class="rail" d="M1150 370 L1150 455"/>
+      <path id="pD" class="rail" d="M1150 370 L1150 400 Q1150 415 1165 415 L1315 415 Q1330 415 1330 430 L1330 455"/>
+      <path id="pO" class="rail thin" d="M1030 370 L1030 545 Q1030 560 1015 560 L860 560 Q845 560 845 545 L845 370"/>
+      <path id="pOlit" class="lit-trail" d="M1030 370 L1030 545 Q1030 560 1015 560 L860 560 Q845 560 845 545 L845 370"/>
       <text class="t-sub" x="937" y="585" text-anchor="middle">offset commit to Kafka, always after the transaction</text>
 
       <!-- producer app -->
@@ -242,22 +245,23 @@ td.mark.flash { background: var(--f-petal); }
       <text id="l0" class="t-lane lane0" x="762" y="196">P0  log end 0</text>
       <text id="l1" class="t-lane lane1" x="762" y="251">P1  log end 0</text>
       <text id="l2" class="t-lane lane2" x="762" y="306">P2  log end 0</text>
-      <text id="c0" class="t-lane" x="928" y="196" text-anchor="end"></text>
-      <text id="c1" class="t-lane" x="928" y="251" text-anchor="end"></text>
-      <text id="c2" class="t-lane" x="928" y="306" text-anchor="end"></text>
+      <text id="c0" class="t-lane" x="940" y="226" text-anchor="end"></text>
+      <text id="c1" class="t-lane" x="940" y="281" text-anchor="end"></text>
+      <text id="c2" class="t-lane" x="940" y="336" text-anchor="end"></text>
       <text class="t-sub" x="758" y="356">key = ce_subject (aggregate)</text>
 
       <!-- inbox -->
-      <rect id="inboxBox" class="box" x="1010" y="180" width="160" height="160" rx="18"/>
-      <text class="t-title" x="1028" y="208">Tandem Inbox</text>
-      <text class="t-sub" x="1028" y="226">ce_id &gt; mark ?</text>
-      <text id="inTxt1" class="t-mono" x="1028" y="294">–</text>
-      <text id="inTxt2" class="t-mono" x="1028" y="314"></text>
+      <rect id="inboxBox" class="box" x="1010" y="150" width="160" height="220" rx="18"/>
+      <text class="t-title" x="1028" y="176">Tandem Inbox</text>
+      <text id="in0" class="t-mono t-row" x="1020" y="226"></text>
+      <text id="in1" class="t-mono t-row" x="1020" y="281"></text>
+      <text id="in2" class="t-mono t-row" x="1020" y="336"></text>
+      <text class="t-sub" x="1046" y="360">ce_id &gt; mark ?</text>
 
       <!-- discard -->
-      <rect class="box" x="1070" y="455" width="150" height="58" rx="14" style="fill: var(--f-petal-2)"/>
-      <text class="t-sub" x="1145" y="478" text-anchor="middle">dropped duplicates</text>
-      <text id="binTxt" class="t-mono t-bad" x="1145" y="499" text-anchor="middle">0</text>
+      <rect class="box" x="1075" y="455" width="150" height="58" rx="14" style="fill: var(--f-petal-2)"/>
+      <text class="t-sub" x="1150" y="478" text-anchor="middle">dropped duplicates</text>
+      <text id="binTxt" class="t-mono t-bad" x="1150" y="499" text-anchor="middle">0</text>
 
       <!-- dead letter topic -->
       <rect class="box" x="1250" y="455" width="160" height="58" rx="14" style="fill: var(--f-petal-2)"/>
@@ -266,20 +270,20 @@ td.mark.flash { background: var(--f-petal); }
       <text class="t-sub" x="1330" y="532" text-anchor="middle">only with InboxSkipRecoverer</text>
 
       <!-- consumer -->
-      <rect id="consBox" class="box app" x="1230" y="175" width="180" height="170" rx="18"/>
-      <text class="t-title" x="1248" y="206">Billing consumer</text>
-      <rect class="inner" x="1246" y="220" width="148" height="46" rx="8"/>
-      <text class="t-sub" x="1256" y="238">invoices</text>
-      <text id="invTxt" class="t-mono" x="1256" y="256">0 rows</text>
-      <rect class="inner" x="1246" y="274" width="148" height="54" rx="8"/>
-      <text class="t-sub" x="1256" y="292">tandem_inbox_mark</text>
-      <text id="mkTxt" class="t-mono" x="1256" y="312">–</text>
+      <rect id="consBox" class="box app" x="1230" y="150" width="180" height="220" rx="18"/>
+      <text class="t-title" x="1248" y="178">Billing consumer</text>
+      <rect class="inner" x="1258" y="222" width="140" height="46" rx="8"/>
+      <text class="t-sub" x="1268" y="240">invoices</text>
+      <text id="invTxt" class="t-mono" x="1268" y="258">0 rows</text>
+      <rect class="inner" x="1258" y="290" width="140" height="54" rx="8"/>
+      <text class="t-sub" x="1268" y="308">tandem_inbox_mark</text>
+      <text id="mkTxt" class="t-mono" x="1268" y="328">–</text>
 
       <circle class="node" cx="210" cy="260" r="5"/>
       <circle class="node" cx="470" cy="260" r="5"/>
       <circle class="node" cx="680" cy="260" r="5"/>
-      <circle class="node" cx="1170" cy="260" r="5"/>
-      <circle class="node" cx="1130" cy="340" r="5"/><circle class="node" cx="1030" cy="340" r="5"/><circle class="node" cx="1150" cy="340" r="5"/>
+      <circle class="node" cx="1170" cy="205" r="5"/><circle class="node" cx="1170" cy="260" r="5"/><circle class="node" cx="1170" cy="315" r="5"/>
+      <circle class="node" cx="1030" cy="370" r="5"/><circle class="node" cx="1150" cy="370" r="5"/>
 
       <g id="layer"></g>
     </svg>
@@ -324,7 +328,7 @@ td.mark.flash { background: var(--f-petal); }
   const NS = 'http://www.w3.org/2000/svg';
   const $ = id => root.getElementById(id);
   const paths = {}, lens = {};
-  for (const k of ['A', 'B', 'C0', 'C1', 'C2', 'E', 'X', 'O', 'D']) { paths[k] = $('p' + k); lens[k] = paths[k].getTotalLength(); }
+  for (const k of ['A', 'B', 'C0', 'C1', 'C2', 'E0', 'E1', 'E2', 'X', 'O', 'D']) { paths[k] = $('p' + k); lens[k] = paths[k].getTotalLength(); }
   const layer = $('layer');
   const AGGS = [
     { name: 'order-12', p: 0, cls: 'a1', ver: 41 },
@@ -340,8 +344,22 @@ td.mark.flash { background: var(--f-petal); }
   const downUntil = [0, 0, 0], lastDown = [false, false, false];
   const published = [];
   const SLOT = 24;
-  const SLOT_IN = { x: 1090, y: 260 }, OUT_E = { x: 1170, y: 260 }, PARK_IN = { x: 1200, y: 228 };
-  let slot = null, pubSeq = 0, litOwner = null, rslot = null, current = [];
+  // the inbox has one row per partition: partitions are processed in parallel, each one in order
+  const ROW = [205, 260, 315];
+  const SLOT_IN = p => ({ x: 1040, y: ROW[p] }), OUT_E = p => ({ x: 1170, y: ROW[p] });
+  const CHAN = p => ({ x: 1150, y: ROW[p] }), DOWN = { x: 1150, y: 370 }, CONS_IN = p => ({ x: 1244, y: ROW[p] });
+  const downDur = p => 150 + (370 - ROW[p]) * 3;
+  // the way down to the dropped duplicates and the dead letter topic crosses the rows below: one event
+  // at a time holds it, and it is never taken while an event is leaving a row below
+  let chan = null;
+  const crossing = p => current.some(o => o.exiting && o.agg && o.agg.p > p);
+  const takeChan = p => ({ hold: tk => { if (chan || crossing(p)) return false; chan = tk; return true; } });
+  const freeChan = tk => ({ dur: 1, on: () => { if (chan === tk) chan = null; } });
+  const exitRow = (p, to, dur) => [
+    { hold: () => !(chan && chan.pos.y < ROW[p] + 14) },
+    { to, dur, on: tk => { tk.exiting = true; } },
+    { dur: 1, on: tk => { tk.exiting = false; } }];
+  let pubSeq = 0, litOwner = null, rslot = null, current = [];
   const RELAY_IN = { x: 605, y: 260 }, RELAY_OUT = { x: 680, y: 260 }, DUP_WAIT = { x: 700, y: 196 };
   // an aggregate held by the relay (a row FAILED or waiting for a retry): its next rows wait in the outbox,
   // shown under the producer's database, so they never hold up the single line of the other aggregates
@@ -355,12 +373,23 @@ td.mark.flash { background: var(--f-petal); }
   // where each lane's queue stops: the end of its straight part, before the three lanes converge
   const STOP = [0, 1, 2].map(p => {
     const k = 'C' + p; let lo = 0, hi = lens[k];
-    for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (paths[k].getPointAtLength(m).x < 930) lo = m; else hi = m; }
+    for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (paths[k].getPointAtLength(m).x < 996) lo = m; else hi = m; }
     return lo;
   });
-  const freeSlot = tk => ({ dur: 1, on: () => { if (slot === tk) slot = null; } });
+  // a lane shows as many waiting events as it can hold; the rest are in Kafka's log, not drawn
+  const CAP = STOP.map(L => Math.floor(L / SLOT) - 2);
+  // a row's status belongs to the event that wrote it, and goes when that event is done
+  const rowOwner = [null, null, null];
+  function clearRow(tk, p) { if (rowOwner[p] === tk) { rowOwner[p] = null; $('in' + p).textContent = ''; } }
+  function rowText(tk, p, a, b, cls) {
+    rowOwner[p] = tk;
+    const t = $('in' + p); t.textContent = '';
+    const s1 = document.createElementNS(NS, 'tspan'); s1.textContent = a; t.appendChild(s1);
+    if (b) { const s2 = document.createElementNS(NS, 'tspan'); s2.setAttribute('dx', '6'); s2.setAttribute('class', cls || ''); s2.textContent = b; t.appendChild(s2); }
+  }
   let seq = 1040, nOut = 0, nPub = 0, nApp = 0, nDup = 0, nSkip = 0, nDlt = 0, invoices = 0;
-  let sim = 0, speed = 1, playing = true, nextSpawn = 0, tokens = [], warm = true;
+  let sim = 0, speed = 1, playing = true, nextSpawn = 0, tokens = [], warm = true, lastSpawn = -1e9;
+  const asked = [];
 
   const ease = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
   const set = (id, s) => { $(id).textContent = s; };
@@ -421,7 +450,7 @@ td.mark.flash { background: var(--f-petal); }
       { path: 'C' + tk.agg.p, dur: 1800, lane: true },
       { gate: true },
       { path: 'C' + tk.agg.p, fromLane: true, dur: 300 },
-      { to: SLOT_IN, dur: 250, on: () => { tk.onLane = false; } },
+      { to: SLOT_IN(tk.agg.p), dur: 250, on: () => { tk.onLane = false; } },
       { dur: 550, on: () => inboxDecide(tk) },
     ];
   }
@@ -429,71 +458,67 @@ td.mark.flash { background: var(--f-petal); }
   function inboxDecide(tk) {
     const p = tk.agg.p, a = tk.agg.name, m = marks[a];
     restart($('inboxBox'), 'pulse');
-    set('inTxt1', `${tk.id} vs mark ${m}`);
-    const i2 = $('inTxt2');
     if (tk.id > m && tk.poison) return fail(tk);
     if (tk.id > m) {
-      i2.textContent = 'apply'; i2.setAttribute('class', 't-mono t-' + tk.agg.cls);
-      tk.steps.push({ to: OUT_E, dur: 250 }, freeSlot(tk), { path: 'E', dur: 550 }, { dur: 450, on: () => {
-        marks[a] = tk.id; invoices++; nApp++; busy[p] = null;
+      rowText(tk, p, `${tk.id} > ${m}`, 'apply', 't-' + tk.agg.cls);
+      tk.steps.push(...exitRow(p, OUT_E(p), 400), { path: 'E' + p, dur: 450 }, { dur: 450, on: () => {
+        marks[a] = tk.id; invoices++; nApp++; busy[p] = null; clearRow(tk, p);
         lastOutcome[a] = `<span class="ok">applied ${tk.id}</span>`;
         set('mkTxt', `${a} = ${tk.id}`); renderMarks(); flash(a); stats();
         log(tk.id, 'ok', `<code>${a}</code> P${p}@${tk.off}: applied, mark ${m} → ${tk.id}`);
-      } }, { to: { x: 1268, y: 260 }, dur: 600, on: () => commit(tk), fade: true });
+      } }, { to: CONS_IN(p), dur: 600, on: () => commit(tk), fade: true });
       return;
     }
-    i2.textContent = 'duplicate, drop'; i2.setAttribute('class', 't-mono t-bad');
-    busy[p] = null;
+    rowText(tk, p, `${tk.id} ≤ ${m}`, 'duplicate', 't-bad');
     const wasPoison = tk.poison && poisoned[p] === tk;
     if (wasPoison) { poisoned[p] = null; laneStatus(p); updateSkipBtn(); }
-    tk.steps.push({ to: { x: 1130, y: 340 }, dur: 250 }, freeSlot(tk), { path: 'X', dur: 700, on: () => {
+    tk.steps.push(takeChan(p), { to: CHAN(p), dur: 350 }, { dur: 1, on: () => { if (busy[p] === tk) busy[p] = null; } }, { to: DOWN, dur: downDur(p) }, { path: 'X', dur: 700, on: () => {
       if (wasPoison) {
         log(tk.id, 'n', `<code>${a}</code> P${p}@${tk.off}: new attempt, ${tk.id} ≤ mark ${m}, now a duplicate. P${p} moves on`);
       } else {
         nDup++; lastOutcome[a] = `<span class="bad">dropped ${tk.id}</span>`; renderMarks();
         log(tk.id, 'bad', `<code>${a}</code> P${p}@${tk.off}: ${tk.id} ≤ mark ${m}, duplicate dropped` + (tk.dup ? ' (published again by the relay)' : ''));
       }
-      stats(); commit(tk);
-    } }, { dur: 500, fade: true });
+      stats(); commit(tk); clearRow(tk, p);
+    } }, { dur: 500, fade: true }, freeChan(tk));
   }
 
   function fail(tk) {
     const p = tk.agg.p, a = tk.agg.name;
     const n = tk.attempts = (tk.attempts || 0) + 1;
-    const i2 = $('inTxt2');
-    i2.textContent = `handler, attempt ${n}`; i2.setAttribute('class', 't-mono t-bad');
+    rowText(tk, p, `${tk.id} handler`, `attempt ${n}`, 't-bad');
     if (n === 1) { poisoned[p] = tk; laneStatus(p); updateSkipBtn(); }
     tk.label.textContent = `${tk.id} ×${n}`;
     tk.steps.push(
-      { to: OUT_E, dur: 250 },
-      { path: 'E', dur: 500 },
+      ...exitRow(p, OUT_E(p), 400),
+      { path: 'E' + p, dur: 450 },
       { dur: 450, on: () => {
           restart($('consBox'), 'pulse-bad'); set('mkTxt', 'rollback');
           lastOutcome[a] = `<span class="bad">failing, attempt ${n}</span>`; renderMarks();
           log(tk.id, 'bad', `<code>${a}</code> P${p}@${tk.off}: the handler throws an exception (attempt ${n}), rollback: no effect and no mark`);
         } },
-      { path: 'E', rev: true, dur: 500 });
+      { path: 'E' + p, rev: true, dur: 450 });
     if (recoverer() && n >= 3) {
       tk.steps.push(
-        { to: SLOT_IN, dur: 300 },
-        { dur: 400, on: () => { set('inTxt1', `${tk.id} gives up`); i2.textContent = 'InboxSkipRecoverer'; } },
-        { to: { x: 1150, y: 340 }, dur: 250 },
-        freeSlot(tk),
+        takeChan(p),
+        { to: CHAN(p), dur: 150 },
+        { dur: 400, on: () => rowText(tk, p, `${tk.id} gives up`, 'recoverer', 't-bad') },
+        { to: DOWN, dur: downDur(p) },
         { path: 'D', dur: 900, on: () => {
             const before = marks[a];
             if (tk.id > before) { marks[a] = tk.id; nSkip++; }
-            nDlt++; busy[p] = null; poisoned[p] = null; laneStatus(p); updateSkipBtn();
+            nDlt++; busy[p] = null; poisoned[p] = null; laneStatus(p); updateSkipBtn(); clearRow(tk, p);
             lastOutcome[a] = `<span class="bad">skipped ${tk.id}, in orders.DLT</span>`;
             renderMarks(); flash(a); stats();
             log(tk.id, 'bad', `<code>${a}</code>: InboxSkipRecoverer publishes to orders.DLT and records the skip, mark ${before} → ${Math.max(before, tk.id)}. P${p} moves on`);
             commit(tk);
           } },
-        { dur: 400, fade: true });
+        { dur: 400, fade: true }, freeChan(tk));
     } else {
       const wait = Math.min(6400, 800 * Math.pow(2, n - 1));
-      const w = { dur: wait, on: () => { set('inTxt1', `${tk.id} retry in ${secs(wait)}`); i2.textContent = 'backoff'; } };
+      const w = { dur: wait, on: () => rowText(tk, p, `${tk.id} retry in`, secs(wait), 't-bad') };
       tk.wait = w;
-      tk.steps.push({ to: PARK_IN, dur: 250 }, freeSlot(tk), w, { sgate: true }, { to: SLOT_IN, dur: 300 }, { dur: 650, on: () => inboxDecide(tk) });
+      tk.steps.push(...exitRow(p, SLOT_IN(p), 400), w, { dur: 650, on: () => inboxDecide(tk) });
     }
   }
 
@@ -651,13 +676,13 @@ td.mark.flash { background: var(--f-petal); }
   function sendRelayPoison() {
     const free = AGGS.filter(a => !(rblocked[a.p] && rblocked[a.p].state));
     const pool = free.length ? free : AGGS;
-    spawn(pool[Math.floor(Math.random() * pool.length)], 'relay');
+    asked.push([pool[Math.floor(Math.random() * pool.length)], 'relay']);
   }
 
   function sendPoison() {
     const free = AGGS.filter(a => !poisoned[a.p]);
     const pool = free.length ? free : AGGS;
-    spawn(pool[Math.floor(Math.random() * pool.length)], 'inbox');
+    asked.push([pool[Math.floor(Math.random() * pool.length)], 'inbox']);
   }
 
   function republish() {
@@ -672,12 +697,12 @@ td.mark.flash { background: var(--f-petal); }
 
   function place(tk, op) {
     tk.g.setAttribute('transform', `translate(${tk.pos.x.toFixed(1)} ${tk.pos.y.toFixed(1)})`);
-    tk.g.style.opacity = String(op);
+    tk.g.style.opacity = String(tk.hidden ? 0 : op);
   }
   function next(tk, t0) {
     tk.i++;
     const n = tk.steps[tk.i];
-    if (n && !n.gate && !n.rgate && !n.park && !n.sgate && !n.rsgate) { n.t0 = t0; n.started = true; if (n.on && !n.path) n.on(tk); }
+    if (n && !n.gate && !n.rgate && !n.park && !n.sgate && !n.rsgate && !n.hold) { n.t0 = t0; n.started = true; if (n.on && !n.path) n.on(tk); }
   }
 
   function advance(tk) {
@@ -689,10 +714,17 @@ td.mark.flash { background: var(--f-petal); }
         if (!s.started) { s.started = true; q.push(tk); }
         const held = isHeld(p), ahead = held ? 0 : lineAhead(tk);
         if (q[0] === tk && !rblocked[p] && !rslot && ahead === 0 && tk.pos.y === 260) {
-          q.shift(); rblocked[p] = tk; rslot = tk;
+          q.shift(); rblocked[p] = tk; rslot = tk; tk.hidden = false;
           next(tk, sim); continue;
         }
+        // as many waiting rows as the drawing holds; the others are in the outbox, not drawn
+        tk.hidden = held ? q.indexOf(tk) >= 7 : ahead >= 10;
         glide(tk, held ? { x: Math.max(290, 450 - SLOT * q.indexOf(tk)), y: 370 } : { x: Math.max(290, 506 - SLOT * ahead), y: 260 });
+        if (!tk.hidden) tk.hidden = current.some(o => o !== tk && o.agg && !o.hidden && o.steps[o.i] && o.steps[o.i].rgate && o.id < tk.id && Math.hypot(o.pos.x - tk.pos.x, o.pos.y - tk.pos.y) < 14);
+        place(tk, 1); return true;
+      }
+      if (s.hold) {
+        if (s.hold(tk)) { next(tk, sim); continue; }
         place(tk, 1); return true;
       }
       if (s.park) {
@@ -703,24 +735,23 @@ td.mark.flash { background: var(--f-petal); }
         if (!rslot) { rslot = tk; next(tk, sim); continue; }
         place(tk, 1); return true;
       }
-      if (s.sgate) {
-        if (!slot) { slot = tk; next(tk, sim); continue; }
-        place(tk, 1); return true;
-      }
       if (s.gate) {
         const p = tk.agg.p, q = queue[p], key = 'C' + p;
         if (!s.started) {
           s.started = true;
-          if (tk.reserved) { tk.reserved = false; next(tk, sim); continue; }
+          if (tk.reserved) { tk.reserved = false; tk.label.style.display = ''; next(tk, sim); continue; }
           q.push(tk);
         }
-        if (q[0] === tk && !busy[p] && !slot) {
-          q.shift(); busy[p] = tk; slot = tk;
+        if (q[0] === tk && !busy[p]) {
+          q.shift(); busy[p] = tk; tk.hidden = false; tk.label.style.display = '';
           next(tk, sim); continue;
         }
         // a crowded lane packs its queue tighter instead of stacking events on top of each other
-        const sp = Math.min(SLOT, STOP[p] / (q.length + 1));
-        let target = Math.max(0, STOP[p] - sp * (q.indexOf(tk) + 1));
+        const sp = SLOT, idx = q.indexOf(tk);
+        tk.hidden = idx >= CAP[p];
+        // in a queue only the head shows its id: the others would write over each other
+        tk.label.style.display = idx === 0 ? '' : 'none';
+        let target = Math.max(0, STOP[p] - sp * (Math.min(idx, CAP[p]) + 1));
         for (const o of current) if (o !== tk && o.onLane && o.agg === tk.agg && o.pubSeq < tk.pubSeq) target = Math.min(target, Math.max(0, o.laneLen - sp));
         const cur = tk.laneLen == null ? target : tk.laneLen;
         tk.laneLen = cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), 2);
@@ -740,8 +771,8 @@ td.mark.flash { background: var(--f-petal); }
         }
         if (s.lane && !tk.reserved) {
           // an event goes past the end of its lane only once it holds the inbox
-          const lp = tk.agg.p, free = !queue[lp].length && !busy[lp] && !slot;
-          if (len > STOP[lp] && free) { tk.reserved = true; slot = tk; busy[lp] = tk; }
+          const lp = tk.agg.p, free = !queue[lp].length && !busy[lp];
+          if (len > STOP[lp] && free) { tk.reserved = true; busy[lp] = tk; }
           else if (!free || len > STOP[lp]) len = Math.min(len, Math.max(0, STOP[lp] - SLOT * (queue[lp].length + 1)));
         }
         if (s.lane) {
@@ -752,11 +783,14 @@ td.mark.flash { background: var(--f-petal); }
         }
         const pt = paths[s.path].getPointAtLength(len);
         tk.pos = { x: pt.x, y: pt.y };
+        if (s.lane) tk.hidden = (queue[tk.agg.p].length >= CAP[tk.agg.p] && len < SLOT) ||
+          current.some(o => o !== tk && o.onLane && !o.hidden && o.agg === tk.agg && o.pubSeq < tk.pubSeq && Math.hypot(o.pos.x - pt.x, o.pos.y - pt.y) < 16);
         if (s.rlane) {
           const rp = tk.agg.p;
           tk.onB = true;
           for (const o of current) if (o !== tk && o.onB && o.agg && !isHeld(o.agg.p) && o.pos.y === 260 && o.id < tk.id) tk.pos.x = Math.min(tk.pos.x, o.pos.x - SLOT);
           if (rslot || rblocked[rp]) tk.pos.x = Math.min(tk.pos.x, 506);
+          tk.hidden = tk.pos.x < 290;
         }
       }
       if (s.at) tk.pos = { x: s.at.x, y: s.at.y };
@@ -775,8 +809,13 @@ td.mark.flash { background: var(--f-petal); }
   function tick(dt) {
     sim += dt;
     for (let p = 0; p < 3; p++) { const d = isDown(p); if (d !== lastDown[p]) { lastDown[p] = d; laneHead(p); } }
+    // an event asked for by a button leaves the producer as soon as the previous one has moved on
+    if (asked.length && sim >= lastSpawn + 1600) {
+      spawn(...asked.shift()); lastSpawn = sim;
+      nextSpawn = Math.max(nextSpawn, sim + 1600 + Math.random() * 1000);
+    }
     if (sim >= nextSpawn) {
-      spawn();
+      spawn(); lastSpawn = sim;
       if (Math.random() < .14) republish();
       nextSpawn = sim + 1600 + Math.random() * 1000;
     }
@@ -791,8 +830,8 @@ td.mark.flash { background: var(--f-petal); }
   warm = false;
   log('', 'n', 'Simulation started: three aggregates, one partition each.');
 
-  // the whole simulation runs at 80% of its original pace, at every speed setting
-  const PACE = 0.8;
+  // the whole simulation runs at 51.2% of its original pace, at every speed setting
+  const PACE = 0.512;
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(100, now - last); last = now;
