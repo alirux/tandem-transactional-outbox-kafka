@@ -774,6 +774,20 @@ where to look; a skill that reads the listener's configuration finds them. The b
 the cutover from an existing processed table, a one off step where a mistake loses or reapplies
 events.
 
+### 10.4 Why a 3D view, and why a track
+
+The 2D panel explains with text: rows, marks, a log. What it does not show at a glance is the shape of
+the mark: a number that only grows, has no ceiling, and turns every event at or below it into a
+duplicate. A tank with a water level was tried first and dropped: a tank has a rim, the mark does not,
+and fitting it in needed a scale that scrolls. A numbered track with a flag says the three things
+directly: the track goes on, the flag only moves forward, and "past the flag or not" is the whole
+decision. It also makes the worst human error visible, a skip to an id far above the producer's: the
+flag leaves the track and everything that arrives lands behind it, with no error anywhere.
+
+The 3D view is a companion, not a replacement: the 2D stays the default because it is lighter, runs with
+no library and reads better on a phone. Three.js is served from the site rather than a CDN so that the
+site keeps loading nothing from third parties, and is fetched only when a reader opens the 3D view.
+
 ## 11. Benchmarks
 
 ### 11.1 What there is to measure

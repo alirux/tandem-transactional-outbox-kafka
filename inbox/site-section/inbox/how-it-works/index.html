@@ -14,6 +14,8 @@
 <link rel="icon" href="/assets/logo.png">
 <link rel="stylesheet" href="/assets/style.css">
 <script src="/assets/inbox-flow.js" defer></script>
+<script src="/assets/inbox-flow-3d.js" defer></script>
+<script src="/assets/inbox-flow-views.js" defer></script>
 </head>
 <body>
 
@@ -45,7 +47,10 @@
 
 <section>
   <div class="wrap">
-    <tandem-inbox-flow></tandem-inbox-flow>
+    <tandem-inbox-flow-views>
+      <tandem-inbox-flow slot="2d"></tandem-inbox-flow>
+      <tandem-inbox-flow-3d slot="3d"></tandem-inbox-flow-3d>
+    </tandem-inbox-flow-views>
   </div>
 </section>
 
@@ -56,6 +61,10 @@
       Tandem's relay publishes the row to Kafka with the CloudEvents headers, and Tandem Inbox applies it only
       if <code>ce_id</code> is above the mark of its aggregate. The relay sometimes publishes again: that
       duplicate arrives, is compared with the mark and dropped.</p>
+    <p>The 3D view shows the same chain with the mark as a flag: past the inbox each partition is a track
+      numbered with event ids, an event that lands past the flag is applied and moves it, one that lands at
+      or behind it is a duplicate. It adds the worst human error, a skip to an id the producer never wrote:
+      the flag leaves the track and every later event of that aggregate is dropped, with no error anywhere.</p>
     <p>In the relay a poison pill is a row that can never be sent, for example an event the encoder cannot
       encode. The error is permanent: the row becomes <code>FAILED</code> at once, and the next events of its
       aggregate stay in the outbox until an operator runs <code>replay</code> (after removing the cause) or
