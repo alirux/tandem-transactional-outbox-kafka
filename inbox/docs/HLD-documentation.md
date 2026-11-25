@@ -54,6 +54,15 @@ window, the skill for integrating. None of them repeats another; each links to t
   order, as with a listener concurrency of three. It is a self-contained custom element, `<tandem-inbox-flow>` in
   `assets/inbox-flow.js`, on the model of Tandem's `<tandem-message-flow>`: shadow DOM, the site's dark
   palette, no library. The static diagram of one record stays below it.
+- The same chain also exists in 3D, `<tandem-inbox-flow-3d>` in `assets/inbox-flow-3d.js`, behind a 2D / 3D
+  switch (`<tandem-inbox-flow-views>`, `assets/inbox-flow-views.js`); 2D is the default. Past the inbox each
+  partition becomes a track numbered with `ce_id`s and the mark of its aggregate is a flag on it: an event
+  that lands past the flag is applied and moves it, one that lands at or behind it is a duplicate. It
+  offers the failures and the operator's answers of the 2D panel, plus a human error: a skip to an id the
+  producer never wrote, which sends the flag far beyond the end of the track ([HLD §3.6](HLD.md#36-limit-the-mark-trusts-the-ids-it-reads)).
+- The 3D panel uses Three.js, the one library of the section: a pinned release served from the site
+  itself (`assets/vendor/three/`, with its license), loaded only when the 3D view is first shown. No third
+  party resource, so the site's privacy statement holds.
 - The README carries the same chain as a plain animated SVG (`docs/tandem-flow.svg`): events flowing,
   the partitions consumed in parallel and one duplicate dropped, no failure and no control, because GitHub renders an SVG image but runs
   no script.

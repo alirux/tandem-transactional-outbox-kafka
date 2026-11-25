@@ -37,7 +37,9 @@ td code, .log code { font-family: var(--f-font-mono); font-size: .9em; color: va
 .note { margin: 0; padding: 10px 14px; border-left: 3px solid var(--f-rail); background: var(--f-petal-2); border-radius: 0 8px 8px 0; font-size: .9rem; color: var(--f-muted); max-width: 90ch; }
 .note b { color: var(--f-ink); }
 .controls { display: flex; flex-direction: column; gap: 14px; }
+.view { display: flex; flex-direction: column; gap: 10px; }
 .simbar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.simbar button.op { background: transparent; border-style: dashed; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
 .card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--f-line); border-radius: 12px; background: var(--f-petal-2); min-width: 0; }
 .card h3 { margin: 0; font-family: var(--f-font-display); font-size: .98rem; color: var(--f-rail); }
@@ -52,9 +54,12 @@ button, select { font: 500 .9rem var(--f-font-body); color: var(--f-ink); backgr
   border-radius: 999px; padding: 6px 16px; cursor: pointer; }
 button.primary { background: var(--f-rail); color: var(--f-bg); }
 button:focus-visible, select:focus-visible { outline: 3px solid var(--f-a2); outline-offset: 2px; }
-.controls label { display: flex; gap: 8px; align-items: center; color: var(--f-muted); font-size: .9rem; }
+.simbar label, .controls label { display: flex; gap: 8px; align-items: center; color: var(--f-muted); font-size: .9rem; }
 .stage { overflow-x: auto; border-top: 2px solid var(--f-rail); border-bottom: 2px solid var(--f-rail); padding-block: 6px; }
 .stage svg { display: block; width: 100%; min-width: 980px; height: auto; }
+.stage svg.fresh { animation: fresh .6s ease-out; }
+@keyframes fresh { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .stage svg.fresh { animation: none; } }
 svg text { font-family: var(--f-font-body); fill: var(--f-ink); }
 .box { fill: var(--f-petal); stroke: var(--f-rail); stroke-width: 1.5; }
 .box.app { fill: var(--f-app-fill); stroke: var(--f-app-stroke); stroke-dasharray: 6 4; }
@@ -121,21 +126,27 @@ td.mark.flash { background: var(--f-petal); }
 .sq.app { background: var(--f-app-fill); border-color: var(--f-app-stroke); border-style: dashed; }
 .sq.tandem { background: var(--f-petal); border-color: var(--f-rail); }
 .small { width: 7px; height: 7px; border-radius: 50%; background: var(--f-rail); display: inline-block; }
+/* every button answers the pointer: a tint on hover, pressed in on click */
+button, select { transition: background-color .12s, border-color .12s, transform .08s; }
+button:not(:disabled):hover, select:hover { background-color: color-mix(in srgb, var(--f-rail) 22%, var(--f-petal-2)); border-color: #a9c2ff; }
+button.primary:not(:disabled):hover, button[aria-pressed="true"]:not(:disabled):hover { background-color: #a9c2ff; }
+button:not(:disabled):active { transform: scale(.94); background-color: var(--f-rail); color: var(--f-bg); transition: none; }
+button.primary:not(:disabled):active, button[aria-pressed="true"]:not(:disabled):active { background-color: #e3ebff; }
+/* a click lights the button up and sends a ring out, long enough to be seen after a quick click */
+button.hit { animation: hit .5s ease-out; }
+button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; }
+@keyframes hit { 0%, 30% { background-color: var(--f-rail); color: var(--f-bg); box-shadow: 0 0 0 0 color-mix(in srgb, var(--f-rail) 70%, transparent); }
+  100% { box-shadow: 0 0 0 12px transparent; } }
+@keyframes hit-full { 0%, 30% { background-color: #e3ebff; box-shadow: 0 0 0 0 color-mix(in srgb, var(--f-rail) 70%, transparent); }
+  100% { box-shadow: 0 0 0 12px transparent; } }
+@media (prefers-reduced-motion: reduce) { button, select { transition: none; } button:not(:disabled):active { transform: none; }
+  @keyframes hit { 0%, 60% { background-color: var(--f-rail); color: var(--f-bg); } }
+  @keyframes hit-full { 0%, 60% { background-color: #e3ebff; } } }
 `;
 
   const HTML = `<div class="wrap">
   <p class="note"><b>A simplified simulation.</b> It is here to show how the pieces work together, not how fast they are: times are shortened, there are three aggregates on three partitions and one consumer that processes its partitions in parallel (as with a listener concurrency of three), and Tandem's batching, buckets and consumer groups are left out.</p>
   <div class="controls">
-    <div class="simbar">
-      <button id="play" class="primary" type="button">Pause</button>
-      <label for="speed">Speed
-        <select id="speed">
-          <option value="0.5">Slow</option>
-          <option value="1" selected>Normal</option>
-          <option value="2">Fast</option>
-        </select>
-      </label>
-    </div>
     <div class="cards">
       <section class="card">
         <h3>Duplicates</h3>
@@ -180,113 +191,126 @@ td.mark.flash { background: var(--f-petal); }
     </div>
   </div>
 
-  <div class="stage">
-    <svg viewBox="0 0 1440 600" role="img" aria-label="Animated flow: producer, producer database with tandem_outbox, Tandem relay, Kafka topic with three partitions, Tandem Inbox, consumer with its database">
-      <defs>
-        <marker id="arrowHead" viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto">
-          <path class="arrow" d="M0 0 L10 5 L0 10 Z"/>
-        </marker>
-        <marker id="arrowSmall" viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto">
-          <path class="arrow" d="M0 0 L10 5 L0 10 Z"/>
-        </marker>
-      </defs>
-      <!-- transaction brackets -->
-      <path class="rail" d="M40 140 L40 118 L470 118 L470 140"/>
-      <text class="t-bracket" x="255" y="104" text-anchor="middle">one transaction: orders row + tandem_outbox row</text>
-      <path class="rail thin" d="M530 140 L530 118 L950 118 L950 140"/>
-      <text class="t-bracket" x="740" y="104" text-anchor="middle">at-least-once delivery: the same event can arrive twice</text>
-      <path class="rail" d="M1010 140 L1010 118 L1410 118 L1410 140"/>
-      <text class="t-bracket" x="1210" y="104" text-anchor="middle">one transaction: effect + mark</text>
-      <circle class="node" cx="40" cy="118" r="5"/><circle class="node" cx="470" cy="118" r="5"/><circle class="node" cx="255" cy="118" r="5"/>
-      <circle class="node" cx="530" cy="118" r="5"/><circle class="node" cx="950" cy="118" r="5"/>
-      <circle class="node" cx="1010" cy="118" r="5"/><circle class="node" cx="1410" cy="118" r="5"/><circle class="node" cx="1210" cy="118" r="5"/>
+  <div class="view">
+    <div class="simbar">
+      <button id="play" class="primary" type="button">Pause</button>
+      <label for="speed">Speed
+        <select id="speed">
+          <option value="0.5">Slow</option>
+          <option value="1" selected>Normal</option>
+          <option value="2">Fast</option>
+        </select>
+      </label>
+      <button id="restart" class="op" type="button">Restart</button>
+    </div>
+    <div class="stage">
+      <svg viewBox="0 0 1440 600" role="img" aria-label="Animated flow: producer, producer database with tandem_outbox, Tandem relay, Kafka topic with three partitions, Tandem Inbox, consumer with its database">
+        <defs>
+          <marker id="arrowHead" viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto">
+            <path class="arrow" d="M0 0 L10 5 L0 10 Z"/>
+          </marker>
+          <marker id="arrowSmall" viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto">
+            <path class="arrow" d="M0 0 L10 5 L0 10 Z"/>
+          </marker>
+        </defs>
+        <!-- transaction brackets -->
+        <path class="rail" d="M40 140 L40 118 L470 118 L470 140"/>
+        <text class="t-bracket" x="255" y="104" text-anchor="middle">one transaction: orders row + tandem_outbox row</text>
+        <path class="rail thin" d="M530 140 L530 118 L950 118 L950 140"/>
+        <text class="t-bracket" x="740" y="104" text-anchor="middle">at-least-once delivery: the same event can arrive twice</text>
+        <path class="rail" d="M1010 140 L1010 118 L1410 118 L1410 140"/>
+        <text class="t-bracket" x="1210" y="104" text-anchor="middle">one transaction: effect + mark</text>
+        <circle class="node" cx="40" cy="118" r="5"/><circle class="node" cx="470" cy="118" r="5"/><circle class="node" cx="255" cy="118" r="5"/>
+        <circle class="node" cx="530" cy="118" r="5"/><circle class="node" cx="950" cy="118" r="5"/>
+        <circle class="node" cx="1010" cy="118" r="5"/><circle class="node" cx="1410" cy="118" r="5"/><circle class="node" cx="1210" cy="118" r="5"/>
 
-      <!-- rails -->
-      <path id="pA" class="rail" d="M210 260 L270 260"/>
-      <path id="pB" class="rail" d="M470 260 L530 260"/>
-      <path id="pC0" class="rail" d="M680 260 C715 260 725 205 760 205 L1010 205"/>
-      <path id="pC1" class="rail" d="M680 260 L1010 260"/>
-      <path id="pC2" class="rail" d="M680 260 C715 260 725 315 760 315 L1010 315"/>
-      <path id="pE0" class="rail" d="M1170 205 L1230 205"/>
-      <path id="pE1" class="rail" d="M1170 260 L1230 260"/>
-      <path id="pE2" class="rail" d="M1170 315 L1230 315"/>
-      <path id="pX" class="rail" d="M1150 370 L1150 455"/>
-      <path id="pD" class="rail" d="M1150 370 L1150 400 Q1150 415 1165 415 L1315 415 Q1330 415 1330 430 L1330 455"/>
-      <path id="pO" class="rail thin" d="M1030 370 L1030 545 Q1030 560 1015 560 L860 560 Q845 560 845 545 L845 370"/>
-      <path id="pOlit" class="lit-trail" d="M1030 370 L1030 545 Q1030 560 1015 560 L860 560 Q845 560 845 545 L845 370"/>
-      <text class="t-sub" x="937" y="585" text-anchor="middle">offset commit to Kafka, always after the transaction</text>
+        <!-- rails -->
+        <path id="pA" class="rail" d="M210 260 L270 260"/>
+        <path id="pB" class="rail" d="M470 260 L530 260"/>
+        <path id="pC0" class="rail" d="M680 260 C715 260 725 205 760 205 L1010 205"/>
+        <path id="pC1" class="rail" d="M680 260 L1010 260"/>
+        <path id="pC2" class="rail" d="M680 260 C715 260 725 315 760 315 L1010 315"/>
+        <path id="pE0" class="rail" d="M1170 205 L1230 205"/>
+        <path id="pE1" class="rail" d="M1170 260 L1230 260"/>
+        <path id="pE2" class="rail" d="M1170 315 L1230 315"/>
+        <path id="pX" class="rail" d="M1150 370 L1150 455"/>
+        <path id="pD" class="rail" d="M1150 370 L1150 400 Q1150 415 1165 415 L1315 415 Q1330 415 1330 430 L1330 455"/>
+        <path id="pO" class="rail thin" d="M1030 370 L1030 545 Q1030 560 1015 560 L860 560 Q845 560 845 545 L845 370"/>
+        <path id="pOlit" class="lit-trail" d="M1030 370 L1030 545 Q1030 560 1015 560 L860 560 Q845 560 845 545 L845 370"/>
+        <text class="t-sub" x="937" y="585" text-anchor="middle">offset commit to Kafka, always after the transaction</text>
 
-      <!-- producer app -->
-      <rect class="box app" x="40" y="195" width="170" height="130" rx="18"/>
-      <text class="t-title" x="58" y="226">Order service</text>
-      <text class="t-sub" x="58" y="246">producer, @Transactional</text>
-      <text id="appTxt" class="t-mono" x="58" y="290">waiting</text>
+        <!-- producer app -->
+        <rect class="box app" x="40" y="195" width="170" height="130" rx="18"/>
+        <text class="t-title" x="58" y="226">Order service</text>
+        <text class="t-sub" x="58" y="246">producer, @Transactional</text>
+        <text id="appTxt" class="t-mono" x="58" y="290">waiting</text>
 
-      <!-- producer db -->
-      <rect class="box app" x="270" y="175" width="200" height="170" rx="18"/>
-      <text class="t-title" x="288" y="206">Producer DB</text>
-      <rect class="inner" x="286" y="220" width="168" height="46" rx="8"/>
-      <text class="t-sub" x="296" y="238">orders</text>
-      <text id="ordTxt" class="t-mono" x="296" y="256">order-12 v41</text>
-      <rect class="inner" x="286" y="274" width="168" height="54" rx="8"/>
-      <text class="t-sub" x="296" y="292">tandem_outbox</text>
-      <text id="obTxt" class="t-mono" x="296" y="312">last id 1040</text>
+        <!-- producer db -->
+        <rect class="box app" x="270" y="175" width="200" height="170" rx="18"/>
+        <text class="t-title" x="288" y="206">Producer DB</text>
+        <rect class="inner" x="286" y="220" width="168" height="46" rx="8"/>
+        <text class="t-sub" x="296" y="238">orders</text>
+        <text id="ordTxt" class="t-mono" x="296" y="256">order-12 v41</text>
+        <rect class="inner" x="286" y="274" width="168" height="54" rx="8"/>
+        <text class="t-sub" x="296" y="292">tandem_outbox</text>
+        <text id="obTxt" class="t-mono" x="296" y="312">last id 1040</text>
 
-      <!-- relay -->
-      <rect id="relayBox" class="box" x="530" y="180" width="150" height="160" rx="18"/>
-      <text class="t-title" x="548" y="208">Tandem relay</text>
-      <text class="t-sub" x="548" y="226">reads the outbox</text>
-      <text class="t-sub" x="548" y="294">sends CloudEvents</text>
-      <text id="relTxt" class="t-mono" x="548" y="316">ce_id –</text>
+        <!-- relay -->
+        <rect id="relayBox" class="box" x="530" y="180" width="150" height="160" rx="18"/>
+        <text class="t-title" x="548" y="208">Tandem relay</text>
+        <text class="t-sub" x="548" y="226">reads the outbox</text>
+        <text class="t-sub" x="548" y="294">sends CloudEvents</text>
+        <text id="relTxt" class="t-mono" x="548" y="316">ce_id –</text>
 
-      <!-- kafka -->
-      <rect id="kafkaBox" class="box" x="740" y="150" width="210" height="220" rx="18" style="fill: var(--f-petal-2)"/>
-      <text class="t-title" x="758" y="178">Kafka, topic orders</text>
-      <text id="l0" class="t-lane lane0" x="762" y="196">P0  log end 0</text>
-      <text id="l1" class="t-lane lane1" x="762" y="251">P1  log end 0</text>
-      <text id="l2" class="t-lane lane2" x="762" y="306">P2  log end 0</text>
-      <text id="c0" class="t-lane" x="940" y="226" text-anchor="end"></text>
-      <text id="c1" class="t-lane" x="940" y="281" text-anchor="end"></text>
-      <text id="c2" class="t-lane" x="940" y="336" text-anchor="end"></text>
-      <text class="t-sub" x="758" y="356">key = ce_subject (aggregate)</text>
+        <!-- kafka -->
+        <rect id="kafkaBox" class="box" x="740" y="150" width="210" height="220" rx="18" style="fill: var(--f-petal-2)"/>
+        <text class="t-title" x="758" y="178">Kafka, topic orders</text>
+        <text id="l0" class="t-lane lane0" x="762" y="196">P0  log end 0</text>
+        <text id="l1" class="t-lane lane1" x="762" y="251">P1  log end 0</text>
+        <text id="l2" class="t-lane lane2" x="762" y="306">P2  log end 0</text>
+        <text id="c0" class="t-lane" x="940" y="226" text-anchor="end"></text>
+        <text id="c1" class="t-lane" x="940" y="281" text-anchor="end"></text>
+        <text id="c2" class="t-lane" x="940" y="336" text-anchor="end"></text>
+        <text class="t-sub" x="758" y="356">key = ce_subject (aggregate)</text>
 
-      <!-- inbox -->
-      <rect id="inboxBox" class="box" x="1010" y="150" width="160" height="220" rx="18"/>
-      <text class="t-title" x="1028" y="176">Tandem Inbox</text>
-      <text id="in0" class="t-mono t-row" x="1020" y="226"></text>
-      <text id="in1" class="t-mono t-row" x="1020" y="281"></text>
-      <text id="in2" class="t-mono t-row" x="1020" y="336"></text>
-      <text class="t-sub" x="1046" y="360">ce_id &gt; mark ?</text>
+        <!-- inbox -->
+        <rect id="inboxBox" class="box" x="1010" y="150" width="160" height="220" rx="18"/>
+        <text class="t-title" x="1028" y="176">Tandem Inbox</text>
+        <text id="in0" class="t-mono t-row" x="1020" y="226"></text>
+        <text id="in1" class="t-mono t-row" x="1020" y="281"></text>
+        <text id="in2" class="t-mono t-row" x="1020" y="336"></text>
+        <text class="t-sub" x="1046" y="360">ce_id &gt; mark ?</text>
 
-      <!-- discard -->
-      <rect class="box" x="1075" y="455" width="150" height="58" rx="14" style="fill: var(--f-petal-2)"/>
-      <text class="t-sub" x="1150" y="478" text-anchor="middle">dropped duplicates</text>
-      <text id="binTxt" class="t-mono t-bad" x="1150" y="499" text-anchor="middle">0</text>
+        <!-- discard -->
+        <rect class="box" x="1075" y="455" width="150" height="58" rx="14" style="fill: var(--f-petal-2)"/>
+        <text class="t-sub" x="1150" y="478" text-anchor="middle">dropped duplicates</text>
+        <text id="binTxt" class="t-mono t-bad" x="1150" y="499" text-anchor="middle">0</text>
 
-      <!-- dead letter topic -->
-      <rect class="box" x="1250" y="455" width="160" height="58" rx="14" style="fill: var(--f-petal-2)"/>
-      <text class="t-sub" x="1330" y="478" text-anchor="middle">orders.DLT</text>
-      <text id="dltTxt" class="t-mono t-bad" x="1330" y="499" text-anchor="middle">0</text>
-      <text class="t-sub" x="1330" y="532" text-anchor="middle">only with InboxSkipRecoverer</text>
+        <!-- dead letter topic -->
+        <rect class="box" x="1250" y="455" width="160" height="58" rx="14" style="fill: var(--f-petal-2)"/>
+        <text class="t-sub" x="1330" y="478" text-anchor="middle">orders.DLT</text>
+        <text id="dltTxt" class="t-mono t-bad" x="1330" y="499" text-anchor="middle">0</text>
+        <text class="t-sub" x="1330" y="532" text-anchor="middle">only with InboxSkipRecoverer</text>
 
-      <!-- consumer -->
-      <rect id="consBox" class="box app" x="1230" y="150" width="180" height="220" rx="18"/>
-      <text class="t-title" x="1248" y="178">Billing consumer</text>
-      <rect class="inner" x="1258" y="222" width="140" height="46" rx="8"/>
-      <text class="t-sub" x="1268" y="240">invoices</text>
-      <text id="invTxt" class="t-mono" x="1268" y="258">0 rows</text>
-      <rect class="inner" x="1258" y="290" width="140" height="54" rx="8"/>
-      <text class="t-sub" x="1268" y="308">tandem_inbox_mark</text>
-      <text id="mkTxt" class="t-mono" x="1268" y="328">–</text>
+        <!-- consumer -->
+        <rect id="consBox" class="box app" x="1230" y="150" width="180" height="220" rx="18"/>
+        <text class="t-title" x="1248" y="178">Billing consumer</text>
+        <rect class="inner" x="1258" y="222" width="140" height="46" rx="8"/>
+        <text class="t-sub" x="1268" y="240">invoices</text>
+        <text id="invTxt" class="t-mono" x="1268" y="258">0 rows</text>
+        <rect class="inner" x="1258" y="290" width="140" height="54" rx="8"/>
+        <text class="t-sub" x="1268" y="308">tandem_inbox_mark</text>
+        <text id="mkTxt" class="t-mono" x="1268" y="328">–</text>
 
-      <circle class="node" cx="210" cy="260" r="5"/>
-      <circle class="node" cx="470" cy="260" r="5"/>
-      <circle class="node" cx="680" cy="260" r="5"/>
-      <circle class="node" cx="1170" cy="205" r="5"/><circle class="node" cx="1170" cy="260" r="5"/><circle class="node" cx="1170" cy="315" r="5"/>
-      <circle class="node" cx="1030" cy="370" r="5"/><circle class="node" cx="1150" cy="370" r="5"/>
+        <circle class="node" cx="210" cy="260" r="5"/>
+        <circle class="node" cx="470" cy="260" r="5"/>
+        <circle class="node" cx="680" cy="260" r="5"/>
+        <circle class="node" cx="1170" cy="205" r="5"/><circle class="node" cx="1170" cy="260" r="5"/><circle class="node" cx="1170" cy="315" r="5"/>
+        <circle class="node" cx="1030" cy="370" r="5"/><circle class="node" cx="1150" cy="370" r="5"/>
 
-      <g id="layer"></g>
-    </svg>
+        <g id="layer"></g>
+      </svg>
+    </div>
   </div>
 
   <div class="legend">
@@ -324,7 +348,10 @@ td.mark.flash { background: var(--f-petal); }
   </div>
 </div>`;
 
-  function start(root) {
+  // opts: the state a Restart keeps (playing, speed, policy) and whether to warm up; returns a function
+  // that stops the animation loop, so a Restart can draw the panel again and start a fresh simulation
+  function start(root, opts) {
+  opts = opts || {};
   const NS = 'http://www.w3.org/2000/svg';
   const $ = id => root.getElementById(id);
   const paths = {}, lens = {};
@@ -824,16 +851,19 @@ td.mark.flash { background: var(--f-petal); }
     tokens = alive.concat(tokens);
   }
 
-  // warm up so the first frame already shows events in flight
+  // the first start warms up so the first frame already shows events in flight; a Restart by the reader
+  // starts from an empty chain and fades the diagram in, so the reset is visible
   renderMarks(); stats();
-  for (let i = 0; i < 380; i++) tick(16);
+  if (opts.warmUp !== false) for (let i = 0; i < 380; i++) tick(16);
+  else root.querySelector('.stage svg').classList.add('fresh');
   warm = false;
   log('', 'n', 'Simulation started: three aggregates, one partition each.');
 
   // the whole simulation runs at 51.2% of its original pace, at every speed setting
   const PACE = 0.512;
-  let last = performance.now();
+  let last = performance.now(), stopped = false;
   function frame(now) {
+    if (stopped) return;
     const dt = Math.min(100, now - last); last = now;
     if (playing) tick(dt * speed * PACE);
     requestAnimationFrame(frame);
@@ -842,7 +872,10 @@ td.mark.flash { background: var(--f-petal); }
 
   const playBtn = $('play');
   function setPlaying(v) { playing = v; playBtn.textContent = v ? 'Pause' : 'Play'; }
-  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) setPlaying(false);
+  if (opts.playing != null) setPlaying(opts.playing);
+  else if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) setPlaying(false);
+  if (opts.speed) { speed = opts.speed; $('speed').value = String(opts.speed); }
+  if (opts.policy) $('policy').value = opts.policy;
   playBtn.addEventListener('click', () => setPlaying(!playing));
   $('dup').addEventListener('click', republish);
   $('poison').addEventListener('click', sendPoison);
@@ -853,14 +886,31 @@ td.mark.flash { background: var(--f-petal); }
   $('net').addEventListener('click', toggleNet);
   $('skip').addEventListener('click', operatorSkip);
   $('speed').addEventListener('change', e => { speed = parseFloat(e.target.value) || 1; });
+  $('restart').addEventListener('click', () => {
+    stopped = true;
+    if (opts.onRestart) opts.onRestart({ playing, speed, policy: $('policy').value });
+  });
+  return () => { stopped = true; };
   }
 
   class TandemInboxFlow extends HTMLElement {
     connectedCallback() {
       if (this.shadowRoot) return;
       const root = this.attachShadow({ mode: 'open' });
-      root.innerHTML = '<style>' + CSS + '</style>' + HTML;
-      start(root);
+      // a click on any button replays its flash (see button.hit in the styles)
+      root.addEventListener('click', e => {
+        const b = e.target.closest && e.target.closest('button');
+        if (!b || b.disabled) return;
+        b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');
+      });
+      const draw = opts => {
+        root.innerHTML = '<style>' + CSS + '</style>' + HTML;
+        start(root, Object.assign({}, opts, { onRestart: state => {
+          draw(Object.assign(state, { warmUp: false }));
+          const b = root.getElementById('restart'); b.focus(); b.classList.add('hit');
+        } }));
+      };
+      draw({});
     }
   }
 
