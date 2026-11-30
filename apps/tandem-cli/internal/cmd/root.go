@@ -160,12 +160,13 @@ func prepareCompletionCmd(root *cobra.Command) {
 	}
 }
 
-// needsApp reports whether cmd (or an ancestor) is "help" or "completion" - the two
-// commands with no RunE that touches App, so setupApp must not require a connection for
-// them.
+// needsApp reports whether cmd (or an ancestor) needs an Admin API connection. Help,
+// completion script generation, and cobra's hidden shell-completion request commands
+// never talk to the server, so setupApp must not require --base-url for them.
 func needsApp(cmd *cobra.Command) bool {
 	for c := cmd; c != nil; c = c.Parent() {
-		if c.Name() == "help" || c.Name() == "completion" {
+		switch c.Name() {
+		case "help", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
 			return false
 		}
 	}
@@ -177,9 +178,9 @@ func needsApp(cmd *cobra.Command) bool {
 // read via appFrom. Runs once, in the root command's PersistentPreRunE, before any
 // subcommand executes.
 func setupApp(cmd *cobra.Command, flags *rootFlags) error {
-	// PersistentPreRunE runs before every command in the tree, including cobra's own
-	// built-in "help" and the "completion" subtree - neither talks to the Admin API, so
-	// neither should be blocked on --base-url (or any other connection flag).
+	// PersistentPreRunE runs before every command in the tree; needsApp exempts those that
+	// never talk to the Admin API so they are not blocked on --base-url (or any other
+	// connection flag).
 	if !needsApp(cmd) {
 		return nil
 	}

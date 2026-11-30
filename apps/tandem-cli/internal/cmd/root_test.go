@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
+
+	"github.com/alirux/tandem-transactional-outbox-kafka/apps/tandem-cli/internal/exitcode"
 	"github.com/alirux/tandem-transactional-outbox-kafka/apps/tandem-cli/internal/output"
 )
 
@@ -113,6 +116,21 @@ func TestCompletion_doesNotRequireABaseURL(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "bash completion") {
 		t.Errorf("expected a bash completion script, got %d bytes", out.Len())
+	}
+}
+
+func TestShellCompletionRequest_doesNotRequireABaseURL(t *testing.T) {
+	// What the shell runs on TAB once the completion script is loaded: cobra's hidden request commands.
+	for _, request := range []string{cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd} {
+		t.Run(request, func(t *testing.T) {
+			stdout, stderr, code := executeNoServer(t, request, "outbox", "se")
+			if code != exitcode.Success {
+				t.Fatalf("completing must not require --base-url, got exit %d, stderr:\n%s", code, stderr)
+			}
+			if !strings.Contains(stdout, "search") {
+				t.Errorf("expected `search` among the completions, got:\n%s", stdout)
+			}
+		})
 	}
 }
 
