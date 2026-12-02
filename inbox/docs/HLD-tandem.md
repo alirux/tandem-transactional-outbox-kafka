@@ -29,7 +29,8 @@ in the same database.
 
 ## 3. Changes to propose to Tandem
 
-Collected here, proposed once Tandem leaves its release candidate:
+Collected here, proposed once Tandem leaves its release candidate; the status of each is in
+[tandem-proposals.md](tandem-proposals.md):
 
 | Change | In Tandem | Why |
 |---|---|---|
@@ -37,7 +38,7 @@ Collected here, proposed once Tandem leaves its release candidate:
 | Link Tandem Inbox from the chapter on consuming events | `guide/consuming-events.md` | It is the answer to "remember the events you processed" ([HLD-documentation §3](HLD-documentation.md#3-site)). |
 | Link the examples of Tandem Inbox from the list of samples in Getting Started | `guide/getting-started.md` | They are the runnable form of the whole chain ([HLD-examples](HLD-examples.md)). |
 | A Tandem Inbox section on the site | `site/` | One family, one shop window. |
-| State and freeze, in the published message contract, that `ce_id` is numeric and increasing per aggregate under serialized writers | `docs/HLD-api-stability.md`, `docs/HLD-cloudevents.md`, `guide/consuming-events.md` | Tandem freezes the header names and states that `ce_id` is stable and is the outbox row id, not that it grows; the mark relies on it ([HLD §2](HLD.md#2-event-identity)). |
+| **Applied** in Tandem `1.0.0-rc.4` (commit `4107423`): state and freeze, in the published message contract, that `ce_id` is numeric and increasing per aggregate under serialized writers | `docs/HLD-api-stability.md`, `docs/HLD-cloudevents.md`, `guide/consuming-events.md` | Tandem freezes the header names and stated that `ce_id` is stable and is the outbox row id, not that it grows; the mark relies on it ([HLD §2](HLD.md#2-event-identity)). |
 | A header marking a replay from the relay, and one marking writers serialized with `lockedWrite()` | Relay, write side | Open questions of [HLD §7](HLD.md#7-open-questions); the replay header removes the last false positive of the diagnosis ([HLD §3.2](HLD.md#32-diagnosing-an-unserialized-producer)). |
 | A proposal only: an additive header carrying the aggregate type, for example a CloudEvents extension attribute | Relay, `docs/HLD-cloudevents.md` | `ce_subject` carries the aggregate id without its type, so the key of the mark uses the stream instead; the header would allow the type in the key in the future ([HLD §3](HLD.md#3-high-water-mark-on-ce_id)). |
 | A Tandem Inbox skill in the same marketplace, if decided | `.claude-plugin` | [HLD-documentation §5](HLD-documentation.md#5-open-questions). |
