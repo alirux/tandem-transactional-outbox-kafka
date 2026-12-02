@@ -60,6 +60,8 @@ dependencies {
         implementation(libs.tomcat.embed.core.relay.app)
         implementation(libs.tomcat.embed.el.relay.app)
         implementation(libs.tomcat.embed.websocket.relay.app)
+        // The pinned tandem-kafka predates its own snappy-java floor, so the image sets it here.
+        implementation(libs.snappy.java)
     }
 
     // The relay, the one transport the image carries (tandem-spring-relay redistributes none), the

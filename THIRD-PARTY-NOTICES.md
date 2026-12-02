@@ -184,7 +184,7 @@ Built on Tandem 0.11.1. 74 third-party libraries:
 | org.springframework:spring-tx                                   | 7.0.9    | Apache-2.0                                           |
 | org.springframework:spring-web                                  | 7.0.9    | Apache-2.0                                           |
 | org.springframework:spring-webmvc                               | 7.0.9    | Apache-2.0                                           |
-| org.xerial.snappy:snappy-java                                   | 1.1.10.7 | Apache-2.0                                           |
+| org.xerial.snappy:snappy-java                                   | 1.1.10.9 | Apache-2.0                                           |
 | org.yaml:snakeyaml                                              | 2.6      | Apache-2.0                                           |
 | tools.jackson.core:jackson-core                                 | 3.1.7    | Apache-2.0                                           |
 | tools.jackson.core:jackson-databind                             | 3.1.7    | Apache-2.0                                           |
