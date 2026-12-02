@@ -42,6 +42,14 @@ finds a defect the tests did not.
    tandem-cli's behaviour is a flaw (3 above), fix it here, record it in LLD-cli "Decisions to confirm" and
    note that tandem-cli could take the same change. Never edit `../tandem`.
 
+7. **Completion tested where the shell does not call it.** A test proved that `completion bash` needs no
+   `--base-url`, but on TAB the shell runs cobra's hidden `__complete` (or `__completeNoDesc`), which the
+   connection check still blocked: tab completion failed with `missing base URL` until the URL was set.
+   Found by tandem-cli (#58), which had the same gap.
+   Rule: a command exempted from the connection check is tested through the command the user's shell
+   actually runs, and a change to `needsApp` is checked with the built binary (`__complete` with no
+   environment).
+
 ## Checklist of a change to a command
 
 - Flag help, the command's `Long`, `docs/LLD-cli.md` and `guide/cli.md` change together; then `make docs`

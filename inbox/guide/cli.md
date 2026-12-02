@@ -202,4 +202,5 @@ esac
 ## 9. Shell completion
 
 `tandem-inbox-cli completion bash|zsh|fish|powershell` prints a completion script; its own `--help` says how
-to load it.
+to load it. Neither the script nor the completions the shell asks for on TAB need `--base-url`: completing a
+command never calls the Admin API.
