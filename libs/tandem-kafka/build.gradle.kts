@@ -24,6 +24,12 @@ dependencies {
         api(libs.lz4.java) {
             because("CVE remediation: lz4-java <= 1.11.3 carries advisories fixed in 1.11.4")
         }
+        // Same reasoning for snappy-java: kafka-clients 3.9.2 resolves 1.1.10.5, whose uncompress
+        // paths can overflow the heap buffer or allocate an attacker-declared length, and whose
+        // unchecked array ranges can crash the JVM. Drop it once kafka-clients ships >= 1.1.10.9.
+        api(libs.snappy.java) {
+            because("CVE remediation: snappy-java <= 1.1.10.8 carries advisories fixed in 1.1.10.9")
+        }
     }
 
     // Unit tests use Kafka's own in-memory MockProducer (a real test double, not a mock framework).
