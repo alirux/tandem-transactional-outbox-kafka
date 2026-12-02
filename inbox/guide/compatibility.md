@@ -48,8 +48,10 @@ of Tandem's raw envelope. Headers it does not know are ignored.
 So the supported range of Tandem is a range of the contract: **from `1.0.0-rc.3`**, the version the
 integration tests produce real events with, **to any later release** that keeps those headers. Tandem
 freezes the header names from its 1.0.0. The property the mark also needs, `ce_id` increasing within an
-aggregate, holds under the producer's [prerequisites](prerequisites.md) and is not yet part of that
-frozen contract; a Tandem that moved it would be a break of the contract, not a choice of the consumer.
+aggregate under serialized writers (the producer's [prerequisites](prerequisites.md)), is part of that
+contract from Tandem `1.0.0-rc.4`: its published message contract states it, and a Tandem that moved it
+would be a break of the contract, not a choice of the consumer. Earlier releases behave the same, without
+the written promise.
 
 You do not need Tandem's artifacts on the consumer's classpath. The two sides are versioned
 independently: a new Tandem needs no new Tandem Inbox, and the reverse.
