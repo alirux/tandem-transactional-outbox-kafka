@@ -166,7 +166,11 @@ the CI and release workflows install.
 `tandem-tracing-otel` is deliberately **absent**. Instrumented-mode span emission on the relay side
 comes from `tandem-spring-relay`'s own Micrometer Tracing adapter when the application runs
 Micrometer Tracing; adding the OTel module too would put two span recorders in one image for a
-feature that is off by default. An adopter who wants OTel wiring instead can extend the image.
+feature that is off by default. The image itself carries no Micrometer Tracing bridge either, so in it
+the publish span is never emitted, even with `tandem.tracing.publish-span: true`: the recorder bean
+backs off without a `Propagator`, silently. Propagation needs no tracing library on the relay (it
+copies the context the write side stored) and works as is. An adopter who wants the span adds a bridge
+and an exporter in an image of their own.
 
 **The Kafka client is the one Spring Boot manages, not the one `tandem-kafka` declares.** The library
 declares `kafka-clients` 3.9.2, the line its CloudEvents binding targets and the one every

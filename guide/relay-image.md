@@ -417,6 +417,13 @@ and [`tandem-cli`](cli.md) can point at it.
 The Kafka 4.x client talks to brokers from Kafka 2.1 on. Of this table, only the user id is a promise
 the image's version keeps (§11.2); the rest moves with patch releases.
 
+**Metrics, not traces.** The image carries Micrometer with a Prometheus registry, and no tracing
+library. Trace propagation still works: the application that writes an event captures its trace
+context, and the relay copies it onto the Kafka message, so a consumer continues the trace
+([Observability §4](observability.md#4-distributed-traces)). The relay's own `tandem.relay.publish`
+span does not: `tandem.tracing.publish-span: true` has no effect in this image, and nothing reports it.
+For that span, build an image of your own on this one with a Micrometer Tracing bridge and an exporter.
+
 ---
 
 ## 11. Versions

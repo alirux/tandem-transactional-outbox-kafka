@@ -355,6 +355,11 @@ against export volume in your tracing backend.
     implementation("com.codingful:tandem-tracing-otel")
     ```
 
+    The module declares the OpenTelemetry API at the oldest version it supports, as a floor. Gradle
+    resolves the newer version your SDK brings. Maven picks the nearest declaration instead, and can
+    resolve that old version: with Maven, import `io.opentelemetry:opentelemetry-bom` at your SDK's
+    version in `<dependencyManagement>`, as OpenTelemetry itself recommends.
+
     On the **write side**, hand the repository a propagator built from your `OpenTelemetry`:
 
     ```java
