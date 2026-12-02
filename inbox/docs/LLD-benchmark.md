@@ -224,39 +224,4 @@ on a laptop misleads. The rules below hold each of them.
 
 ## 8. Decisions to confirm
 
-Taken during the LLD of increment 5 without the user's confirmation:
-
-1. The module under `tools/`, a new directory, as Tandem's.
-2. The overhead rows by draining a pre-filled topic (service time, no schedule), the latency rows by an
-   open model with the intended time as `t0`.
-3. `I6` simulates time instead of running for weeks, and measures sizes after a `VACUUM`.
-4. The guarded form reached through a benchmark class in the package of `tandem-inbox-jdbc`.
-5. The Spring scenarios on the Boot 4 line only.
-6. The Spring Boot 4 BOM aligns the whole classpath of the harness, so every scenario runs with the
-   Kafka client Boot 4 manages (4.2.x), not the floor of the libraries (3.9).
-7. `E1` counts its latency from the intended time of the producer's write, carried in the payload, to the
-   consumer's commit: the producer's own commit is inside that interval, and a late write counts its delay.
-8. The drains count the outcomes returned by `apply`; `RecordingMetrics` only where a count of the inbox
-   is compared with an injected one (`I7`, `E*`), since it keeps every latency in memory.
-9. The reference host for the first results is the maintainer's Mac, stated as not a reference host;
-   the open question of [HLD-benchmark §5](HLD-benchmark.md#5-open-questions) stays open.
-10. CPU from a statistics stream per container, interpolated at the window's instants, instead of a
-    `docker stats` call per sample: a one-shot call takes about a second to answer, which would put a hole
-    in the window. `I2` (a Spring context runs its own listener), `I6` (simulated time), `I7` and `E2` to `E4` have no CPU rows.
-11. `E1` analyzes the outbox once, early in the warm up, instead of leaving it to autovacuum: the plan of a
-    production outbox, and a run that does not depend on when autovacuum's cycle falls. The other `E*`
-    scenarios measure correctness, not latency, and keep the plain reset.
-12. **Confirmed by the user (2026-11-21).** PostgreSQL is durable (`fsync`, `synchronous_commit`,
-    `full_page_writes` on, checked at start): the defaults a production database runs with. The first runs, with the `fsync=off` of Testcontainers, are withdrawn
-    and kept in the archive as superseded. A durable commit prices the disk of Docker's VM, which a
-    reference host would price differently: one more reason the throughput is the host's, while the
-    overhead against the baseline compares drains that pay the same commit.
-13. Three replicates of every comparison and of `E1` in one session, alternated (forward, `--reverse`,
-    forward), and one replicate of the scenarios that compare nothing (`I4`, `I6`, `I7`, `E2` to `E4`), whose figures are
-    sizes and counts.
-14. `HostState` records the host from inside the harness (best effort, a missing command is noted), instead
-    of a session script beside it: a run started by hand is recorded too.
-15. The consumers of the chain (`E1` to `E4`) are four, as many as a drain, instead of two. With durable
-    commits a consumer transaction takes about 4 ms, so two consumers apply about 500 events a second, the
-    rate of `E1`: the first durable runs measured their queue (p50 56 ms to 3.1 s, records waiting up to
-    600 ms in a polled batch, `e1-probe.csv`), not the chain. `I7` keeps two: it counts, it does not time.
+With their status in [decisions.md](decisions.md#lld-benchmark-8).

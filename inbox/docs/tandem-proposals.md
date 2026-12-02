@@ -10,7 +10,7 @@ applies them in one change to Tandem and may reword to Tandem's voice. See
 
 URLs below point at the guide on Read the Docs (`https://tandem-inbox.readthedocs.io/en/latest/`) and at
 the repository (`https://github.com/alirux/tandem-inbox`); the repository does not exist yet at the time of
-writing ([LLD-release §10](LLD-release.md#10-decisions-to-confirm)), so check both before sending.
+writing ([decisions, LLD-release §10](decisions.md#lld-release-10)), so check both before sending.
 
 | # | Change | File in Tandem | Status |
 |---|---|---|---|
@@ -241,7 +241,7 @@ designs it, nothing is implemented yet).
 **Today:** no such file; the adoption skill is designed as `plugins/tandem/`, with the repository as its own
 marketplace.
 
-**Proposed**, if decided ([LLD-release §10, item 5](LLD-release.md#10-decisions-to-confirm) keeps Tandem
+**Proposed**, if decided ([decisions, LLD-release §10, item 5](decisions.md#lld-release-10) keeps Tandem
 Inbox in its own marketplace until then): add a second entry to the `plugins` array that points at this
 repository, with the entry's `source` in the form Claude Code's plugin documentation prescribes for a plugin that lives in a
 subdirectory of another repository (a git source with a `path` of `plugins/tandem-inbox`). Check that form

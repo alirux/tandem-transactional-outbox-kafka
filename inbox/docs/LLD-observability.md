@@ -230,18 +230,4 @@ Inbox inbox = MarkInbox.builder("billing", store, transactions)
 
 ## 7. Decisions to confirm
 
-Taken during the LLD of increment 4 without the user's confirmation, each the simplest option
-consistent with the HLD:
-
-1. One SPI, `InboxSpanRecorder`, for traces and for the MDC, with a `composite`; the MDC as a recorder in
-   `tandem-inbox-kafka`, so that the core runs it around the handler on every tier.
-2. No span for an event without a readable trace context (§4), as Tandem's relay does.
-3. On Spring, the outcome and ids added to Spring Kafka's listener observation; no second span, and no
-   OpenTelemetry recorder autoconfigured.
-4. `stuck.age_seconds` tagged by consumer, stream and partition, not by source; 0 once unstuck.
-5. Histogram ceilings fixed at 1 minute (handle) and 1 hour (end to end).
-6. The exception's message never reaches a span, only its class.
-7. `tandem.inbox.logging.mdc`, on by default.
-8. No benchmark scenario yet: the harness is increment 5's
-   ([HLD-benchmark §1](HLD-benchmark.md#1-module)); its scenarios will run with the adapters on and off.
-9. No change to the examples: increment 4 adds no integration tier.
+With their status in [decisions.md](decisions.md#lld-observability-7).

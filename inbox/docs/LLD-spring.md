@@ -279,25 +279,7 @@ Unit tests run on the three lines of §1; `@Tag("integration")` tests on the bas
 
 ## 6. Decisions to confirm
 
-1. `ListenerBinder` as a public SPI in `tandem-inbox-spring`, so that the annotation stays transport
-   neutral as [HLD-spring §1](HLD-spring.md#1-modules) places it.
-2. Rollback only through a `beforeCommit` that throws, not through the `TransactionStatus`, in the plain
-   tier; the annotation tier marks the status too, to keep the method's own exception (§2.5).
-3. An advisor with role infrastructure instead of an `@Aspect`: no AspectJ needed, and the startup
-   check of its place in the chain.
-4. The annotation's own `Policy` enum with `DEFAULT`, and only three `@Transactional` attributes
-   aliased.
-5. `tandem.inbox.consumer` for the plain tier's `Inbox` bean, plus `Inboxes` for several names.
-6. The default back off: 1 s, times 2, at most 1 min; every exception retryable, poison records
-   included.
-7. The schema checked at startup, a database out of reach only logged (§2.8).
-8. `SpringKafkaDelivery` reads the dead letter origin header; `KafkaDelivery` stays free of Spring's
-   conventions.
-9. `RetryTopicConfiguration` beans (retry topics configured without the annotation) are not detected
-   at startup: their records reach the listener with the dead letter headers and fall below the mark,
-   reported as ordering violations.
-10. No benchmark harness: the Spring tier's scenario is a row of
-    [HLD-benchmark §2](HLD-benchmark.md#2-the-inbox-alone), run first with increment 5.
+With their status in [decisions.md](decisions.md#lld-spring-6).
 
 ## 7. Open questions
 

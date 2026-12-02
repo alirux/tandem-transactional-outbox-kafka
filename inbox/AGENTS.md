@@ -53,6 +53,9 @@ move it to an `AGENTS.md` in that module's folder.
   adapter module. Any path that raises a mark (apply, skip, recoverer, a new operation) must say what an id
   the producer never wrote does to it: bugs and human errors poison marks (docs/HLD.md §3.6).
 - Work found outside the increments goes to `docs/backlog.md` with a priority; item numbers never change.
+- A decision taken without the user goes to `docs/decisions.md` as `Open`, in the section of its LLD; the LLD
+  states the design only, with no history and no confirmation marks. A confirmed or changed decision is applied
+  in the LLD and its row set to `Confirmed`.
 - `tandem-inbox-jdbc`: a released changeset under `schema/postgres/changelog` is immutable, evolution
   is a new additive changeset. After any change to the changelog run
   `./gradlew :tandem-inbox-jdbc:generateBaselineSql` and commit the baseline (`check` fails on drift).
