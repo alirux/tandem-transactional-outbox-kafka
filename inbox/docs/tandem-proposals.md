@@ -1,6 +1,7 @@
 # Changes proposed to Tandem
 
-Status: ready to apply once Tandem leaves its release candidate. Tandem's repository
+Status: 5 applied in Tandem (ships with `1.0.0-rc.4`); the others ready to apply once Tandem leaves its release
+candidate. Tandem's repository
 (`../tandem`) is not modified from here: this file holds, for each row of
 [HLD-tandem §3](HLD-tandem.md#3-changes-to-propose-to-tandem), the file in Tandem, what it says today
 (quoted briefly, as read in `../tandem` at `1.0.0-rc.3`), and the text to put in its place. The maintainer
@@ -11,18 +12,18 @@ URLs below point at the guide on Read the Docs (`https://tandem-inbox.readthedoc
 the repository (`https://github.com/alirux/tandem-inbox`); the repository does not exist yet at the time of
 writing ([LLD-release §10](LLD-release.md#10-decisions-to-confirm)), so check both before sending.
 
-| # | Change | File in Tandem |
-|---|---|---|
-| 1 | Point `tandem-projection` to Tandem Inbox | `docs/HLD-causal-ordering.md` |
-| 2 | Link Tandem Inbox from the chapter on consuming events | `guide/consuming-events.md` |
-| 3 | Link the examples from Getting Started | `guide/getting-started.md` |
-| 4 | A Tandem Inbox section on the site | `site/` |
-| 5 | State and freeze that `ce_id` is numeric and increasing per aggregate | `docs/HLD-api-stability.md`, `docs/HLD-cloudevents.md`, `guide/consuming-events.md` |
-| 6 | A replay marker, and a `lockedWrite()` marker | `docs/HLD-cloudevents.md`, relay, write side |
-| 7 | An additive header carrying the aggregate type | `docs/HLD-cloudevents.md`, relay |
-| 8 | A Tandem Inbox skill in the same marketplace | `.claude-plugin/marketplace.json` |
-| 9 | The inbox's commands in `tandem-cli` | `apps/tandem-cli/`, `docs/LLD-cli.md` |
-| 10 | To discuss: an event id the producer can sign | Write side, `docs/HLD-cloudevents.md` |
+| # | Change | File in Tandem | Status |
+|---|---|---|---|
+| 1 | Point `tandem-projection` to Tandem Inbox | `docs/HLD-causal-ordering.md` | Open |
+| 2 | Link Tandem Inbox from the chapter on consuming events | `guide/consuming-events.md` | Open |
+| 3 | Link the examples from Getting Started | `guide/getting-started.md` | Open |
+| 4 | A Tandem Inbox section on the site | `site/` | Open |
+| 5 | State and freeze that `ce_id` is numeric and increasing per aggregate | `docs/HLD-api-stability.md`, `docs/HLD-cloudevents.md`, `guide/consuming-events.md` | Applied, Tandem `4107423` (`1.0.0-rc.4`) |
+| 6 | A replay marker, and a `lockedWrite()` marker | `docs/HLD-cloudevents.md`, relay, write side | Open |
+| 7 | An additive header carrying the aggregate type | `docs/HLD-cloudevents.md`, relay | Open |
+| 8 | A Tandem Inbox skill in the same marketplace | `.claude-plugin/marketplace.json` | Open |
+| 9 | The inbox's commands in `tandem-cli` | `apps/tandem-cli/`, `docs/LLD-cli.md` | Open |
+| 10 | To discuss: an event id the producer can sign | Write side, `docs/HLD-cloudevents.md` | Open |
 
 ## 1. Point `tandem-projection` to Tandem Inbox
 
@@ -145,6 +146,9 @@ The mark relies on the `ce_id` of an aggregate being numeric and increasing in c
 serialized writers ([HLD §2](HLD.md#2-event-identity)). Tandem states that `ce_id` is stable and is the
 outbox row id; it does not say that it grows, and its attribute table says "globally unique" while its
 guide says the identity is `(ce_source, ce_id)`. Three small edits.
+
+**Applied** in Tandem's commit `4107423`, as proposed below; it ships with `1.0.0-rc.4`, not yet tagged. Tandem also
+aligned the same "globally unique" wording in `docs/LLD-kafka.md` §6.
 
 ### 5.1 `docs/HLD-api-stability.md`
 
