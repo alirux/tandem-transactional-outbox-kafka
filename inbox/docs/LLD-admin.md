@@ -293,31 +293,4 @@ Tandem's OpenAPI gate, ported into `buildSrc` (`../tandem/docs/LLD-api-stability
 
 ## 7. Decisions to confirm
 
-Taken during the LLD of increment 12 without the user's confirmation:
-
-1. Selectors as query parameters and body fields, never path segments (`GET /marks/aggregate`,
-   `POST /marks/skip|reset|delete`).
-2. A reason required in the contract on every write; `acknowledgeConsumerStopped` required on a reset and a
-   delete that are not dry runs; no check of the consumer, its latest write shown instead (`lastWriteAt`).
-3. The operator from the principal, else `unauthenticated`; never a field of the request.
-4. `503 store-unavailable` for a failure of the store, `415` for a body that is not JSON (Tandem answers it
-   `400`).
-5. Problem types under `https://tandem.codingful.com/inbox/problems/`, their pages in the site section.
-6. Base path `/tandem-inbox/admin`, property `tandem.inbox.admin.base-path`.
-7. Three reads added to `InboxAdmin` and `MarkAdminStore` as abstract methods, since nothing is released.
-8. No index on `tandem_inbox_operation` for the audit trail.
-9. A standalone server under a new `apps/` directory, versioned and released with the library, image on
-   GHCR; Java 25 as Tandem's relay.
-10. Tandem's OpenAPI gate ported whole, with its severity policy and its acceptance cases.
-11. No change to the Spring example: the Admin API is not an integration tier
-    ([HLD-examples §2](HLD-examples.md#2-the-modules)), and the example's story stays as it is. The standalone
-    server and the CLI's end to end test are the runnable demonstration.
-12. `AdminTransactions`, an interface of the module's internals, between the controllers and Spring's
-    transactions, so the web tests run on the in memory store.
-13. `415` and `406` raised around the choice of a handler are rendered by the path resolver, as `404` and
-    `405`; the problem's content type is set on the response, so an `Accept` without JSON still gets it.
-14. `GET /marks/summary`, the inbox's counterpart of Tandem's outbox summary, added after the
-    first cut ("as in the outbox"): totals, per source and stream, the highest offset per partition and the
-    latest operation; a window of one minute, fixed; at most 100 sources and streams, the most active, listed
-    by name; no new index, its
-    cost documented instead (§1.5).
+With their status in [decisions.md](decisions.md#lld-admin-7).

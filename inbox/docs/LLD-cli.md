@@ -217,31 +217,4 @@ detector). A `cli-e2e` job: the server's jar and image built with Gradle and Doc
 
 ## 11. Decisions to confirm
 
-Taken during the LLD of increment 12 without the user's confirmation:
-
-1. A binary of its own, `tandem-inbox-cli`, in this repository; commands of `tandem-cli` stay a proposal.
-2. Flags for every selector, no positional arguments.
-3. Two live views: `marks summary --watch`, the dashboard of a consumer name as tandem-cli's
-   `outbox summary --watch`, added after the first cut, and `marks get --watch` for
-   one aggregate.
-4. Skip confirmed as well as reset and delete; for reset and delete the confirmation is the acknowledgement
-   of the stopped consumer, preceded by the dry run.
-5. Exit code 9 for `store-unavailable`; 401 and 403 both exit 3, read from the status since their body is
-   the host's.
-6. The logo with the name on two rows, to stay within 80 columns.
-7. The manual generated into the user guide (`guide/cli-reference/`), not kept beside the code.
-8. The end to end test against the standalone server's image, in CI.
-9. The summary's dashboard: `5s` by default rather than tandem-cli's `2s`, bars for the writes of the last
-   minute, offsets per second from the store's clock, at most 20 rows of each kind in a frame: the most active,
-   kept in order of name.
-10. A watch gives up after `--error-timeout`, `30s` of failed readings in a row, added after a test:
-    tandem-cli's watch retries forever and kept printing `connection refused` once the server was gone. A
-    healthy watch has no time limit. The name and the default are this CLI's; tandem-cli could take the same
-    flag.
-11. The dashboard's partition table: `OFFSETS/S` renamed `APPLIED/S`, and `LAST_APPLIED` added with a held
-    partition in yellow, added to answer ("how do I tell from the CLI that a consumer is stuck?"). It needs
-    `lastWriteAt` per partition in the summary, an addition within `/v1` (LLD-admin §1.5). Telling "nothing
-    arrives" from "every partition stuck" stays Kafka's lag, which the API does not read.
-12. The reset note on the dashboard, added to explain an `APPLIED/S` at zero while duplicates are
-    discarded. A guess from the latest operation rather than a reading; the reading is increment 14 of the
-    roadmap (the read position per partition), left for later.
+With their status in [decisions.md](decisions.md#lld-cli-11).

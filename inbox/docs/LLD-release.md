@@ -150,15 +150,4 @@ published; the baseline moved; Read the Docs built for the tag.
 
 ## 10. Decisions to confirm
 
-Taken during the LLD of increment 5 without the user's confirmation:
-
-1. The first version, `1.0.0-rc.1`.
-2. The repository URL in the POM, `https://github.com/alirux/tandem-inbox`: the repository does not
-   exist yet.
-3. A reduced port of Tandem's gates: binary compatibility only for the Java API, no schema compatibility
-   test against the baseline's adapter, no OpenAPI gate until the Admin API exists.
-4. The Read the Docs project name, `tandem-inbox` (open question of [HLD-documentation §5](HLD-documentation.md#5-open-questions)).
-5. One marketplace for the skill, this repository; joining Tandem's stays a proposal (§8).
-6. The site section as static files with a static diagram, not an animated panel like Tandem's.
-7. No evaluation fixture for the skill in the repository.
-8. CI exercises Java 25, PostgreSQL 14 and 18, Kafka client 4.1.1 by properties on the test tasks.
+With their status in [decisions.md](decisions.md#lld-release-10).

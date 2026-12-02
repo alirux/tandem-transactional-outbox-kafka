@@ -26,7 +26,8 @@ This file holds the core of the design and the plan of increments. Each topic ha
 | [HLD-examples.md](HLD-examples.md) | Runnable examples that use Tandem and Tandem Inbox together. |
 | [HLD-trust.md](HLD-trust.md) | What the inbox trusts, signatures, the personal data it holds, erasure. Direction only. |
 
-Work found outside the increments, with its priority, is in the [backlog](backlog.md).
+Work found outside the increments, with its priority, is in the [backlog](backlog.md); the decisions of the
+LLDs still to confirm, with their status, are in [decisions.md](decisions.md).
 
 ## 1. Goal
 
@@ -370,7 +371,7 @@ its topic file is marked as direction until then.
 | 9 | Quarkus: the extension on SmallRye Reactive Messaging, imperative model. | [HLD-quarkus](HLD-quarkus.md) |
 | 10 | Durable mode on relational stores, for slow handlers and reordering strategies. | [HLD-modes §3](HLD-modes.md#3-durable-opt-in-later) |
 | 11 | Document and key value stores (MongoDB, then DynamoDB), with the embedded shape as a distinct API. | [HLD-stores](HLD-stores.md) |
-| 12 | REST Admin API, its standalone server and the CLI. Designed: the next increment. | [HLD-admin](HLD-admin.md) |
+| 12 | REST Admin API, its standalone server and the CLI. Done: [LLD-admin](LLD-admin.md), [LLD-cli](LLD-cli.md). | [HLD-admin](HLD-admin.md) |
 | 13 | The adaptive conditional write on relational stores: the plain form by default, the guarded form on a partition after a duplicate until the next new event, so that a replay or a re read after a crash does not wait for the disk on every duplicate (about 35% faster on a full re read with durable commits) and new events keep the cheaper plain form. | [HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark) |
 | 14 | The read position per partition: the consumer keeps, per consumer name, stream and partition, the last offset it read and when, duplicates included, written at most every few seconds outside the effect's transaction (a cost bound by the partitions, not the traffic; a failure never fails an event). The summary and the CLI dashboard then show the read offset beside the applied one: a re read of duplicates (read moving, applied still), a held partition (read stopped on the record) and a stopped consumer (both ageing) told apart without Kafka. Only "nothing arrives" still needs Kafka's lag. A new table by an additive changeset, fields added within `/v1`; designed with increment 13, which optimises the same duplicate path. | [HLD-admin](HLD-admin.md), [LLD-cli §2.2](LLD-cli.md#22-marks-summary-and-its-dashboard) |
 

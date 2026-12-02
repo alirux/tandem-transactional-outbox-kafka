@@ -1,0 +1,159 @@
+# Tandem Inbox: Decisions to confirm
+
+The decisions taken during a low level design without the user's confirmation, in one place, each with its
+status. The design itself is in the LLD each section names; a decision confirmed or changed is applied there.
+
+| Status | Meaning |
+|---|---|
+| Open | Taken without the user, to confirm. |
+| Confirmed | Confirmed by the user. |
+
+## LLD-core §10
+
+Increment 1, [LLD-core §10](LLD-core.md).
+
+| # | Status | Decision |
+|---|---|---|
+| 1 | Open | The names: `MarkInbox` and its builder, `CloudEventsReader` and `TandemRawReader` in `core.envelope`. |
+| 2 | Open | `Advance(advanced, found)` as the report of the conditional write; a duplicate costs a second statement, the read under the upsert's lock ([LLD-jdbc §3](LLD-jdbc.md#3-jdbcmarkstore)). |
+| 3 | Open | The window as a parameter of the upsert (`[1:?]`) instead of the fixed 8 of the verified statement. |
+| 4 | Open | The guarded form only behind a package private constructor of `JdbcMarkStore`; the plain form is the public one. |
+| 5 | Open | The completion watched on every outcome, not only `APPLIED` (LLD-core §5.2), so that a duplicate whose transaction does not commit is a failed attempt too: an extension of [HLD §5.2](HLD.md#52-what-apply-does). |
+| 6 | Open | A store failure counted in `handler.failures`, and `none` as the exception class of a transaction that did not commit with no exception through the inbox. |
+| 7 | Open | The failure memory keeps one record per partition, the lowest offset, and its attempt count (LLD-core §5.4). |
+| 8 | Open | The schema checked on the first call of the store, not at startup ([LLD-jdbc §3](LLD-jdbc.md#3-jdbcmarkstore)). |
+| 9 | Open | The changelog's SQL files serve as the Flyway scripts, with no second copy ([LLD-jdbc §7](LLD-jdbc.md#7-schema)). |
+| 10 | Open | `tandem_inbox_meta (key, value, updated_at)`, seeded with `schema_version = '1'`. |
+| 11 | Open | `InMemoryTransactions` added to `tandem-inbox-test`, serial by construction. |
+| 12 | Open | The skip and reset statements of increment 3 and the update followed by an insert stay as SQL in `ConditionalWriteConcurrencyIT` until `InboxAdmin` exists. |
+| 13 | Open | No `stuck.age_seconds`, `skipped` or span port yet; `slf4j-api` out of `tandem-inbox-kafka`. |
+| 14 | Open | No benchmark harness in increment 1 (LLD-core §9): the module is increment 5's. |
+
+## LLD-core §12.7
+
+Increment 3, [LLD-core §12.7](LLD-core.md).
+
+| # | Status | Decision |
+|---|---|---|
+| 1 | Open | `InboxAdmin` implemented in core (`MarkAdmin`) over a store SPI (`MarkAdminStore`), not in `tandem-inbox-jdbc` as the table of [HLD §5.1](HLD.md#51-ports) first placed it: the store reports, the core logs and counts, and the in memory store serves the tests. |
+| 2 | Open | The operations run in the caller's transaction, as `apply` does: no transaction of their own. |
+| 3 | Open | `reset` takes `fromId`, the first id to apply again, and lowers the mark to `fromId - 1`. |
+| 4 | Open | A skip with no mark inserts one; a skip of an id already in the window does not repeat it. |
+| 5 | Open | `Mark.recentIds` may be empty after a reset (LLD-core §12.1), instead of a window holding an id that was never applied. |
+| 6 | Open | Every operation is recorded, a reset that changes nothing included; a bulk reset records its count, not each mark. |
+| 7 | Open | Schema version 2 needed by both stores from this release ([LLD-jdbc §10.4](LLD-jdbc.md#104-schema-version-2)). |
+| 8 | Open | `skipped` counted when the operation is made, not on commit. |
+| 9 | Open | `InboxSkipRecoverer` runs its delegate before the skip; an unreadable record is passed over with a `WARN` ([LLD-spring §8.2](LLD-spring.md#82-inboxskiprecoverer)). |
+| 10 | Open | `tandem.inbox.retry.skip-after-attempts` as the one property that turns on the recorded skip in the default error handler ([LLD-spring §8.3](LLD-spring.md#83-the-property)). |
+| 11 | Open | No list of the marks of a selector and no read of the operation records in the API: the table is plain SQL, and the REST layer will decide what it shows. |
+| 12 | Open | No change to the examples: the story stops at deduplication ([HLD-examples §3](HLD-examples.md#3-the-story)); the recovery chapter carries the operations. No benchmark scenario: the operations are not on the path of an event. |
+
+## LLD-spring §6
+
+Increment 2, [LLD-spring §6](LLD-spring.md).
+
+| # | Status | Decision |
+|---|---|---|
+| 1 | Open | `ListenerBinder` as a public SPI in `tandem-inbox-spring`, so that the annotation stays transport neutral as [HLD-spring §1](HLD-spring.md#1-modules) places it. |
+| 2 | Open | Rollback only through a `beforeCommit` that throws, not through the `TransactionStatus`, in the plain tier; the annotation tier marks the status too, to keep the method's own exception (LLD-spring §2.5). |
+| 3 | Open | An advisor with role infrastructure instead of an `@Aspect`: no AspectJ needed, and the startup check of its place in the chain. |
+| 4 | Open | The annotation's own `Policy` enum with `DEFAULT`, and only three `@Transactional` attributes aliased. |
+| 5 | Open | `tandem.inbox.consumer` for the plain tier's `Inbox` bean, plus `Inboxes` for several names. |
+| 6 | Open | The default back off: 1 s, times 2, at most 1 min; every exception retryable, poison records included. |
+| 7 | Open | The schema checked at startup, a database out of reach only logged (LLD-spring §2.8). |
+| 8 | Open | `SpringKafkaDelivery` reads the dead letter origin header; `KafkaDelivery` stays free of Spring's conventions. |
+| 9 | Open | `RetryTopicConfiguration` beans (retry topics configured without the annotation) are not detected at startup: their records reach the listener with the dead letter headers and fall below the mark, reported as ordering violations. |
+| 10 | Open | No benchmark harness: the Spring tier's scenario is a row of [HLD-benchmark §2](HLD-benchmark.md#2-the-inbox-alone), run first with increment 5. |
+
+## LLD-observability §7
+
+Increment 4, [LLD-observability §7](LLD-observability.md).
+
+| # | Status | Decision |
+|---|---|---|
+| 1 | Open | One SPI, `InboxSpanRecorder`, for traces and for the MDC, with a `composite`; the MDC as a recorder in `tandem-inbox-kafka`, so that the core runs it around the handler on every tier. |
+| 2 | Open | No span for an event without a readable trace context (LLD-observability §4), as Tandem's relay does. |
+| 3 | Open | On Spring, the outcome and ids added to Spring Kafka's listener observation; no second span, and no OpenTelemetry recorder autoconfigured. |
+| 4 | Open | `stuck.age_seconds` tagged by consumer, stream and partition, not by source; 0 once unstuck. |
+| 5 | Open | Histogram ceilings fixed at 1 minute (handle) and 1 hour (end to end). |
+| 6 | Open | The exception's message never reaches a span, only its class. |
+| 7 | Open | `tandem.inbox.logging.mdc`, on by default. |
+| 8 | Open | No benchmark scenario yet: the harness is increment 5's ([HLD-benchmark §1](HLD-benchmark.md#1-module)); its scenarios will run with the adapters on and off. |
+| 9 | Open | No change to the examples: increment 4 adds no integration tier. |
+
+## LLD-benchmark §8
+
+Increment 5, [LLD-benchmark §8](LLD-benchmark.md).
+
+| # | Status | Decision |
+|---|---|---|
+| 1 | Open | The module under `tools/`, a new directory, as Tandem's. |
+| 2 | Open | The overhead rows by draining a pre-filled topic (service time, no schedule), the latency rows by an open model with the intended time as `t0`. |
+| 3 | Open | `I6` simulates time instead of running for weeks, and measures sizes after a `VACUUM`. |
+| 4 | Open | The guarded form reached through a benchmark class in the package of `tandem-inbox-jdbc`. |
+| 5 | Open | The Spring scenarios on the Boot 4 line only. |
+| 6 | Open | The Spring Boot 4 BOM aligns the whole classpath of the harness, so every scenario runs with the Kafka client Boot 4 manages (4.2.x), not the floor of the libraries (3.9). |
+| 7 | Open | `E1` counts its latency from the intended time of the producer's write, carried in the payload, to the consumer's commit: the producer's own commit is inside that interval, and a late write counts its delay. |
+| 8 | Open | The drains count the outcomes returned by `apply`; `RecordingMetrics` only where a count of the inbox is compared with an injected one (`I7`, `E*`), since it keeps every latency in memory. |
+| 9 | Open | The reference host for the first results is the maintainer's Mac, stated as not a reference host; the open question of [HLD-benchmark §5](HLD-benchmark.md#5-open-questions) stays open. |
+| 10 | Open | CPU from a statistics stream per container, interpolated at the window's instants, instead of a `docker stats` call per sample: a one-shot call takes about a second to answer, which would put a hole in the window. `I2` (a Spring context runs its own listener), `I6` (simulated time), `I7` and `E2` to `E4` have no CPU rows. |
+| 11 | Open | `E1` analyzes the outbox once, early in the warm up, instead of leaving it to autovacuum: the plan of a production outbox, and a run that does not depend on when autovacuum's cycle falls. The other `E*` scenarios measure correctness, not latency, and keep the plain reset. |
+| 12 | Confirmed | PostgreSQL is durable (`fsync`, `synchronous_commit`, `full_page_writes` on, checked at start): the defaults a production database runs with. The first runs, with the `fsync=off` of Testcontainers, are withdrawn and kept in the archive as superseded. A durable commit prices the disk of Docker's VM, which a reference host would price differently: one more reason the throughput is the host's, while the overhead against the baseline compares drains that pay the same commit. |
+| 13 | Open | Three replicates of every comparison and of `E1` in one session, alternated (forward, `--reverse`, forward), and one replicate of the scenarios that compare nothing (`I4`, `I6`, `I7`, `E2` to `E4`), whose figures are sizes and counts. |
+| 14 | Open | `HostState` records the host from inside the harness (best effort, a missing command is noted), instead of a session script beside it: a run started by hand is recorded too. |
+| 15 | Open | The consumers of the chain (`E1` to `E4`) are four, as many as a drain, instead of two. With durable commits a consumer transaction takes about 4 ms, so two consumers apply about 500 events a second, the rate of `E1`: the first durable runs measured their queue (p50 56 ms to 3.1 s, records waiting up to 600 ms in a polled batch, `e1-probe.csv`), not the chain. `I7` keeps two: it counts, it does not time. |
+
+## LLD-release §10
+
+Increment 5, [LLD-release §10](LLD-release.md).
+
+| # | Status | Decision |
+|---|---|---|
+| 1 | Open | The first version, `1.0.0-rc.1`. |
+| 2 | Open | The repository URL in the POM, `https://github.com/alirux/tandem-inbox`: the repository does not exist yet. |
+| 3 | Open | A reduced port of Tandem's gates: binary compatibility only for the Java API, no schema compatibility test against the baseline's adapter; the OpenAPI gate with the Admin API ([LLD-admin §5](LLD-admin.md#5-the-contracts-gate)). |
+| 4 | Open | The Read the Docs project name, `tandem-inbox` (open question of [HLD-documentation §5](HLD-documentation.md#5-open-questions)). |
+| 5 | Open | One marketplace for the skill, this repository; joining Tandem's stays a proposal (LLD-release §8). |
+| 6 | Open | The site section as static files with no framework, its panels self-contained scripts ([site-section/README.md](../site-section/README.md)). |
+| 7 | Open | No evaluation fixture for the skill in the repository. |
+| 8 | Open | CI exercises Java 25, PostgreSQL 14 and 18, Kafka client 4.1.1 by properties on the test tasks. |
+
+## LLD-admin §7
+
+Increment 12, [LLD-admin §7](LLD-admin.md).
+
+| # | Status | Decision |
+|---|---|---|
+| 1 | Confirmed | Selectors as query parameters and body fields, never path segments (`GET /marks/aggregate`, `POST /marks/skip|reset|delete`). |
+| 2 | Confirmed | A reason required in the contract on every write; `acknowledgeConsumerStopped` required on a reset and a delete that are not dry runs; no check of the consumer, its latest write shown instead (`lastWriteAt`). |
+| 3 | Confirmed | The operator from the principal, else `unauthenticated`; never a field of the request. |
+| 4 | Confirmed | `503 store-unavailable` for a failure of the store, `415` for a body that is not JSON. |
+| 5 | Confirmed | Problem types under `https://tandem.codingful.com/inbox/problems/`, their pages in the site section. |
+| 6 | Confirmed | Base path `/tandem-inbox/admin`, property `tandem.inbox.admin.base-path`. |
+| 7 | Confirmed | Three reads added to `InboxAdmin` and `MarkAdminStore` as abstract methods, since nothing is released. |
+| 8 | Confirmed | No index on `tandem_inbox_operation` for the audit trail. |
+| 9 | Confirmed | A standalone server under a new `apps/` directory, versioned and released with the library, image on GHCR; Java 25 as Tandem's relay. |
+| 10 | Confirmed | Tandem's OpenAPI gate ported whole, with its severity policy and its acceptance cases. |
+| 11 | Confirmed | No change to the story of the Spring example: the Admin API is not an integration tier ([HLD-examples §2](HLD-examples.md#2-the-modules)). The standalone server and the CLI's end to end test are the runnable demonstration. A live mode outside the story (`run.sh --live`, [HLD-examples §6](HLD-examples.md#6-the-spring-example)) runs the standalone server beside the consumer to try the CLI on it; the example still depends on no class of the Admin API. |
+| 12 | Confirmed | `AdminTransactions`, an interface of the module's internals, between the controllers and Spring's transactions, so the web tests run on the in memory store. |
+| 13 | Open | `415` and `406` raised around the choice of a handler are rendered by the path resolver, as `404` and `405`; the problem's content type is set on the response, so an `Accept` without JSON still gets it. |
+| 14 | Open | `GET /marks/summary`, the inbox's counterpart of Tandem's outbox summary: totals, per source and stream, the highest offset per partition and the latest operation; a window of one minute, fixed; at most 100 sources and streams, the most active, listed by name; no new index, its cost documented instead (LLD-admin §1.5). |
+
+## LLD-cli §11
+
+Increment 12, [LLD-cli §11](LLD-cli.md).
+
+| # | Status | Decision |
+|---|---|---|
+| 1 | Open | A binary of its own, `tandem-inbox-cli`, in this repository; commands of `tandem-cli` stay a proposal. |
+| 2 | Open | Flags for every selector, no positional arguments. |
+| 3 | Open | Two live views: `marks summary --watch`, the dashboard of a consumer name as tandem-cli's `outbox summary --watch`, and `marks get --watch` for one aggregate. |
+| 4 | Open | Skip confirmed as well as reset and delete; for reset and delete the confirmation is the acknowledgement of the stopped consumer, preceded by the dry run. |
+| 5 | Open | Exit code 9 for `store-unavailable`; 401 and 403 both exit 3, read from the status since their body is the host's. |
+| 6 | Open | The logo with the name on two rows, to stay within 80 columns. |
+| 7 | Open | The manual generated into the user guide (`guide/cli-reference/`), not kept beside the code. |
+| 8 | Open | The end to end test against the standalone server's image, in CI. |
+| 9 | Open | The summary's dashboard: `5s` by default rather than tandem-cli's `2s`, bars for the writes of the last minute, offsets per second from the store's clock, at most 20 rows of each kind in a frame: the most active, kept in order of name. |
+| 10 | Open | A watch gives up after `--error-timeout`, `30s` of failed readings in a row (`0` never); a healthy watch has no time limit. tandem-cli's watch retries forever; this flag is this CLI's, and tandem-cli could take the same. |
+| 11 | Open | The dashboard's partition table shows `APPLIED/S` and `LAST_APPLIED`, a held partition in yellow. It needs `lastWriteAt` per partition in the summary, an addition within `/v1` (LLD-admin §1.5). Telling "nothing arrives" from "every partition stuck" stays Kafka's lag, which the API does not read. |
+| 12 | Open | A note on the dashboard explains an `APPLIED/S` at zero after a reset, while duplicates are discarded. A guess from the latest operation rather than a reading; the reading is increment 14 of the roadmap (the read position per partition). |
