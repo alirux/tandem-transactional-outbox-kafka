@@ -1,8 +1,8 @@
 # Tandem LLD: Quarkus write-side extension (`quarkus-tandem-producer`)
 
-**Version:** 0.2  
+**Version:** 0.3  
 **Status:** Designed, not released. First release scope only: the plain and template tiers.  
-**Implements:** [HLD-quarkus.md](HLD-quarkus.md) v0.5  
+**Implements:** [HLD-quarkus.md](HLD-quarkus.md) v0.6  
 **Companion to:** [LLD-spring-producer.md](LLD-spring-producer.md); [LLD-spring-config.md](LLD-spring-config.md) §2;
 [LLD-bucket-count-guard.md](LLD-bucket-count-guard.md); [LLD-rabbitmq.md](LLD-rabbitmq.md) §9;
 [LLD-relay.md](LLD-relay.md); [HLD-tracing.md](HLD-tracing.md); [HLD-logging.md](HLD-logging.md)
@@ -861,7 +861,7 @@ the extension is made.
 | Branch | Quarkus | Java | Versions |
 |---|---|---|---|
 | `main` | 3.40 LTS, minimum 3.40.0 | 17+ | 1.x, from **1.0.0** |
-| `quarkus-4` | 4.x | 21+ | 2.0.0, released when it becomes `main` at Quarkus 4's general availability |
+| `quarkus-4` | 4.x | 21+ | Opened after 1.0.0; 2.0.0, released when it becomes `main` |
 | `1.x` (created then) | 3.40 LTS | 17+ | 1.x patches, until 3.40's maintenance ends (2027-09-30) |
 
 The first release is 1.0.0: its public API is two interfaces with the signatures of a released, stable

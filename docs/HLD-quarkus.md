@@ -1,6 +1,6 @@
 # Tandem: Quarkus Extension
 
-**Version:** 0.5  
+**Version:** 0.6  
 **Status:** Accepted. Designed and prototyped on Quarkus 3.40, not released.  
 **Detailed in:** [LLD-quarkus.md](LLD-quarkus.md)  
 **Companion to:** [HLD.md](HLD.md) §1.1, §1.3, §1.4, §3.2, §4.2;
@@ -34,8 +34,8 @@ and which Quarkus lines it supports.
   writes; a write before that point is refused (§5.2).
 - The extension lives on **Quarkiverse** as `io.quarkiverse.tandem`, built with Maven, **versioned
   independently** of the library, with a **floor of Tandem 1.0.0** verified in CI (§7).
-- **`main` targets Quarkus 3.40 LTS**; a `quarkus-4` branch follows Quarkus 4 and becomes `main` at
-  its general availability (§8).
+- **The first release targets Quarkus 3.40 LTS** on `main`; a `quarkus-4` branch then ports it to
+  Quarkus 4 and becomes `main` with its first release (§8).
 - Out of scope: the reactive stack, which does not use JDBC (§10). An embedded relay and a Quarkus
   Admin API are possible later, on demand (§9).
 
@@ -476,12 +476,12 @@ not part of it.
 | Branch | Quarkus | Java | Role |
 |---|---|---|---|
 | `main` | 3.40 LTS, minimum 3.40.0 | 17+ | First releases |
-| `quarkus-4` | 4.x | 21+ | Follows Quarkus 4 until its general availability, then becomes `main` |
+| `quarkus-4` | 4.x | 21+ | Opened after the first release; becomes `main` with its own first release |
 
-**`main` starts on 3.40 LTS** because it is the line Quarkus recommends for production, maintained
-until 2027-09-30, and it shares Tandem's Java 17 baseline. Quarkus 4 is announced for the end of 2026;
-the `quarkus-4` branch absorbs its migration (Java 21, Jackson 3, CDI 5) while it is in beta, so the
-switch is a merge. When Quarkus 4 is generally available, `quarkus-4` becomes `main`, and 3.40 moves
+**`main` starts on 3.40 LTS** because it is an LTS line maintained until 2027-09-30, it shares Tandem's
+Java 17 baseline, and the first release needs no migration to reach it. Quarkus 4 is generally
+available since 4.0.0; once the first release is out, the `quarkus-4` branch ports the extension to it
+(Java 21, Jackson 3, CDI 5). When that port is released, `quarkus-4` becomes `main`, and 3.40 moves
 to a maintenance branch that receives fixes for as long as its LTS is maintained.
 
 **The minimum version is precise.** A deployment module depends on Quarkus's build-step API, which
@@ -634,8 +634,8 @@ extension wrote to, and checks the events arrive on the broker.
   the proposal takes.
 - **Configuration under `quarkus.tandem.*`.** Idiomatic, but it would give the same contract two names
   depending on which process reads it (§6.2).
-- **Quarkus 4 first.** It would make the first release wait for Quarkus 4's general availability and
-  leave out applications on the line Quarkus recommends for production today.
+- **Quarkus 4 first.** It would make the first release wait for a port to Java 21, Jackson 3 and
+  CDI 5, and leave out applications on the 3.40 LTS line.
 - **One catch-all observer for every event.** It would receive every CDI event of the application and
   decide at runtime what to ignore; the generated observers decide once, at build time.
 - **Reusing `tandem-spring-producer`'s types, or extracting a shared mapper registry.** The first would
