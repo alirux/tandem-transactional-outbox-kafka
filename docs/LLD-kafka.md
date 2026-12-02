@@ -221,7 +221,8 @@ Override via a custom `TopicRouter` bean, or a static `aggregateType → topic` 
 
 ## 6. Sub-decisions — defaulted for the basic round
 
-- **`id` source** → the **outbox `id`** (globally unique, supports consumer dedup). Settled.
+- **`id` source** → the **outbox `id`** (unique within one `source`, increasing per aggregate under
+  serialized writers, supports consumer dedup; HLD-cloudevents §3). Settled.
 - **`source` convention** → a **single configured URI** (`tandem.kafka.source`, e.g. `/tandem/orders`).
   Per-`aggregate_type` derivation can be added later without breaking consumers (additive).
 - **Trace header naming** → **bare `traceparent` / `tracestate`**, passed through with the other row

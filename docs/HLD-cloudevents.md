@@ -44,7 +44,7 @@ Tandem-specific extensions, and where the dependency lives.
 
 | CloudEvents attribute | Kind | Source in Tandem | Notes |
 |---|---|---|---|
-| `id` | required | outbox `id` | globally unique; supports consumer dedup |
+| `id` | required | outbox `id` | the outbox row id, a decimal integer. Unique within one `source`, not across sources: the identity of an event is `(source, id)`. Within an aggregate it increases in commit order when the writers are serialized. Supports consumer dedup, per event or as a high-water mark per aggregate |
 | `source` | required | configured (service/app URI), optionally per `aggregate_type` | e.g. `/tandem/orders` |
 | `specversion` | required | `1.0` | constant |
 | `type` | required | outbox `type` (captured at produce time) | e.g. `com.acme.order.placed` |
@@ -153,6 +153,7 @@ entry. **JSON** users typically rely on the `type` version alone and may omit `d
   not the `ce_`-prefixed distributed-tracing extension. Changing the emitted names would break every
   consumer that reads them today (HLD §1.4).
 - **`type` storage:** a dedicated `type` column (queryable; also serves the Admin API search).
-- **`id` source:** the **outbox `id`** (globally unique, supports consumer dedup).
+- **`id` source:** the **outbox `id`** (unique within one `source`, increasing per aggregate under
+  serialized writers; supports consumer dedup).
 - **`source` convention:** a **single configured URI** (`tandem.kafka.source`); per-`aggregate_type`
   derivation can be added later (additive, non-breaking).

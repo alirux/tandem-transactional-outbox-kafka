@@ -34,7 +34,7 @@ version, and how the build checks it.
 |---|---|---|
 | Java API | The public types of the published library modules, as defined in §3 | this note |
 | Database schema | The `tandem_*` tables; the Liquibase changelog and its classpath location `tandem/schema/postgres/changelog/`; the write contract of [HLD-write-side-sdks.md](write-side-sdks/HLD-write-side-sdks.md) §4 | HLD §1.4, LLD-jdbc §6 |
-| Published message | The CloudEvents envelope and the raw passthrough envelope: record key, headers and their names, body | HLD-cloudevents, HLD-alternative-envelope |
+| Published message | The CloudEvents envelope and the raw passthrough envelope: record key, headers and their names, body; for `ce_id` (and `tandem-id` on the raw envelope), that it is the outbox row id as a decimal integer and that, within one `ce_source`, the ids of one aggregate increase in commit order when its writers are serialized (`lockedWrite()`, a row lock, an explicit flush) | HLD-cloudevents, HLD-alternative-envelope |
 | Admin API | The `/v1` contract in [admin-api.openapi.yaml](admin-api.openapi.yaml), including every problem `type` slug | HLD-admin-api |
 | Spring properties | Every `tandem.*` key, its type and its default | LLD-spring-config |
 | Names | The class names of the Spring autoconfigurations (other autoconfigurations order against them with `afterName`, applications exclude them by name); logger names at package level (`com.codingful.tandem.jdbc`, `com.codingful.tandem.kafka`, …); the module name each published jar declares (`Automatic-Module-Name`, for example `com.codingful.tandem.core`); metric names with their types, base units and tag keys; span names with their kind and attribute keys | this note |
@@ -52,7 +52,9 @@ does not move the floor: the floor rises only by the maintainers' decision, in a
 a patch, and the release notes of that version say so and give the reason.
 
 The delivery guarantees of HLD §4 (at-least-once, per-aggregate order) are what the contracts above
-exist to carry. A change that weakens one is breaking, whatever the gates of §5 report.
+exist to carry. A change that weakens one is breaking, whatever the gates of §5 report. So is a change
+that makes the ids of an aggregate stop increasing under serialized writers: a consumer may keep the
+highest `ce_id` it applied per aggregate and drop any event that is not higher.
 
 **Not frozen:** the text of log messages and exception messages, `toString` output, health details,
 timings and throughput, anything in an `internal` package, and the unpublished modules

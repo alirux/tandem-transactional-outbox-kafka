@@ -80,6 +80,11 @@ records as events with no Tandem-specific code.
   they were written.
 - **`ce_id` is stable.** The same event carries the same `ce_id` every time it is delivered, including
   after a relay restart and after an operator's replay.
+- **`ce_id` grows within an aggregate,** when the writes on that aggregate are serialized: with
+  `lockedWrite()`, a row lock taken before the event is written, or an explicit flush on the aggregate
+  root. Then a consumer can keep the highest `ce_id` it applied per aggregate and ignore any event that
+  is not higher. If your writers are not serialized, do not rely on it: a later event can commit with a
+  lower id.
 - **`ce_type` is stable.** The meaning of an event type never changes once published, and new types
   and new headers are only ever added.
 
@@ -88,6 +93,9 @@ records as events with no Tandem-specific code.
 - **`ce_id` being unique across sources.** It is the outbox row id, a number that counts up within
   **one** application's database. Two services each produce an event with id `1`. The identity of an
   event is the pair **`ce_source` and `ce_id`**.
+- **`ce_id` surviving a restore.** After a restore of the database from a backup, a failover that lost
+  transactions, or a recreated outbox table, new events reuse ids. Consumers that keep a mark per
+  aggregate need to be told.
 - **An order between aggregates.** Events of different aggregates are independent, and arrive in any
   order relative to each other.
 - **`ce_seq` being there,** unless you know the write side sends one.
