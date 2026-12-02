@@ -31,6 +31,10 @@ QUERIES=(
   "outbox kafka postgresql"
   "transactional outbox"
   "outbox pattern"
+  "inbox pattern kafka"
+  "inbox pattern"
+  "idempotent consumer kafka"
+  "kafka consumer deduplication"
 )
 
 today="$(date -u +%F)"
