@@ -168,59 +168,65 @@ The outbox is essential for one specific class of service: those whose emitted e
 │                        Application Process                          │
 │                                                                     │
 │  ┌──────────────┐   same TX   ┌──────────────────────────────────┐  │
-│  │  Domain Code │────────────▶│  outbox table (PostgreSQL)       │  │
+│  │  Domain Code │────────────▶│  tandem_outbox (PostgreSQL)      │  │
 │  │  (aggregate  │             │  id, aggregate_id, seq, payload, │  │
 │  │   mutation)  │             │  status, locked_by, ...          │  │
 │  └──────────────┘             └────────────────┬─────────────────┘  │
 │                                                │                    │
 │  ┌─────────────────────────────────────────────▼─────────────────┐  │
-│  │               WorkerPool  (tandem-jdbc)                        │  │
-│  │                                                                │  │
-│  │  Worker A      Worker B      Worker C    ...                   │  │
-│  │  (buckets 0..)  (buckets ..)  (buckets ..)                     │  │
-│  │                                                                │  │
-│  │  Aggregates → fixed virtual buckets (by hash);                 │  │
-│  │  each bucket owned by one worker → its rows ORDER BY id        │  │
-│  │                                                                │  │
-│  └────────────────────────────┬───────────────────────────────────┘  │
+│  │               WorkerPool  (tandem-jdbc)                       │  │
+│  │                                                               │  │
+│  │  Worker A      Worker B      Worker C    ...                  │  │
+│  │  (buckets 0..)  (buckets ..)  (buckets ..)                    │  │
+│  │                                                               │  │
+│  │  Aggregates → fixed virtual buckets (by hash);                │  │
+│  │  each bucket owned by one worker → its rows ORDER BY id       │  │
+│  │                                                               │  │
+│  └────────────────────────────┬──────────────────────────────────┘  │
 │                               │                                     │
-│  ┌────────────────────────────▼───────────────────────────────────┐  │
-│  │               KafkaRelay  (tandem-kafka)                       │  │
-│  │                                                                │  │
-│  │  producer.send(topic, key=aggregate_id, value=payload)         │  │
-│  │  await ack (acks=all, enable.idempotence=true)                 │  │
-│  │  UPDATE tandem_outbox SET status=DONE                                 │  │
-│  └────────────────────────────┬───────────────────────────────────┘  │
+│  ┌────────────────────────────▼──────────────────────────────────┐  │
+│  │               KafkaRelay  (tandem-kafka)                      │  │
+│  │                                                               │  │
+│  │  producer.send(topic, key=aggregate_id, value=payload)        │  │
+│  │  await ack (acks=all, enable.idempotence=true)                │  │
+│  │  UPDATE tandem_outbox SET status=DONE                         │  │
+│  └────────────────────────────┬──────────────────────────────────┘  │
 └───────────────────────────────┼─────────────────────────────────────┘
                                 │
                     ┌───────────▼───────────┐
-                    │    Apache Kafka        │
-                    │  (partitioned by       │
-                    │   aggregate_id key)    │
+                    │    Apache Kafka       │
+                    │  (partitioned by      │
+                    │   aggregate_id key)   │
                     └───────────────────────┘
 ```
 
-> **This diagram shows the embedded topology** — the relay runs in the same process as the client. The relay (and the Admin API) can also run as **standalone processes**; only the write-side (the outbox INSERT) must run inside the client. See §3.2.
+> **This diagram shows the embedded topology with the Kafka adapter**: the relay runs in the same process as the client. The relay (and the Admin API) can also run as **standalone processes**; only the write-side (the outbox INSERT) must run inside the client. See §3.2. With `tandem-rabbitmq` the publish box speaks AMQP 0.9.1 instead (§4.4).
 
 ### 3.1 Module Dependency Graph
 
 ```
 tandem-core             zero external runtime deps; defines models + ports
-tandem-jdbc   ──▶ core   JDBC adapter: outbox INSERT + polling/lease/cleanup (NO Kafka)
+tandem-jdbc   ──▶ core   JDBC adapter: outbox INSERT + the relay engine (poll/lease/cleanup; NO broker)
 tandem-cloudevents ─▶ core   the CloudEvents envelope, with no transport binding of its own
-tandem-kafka  ──▶ core   Kafka publish adapter (implements the OutboxDispatcher port)
-tandem-rabbitmq ─▶ core  AMQP 0.9.1 publish adapter (same port; its own version, LLD-rabbitmq §9)
+tandem-kafka  ──▶ cloudevents   Kafka publish adapter (implements the OutboxDispatcher port)
+tandem-rabbitmq ─▶ cloudevents  AMQP 0.9.1 publish adapter (same port; its own version, LLD-rabbitmq §9)
 
-# Spring autoconfig — split by role so the client can avoid Kafka (§3.2); no aggregator
-tandem-spring-producer  ──▶ tandem-jdbc                  write-side tiers (client; NO Kafka)
+# Spring autoconfig: split by role so the client can avoid the broker (§3.2); no aggregator
+tandem-spring-producer  ──▶ tandem-jdbc                  write-side tiers (client; NO broker)
 tandem-spring-relay     ──▶ tandem-jdbc                  relay autoconfig; the publish adapter is
                                                          optional and wired if present, never carried
-tandem-relay (runnable) ──▶ tandem-spring-relay          prebuilt standalone relay app
+tandem-relay (runnable) ──▶ tandem-spring-relay          prebuilt standalone relay app (own version)
+
+# Optional operations and observability
+tandem-admin       ──▶ tandem-jdbc   Admin API REST layer (§7.2)
+tandem-micrometer  ──▶ core          TandemMetrics on a Micrometer MeterRegistry (§7)
+tandem-tracing-otel ─▶ core          OpenTelemetry trace capture and relay spans (§7.1)
+tandem-cli (Go)                      Admin API client, outside the Gradle build (own version)
 
 tandem-bom              version alignment only, no code
-tandem-test   ──▶ core   (+ optional tandem-jdbc/kafka)
+tandem-test   ──▶ core   InMemoryOutbox + TandemTestContainer (+ optional tandem-jdbc/kafka)
 
-# Optional causal-ordering adapters (see §9)
+# Designed, not built: causal-ordering adapters (§9)
 tandem-kafka-streams ──▶ core   (Kafka Streams TimestampExtractor for the Lamport header)
 tandem-flink         ──▶ core   (Flink TimestampAssigner/WatermarkStrategy for the Lamport header)
 ```
@@ -232,7 +238,7 @@ tandem-flink         ──▶ core   (Flink TimestampAssigner/WatermarkStrategy
 | Tier | API | How it works |
 |---|---|---|
 | **Plain** | Inject `OutboxRepository`, call `.insert()` inside `@Transactional` | No Spring magic; full user control |
-| **Template** | `TransactionalOutboxTemplate.execute(supplier)` | Wraps transaction + insert in one call; explicit and testable |
+| **Template** | `TransactionalOutboxTemplate.execute(collector -> …)` | Runs the work in a transaction and inserts the messages added to the collector in the same one; explicit and testable |
 | **Annotation** | `@TransactionalOutbox(aggregateType = "Order")` on a `@Transactional` method | AOP intercept: extracts pending events from the return value after the method completes, then inserts them into the outbox within the same transaction |
 | **Spring events** | `ApplicationEventPublisher.publishEvent(event)` inside `@Transactional` | Tandem's in-transaction listener maps each published event to an `OutboxMessage` and inserts it within the *same* transaction |
 
@@ -249,7 +255,7 @@ The annotation tier requires a domain-side convention for event extraction and `
 
 #### Spring-events tier — constraints and conventions
 
-The domain publishes ordinary Spring application events (`ApplicationEventPublisher.publishEvent(...)`) inside its own `@Transactional` method; Tandem listens and writes them to the outbox. This gives the Spring Modulith-style ergonomics **with** Tandem's strong per-aggregate ordering. The correctness rules:
+The domain publishes ordinary Spring application events (`ApplicationEventPublisher.publishEvent(...)`) inside its own `@Transactional` method; Tandem listens and writes them to the outbox. This keeps the ergonomics of plain Spring application events **with** Tandem's strong per-aggregate ordering. The correctness rules:
 
 - **The listener must run *inside* the transaction.** Tandem registers a **synchronous** `@EventListener` (which runs inline, in the publisher's thread and transaction) — **not** `@TransactionalEventListener(phase = AFTER_COMMIT)`, whose default phase runs *after* commit and would insert into the outbox in a separate transaction, breaking atomicity. This is the single most important constraint of this tier.
 - **Fail-fast if no transaction.** A synchronous listener fires even with no active transaction, which would insert under autocommit and lose atomicity. The listener therefore asserts an active transaction (`TransactionSynchronizationManager.isActualTransactionActive()`) and throws if absent — never a silent insert, and never a silent drop.
@@ -258,21 +264,21 @@ The domain publishes ordinary Spring application events (`ApplicationEventPublis
 
 ### 3.2 Deployment topology & coordination mode — write-side in the client, relay embeddable or standalone, single or lease-coordinated
 
-Because the database is Tandem's coordination point, only one thing *must* run inside the client application: the **write-side** (the outbox INSERT), because it participates in the domain transaction. Everything else — polling, publishing to Kafka, marking `DONE`, lease/failover, retry/backoff, poison handling, and table housekeeping/cleanup — is DB-coordinated and can run **embedded in the client or as a fully standalone process**.
+Because the database is Tandem's coordination point, only one thing *must* run inside the client application: the **write-side** (the outbox INSERT), because it participates in the domain transaction. Everything else (polling, publishing to the broker, marking `DONE`, lease/failover, retry/backoff, poison handling, and table housekeeping/cleanup) is DB-coordinated and can run **embedded in the client or as a fully standalone process**.
 
 | Component | Where it can run | Needs |
 |---|---|---|
-| Write-side (outbox INSERT) | **Client only** (in the domain transaction) | DB; core + JDBC; **no Kafka** |
-| Relay (poll, publish, mark DONE, lease, retry, poison, cleanup) | Embedded in the client **or** standalone | DB + Kafka |
+| Write-side (outbox INSERT) | **Client only** (in the domain transaction) | DB; core + JDBC; **no broker client** |
+| Relay (poll, publish, mark DONE, lease, retry, poison, cleanup) | Embedded in the client **or** standalone | DB + broker |
 | Admin API (§7.2) | Embedded **or** standalone | DB (relay control mediated via DB) |
 
 **Two orthogonal axes.** A relay deployment is described by *two independent* choices — **where** the relay process runs and **how** multiple relay instances coordinate bucket ownership. They compose freely; do not conflate them.
 
 **Axis 1 — deployment location (where the relay runs):**
 
-- **Embedded (default — Pareto 80%).** The relay runs in-process in the client app: one deployable, simplest setup. The client depends on Kafka because it hosts the relay — fine for the common case.
-- **Split (opt-in — robustness / isolation).** The relay runs as its own deployable, pointed at the client's outbox DB and Kafka. Benefits:
-  - **Dependency isolation** — the client depends only on the write-side (`tandem-spring-producer` → core + JDBC), with **no Kafka client** or its transitive tree, avoiding version conflicts with the app's own libraries.
+- **Embedded (default — Pareto 80%).** The relay runs in-process in the client app: one deployable, simplest setup. The client depends on the broker client because it hosts the relay — fine for the common case.
+- **Split (opt-in — robustness / isolation).** The relay runs as its own deployable, pointed at the client's outbox DB and the broker. Benefits:
+  - **Dependency isolation** — the client depends only on the write-side (`tandem-spring-producer` → core + JDBC), with **no broker client** or its transitive tree, avoiding version conflicts with the app's own libraries.
   - **Physical separation / robustness** — relay and client have independent lifecycles, scaling, and failure domains: the client scales for request load, the relay for outbox throughput; a relay crash or GC pause does not touch request handling.
   - **No runtime coupling** — relay and client communicate only through the outbox DB. The sole shared contract is the DB *schema* (versioned), exactly as for the Admin API (§7.2).
 
@@ -294,17 +300,17 @@ Because the database is Tandem's coordination point, only one thing *must* run i
 
 > **Running more than one relay instance without `LEASE` is a misconfiguration, not a corruption.** Per-aggregate ordering and single-claim exclusivity are carried by `status = IN_FLIGHT` + `FOR UPDATE SKIP LOCKED` at the row (§4.3, §6), *not* by bucket ownership, so multiple `SINGLE` instances never reorder or double-claim a row — they merely all poll every bucket, multiplying DB work for no gain. **It does cost one thing beyond wasted work:** every instance keeps its own in-memory ordering watermarks, so one aggregate's history is split across peers and the write-side ordering detector (§8) goes largely blind — with no event marking the division and no way for an instance to notice. The signal that would tell you your write side is broken is the one this configuration degrades. `LEASE` is the correct answer whenever more than one relay instance runs.
 
-The relay is **fully domain-agnostic**: it reads rows (`aggregate_id`, `aggregate_type`, serialized `payload`, `headers`) and ships them to Kafka (topic from `aggregate_type`, key = `aggregate_id`, value = payload bytes, headers copied). It never deserializes domain types, so it needs nothing from the client's code.
+The relay is **fully domain-agnostic**: it reads rows (`aggregate_id`, `aggregate_type`, serialized `payload`, `headers`) and ships them to the broker (on Kafka: topic from `aggregate_type`, key = `aggregate_id`, value = payload bytes, headers copied). It never deserializes domain types, so it needs nothing from the client's code.
 
-**Module support.** To let the client avoid the Kafka dependency, the Spring write-side autoconfig is separated from the relay autoconfig (see the module graph in §3.1 and LLD-base):
+**Module support.** To let the client avoid the broker dependency, the Spring write-side autoconfig is separated from the relay autoconfig (see the module graph in §3.1 and LLD-base):
 
-- `tandem-spring-producer` — write-side tiers + autoconfig (JDBC only, **no Kafka**) → used by the client; the only module the write-side needs in the split topology.
-- `tandem-spring-relay` — relay autoconfig (JDBC + Kafka).
-- `tandem-relay` — a prebuilt **standalone runnable** relay (Spring Boot app / container over `tandem-spring-relay`): point it at DB + Kafka and run.
+- `tandem-spring-producer`: write-side tiers + autoconfig (JDBC only, **no broker**) → used by the client; the only module the write-side needs in the split topology.
+- `tandem-spring-relay`: relay autoconfig (JDBC); wires the Kafka adapter when `tandem-kafka` is present, or takes the application's own `OutboxDispatcher` bean (e.g. `tandem-rabbitmq`'s).
+- `tandem-relay`: a prebuilt **standalone runnable** relay (Spring Boot app / container over `tandem-spring-relay`, Kafka adapter included): point it at DB + Kafka and run.
 
 The modules split by **role only** (write-side vs. relay), not by Spring Boot generation, and there is **no all-in-one aggregator**: an application that both writes and hosts an embedded relay declares both modules, which costs one dependency line and keeps the published surface at two artifacts. The reasoning is in [LLD-spring-config.md](LLD-spring-config.md) §1 (resolves Q21).
 
-Ordering and all delivery guarantees are **identical regardless of topology** — they are properties of the DB, the hash-sharding, and the Kafka config, not of where the relay process runs.
+Ordering and all delivery guarantees are **identical regardless of topology** — they are properties of the DB, the hash-sharding, and the publish adapter's config (§4.4), not of where the relay process runs.
 
 ---
 
@@ -316,11 +322,11 @@ Ordering and all delivery guarantees are **identical regardless of topology** �
 
 **Rationale:** Global total ordering requires serializing all writes through a single sequence — this destroys parallel throughput and is unnecessary. Two events on `Order#42` must be ordered; events on `Order#42` and `Customer#7` have no causal relationship and can be processed concurrently. This maps directly to Kafka's partition-key model.
 
-**Implication:** Cross-aggregate ordering is not provided by default. Consumers that need it can enable the optional Lamport-clock capability (see §9) or implement their own correlation logic.
+**Implication:** Cross-aggregate ordering is not provided by default. Consumers that need it implement their own correlation logic; an opt-in Lamport-clock capability is designed but not built (§9).
 
 ### 4.2 Ordering Established at Write Time
 
-**Decision:** The `seq` per-aggregate sequence number is assigned inside the domain transaction, not by the relay.
+**Decision:** An aggregate's event order is fixed inside the domain transaction, by serializing its writers, not reconstructed by the relay. The relay publishes in that order (`id` order within the aggregate); the application may also attach its own per-event `seq`.
 
 **Rationale:** The relay cannot reconstruct an order that was never imposed at the source. The only correct place to serialize per-aggregate writes is where the aggregate mutation happens.
 
@@ -335,10 +341,11 @@ Ordering and all delivery guarantees are **identical regardless of topology** �
 **Mechanism:**
 ```sql
 -- Domain transaction
-SELECT * FROM aggregates WHERE id = ? FOR UPDATE   -- pessimistic lock
+SELECT version FROM aggregates WHERE id = ? FOR UPDATE   -- pessimistic lock
 -- or: optimistic lock with version field + retry on conflict
-INSERT INTO tandem_outbox (aggregate_id, seq = version + 1, ...)
--- UNIQUE(aggregate_id, seq) constraint is the safety net
+-- or: lockedWrite(), Tandem's advisory lock on the aggregate id
+INSERT INTO tandem_outbox (aggregate_id, seq, ...)   -- seq = version + 1 here, or none (unsequenced)
+-- UNIQUE(aggregate_id, seq) constraint is the safety net when a seq is supplied
 ```
 
 > **With an ORM, the `version` must be the *flushed* one.** `seq = version + 1` is correct only if the version has actually advanced by the time the outbox row is built. Hibernate increments `@Version` at **flush**, and a Tandem write-side tier runs inside the caller's transaction — which is the whole point — so by default it observes the *pre-increment* value. Two mutations in one transaction then produce the **same** `seq` and the business transaction aborts on `UNIQUE(aggregate_id, seq)`; a mutation that dirties no persistent field advances no version at all, so the *next* transaction reuses the `seq`. This is a property of the ORM's flush timing, not of any one tier — it holds identically for the annotation, Template, application-events and plain-repository paths, so no choice of tier avoids it. Either build the outbox row after an explicit flush, take `seq` from a counter the aggregate advances per *event*, or write the event `unsequenced()`: [HLD-seq.md](HLD-seq.md) §3.2 has the measurements, §4.4 the choice.
@@ -355,7 +362,7 @@ INSERT INTO tandem_outbox (aggregate_id, seq = version + 1, ...)
 
 **Decision:** Aggregates are partitioned into a **fixed, large number of virtual buckets** (`B`, e.g. 256), computed **in Java** by `tandem-jdbc` at insert: `bucket = Math.floorMod(fnv1a64(aggregate_id), B)` — a 64-bit FNV-1a hash over the UTF-8 bytes of `aggregate_id`, reduced with `Math.floorMod` (always non-negative, overflow-free even for the minimum hash value, and works for any `B`). `B` is fixed once and **never changed**. Each bucket is owned by **exactly one worker at a time**; a worker owns a subset of buckets. All events of an aggregate fall in the same bucket → the same worker → published in `id` order. There is **no per-aggregate lock** — exclusivity is *structural* (by partitioning), so it cannot be lost to a non-fencing lock.
 
-> **Why the hash is computed in Java, not in SQL.** The `bucket` is stored on the row at insert, and `B` is immutable, so an aggregate's events must *always* hash to the same bucket. A DB-side hash (`hashtextextended` / `CRC32`) ties that value to one engine's hash implementation: a **major Postgres upgrade** (no cross-version stability guarantee) or a **DB-engine migration** could change the hash for new rows and split an aggregate across buckets — the exact reorder hazard B5 guards against. A fixed, portable Java hash (FNV-1a) is identical across engines and versions, so the bucket is stable for the life of the data. It also lets `InMemoryOutbox` (the in-memory test adapter) compute the *same* bucket as the real database.
+> **Why the hash is computed in Java, not in SQL.** The `bucket` is stored on the row at insert, and `B` is immutable, so an aggregate's events must *always* hash to the same bucket. A DB-side hash (`hashtextextended` / `CRC32`) ties that value to one engine's hash implementation: a **major Postgres upgrade** (no cross-version stability guarantee) or a **DB-engine migration** could change the hash for new rows and split an aggregate across buckets, the exact reorder hazard of changing `B` ([q8-worker-model-decision.md](q8-worker-model-decision.md), B5). A fixed, portable Java hash (FNV-1a) is identical across engines and versions, so the bucket is stable for the life of the data. It also lets `InMemoryOutbox` (the in-memory test adapter) compute the *same* bucket as the real database.
 
 **Instance → bucket assignment (the coordination mode, §3.2 axis 2):**
 - **`SINGLE` (single relay instance):** the instance owns **all** `B` buckets; its N worker threads split them in-process (`bucket % workerCount`). No coordination table, no lock; coverage is all-or-nothing (process liveness). Correct only when exactly one relay instance runs.
@@ -365,7 +372,7 @@ Because `B` is fixed, **changing the worker count never requires a schema migrat
 
 **Rationale:** Structural exclusivity removes the per-aggregate lock fragility (no new-insert race, no fencing concern) and makes the failure mode **loud**: an uncovered bucket simply stalls and `lag.age_seconds` climbs (alertable). For a library whose primary contract is ordering, *fewer silent ways to reorder* is the decisive property.
 
-**Kafka partition alignment:** key = `aggregate_id` closes the full ordering chain: DB write lock → outbox `seq` → bucket → worker → Kafka partition.
+**Kafka partition alignment:** key = `aggregate_id` closes the full ordering chain: DB write lock → outbox `id` order → bucket → worker → Kafka partition.
 
 **Prior art.** Virtual-bucket sharding is a long-established distributed-systems pattern, not a Tandem invention:
 - **Consistent hashing with virtual nodes** — a fixed, large set of virtual partitions mapped onto physical nodes, so membership changes reassign buckets without reshuffling data. Canonically described in *Dynamo: Amazon's Highly Available Key-value Store* (DeCandia et al., SOSP 2007); used by Cassandra, Riak, and Hazelcast (which defaults to 271 partitions).
@@ -373,7 +380,7 @@ Because `B` is fixed, **changing the worker count never requires a schema migrat
 
 Tandem applies the pattern to *outbox-table polling* (a bucket is an internal relay partition) and keeps the assignment **in the database** (a `tandem_bucket_lease` table) rather than in an external coordinator (§3.2).
 
-> Per-aggregate dynamic claim (opaque UUID workers, advisory lock per aggregate) was analysed in [q8-worker-model-decision.md](q8-worker-model-decision.md) and **not chosen**: more elastic, but its ordering correctness is condition-dependent and lock-based, with *silent* failure modes. Single-leader sequential relay (Eventuate-style) was also rejected — it forgoes the parallelism that is Tandem's reason for existing.
+> Per-aggregate dynamic claim (opaque UUID workers, advisory lock per aggregate) was analysed in [q8-worker-model-decision.md](q8-worker-model-decision.md) and **not chosen**: more elastic, but its ordering correctness is condition-dependent and lock-based, with *silent* failure modes. A single-leader sequential relay was also rejected — it forgoes the parallelism that is Tandem's reason for existing.
 
 ### 4.4 A Publish Adapter Must Be Configured for No Loss and No Reordering
 
@@ -405,24 +412,24 @@ Duplicates are a known, managed outcome. Data loss is not.
 
 **Rationale:** Skipping a failed message and publishing the next would violate happens-before for that aggregate. The ordering invariant is the primary contract of the library; it must not be silently broken under error conditions.
 
-**Operator path:** Failed messages are visible via metrics (`tandem.outbox.failed.count`) and can be replayed or manually resolved.
+**Operator path:** Failed messages are visible via metrics (`tandem.outbox.failed.count`, and `tandem.outbox.blocked.count` for the rows queued behind them) and are resolved by a replay or, acknowledging the ordering break, a discard (§5.3, §7.2).
 
 ### 4.7 Immutable Rows, Deferred Cleanup
 
-**Decision:** Outbox rows are never deleted by the relay. Successful rows are marked `DONE`; cleanup runs as a separate batch job or via table partitioning on `created_at`.
+**Decision:** Outbox rows are never updated in their event content and never deleted on delivery. Successful rows are marked `DONE`; the relay's maintenance job deletes terminal rows (`DONE`, `DISCARDED`) in batches once they are older than the retention window, and time-partitioning on `created_at` is an opt-in alternative for high volume (LLD-jdbc §3.7).
 
 **Rationale:**
 - Row-by-row `DELETE` under high write rates causes table bloat and index churn
 - Immutable rows make replay trivial: reset `status=PENDING, attempts=0`
-- Audit trail is preserved for the retention window (recommended: 7–30 days)
+- Audit trail is preserved for the retention window (default 14 days)
 
 ### 4.8 CloudEvents as the Publication Format
 
-**Decision:** The relay publishes to Kafka using the **CloudEvents 1.0** (CNCF) envelope as the default standard, in **binary content mode** (attributes → Kafka `ce_*` headers, payload → message body), which is the only content mode implemented. Structured mode is **not implemented and not planned**: it belongs to a custom encoder if an application ever needs it. A **raw passthrough** encoder (`RawMessageEncoder`) is the escape hatch: **implemented, opt-in**, with the contract of [HLD-alternative-envelope.md](HLD-alternative-envelope.md) §6.
+**Decision:** The relay publishes using the **CloudEvents 1.0** (CNCF) envelope as the default standard, in **binary content mode** (attributes → protocol headers, Kafka `ce_*` on Kafka; payload → message body), which is the only content mode implemented. Structured mode is **not implemented and not planned**: it belongs to a custom encoder if an application ever needs it. A **raw passthrough** encoder (`RawMessageEncoder`) is the escape hatch: **implemented, opt-in**, with the contract of [HLD-alternative-envelope.md](HLD-alternative-envelope.md) §6.
 
 **Rationale:** A standard envelope is interoperable with the CNCF ecosystem (Knative, brokers, tracing tooling) and exposes consistent metadata (`id`, `source`, `type`, `subject`, `time`) for routing/filtering without deserializing the payload — decoupling consumers from Tandem-internal shapes. CloudEvents' `partitionkey` extension and `subject` map cleanly onto `aggregate_id`, so per-aggregate ordering is unchanged (Kafka key stays `aggregate_id`).
 
-**Where it lives:** CloudEvents formatting is a **relay-side** concern in `tandem-kafka` (via `io.cloudevents:cloudevents-kafka`). Consistent with the deployment topology (§3.2), the **client / write-side does not depend on CloudEvents** — it only captures the event `type`; the relay builds the CloudEvent from the stored row + configuration. Topic routing (`aggregate_type` → topic) and payload serialization (`PayloadSerializer` → `data`) are orthogonal and unchanged.
+**Where it lives:** CloudEvents formatting is a **relay-side** concern: the envelope mapping is in `tandem-cloudevents`, and each publish adapter binds it to its protocol (`tandem-kafka` via `io.cloudevents:cloudevents-kafka`, `tandem-rabbitmq` on AMQP properties). Consistent with the deployment topology (§3.2), the **client / write-side does not depend on CloudEvents** — it only captures the event `type`; the relay builds the CloudEvent from the stored row + configuration. Topic routing (`aggregate_type` → topic) and payload serialization (`PayloadSerializer` → `data`) are orthogonal and unchanged.
 
 Full mapping, content modes, Tandem extensions (`seq`, emitted when the row carries a number; `logicalclock` and `causationid`, **reserved** names of the unbuilt causal-ordering feature, emitted by nothing: [HLD-causal-ordering.md](HLD-causal-ordering.md) §0.1), **event versioning** (the version lives in the CloudEvents `type` as a `.v{n}` suffix, never in the topic; §1.4 compatibility applies), and schema impact: [HLD-cloudevents.md](HLD-cloudevents.md). Publishing an envelope other than CloudEvents: [HLD-alternative-envelope.md](HLD-alternative-envelope.md).
 
@@ -495,7 +502,7 @@ would need a generated-column workaround (§5.4, LLD-jdbc §5).
 | `replays` | How many times an operator has replayed this row, `0` if never. Survives a replay (unlike `attempts`), giving the audit trail on the row and letting the relay tell a replay from a write-side ordering violation (§8) |
 | `last_error` | Error message from the last failed attempt; operational diagnostics. Read by nothing functional — only by the operator through the Admin API, which is why a replay keeps it (§8) |
 | `next_attempt_at` | Earliest timestamp for the next retry (exponential backoff) |
-| `created_at` | Insertion timestamp; used for lag age metrics and partition cleanup |
+| `created_at` | Insertion timestamp; used for lag age metrics and the retention cleanup (§4.7) |
 | `discard_reason` | Operator-supplied reason recorded when the Admin API discards a `FAILED` row (HLD-admin-api §6.1). Distinct from `last_error`, which stays the original delivery failure — the two answer different questions and neither overwrites the other |
 | `correlation_id` | Searchable copy of `headers['correlation-id']`, in its own indexed column so the list view can return it without reading the JSONB (HLD-tracing §4). `headers` stays the source of truth for what reaches Kafka. `NULL` for rows written with tracing off. Bounded length on purpose: the value typically arrives from outside the application, so it is untrusted input and must not widen an index without limit |
 
@@ -542,8 +549,9 @@ polled and is **not** counted by the head-of-chain check (§6, statuses 0/1/3), 
 the aggregate. It is otherwise immutable (subject to the same cleanup/retention as `DONE`).
 
 **Replay edges (not drawn above):** `ReplayService` / the Admin API can reset a `DONE` (2) or
-`FAILED` (3) row back to `PENDING` (0) — `DONE → PENDING` and `FAILED → PENDING` — clearing
-`attempts` / `last_error` / `next_attempt_at` (§8). These are the only backward transitions;
+`FAILED` (3) row back to `PENDING` (0) — `DONE → PENDING` and `FAILED → PENDING` — resetting
+`attempts`, `next_attempt_at` and the lease, counting the replay in `replays` and keeping
+`last_error` (§8). These are the only backward transitions;
 `DISCARDED` is terminal and is never replayed.
 
 ### 5.4 MySQL Considerations
@@ -566,15 +574,16 @@ tables and never a domain table** (§9 records the same rule for the causal-orde
 | `tandem_relay_member` | `LEASE` coordination only | Relay-instance presence, so the fair-share split rebalances on a plain scale-up and not only on failover (§4.3) |
 | `tandem_aggregate_clock` | *(never — §9 is designed, not implemented; no clock table ships today)* | Lamport clock store, kept in a `tandem_*` table rather than on the client's aggregate row (§9) |
 
-**`tandem_meta` holds three keys today** — `bucket_count` (the single value the write-side and the
+**`tandem_meta` holds four keys today**: `bucket_count` (the single value the write-side and the
 relay must agree on), `relay_paused` (the whole-relay desired state the Admin API writes and every
-instance re-reads on its control tick), and `coordination` (`SINGLE` or `LEASE`, written by the relay
-at startup so the Admin API knows which per-bucket endpoints this deployment can answer). They share
+instance re-reads on its control tick), `coordination` (`SINGLE` or `LEASE`, written by the relay
+at startup so the Admin API knows which per-bucket endpoints this deployment can answer), and
+`relay_heartbeat_interval_seconds` (the cadence the heartbeat below is judged against). They share
 one key/value table rather than getting dedicated ones for a specific reason: **it is the only place
 a `SINGLE`-mode deployment can be reached at all.** `tandem_bucket_lease` exists only under `LEASE`,
 so a pause stored there would never reach a `SINGLE` relay — and a new table per setting would either
 duplicate this one or repeat that same mistake. The same table also carries the relay's
-liveness heartbeat, which is what lets the Admin API report a dead relay under either coordination
+liveness heartbeat (the `updated_at` of the `coordination` row), which is what lets the Admin API report a dead relay under either coordination
 mode (§7). It is deliberately **not** seeded: the bucket-count guard writes the row on first
 startup from whatever the operator configured, so a fresh database with a non-default `B` is correct
 without anyone editing the schema — unlike the lease table, whose row count must equal `B` and is
@@ -590,10 +599,11 @@ The flow below is shown as a single sequence for clarity. The boundary after `CO
 [Application Thread]
     │
     ├── BEGIN TX (existing domain transaction)
-    ├── SELECT * FROM aggregates WHERE id=? FOR UPDATE    ← serialize writes per aggregate
+    ├── SELECT version FROM aggregates WHERE id=? FOR UPDATE  ← serialize writes per aggregate
     ├── UPDATE aggregates SET version = version+1, ...
     ├── INSERT INTO tandem_outbox
-    │       (aggregate_id, aggregate_type, type, bucket, seq=version+1, payload, headers)
+    │       (aggregate_id, aggregate_type, type, bucket, seq, payload, headers)
+    │       -- seq: the application's number for the event, or NULL (unsequenced)
     │       -- bucket is computed by tandem-jdbc; the client never sees it
     └── COMMIT TX
               │
@@ -609,11 +619,12 @@ The flow below is shown as a single sequence for clarity. The boundary after `CO
     │   blind: with the opt-in wakeup (PostgreSQL, LLD-jdbc §3.10) the write-side signals
     │   the bucket it wrote inside its own transaction and the wait ends there instead.
     │
-    ├── Poll this worker's buckets for the HEAD of each aggregate's pending chain
-    │   (E2 — never leapfrog a not-yet-DONE earlier row; this also subsumes the poison gate):
-    │   SELECT id, aggregate_id, aggregate_type, type, seq, payload, headers
+    ├── Claim, in ONE statement, the HEAD of each aggregate's pending chain in this worker's
+    │   buckets (E2: never leapfrog a not-yet-DONE earlier row; this also subsumes the poison gate):
+    │   WITH claimed AS (
+    │   SELECT o.id
     │     FROM tandem_outbox o
-    │    WHERE o.bucket IN (:my_buckets)
+    │    WHERE o.bucket = ANY(:my_buckets)
     │      AND o.status = 0
     │      AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= now())
     │      AND NOT EXISTS (                          -- only the earliest unfinished row per aggregate
@@ -623,10 +634,11 @@ The flow below is shown as a single sequence for clarity. The boundary after `CO
     │             AND e.status IN (0, 1, 3) )        -- PENDING / IN_FLIGHT / FAILED
     │    ORDER BY o.id
     │    FOR UPDATE SKIP LOCKED                      -- guards the brief slot-handoff window
-    │    LIMIT :batch_size
-    │
-    ├── UPDATE tandem_outbox SET status = 1 (IN_FLIGHT), locked_by = '<worker>',
-    │       locked_until = now() + :lease_duration   WHERE id IN (...)
+    │    LIMIT :batch_size )
+    │   UPDATE tandem_outbox SET status = 1 (IN_FLIGHT), locked_by = '<worker>',
+    │       locked_until = now() + :row_lease
+    │     FROM claimed WHERE tandem_outbox.id = claimed.id
+    │   RETURNING <named columns>                     -- one statement on PostgreSQL (§5.4)
     │
     ▼
 [KafkaRelay]
@@ -649,8 +661,8 @@ The flow below is shown as a single sequence for clarity. The boundary after `CO
     │     Else:                       status=3 (FAILED)   ← this aggregate is now blocked
     │
     └── Per-aggregate order is STRUCTURAL, not an inner loop: the head-of-chain claim keeps
-        at most one row per aggregate in flight, and seq(N+1) only becomes a claimable head
-        once seq(N) is DONE (E6). A failed/retrying row stays non-DONE, so the aggregate's
+        at most one row per aggregate in flight, and the next row (by id) only becomes a claimable
+        head once the previous one is DONE (E6). A failed/retrying row stays non-DONE, so the aggregate's
         later rows stay blocked next cycle (E2/Q10) — the aggregate stops with no explicit
         break, and the worker keeps its bucket ownership.
 ```
@@ -662,12 +674,14 @@ If a worker crashes while holding `IN_FLIGHT` rows, the lease expiry (`locked_un
 ```sql
 -- Lease reclaim job (runs periodically, e.g. every 5s)
 UPDATE tandem_outbox
-   SET status = 0, locked_by = NULL, locked_until = NULL
+   SET attempts = attempts + 1, last_error = 'lease expired (worker crash or stall) before ack',
+       status = CASE WHEN attempts + 1 >= :max_attempts THEN 3 ELSE 0 END,   -- FAILED or PENDING
+       locked_by = NULL, locked_until = NULL
  WHERE status = 1
    AND locked_until < now();
 ```
 
-This ensures at-least-once delivery even across worker crashes, at the cost of potential duplicates for the reclaimed batch.
+This ensures at-least-once delivery even across worker crashes, at the cost of potential duplicates for the reclaimed batch. A reclaim counts as an attempt, so a row whose publication keeps stalling its worker ends `FAILED` instead of cycling for ever.
 
 ---
 
@@ -683,7 +697,7 @@ the client write-side never inherits Micrometer (§1.3). The measurements below 
 | `tandem.outbox.lag.count` | Gauge | Number of rows with `status=PENDING` | High |
 | `tandem.outbox.lag.age_seconds` | Gauge | Age of the oldest PENDING row in seconds | **Critical** |
 | `tandem.outbox.published` | Counter | Rows transitioned to `status=DONE`, cumulative — a throughput *rate* is a query the TSDB derives (e.g. Prometheus `rate()`), not something Tandem computes, hence no `.rate` suffix on a plain counter | High |
-| `tandem.outbox.publish.latency` | Timer (histogram) | Time from a row's `created_at` to its Kafka ack, one sample per successfully published row — the runtime-verifiable approximation of the §10 NFR "relay latency" KPI (`COMMIT` → ack, p50 < 200 ms / p99 < 1 s at normal load). Approximation, not exact: `created_at` is set at `INSERT`, not `COMMIT` (a caller transaction that does more work after the outbox insert makes this an upper bound, never an underestimate), and the two ends are read from different clocks — the database's and the relay's — so a persistent skew between them shows up as a constant offset, not noise. Published as a **percentile histogram**, not a client-computed percentile: percentiles cannot be averaged across relay instances, but a TSDB (e.g. Prometheus `histogram_quantile()`) derives a correct multi-instance p95/p99 from the published buckets | **Critical** |
+| `tandem.outbox.publish.latency` | Timer (histogram) | Time from a row's `created_at` to its broker ack, one sample per successfully published row — the runtime-verifiable approximation of the §10 NFR "relay latency" KPI (`COMMIT` → ack, p50 < 200 ms / p99 < 1 s at normal load). Approximation, not exact: `created_at` is set at `INSERT`, not `COMMIT` (a caller transaction that does more work after the outbox insert makes this an upper bound, never an underestimate), and the two ends are read from different clocks — the database's and the relay's — so a persistent skew between them shows up as a constant offset, not noise. Published as a **percentile histogram**, not a client-computed percentile: percentiles cannot be averaged across relay instances, but a TSDB (e.g. Prometheus `histogram_quantile()`) derives a correct multi-instance p95/p99 from the published buckets | **Critical** |
 | `tandem.outbox.failed.count` | Gauge | Rows with `status=FAILED` **right now** — a live count, read the same way as `lag.count`, not a tally of failure events (a row can leave `FAILED` via an operator's `DISCARDED` transition, and this must reflect that) | High |
 | `tandem.outbox.blocked.count` | Gauge | PENDING rows sitting behind a `FAILED` row of the same aggregate — waiting, but unclaimable until an operator resolves the head. Counted by `lag.count` as well, deliberately: they are undelivered events, and a backlog gauge that hid them would read healthy while an aggregate is entirely stalled. Reported separately because the two situations demand opposite responses — see the alerting rules below | High |
 | `tandem.outbox.order_violation.count` | Counter | Cumulative events published **behind** one already published for the same aggregate — the symptom of a violated write-side ordering precondition (§4.2, §8). Each row is judged on the ordering it declares: the number the application supplied, or the row's `id` where it supplied none. Operator replays are excluded at the source (the relay checks the row's `replays`), so a non-zero value always means writers to one aggregate are not serialised, never that someone ran a recovery action. **It under-reports heavily: a zero reading is not evidence the precondition held** — see the note below the table before relying on it. Opt out with `orderViolationDetection = false` | **Critical** |
@@ -808,16 +822,12 @@ startup even on the failure path**, before the relay aborts — so it is present
 first reading is taken when the relay starts, not one `metricsInterval` later, so a healthy
 just-started relay does not masquerade as an absent one.
 
-**Detecting an absent relay from outside the process no longer depends on the coordination mode
-(§3.2) — resolved via the Admin API (`docs/open-questions-lld.md` Q30, HLD-admin-api §4.1).**
-Originally, only `LEASE`'s `tandem_relay_member` gave an external observer any liveness signal:
-under `SINGLE` nothing in the database recorded that a relay was ever supposed to exist, so "no
-relay running" and "no relay ever configured" were indistinguishable from the data alone. Every
-relay instance now heartbeats a shared `tandem_meta` row on its existing maintenance cadence,
-under **both** coordination modes — `GET /relay/status` reports `state: DOWN` once that heartbeat
-goes stale, independent of the relay process being reachable at all (a standalone admin computing
-this from the database needs no in-process witness). Application-level liveness is still the
-faster, in-process signal for the local case (`WorkerPool.status()`, above) — the Admin API's
+**Detecting an absent relay from outside the process does not depend on the coordination mode
+(§3.2; HLD-admin-api §4.1).** Every relay instance heartbeats a shared `tandem_meta` row on its
+maintenance cadence, under **both** coordination modes, so `GET /relay/status` reports
+`state: DOWN` once that heartbeat goes stale, without reaching the relay process at all (a
+standalone admin computes it from the database and needs no in-process witness). Application-level
+liveness (`WorkerPool.status()`) is still the faster signal for the local case; the Admin API's
 `DOWN` is for an external observer with no other way to tell.
 
 ### 7.1 Trace & Correlation Propagation (optional, off by default)
@@ -833,7 +843,7 @@ Design highlights (full design: [HLD-tracing.md](HLD-tracing.md)):
 
 - **Reuses the existing `headers` column** — the captured W3C `traceparent` / `tracestate`
   and a configurable `correlation-id` are merged into `headers`. Since the relay already
-  publishes `headers` as Kafka headers (§6), basic propagation needs **no relay change and
+  publishes `headers` as message headers (§6), basic propagation needs **no relay change and
   no tracing library in the core/relay** — they just carry the opaque standard strings.
 - **Standard interop.** Emitting the W3C `traceparent` means any OpenTelemetry-instrumented
   consumer continues the trace automatically.
@@ -859,21 +869,22 @@ source of truth, defined and reviewed before implementation; full design in
 
 - **Operations.** Outbox: health summary, message search, single-message detail, single and
   bulk replay (with `dryRun`), discard (with explicit ordering-break acknowledgement).
-  Relay: status, pause/resume (whole or per shard).
+  Relay: status, pause/resume (whole relay, or one bucket under `LEASE`), bucket ownership and
+  forced release, workers. `tandem-cli` is a command-line client of the same contract.
 - **Off by default + security is the host's job.** Not exposed unless `tandem.admin.enabled`
   is set; Tandem ships the endpoints, not the authentication — the OpenAPI declares the
   expected `bearerAuth` / `apiKeyAuth` schemes but wiring real auth is the application's
   responsibility.
-- **Hexagonal (§1.2).** Operations are framework-agnostic use cases (`AdminService`),
-  delegating to existing `OutboxRepository` / `ReplayService`; REST is a driving adapter in
-  the optional `tandem-admin` module (depends only on
-  `tandem-core` + `tandem-jdbc`, never on the client's domain). The future Admin Web UI
+- **Hexagonal (§1.2).** Operations are framework-agnostic ports in `tandem-core`
+  (`OutboxQuery`, `RelayQuery`, `ReplayService`, `DiscardService`, `RelayControl`), implemented
+  by `tandem-jdbc`; REST is a driving adapter in the optional `tandem-admin` module (depends only
+  on `tandem-core` + `tandem-jdbc`, never on the client's domain). The future Admin Web UI
   (out of scope) consumes this same contract.
 - **Deployable embedded or fully standalone.** Because the DB is Tandem's coordination point,
   the Admin API needs only access to the client's outbox database — **no runtime dependency
   on the client service**. Reads, replay, and discard are pure DB operations (the relay reacts
-  to DB state on its next poll); relay pause/resume/status is mediated through DB control /
-  heartbeat tables so even that stays DB-only. The only coupling is a shared DB *schema*
+  to DB state on its next poll); relay pause/resume/status is mediated through `tandem_meta` (desired
+  state and heartbeat, §5.5) and the lease tables, so even that stays DB-only. The only coupling is a shared DB *schema*
   contract, not a runtime service dependency. Full detail in §4 of [HLD-admin-api.md](HLD-admin-api.md).
 
 ---
@@ -881,8 +892,8 @@ source of truth, defined and reviewed before implementation; full design in
 ## 8. Replay
 
 Replay resets DONE or FAILED rows back to PENDING, causing the relay to re-process and re-publish them. Safe because:
-1. The event itself is immutable — replay rewrites only *delivery* state (`status`, `attempts`, the lease, the retry schedule); `payload`, `headers`, `seq` and the aggregate identity are never touched, and rows are never deleted during normal operation
-2. The same worker handles the same aggregate, preserving order
+1. The event itself is immutable — replay rewrites only *delivery* state (`status`, `attempts`, the lease, the retry schedule); `payload`, `headers`, `seq` and the aggregate identity are never touched, and a row is deleted only by the retention cleanup (§4.7)
+2. The row keeps its bucket, so its aggregate is still handled by one worker at a time and the head-of-chain claim preserves order
 3. Consumers must be idempotent on the event identity `(ce_source, ce_id)`, which a replay keeps unchanged: replay is an expected, documented scenario
 
 ```sql
@@ -912,10 +923,8 @@ UPDATE tandem_outbox
 > either — it is exactly what a retriable failure already produces (§7).
 
 > **`replays` records that the replay happened.** The Admin API exists in part because replay mutates
-> delivery state and therefore needs an **audit trail** (HLD-admin-api §4) — but that trail used to be
-> a single log line in a separate process, so the row an operator actually inspects said nothing. A
-> replayed row and one that was never replayed were byte-identical. `replays` is that promise kept, on
-> the row itself: it counts operator replays for the **lifetime** of the row, where `attempts` is only
+> delivery state and therefore needs an **audit trail** (HLD-admin-api §4), and a log line in a separate process leaves the
+> row an operator actually inspects saying nothing. `replays` keeps that trail on the row itself: it counts operator replays for the **lifetime** of the row, where `attempts` is only
 > the budget of the current delivery round and must reset. It is counted rather than flagged because
 > "replayed twice" is a materially different story from "replayed once" when reconstructing an
 > incident. Additive and `NOT NULL DEFAULT 0`, so existing rows read as never-replayed with no
@@ -923,8 +932,8 @@ UPDATE tandem_outbox
 > working against a migrated database unchanged (§1.4).
 >
 > This is also what makes a write-side ordering violation distinguishable from a legitimate replay, and
-> it is what the relay's detector runs on. The relay notices that it published an aggregate's events in
-> non-ascending `seq` order, but the two causes present identically on the row — so a detector reading
+> it is what the relay's detector runs on. The relay notices that it published an aggregate's events
+> out of their declared order (`seq`, or `id` for a row with none), but the two causes present identically on the row — so a detector reading
 > `seq` alone would raise an incident during the very replay an operator is running to recover from one.
 > With `replays` on the row it disambiguates: on `seq < the last seq published for that aggregate`, a
 > single primary-key lookup of `replays` separates a replayed row (suppress) from a genuine regression
@@ -934,7 +943,7 @@ UPDATE tandem_outbox
 > reliable witness to the original write order. An equal `seq` is a redelivery, not a regression, and is
 > never reported. Full mechanics — where the check runs, and why it is bounded — in LLD-jdbc §3.9.
 
-Tandem exposes a `ReplayService` API (in `tandem-core`) that wraps these queries with parameter validation.
+Tandem exposes a `ReplayService` port (defined in `tandem-core`, implemented by `tandem-jdbc`) that wraps these queries with parameter validation; the Admin API's replay endpoints call it.
 
 ---
 
@@ -942,7 +951,7 @@ Tandem exposes a `ReplayService` API (in `tandem-core`) that wraps these queries
 
 > **Status: designed, not implemented.** Nothing of it ships (no type, header, column, clock table or engine adapter), and there is **no way to enable it**. Full design, and what building it adds: [HLD-causal-ordering.md](HLD-causal-ordering.md) (start at §0).
 
-By default Tandem orders events only within an aggregate (`seq`). Some consumers need to apply events from *different* aggregates in an order that never shows an effect before its cause — a materialized view folding several aggregates into one global timeline being the canonical case. For those, the design adds an **opt-in** per-aggregate **Lamport clock** producing a total order consistent with cross-aggregate causality.
+By default Tandem orders events only within an aggregate (§4.1). Some consumers need to apply events from *different* aggregates in an order that never shows an effect before its cause — a materialized view folding several aggregates into one global timeline being the canonical case. For those, the design adds an **opt-in** per-aggregate **Lamport clock** producing a total order consistent with cross-aggregate causality.
 
 **What it would guarantee:** if event A happened-before event B (across any aggregates), then `lamport(A) < lamport(B)`. The converse does **not** hold — Lamport values cannot *detect* concurrency, only impose a causally-consistent order. Strict global total ordering and vector-clock concurrency detection are out of scope.
 
@@ -952,17 +961,17 @@ By default Tandem orders events only within an aggregate (`seq`). Some consumers
 |---|---|---|
 | Scope | Single aggregate | Across all aggregates |
 | Purpose | Order within one aggregate | Causally-consistent global order |
-| Owner | The aggregate (its `version`) | Tandem (managed clock) |
-| Presence | Always | Only when causal ordering is enabled |
+| Owner | The application (the aggregate's number for the event) | Tandem (managed clock) |
+| Presence | Optional: absent on an `unsequenced()` row (§4.2) | Only when causal ordering is enabled |
 | Comparable across aggregates? | No | Yes |
 
-The two coexist: `seq` keeps enforcing per-aggregate order and the `UNIQUE(aggregate_id, seq)` safety net; `lamport` is an additional, optional ordering key.
+The two coexist: `seq`, where supplied, keeps the `UNIQUE(aggregate_id, seq)` safety net and the ordering detection (§8); `lamport` is an additional, optional ordering key.
 
 ### 9.2 The architectural decisions
 
 Everything else — the merge mechanism, the consumer's buffering burden, the engine landscape, and the future `tandem-projection` inbox — is in [HLD-causal-ordering.md](HLD-causal-ordering.md). Only the decisions that bind the rest of this document are recorded here:
 
-- **The clock lives in a `tandem_*` table**, never on the client's aggregate row (design §3.1). A `lamport_clock` column on a domain table was rejected: it would intrude on the client's schema *and* force Tandem to write tables it does not own. The boundary holds — Tandem writes only `tandem_outbox`, `tandem_aggregate_clock`, `tandem_bucket_lease`, `tandem_meta`.
+- **The clock lives in a `tandem_*` table**, never on the client's aggregate row (design §3.1). A `lamport_clock` column on a domain table was rejected: it would intrude on the client's schema *and* force Tandem to write tables it does not own. The boundary holds: Tandem writes only its own `tandem_*` tables (§5.5), the clock table among them.
 - **Ship (a) clock + propagation and (b) the engine adapters together** (design §7). (a) alone writes a number into a Kafka header that no consumer can act on, so it delivers nothing on its own — "implement causal ordering" therefore includes two new modules, `tandem-kafka-streams` and `tandem-flink`.
 - **Tandem supplies the ordering key, never the reordering engine** (§1.1). No mainstream stream processor does *causal* reordering from an application clock; they do *event-time* reordering, and the adapters simply feed them the Lamport value in place of a timestamp. That is correct for ordering but breaks every time-based semantic of those engines — windows, grace periods, retention.
 - **Delivery semantics are unchanged.** At-least-once still holds and consumers must still deduplicate on the event id; a causal clock orders events, it does not deliver them.
@@ -976,12 +985,12 @@ All throughput/latency targets are stated against the **reference baseline** (si
 | Requirement | Target |
 |---|---|
 | Throughput | Sustain ≥ 10k events/s **per shard** (≈80k/s aggregate at `N=8`) on the reference baseline, where *sustained* = rate held ≥ 10 min with `lag.age_seconds` flat (not growing) **and `blocked.count` == 0** — a run containing even one terminally failed row makes the age climb for ever regardless of throughput, so the flatness criterion is only meaningful with nothing blocked (§7) |
-| Relay latency — median | `COMMIT` → Kafka ack **p50 < 200 ms** at *normal load* (≈50% of measured sustainable max). Runtime-verifiable via the `tandem.outbox.publish.latency` metric (§7) — an `INSERT`→ack approximation of this `COMMIT`→ack target, not an exact measurement of it |
-| Relay latency — tail | `COMMIT` → Kafka ack **p99 < 1 s** at normal load. Same metric and caveat as above |
+| Relay latency — median | `COMMIT` → broker ack **p50 < 200 ms** at *normal load* (≈50% of measured sustainable max). Runtime-verifiable via the `tandem.outbox.publish.latency` metric (§7) — an `INSERT`→ack approximation of this `COMMIT`→ack target, not an exact measurement of it |
+| Relay latency — tail | `COMMIT` → broker ack **p99 < 1 s** at normal load. Same metric and caveat as above |
 | Ordering guarantee | Strict per-aggregate, best-effort cross-aggregate; **zero per-aggregate ordering violations** under all load scenarios |
 | Delivery semantics | At-least-once; consumers must be idempotent; **zero lost events** under all load scenarios |
 | Java compatibility | Java 17+ (LTS) |
-| DB compatibility | PostgreSQL 14+ (primary; 14, 16 and 18 CI-verified; the floor rises only by decision, [HLD-api-stability.md](HLD-api-stability.md) §2), MySQL 8.0+ (secondary). Managed and PostgreSQL-derived engines, and the engines permanently out of scope for want of `SKIP LOCKED`, are stated in [guide/compatibility.md](../guide/compatibility.md) |
+| DB compatibility | PostgreSQL 14+ (primary; 14, 16 and 18 CI-verified; the floor rises only by decision, [HLD-api-stability.md](HLD-api-stability.md) §2), MySQL 8.0+ (secondary; specified, not yet built: §5.4). Managed and PostgreSQL-derived engines, and the engines permanently out of scope for want of `SKIP LOCKED`, are stated in [guide/compatibility.md](../guide/compatibility.md) |
 | Kafka compatibility | Kafka client 3.x |
 | Spring Boot | **3.x and 4.x** autoconfiguration (see §10.1); usable without Spring |
 | Dependency footprint | `tandem-core` zero runtime deps; the client-imported write-side carries minimal/ideally-zero external deps (§1.3); no mandatory Spring dependency |
@@ -1000,7 +1009,7 @@ The Spring modules (`tandem-spring-producer`, `tandem-spring-relay`) must suppor
 
 ## 11. Comparison with Alternatives
 
-Tandem is positioned in the gap between a hand-rolled outbox (correct, but you build and maintain everything) and Debezium/CDC (powerful, but a separate distributed system to operate). The full per-alternative analysis — Debezium, Eventuate Tram, Spring Modulith, hand-rolled outbox, plus the stream processors Kafka Streams and Flink as complements rather than alternatives — including trade-offs and a "when *not* to choose Tandem" section, is in the companion note: [comparison.md](comparison.md).
+Tandem is positioned between a hand-rolled outbox (you build and maintain every trap of §2.4) and log-based CDC (powerful, but a separate distributed system to operate). The per-alternative analysis, the stream processors as complements rather than alternatives, the trade-offs and a "when *not* to choose Tandem" section are in the companion note: [comparison.md](comparison.md).
 
 ---
 
@@ -1008,21 +1017,23 @@ Tandem is positioned in the gap between a hand-rolled outbox (correct, but you b
 
 | Area | Options | Notes |
 |---|---|---|
-| Virtual bucket count `B` | Fixed, large (default 256); **never changed after first deploy** | Unit of worker ownership; decouples worker count from the schema (§4.3) |
-| Workers per instance | Configurable; default = `Runtime.availableProcessors() * 2` | Each owns `B / workers` of the instance's buckets; instance→bucket assignment follows the coordination mode — `SINGLE` (all buckets in-process) or `LEASE` (`tandem_bucket_lease` table), §3.2/§4.3 |
-| Coordination mode | `SINGLE` (default) or `LEASE`; **statically declared**, not auto-detected | `SINGLE` = one relay instance owns all buckets (zero cost); `LEASE` = lease-partitioned ownership for **any** number of concurrent instances (embedded-multi-replica or standalone). §3.2 |
-| Lease duration (`rowLease`) | Configurable; default = 60s | Hard invariant **`rowLease > delivery.timeout.ms`** (default = 2×); relay fail-fasts otherwise with a formula-bearing exception/log/metric (LLD-jdbc §3.5) |
-| Backoff strategy | Exponential with jitter; max attempts configurable | Default: base 1s, multiplier 2, max 10 attempts |
+| MySQL port | A dialect seam inside `tandem-jdbc` vs. a separate module; test matrix; gap-lock behaviour under `LEASE` with several instances | Specified and verified by experiment, not built (§5.4, LLD-jdbc §5.5, Q28) |
+| Cross-aggregate causal ordering | Build it (clock + propagation and the Kafka Streams / Flink adapters together) or keep it as a design | Designed, not built (§9); its open details are the Lamport → engine timestamp mapping and header naming (HLD-causal-ordering §7, Q27) |
+| ~~Virtual bucket count `B`~~ | **Resolved:** fixed, large (default 256); **never changed after first deploy**, enforced at startup against the value stored in `tandem_meta` (§5.5, LLD-bucket-count-guard) | Unit of worker ownership; decouples worker count from the schema (§4.3) |
+| ~~Workers per instance~~ | **Resolved:** configurable; default = `Runtime.availableProcessors() * 2` | Each owns `B / workers` of the instance's buckets; instance→bucket assignment follows the coordination mode — `SINGLE` (all buckets in-process) or `LEASE` (`tandem_bucket_lease` table), §3.2/§4.3 |
+| ~~Coordination mode~~ | **Resolved:** `SINGLE` (default) or `LEASE`; **statically declared**, not auto-detected | `SINGLE` = one relay instance owns all buckets (zero cost); `LEASE` = lease-partitioned ownership for **any** number of concurrent instances (embedded-multi-replica or standalone). §3.2 |
+| ~~Lease duration (`rowLease`)~~ | **Resolved:** configurable; default = 60s | Hard invariant **`rowLease > delivery.timeout.ms`** (the default is 2× Kafka's 30 s default); relay fail-fasts otherwise with a formula-bearing exception/log/metric (LLD-jdbc §3.5) |
+| ~~Backoff strategy~~ | **Resolved:** exponential with full jitter; max attempts configurable | Default: base 1 s, multiplier 2, cap 5 min, max 10 attempts |
 | ~~Topic routing~~ | **Resolved:** `kebab-case(aggregate_type)` + suffix `-topic` (configurable, no pluralization); override via custom `TopicRouter` or a static map (LLD-kafka §5) | |
-| Payload serialization | JSON (`JSONB` column); a binary format is JSON-encoded by the application (§5.2) | |
+| ~~Payload serialization~~ | **Resolved:** JSON (`JSONB` column); a binary format is JSON-encoded by the application (§5.2) | |
 | ~~`@TransactionalOutbox` event extraction~~ | **Resolved (Q22):** `TandemAggregate` — the aspect reads `pendingOutboxMessages()` off the returned aggregate (single or `Iterable`); the optional `aggregateType` attribute becomes a fail-fast guard (LLD-spring-producer §4) | |
 | ~~Spring-events tier event mapping~~ | **Resolved (Q22):** both — a published `OutboxMessage` is inserted directly, otherwise a registered `OutboxEventMapper<T>` SPI maps it; the synchronous listener is scoped to those types and fails fast without an active transaction (LLD-spring-producer §5) | |
 | ~~Lamport clock store~~ | **Resolved:** Tandem-managed `tandem_aggregate_clock` table (clean boundary — Tandem never writes domain tables); atomic upsert serializes the per-aggregate advance (HLD-causal-ordering.md §3.1) | |
 | ~~Spring Boot dual-version packaging~~ | **Resolved:** a **single artifact per module** on the common 6.x/7.x API, Spring `compileOnly`, validated by an in-build Boot 3.x/4.x test matrix; `-boot3`/`-boot4` split kept only as a fallback if a real incompatibility surfaces (§10.1, LLD-spring-config §1.1/§1.2) | |
 | ~~Trace propagation enablement~~ | **Resolved:** explicit flag (`tandem.tracing.enabled`, default `false`); never auto-enabled by a tracing adapter's mere classpath presence (HLD-tracing.md §9) | |
 | ~~Correlation-id source~~ | **Resolved:** both — an MDC key (default) and an explicit `TandemContext` API (HLD-tracing.md §9) | |
-| Admin API spec ↔ code binding | Generate server stubs from the OpenAPI at build time vs. hand-write + validate against the spec in CI | API-first either way (§7.2) |
-| Admin API discard semantics | Hard skip (ordering break, acknowledged) vs. discard + tombstone/compensation | Only relevant when the Admin API is enabled |
+| ~~Admin API spec ↔ code binding~~ | **Resolved:** hand-written, validated against the committed OpenAPI by the integration tests (swagger-request-validator) and gated in CI by `oasdiff` (HLD-admin-api §5) | |
+| ~~Admin API discard semantics~~ | **Resolved:** hard skip with an explicit ordering-break acknowledgement; the row moves to the terminal `DISCARDED` state with an operator `discard_reason` (§5.3, HLD-admin-api §6.1) | |
 | ~~Producer/relay packaging (split topology)~~ | **Resolved:** split by role into `tandem-spring-producer` / `tandem-spring-relay`, no all-in-one aggregator — structural (the producer cannot pull Kafka transitively) rather than convention-based (a single module with an optional Kafka dep + conditional relay autoconfig would rest the invariant on every conditional staying correct) (§3.2, LLD-spring-config §1) | |
 | ~~CloudEvents `id` / `source` / event versioning~~ | **Resolved:** `id` = outbox `id`; `source` = a single configured URI (`tandem.kafka.source`); event **version lives in the `type`** (`.v{n}`), topic stays version-agnostic; optional `dataschema` from header/config (HLD-cloudevents §7–§8, LLD-kafka §3/§6) | Content mode (binary), raw escape hatch, and `type` column also decided (§4.8) |
 | ~~CloudEvents trace header naming~~ | **Resolved:** bare `traceparent` / `tracestate`, passed through like any other row header rather than as the CloudEvents distributed-tracing extension; changing the emitted names would break every consumer that reads them today (§1.4, HLD-cloudevents §3/§8) | |
