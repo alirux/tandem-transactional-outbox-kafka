@@ -307,13 +307,11 @@ The full design (the location and coordination combinations, why coordination is
 
 **Rationale:** The relay cannot reconstruct an order that was never imposed at the source. The only correct place to serialize per-aggregate writes is where the aggregate mutation happens.
 
-**`seq` is the application's number for an event, and it is optional.** Where present it increases with each event of a single aggregate and has no defined relationship across aggregates. It numbers events, not states: it equals the aggregate's version only while every version produces exactly one event ([HLD-seq.md](HLD-seq.md) §2). Tandem never assigns it ([HLD-seq.md](HLD-seq.md) §4.5). It is **not** the relay's ordering key — the claim orders by `id` (§6) — and the `UNIQUE(aggregate_id, seq)` constraint is a safety net against a write-side bug, not the source of ordering.
+**`seq` is the application's number for an event, and it is optional.** Where present it increases with each event of a single aggregate and has no defined relationship across aggregates. It numbers events, not states: it equals the aggregate's version only while every version produces exactly one event ([HLD-seq.md](HLD-seq.md) §2). Tandem never assigns it ([HLD-seq.md](HLD-seq.md) §4.5). It is **not** the relay's ordering key: the claim orders by `id` (§6), and the `UNIQUE(aggregate_id, seq)` constraint is a safety net against a write-side bug, not the source of ordering.
 
-**A message states which of two modes it uses, and there is no default** ([HLD-seq.md](HLD-seq.md) §4.1, §4.4). `seq(long)` supplies the aggregate's number for the event. `unsequenced()` gives the row no number at all, publishes no `ce_seq`, and leaves consumers to deduplicate on the event id, which is unique by construction. Building a message that states neither fails.
+**A message states which of two modes it uses, and there is no default** ([HLD-seq.md](HLD-seq.md) §4.1, §4.4). `seq(long)` supplies the aggregate's number for the event, which buys the strongest ordering detection ([HLD-seq.md](HLD-seq.md) §6.1) at the price of keeping that number in step with an ORM's flush. `unsequenced()` gives the row no number at all, publishes no `ce_seq`, and leaves consumers to deduplicate on the event id, which is unique by construction; it is the usual answer when nothing downstream reads a number per event. Building a message that states neither fails.
 
-**Supplying the number is what buys the strongest ordering detection, and that is the honest reason to.** A `seq` is an ordering the application *declared*, independent of the order rows were physically inserted, so the relay can check a published order against it; a row without one is checked on its `id` (§8, [HLD-seq.md](HLD-seq.md) §6.1). It also carries the hazards of keeping a number in step with an ORM's flush (the note below). When nothing downstream reads a number per event, `unsequenced()` is the usual answer.
-
-**Opt-in, per message, independent of the above: Tandem can also serialize the writers instead of relying on the domain's own lock.** A message built with `lockedWrite()` makes the write-side adapter take a transaction-scoped `pg_advisory_xact_lock` on the aggregate before its insert ([HLD-seq.md](HLD-seq.md) §4.2): a concurrent writer to the same aggregate blocks until the first commits, turning the precondition below from something the application must satisfy unverified into something Tandem enforces. It costs one statement on the write and makes concurrent writers to one aggregate wait — a real behavioral change, opted into explicitly. Neither `seq` mode requires it and neither excludes it.
+**Opt-in, per message, independent of the mode: `lockedWrite()`.** The write-side adapter takes a transaction-scoped `pg_advisory_xact_lock` on the aggregate before its insert ([HLD-seq.md](HLD-seq.md) §4.2), so a concurrent writer to the same aggregate blocks until the first commits. It costs one statement on the write and makes concurrent writers wait, which is why it is explicit.
 
 **Mechanism:**
 ```sql
@@ -325,15 +323,9 @@ INSERT INTO tandem_outbox (aggregate_id, seq, ...)   -- seq = version + 1 here, 
 -- UNIQUE(aggregate_id, seq) constraint is the safety net when a seq is supplied
 ```
 
-> **With an ORM, the `version` must be the *flushed* one.** `seq = version + 1` is correct only if the version has actually advanced by the time the outbox row is built. Hibernate increments `@Version` at **flush**, and a Tandem write-side tier runs inside the caller's transaction — which is the whole point — so by default it observes the *pre-increment* value. Two mutations in one transaction then produce the **same** `seq` and the business transaction aborts on `UNIQUE(aggregate_id, seq)`; a mutation that dirties no persistent field advances no version at all, so the *next* transaction reuses the `seq`. This is a property of the ORM's flush timing, not of any one tier — it holds identically for the annotation, Template, application-events and plain-repository paths, so no choice of tier avoids it. Either build the outbox row after an explicit flush, take `seq` from a counter the aggregate advances per *event*, or write the event `unsequenced()`: [HLD-seq.md](HLD-seq.md) §3.2 has the measurements, §4.4 the choice.
+**Hard precondition (not optional).** Writers to one aggregate must be serialized so that, within the aggregate, commit order = `seq` order = `id` order, and the lock must be taken before the outbox row is inserted: with an ORM, flush before building the row. Otherwise rows reorder silently in the data, because the relay publishes committed rows, and no relay model can repair an ordering defect baked into the data. Only the relay's `tandem.outbox.order_violation.count` (§7, §8) reports it, and it under-reports.
 
-> **Hard precondition (not optional).** The per-aggregate write lock above must serialize writes so that, within an aggregate, **commit order = `seq` order = `id` order**. Without it, a lower-`seq` row can become *durable* after a higher-`seq` one (the relay polls committed rows, so it would publish them out of order — and no relay model can repair an ordering defect baked into the data). See [q8-worker-model-decision.md](q8-worker-model-decision.md) (E1).
-
-> **The lock only serializes if it is taken before the outbox insert — and with an ORM, by default, it is not.** Measured against a real Hibernate application: the domain `UPDATE` is deferred to **flush**, while every write-side tier runs earlier, inside the caller's transaction, so the outbox row is inserted **first** and the aggregate's row lock is taken too late to serialize anything. Two concurrent writers both insert, and the one that inserted first can still commit second — the reorder below, in an application whose locking looks correct. Flushing before the outbox row is built reverses the order and the lock does its job: the second writer blocks on the aggregate's row until the first commits (with `@Version` it then fails its optimistic check, which is a normal retryable outcome, not a reorder). **So the explicit flush of the first blockquote above is not only about the `seq` value — it is also what makes the write lock real.** Without it `@Version` does not protect the order either; it merely fails the *earlier* writer at commit, discarding that transaction's outbox row along with it.
-
-> **No flush helps when concurrent writers never touch the same row.** Two transactions that only insert *children* of the aggregate — order lines, an appended collection — share no row to lock, so they reorder even with an explicit flush. There the serialization has to come from somewhere else: an explicit `SELECT … FOR UPDATE` on the aggregate row, an aggregate boundary drawn so that concurrent writers do meet on one row, or `lockedWrite()` above, which needs no shared row at all — its lock is keyed on the aggregate id.
-
-> **And the table never shows it.** Measured, and pinned by `CommitOrderReorderIT` (`tandem-jdbc`): two concurrent writers on one aggregate, the lower-`seq` row inserted first but committed second, publish as `[2, 1]`. Neither guard fires — `UNIQUE(aggregate_id, seq)` sees two *different* values, and the head-of-chain `NOT EXISTS` cannot see an uncommitted row at all. The result is **identical at `bucketCount` 1 and 256**: a single bucket serializes the *relay*, not the *writes*, and one aggregate always hashes to one bucket (§4.3), so `B` is structurally irrelevant here. Silent *in the data*, that is: the relay witnesses the publication order and reports it as `tandem.outbox.order_violation.count` (§7, §8). That signal under-reports and never over-reports — a relay restart or an LRU eviction loses the watermark — so a non-zero value is always a real violation, while zero is not proof of absence.
+The measurements, the ORM flush hazards, the writers no flush can help and the detector's limits are in [HLD-seq.md](HLD-seq.md) §3 (measurements), §4 (the two mechanisms and the choice of mode) and §6 (detection).
 
 ### 4.3 Bucket-Sharded Relay Preserves Ordering
 
@@ -691,7 +683,7 @@ source of truth, defined and reviewed before implementation; full design in
 ## 8. Replay
 
 Replay resets DONE or FAILED rows back to PENDING, causing the relay to re-process and re-publish them. Safe because:
-1. The event itself is immutable — replay rewrites only *delivery* state (`status`, `attempts`, the lease, the retry schedule); `payload`, `headers`, `seq` and the aggregate identity are never touched, and a row is deleted only by the retention cleanup (§4.7)
+1. The event itself is immutable: replay rewrites only *delivery* state (`status`, `attempts`, the lease, the retry schedule); `payload`, `headers`, `seq` and the aggregate identity are never touched, and a row is deleted only by the retention cleanup (§4.7)
 2. The row keeps its bucket, so its aggregate is still handled by one worker at a time and the head-of-chain claim preserves order
 3. Consumers must be idempotent on the event identity `(ce_source, ce_id)`, which a replay keeps unchanged: replay is an expected, documented scenario
 
@@ -712,35 +704,7 @@ UPDATE tandem_outbox
    AND status = 3;
 ```
 
-> **`last_error` deliberately survives a replay.** Every other field above is reset because delivery
-> needs it: `attempts = 0` restores the retry budget (without it a row at `maxAttempts` returns to
-> `FAILED` on its first retriable failure), `next_attempt_at` and the lease columns make the row
-> claimable again. `last_error` is required by nothing — no functional path branches on it; it is
-> written by the relay and read only by the Admin API, i.e. by the operator. Clearing it would delete
-> the answer to *"why did this fail?"* for the very person who just replayed the row to fix it, and
-> for good if the replay succeeds. A `PENDING` row carrying a `last_error` is not a new state shape
-> either — it is exactly what a retriable failure already produces (§7).
-
-> **`replays` records that the replay happened.** The Admin API exists in part because replay mutates
-> delivery state and therefore needs an **audit trail** (HLD-admin-api §4), and a log line in a separate process leaves the
-> row an operator actually inspects saying nothing. `replays` keeps that trail on the row itself: it counts operator replays for the **lifetime** of the row, where `attempts` is only
-> the budget of the current delivery round and must reset. It is counted rather than flagged because
-> "replayed twice" is a materially different story from "replayed once" when reconstructing an
-> incident. Additive and `NOT NULL DEFAULT 0`, so existing rows read as never-replayed with no
-> backfill; **the relay's claim query does not select it**, so a relay older than the column keeps
-> working against a migrated database unchanged (§1.4).
->
-> This is also what makes a write-side ordering violation distinguishable from a legitimate replay, and
-> it is what the relay's detector runs on. The relay notices that it published an aggregate's events
-> out of their declared order (`seq`, or `id` for a row with none), but the two causes present identically on the row — so a detector reading
-> `seq` alone would raise an incident during the very replay an operator is running to recover from one.
-> With `replays` on the row it disambiguates: on `seq < the last seq published for that aggregate`, a
-> single primary-key lookup of `replays` separates a replayed row (suppress) from a genuine regression
-> (`ERROR` + `tandem.outbox.order_violation.count`, §7). Two constraints, both easy to get wrong: the
-> watermark is **not lowered** for a suppressed row, or a later genuine regression would go unseen; and
-> `replays > 0` suppresses that row permanently, since a row that has been replayed is no longer a
-> reliable witness to the original write order. An equal `seq` is a redelivery, not a regression, and is
-> never reported. Full mechanics — where the check runs, and why it is bounded — in LLD-jdbc §3.9.
+`last_error` deliberately survives a replay, so the operator who replays a row keeps the answer to why it failed ([HLD-admin-api.md](HLD-admin-api.md) §6.1). `replays` counts operator replays for the lifetime of the row, as an audit trail on the row itself ([HLD-admin-api.md](HLD-admin-api.md) §3), and it is what lets the relay's ordering detector tell a replay from a write-side violation ([HLD-seq.md](HLD-seq.md) §6.2).
 
 Tandem exposes a `ReplayService` port (defined in `tandem-core`, implemented by `tandem-jdbc`) that wraps these queries with parameter validation; the Admin API's replay endpoints call it.
 

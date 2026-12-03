@@ -25,6 +25,9 @@ carry an app-assigned `seq` (HLD §4.2):
    within an aggregate, commit order must equal `seq` order must equal `id` order. An existing
    application that writes an aggregate from several code paths (a service, a batch job, an admin
    action) frequently does not satisfy it, and nothing in the application fails when it does not.
+   The relay polls committed rows, so a lower-`seq` row that becomes durable after a higher-`seq` one is
+   published after it, and no relay model can repair an ordering defect baked into the data
+   ([q8-worker-model-decision.md](q8-worker-model-decision.md), E1).
 
 The second cost is the severe one, because its failure mode is silent. §3.1 measures it.
 
@@ -174,10 +177,14 @@ is also what makes the aggregate's write lock real. Skipping it does not make `@
 ineffective at protecting order; with a version, the *earlier* writer's commit fails outright,
 discarding that transaction's outbox row with it.
 
+With the flush, a writer that blocks on the aggregate's row and carries an `@Version` then fails its
+optimistic check once the first commits: a normal, retryable outcome, not a reorder.
+
 **The flush does not help when there is no shared row.** Writers that only insert children of the
 aggregate reorder regardless, because there is nothing for either transaction to lock. That case needs
 its own serialisation: an explicit `SELECT … FOR UPDATE` on the aggregate row, an aggregate boundary
-drawn so concurrent writers meet on one row, or Tandem's lock (§4.2).
+drawn so concurrent writers meet on one row, or Tandem's lock (§4.2), which needs no shared row at
+all because it is keyed on the aggregate id.
 
 **Not a Tandem defect, and not something a CDC-based outbox avoids either.** The Hibernate
 flush-timing fact above is general and holds for any JPA application, with or without an outbox. It is
@@ -218,7 +225,7 @@ cadence to land inside or outside of. Tandem's detector only fires when a claim'
 fall inside the race window, narrower than one `pollInterval` in practice, so a race that resolves
 faster than that is invisible **by construction**, not by bad luck or a lost watermark. This is in
 addition to, and structurally more common than, the watermark-eviction and relay-restart causes noted
-in [HLD.md](HLD.md) §7: a zero reading is evidence of nothing.
+in [HLD-monitoring.md](HLD-monitoring.md) §2: a zero reading is evidence of nothing.
 
 ---
 
@@ -464,9 +471,9 @@ rather than only those that opt into §4.2.
 The relay knows the last ordering value it published per aggregate; a value that goes **backwards**
 is never legitimate. (A *gap* may be legitimate, since not every event of an aggregate necessarily
 passes through the outbox, so only the backwards case is a sound signal.) That is
-`tandem.outbox.order_violation.count`, specified in [HLD.md](HLD.md) §7 and §8: an in-process check at
+`tandem.outbox.order_violation.count`, specified in [HLD-monitoring.md](HLD-monitoring.md) §2 and [HLD.md](HLD.md) §8: an in-process check at
 publish time, because the rows are left in the table in perfect order and no later query can find the
-violation. Operator replays are excluded at the source via the row's `replays` count.
+violation. Operator replays are excluded at the source via the row's `replays` count (§6.2).
 
 **It under-reports and never over-reports.** The watermarks are bounded (an LRU per worker) and live
 only in memory, so a non-zero reading is always a real violation, while zero is not proof of absence.
@@ -571,6 +578,26 @@ insert children of an aggregate, which an explicit flush cannot help either (§3
 regardless of whether the violation they cause is later reported.
 
 ---
+
+### 6.2 Operator replays and the `replays` count
+
+The detector runs on the `replays` count of the row (HLD §8). A replay republishes a row behind the
+aggregate's watermark, and a replayed row looks on its own exactly like a write-side ordering
+violation, so a detector reading the ordering key alone would raise an incident during the very
+replay an operator is running to recover from one. The relay therefore separates the two causes: when
+a row's ordering key (`seq`, or `id` for a row with none) is lower than the last one published for
+that aggregate, a single primary-key lookup of `replays` tells a replayed row (suppressed) from a
+genuine regression (`ERROR` plus `tandem.outbox.order_violation.count`, HLD §7).
+
+Two constraints, both easy to get wrong:
+
+- The watermark is **not lowered** for a suppressed row, or a later genuine regression would go
+  unseen.
+- `replays > 0` suppresses that row permanently, since a row that has been replayed is no longer a
+  reliable witness to the original write order.
+
+An equal key is a redelivery, not a regression, and is never reported. Where the check runs, and why
+it is bounded, is in LLD-jdbc §3.9.
 
 ## 7. Compatibility
 

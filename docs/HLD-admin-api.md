@@ -105,11 +105,17 @@ contract rather than published unimplemented — [HLD-attempt-archive.md](HLD-at
   dashboard polling `GET /relay/status` every few seconds would otherwise flood the log with
   traffic that never mutates anything.
   **Replay additionally leaves its trace on the row**, via the `replays` counter the reset
-  increments and `OutboxEntry.replays` exposes (HLD §8). The log alone was not enough for this one
+  increments and `OutboxEntry.replays` exposes. The log alone was not enough for this one
   operation: it lives in a different process from the database an operator inspects, and rotates —
   so a row that had been replayed was indistinguishable from one that never was, which is exactly
   what the audit-trail argument for this API rules out. The field is deliberately **not** `required`
   in the contract, so an admin instance older than it simply omits it during a mixed-version rollout.
+  The counter covers the **lifetime** of the row, where `attempts` is only the budget of the current
+  delivery round and must reset; it is counted rather than flagged because "replayed twice" is a
+  materially different story from "replayed once" when reconstructing an incident. It is additive and
+  `NOT NULL DEFAULT 0`, so existing rows read as never-replayed with no backfill, and the relay's claim
+  query does not select it, so a relay older than the column keeps working against a migrated database
+  (HLD §1.4). The relay's ordering detector also reads it (HLD-seq §6.2).
 - **Configurable base path + versioned** — a configurable base (default `/tandem/admin`)
   plus a fixed major-version segment `/v1`, so the effective default is `/tandem/admin/v1`.
   A breaking change ships under `/v2` alongside `/v1` (matching the semver release rule in
@@ -425,3 +431,11 @@ two versions of the provider's own document, so it is consistent with this stanc
   operator most wants preserved. A new nullable `discard_reason` column keeps the two
   independent, mirrors the additive-only schema-evolution rule (§1), and is exposed as an
   optional field on `OutboxEntry`/the core read model, visible via `getOutboxMessage`.
+- **`last_error` survives a replay.** Every other field a replay resets is needed for delivery:
+  `attempts = 0` restores the retry budget (without it a row at `maxAttempts` returns to `FAILED` on
+  its first retriable failure), and `next_attempt_at` and the lease columns make the row claimable
+  again. `last_error` is required by nothing: no functional path branches on it, the relay writes it
+  and only the Admin API reads it, i.e. the operator. Clearing it would delete the answer to "why did
+  this fail?" for the very person who just replayed the row to fix it, and for good if the replay
+  succeeds. A `PENDING` row carrying a `last_error` is not a new state shape either: it is exactly
+  what a retriable failure already produces (HLD §7).
