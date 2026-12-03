@@ -14,8 +14,9 @@ resolved (or consciously deferred) to write correct per-module LLDs.
 
 - [x] **Q1 (P1)** — **Port contracts.** ✅ Resolved in [LLD-core.md](LLD-core.md) §2: signatures for
   `OutboxRepository`, `OutboxStore`, `OutboxDispatcher`, `PayloadSerializer`, `TopicRouter`,
-  `CausalContext`, `TracePropagator`, `TandemMetrics`, `ReplayService`,
-  `TandemAggregate`. (`OutboxEventMapper` → tandem-spring-producer; `AdminService` → tandem-admin.) *(tandem-core)*
+  `TracePropagator`, `TandemMetrics`, `ReplayService`,
+  `TandemAggregate`. (`OutboxEventMapper` → tandem-spring-producer; the admin ports are Q25;
+  `CausalContext` belongs to the unbuilt causal ordering, HLD §9.) *(tandem-core)*
 - [x] **Q2 (P1)** — **`OutboxMessage` model.** ✅ Resolved: `AggregateId` = **typed value object**;
   **`OutboxMessage`** = write-side value (immutable + builder), **`OutboxRecord`** = stored row
   with delivery state; **`OutboxStatus`** enum ↔ `SMALLINT`. Detail → `LLD-core.md`. *(tandem-core; HLD §5)*
@@ -155,8 +156,15 @@ resolved (or consciously deferred) to write correct per-module LLDs.
 - [x] **Q24 (P1)** — **`DISCARDED` state.** ✅ Resolved: add **`DISCARDED` (status=4) now**;
   transition is `FAILED → DISCARDED` (admin only); DISCARDED rows are not polled and do **not**
   block the aggregate (excluded from the poison-gate). *(tandem-core / jdbc / admin; HLD §5.3, HLD-admin-api)*
-- [ ] **Q25 (P2)** — **`AdminService` signatures** (1:1 with the OpenAPI `operationId`s), cursor
-  pagination encoding, relay-control table schema (see Q16). *(tandem-admin; admin-api.openapi.yaml)*
+- [x] **Q25 (P2)** — **Admin use-case signatures, cursor pagination encoding, relay-control table
+  schema.** ✅ Resolved: there is no single `AdminService` port. The operations are core ports
+  (`OutboxQuery`, `RelayQuery`, `ReplayService`, `DiscardService`, `RelayControl`; LLD-core §2)
+  implemented by `tandem-jdbc`, and `tandem-admin` maps each OpenAPI `operationId` onto them in two
+  internal use cases, `OutboxAdminService` and `RelayAdminService` (HLD-admin-api §4). Pagination is
+  by opaque cursor only, the last id of the previous page (`WHERE id > :cursor ORDER BY id`;
+  HLD-admin-api §6.1). Relay control lives in `tandem_meta.relay_paused` for the whole relay and in
+  the additive `tandem_bucket_lease.paused` column for one bucket under `LEASE` (HLD-admin-api §4.1).
+  *(tandem-core / jdbc / admin; admin-api.openapi.yaml)*
 - [x] **Q30 (P2)** — **Three admin additions around the lag gauges.** ✅ Resolved 2026-08-05:
   1. **Change `metricsInterval` at runtime** — **demoted to the backlog at very low priority, not
      built.** It would require restructuring `WorkerPool`'s scheduling from a single
@@ -192,40 +200,14 @@ resolved (or consciously deferred) to write correct per-module LLDs.
 
 - [ ] **Q27 (P3)** — **`lamport` (BIGINT) → engine timestamp (long ms).** Representation/overflow,
   header naming (`ce_logicalclock` vs `ce_*`), concrete extractor/assigner classes. *(tandem-kafka-streams, tandem-flink; HLD-causal-ordering.md §7)*
-- [ ] **Q31 (P2)** — **`tandem-micrometer` design.** The module is reserved (`docs/LLD-base.md`:
-  artifactId + package `com.codingful.tandem.micrometer`) but has no LLD, no dependency-catalog entry,
-  and no wiring decision — it survived only as a trailing clause of the metrics work (HLD §7,
-  LLD-jdbc §4) until 2026-07-28.
-  - **✅ Resolved 2026-07-29: `tandem-spring-relay` autoconfigures the adapter bean; the user does not
-    wire it by hand.** The precedent is `JacksonPayloadSerializer` (`tandem-spring-producer`) — an
-    optional-library-backed port implementation gated by `@ConditionalOnClass`, contributed by the
-    Spring module itself, never left to manual `@Bean` wiring — and every other capability in this
-    Spring integration follows the same "classpath presence is the opt-in signal, zero config once
-    present" shape (`TopicRouter`, `WorkerPool`, the Template, the annotation and events tiers). No
-    minimal-footprint concern either way: `tandem-micrometer` is relay-side only, so the write-side is
-    unaffected regardless (HLD §1.3, "wired only where the relay runs").
-  - **New structural fact this creates, to design carefully, not just repeat:** unlike Jackson —
-    where `JacksonPayloadSerializer` lives *inside* the module that conditions on it, so only one
-    `@ConditionalOnClass` is needed — the Micrometer adapter lives in a **separate** module.
-    `tandem-spring-relay` therefore needs a new **optional (`compileOnly`) dependency on a sibling
-    Tandem module**, gated by a **second** condition (Micrometer's `MeterRegistry` present *and* the
-    adapter class itself present) — the first time any Tandem module optionally depends on another;
-    every existing sibling dependency (`tandem-jdbc`, `tandem-kafka`) is mandatory (`api`). Confirm the
-    two-condition ordering doesn't reopen the nested-`@Configuration`/class-literal traps already
-    documented in LLD-spring-config §1.1, and that it's included in the dual-generation `bootFourTest`
-    classpath once built.
-  - **Still needed before code:** the LLD itself — mapping each `TandemMetrics` method to a Micrometer
-    meter name/type/tags (HLD §7's own type column needs the `failed.count` correction folded in,
-    2026-07-29), the gauge-registration mechanics consistent with the push-on-timer decision (the
-    adapter keeps the last value the relay pushed, never queries on scrape), and `recordUncoveredBuckets`
-    — the one signal LLD-jdbc §4 defers here explicitly.
-  - **Verified, not assumed:** Micrometer stays on the same major across both Spring Boot lines this
-    project supports — Boot 3.3.13 manages **1.13.15**, Boot 4.1.0 manages **1.17.0** (read from the real
-    `spring-boot-dependencies` POMs). Lower cross-generation risk than the Framework 6→7 jump, but per
-    this repo's own 2026-07-27 lesson (a green single-version run doesn't prove compatibility with the
-    other), that still wants a real dual-generation test once the module exists, not just this
-    version-number argument. *(tandem-micrometer, tandem-spring-relay; HLD §1.3/§7, LLD-jdbc §4,
-    LLD-spring-config §1.1/§4.4, LLD-base)*
+- [x] **Q31 (P2)** — **`tandem-micrometer` design.** ✅ Resolved in [LLD-micrometer.md](LLD-micrometer.md):
+  `MicrometerTandemMetrics` binds the `TandemMetrics` port to a Micrometer `MeterRegistry`, keeping the
+  last value the relay pushed and never querying on scrape. `tandem-spring-relay` autoconfigures it
+  when both Micrometer and `tandem-micrometer` are on the classpath, through a `compileOnly` dependency
+  on the sibling module (the first optional dependency between two Tandem modules; LLD-micrometer §5),
+  and its wiring is covered on both Spring Boot lines by `bootFourTest`. Relay-side only, so the
+  client write-side never inherits Micrometer (HLD §1.3). *(tandem-micrometer, tandem-spring-relay;
+  HLD §7, LLD-jdbc §4, LLD-spring-config §1.1/§4.4)*
 
 ## H. Minor inconsistencies / cleanup
 

@@ -139,8 +139,10 @@ contract rather than published unimplemented — [HLD-attempt-archive.md](HLD-at
 
 ## 4. Architecture (Hexagonal, §1.2)
 
-The admin operations are framework-agnostic **use cases** (a port, `AdminService`); REST is
-a **driving adapter** implementing the OpenAPI on top of them. This keeps the operations
+The admin operations are framework-agnostic **use cases** over core ports (`OutboxQuery`,
+`RelayQuery`, `ReplayService`, `DiscardService`, `RelayControl`); REST is a **driving adapter**
+implementing the OpenAPI on top of them, through two internal use cases in `tandem-admin`
+(`OutboxAdminService`, `RelayAdminService`). This keeps the operations
 testable without HTTP and lets the future Admin Web UI reuse the same REST contract rather
 than the internals.
 
