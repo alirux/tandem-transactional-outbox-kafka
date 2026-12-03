@@ -733,26 +733,9 @@ Tandem is positioned between a hand-rolled outbox (you build and maintain every 
 
 ## 12. Open Decisions
 
+A settled decision is recorded in the section that states it, not here; this table lists only what is still undecided at this level.
+
 | Area | Options | Notes |
 |---|---|---|
 | MySQL port | A dialect seam inside `tandem-jdbc` vs. a separate module; test matrix; gap-lock behaviour under `LEASE` with several instances | Specified and verified by experiment, not built (§5.4, LLD-jdbc §5.5, Q28) |
 | Cross-aggregate causal ordering | Build it (clock + propagation and the Kafka Streams / Flink adapters together) or keep it as a design | Designed, not built (§9); its open details are the Lamport → engine timestamp mapping and header naming (HLD-causal-ordering §7, Q27) |
-| ~~Virtual bucket count `B`~~ | **Resolved:** fixed, large (default 256); **never changed after first deploy**, enforced at startup against the value stored in `tandem_meta` (§5.5, LLD-bucket-count-guard) | Unit of worker ownership; decouples worker count from the schema (§4.3) |
-| ~~Workers per instance~~ | **Resolved:** configurable; default = `Runtime.availableProcessors() * 2` | Each owns `B / workers` of the instance's buckets; instance→bucket assignment follows the coordination mode — `SINGLE` (all buckets in-process) or `LEASE` (`tandem_bucket_lease` table), §3.2/§4.3 |
-| ~~Coordination mode~~ | **Resolved:** `SINGLE` (default) or `LEASE`; **statically declared**, not auto-detected | `SINGLE` = one relay instance owns all buckets (zero cost); `LEASE` = lease-partitioned ownership for **any** number of concurrent instances (embedded-multi-replica or standalone). §3.2 |
-| ~~Lease duration (`rowLease`)~~ | **Resolved:** configurable; default = 60s | Hard invariant **`rowLease > delivery.timeout.ms`** (the default is 2× Kafka's 30 s default); relay fail-fasts otherwise with a formula-bearing exception/log/metric (LLD-jdbc §3.5) |
-| ~~Backoff strategy~~ | **Resolved:** exponential with full jitter; max attempts configurable | Default: base 1 s, multiplier 2, cap 5 min, max 10 attempts |
-| ~~Topic routing~~ | **Resolved:** `kebab-case(aggregate_type)` + suffix `-topic` (configurable, no pluralization); override via custom `TopicRouter` or a static map (LLD-kafka §5) | |
-| ~~Payload serialization~~ | **Resolved:** JSON (`JSONB` column); a binary format is JSON-encoded by the application (§5.2) | |
-| ~~`@TransactionalOutbox` event extraction~~ | **Resolved (Q22):** `TandemAggregate` — the aspect reads `pendingOutboxMessages()` off the returned aggregate (single or `Iterable`); the optional `aggregateType` attribute becomes a fail-fast guard (LLD-spring-producer §4) | |
-| ~~Spring-events tier event mapping~~ | **Resolved (Q22):** both — a published `OutboxMessage` is inserted directly, otherwise a registered `OutboxEventMapper<T>` SPI maps it; the synchronous listener is scoped to those types and fails fast without an active transaction (LLD-spring-producer §5) | |
-| ~~Lamport clock store~~ | **Resolved:** Tandem-managed `tandem_aggregate_clock` table (clean boundary — Tandem never writes domain tables); atomic upsert serializes the per-aggregate advance (HLD-causal-ordering.md §3.1) | |
-| ~~Spring Boot dual-version packaging~~ | **Resolved:** a **single artifact per module** on the common 6.x/7.x API, Spring `compileOnly`, validated by an in-build Boot 3.x/4.x test matrix; `-boot3`/`-boot4` split kept only as a fallback if a real incompatibility surfaces (§10.1, LLD-spring-config §1.1/§1.2) | |
-| ~~Trace propagation enablement~~ | **Resolved:** explicit flag (`tandem.tracing.enabled`, default `false`); never auto-enabled by a tracing adapter's mere classpath presence (HLD-tracing.md §9) | |
-| ~~Correlation-id source~~ | **Resolved:** both — an MDC key (default) and an explicit `TandemContext` API (HLD-tracing.md §9) | |
-| ~~Admin API spec ↔ code binding~~ | **Resolved:** hand-written, validated against the committed OpenAPI by the integration tests (swagger-request-validator) and gated in CI by `oasdiff` (HLD-admin-api §5) | |
-| ~~Admin API discard semantics~~ | **Resolved:** hard skip with an explicit ordering-break acknowledgement; the row moves to the terminal `DISCARDED` state with an operator `discard_reason` (§5.3, HLD-admin-api §6.1) | |
-| ~~Producer/relay packaging (split topology)~~ | **Resolved:** split by role into `tandem-spring-producer` / `tandem-spring-relay`, no all-in-one aggregator — structural (the producer cannot pull Kafka transitively) rather than convention-based (a single module with an optional Kafka dep + conditional relay autoconfig would rest the invariant on every conditional staying correct) (§3.2, LLD-spring-config §1) | |
-| ~~CloudEvents `id` / `source` / event versioning~~ | **Resolved:** `id` = outbox `id`; `source` = a single configured URI (`tandem.kafka.source`); event **version lives in the `type`** (`.v{n}`), topic stays version-agnostic; optional `dataschema` from header/config (HLD-cloudevents §7–§8, LLD-kafka §3/§6) | Content mode (binary), raw escape hatch, and `type` column also decided (§4.8) |
-| ~~CloudEvents trace header naming~~ | **Resolved:** bare `traceparent` / `tracestate`, passed through like any other row header rather than as the CloudEvents distributed-tracing extension; changing the emitted names would break every consumer that reads them today (§1.4, HLD-cloudevents §3/§8) | |
-| ~~Write-side payload serializer dependency~~ | **Resolved (Q22):** an optional Jackson `PayloadSerializer`, auto-configured only when Jackson is on the classpath (`@ConditionalOnClass`) and never forced; the `byte[]` path always works dependency-free, and an object payload without a serializer fails fast (LLD-spring-producer §2) | |
