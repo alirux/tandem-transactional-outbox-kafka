@@ -8,77 +8,81 @@
 
 ## 1. Purpose & Scope
 
-Tandem is a Java library that implements the **Transactional Outbox Pattern**, providing reliable, causally-ordered event delivery from a relational database to Apache Kafka — without external CDC infrastructure, Kafka Connect, or two-phase commit.
+Tandem is a Java library that implements the **Transactional Outbox Pattern**: reliable event delivery, ordered per aggregate, from a relational database to a message broker (Apache Kafka; RabbitMQ through a separately versioned connector), without external CDC infrastructure, Kafka Connect, or two-phase commit.
 
 **In scope:**
 - Atomic insertion of outbox messages within existing domain transactions
-- Sharded, at-least-once relay from the outbox table to Kafka topics
-- CloudEvents (CNCF) as the standard publication envelope (§4.8)
-- Per-aggregate happens-before ordering
-- Optional cross-aggregate causal ordering via per-aggregate Lamport clocks (opt-in; see §9)
-- Idempotent replay for failed or historical messages
-- Port-based operational monitoring (`TandemMetrics`; optional Micrometer adapter)
-- Optional Spring Boot autoconfiguration with four usage tiers (plain, template, annotation, Spring application events)
+- Sharded, at-least-once relay from the outbox table to the broker, embedded in the application or run as the standalone `tandem-relay` image, by one instance or several coordinated by bucket leases (§3.2)
+- CloudEvents (CNCF) as the default publication envelope, behind a replaceable message format (§4.8)
+- Per-aggregate happens-before ordering, with the relay reporting any order violation it observes (§4.2, §7)
+- Replay of failed or historical messages, and discard of a failed one (§8)
+- Port-based operational monitoring (`TandemMetrics`; optional Micrometer adapter) and opt-in trace propagation (§7.1)
+- An optional, contract-first Admin API, and the `tandem-cli` client built on it (§7.2)
+- Optional Spring Boot autoconfiguration, split into a producer and a relay module, with four write-side usage tiers (plain, template, annotation, Spring application events)
+
+**Designed, not yet built:**
+- MySQL support: specified and verified by experiment, with PostgreSQL the only database that ships today (§5.4)
+- Cross-aggregate causal ordering via per-aggregate Lamport clocks, together with its Kafka Streams and Flink adapters (opt-in; §9)
 
 **Out of scope:**
-- Consumer-side deduplication (responsibility of consuming services)
-- Schema registry / Avro / Protobuf serialization (pluggable, not built-in)
-- Strict global total ordering across aggregates (only causal — happens-before — ordering is offered, opt-in)
+- Consumer-side deduplication (responsibility of consuming services, which deduplicate on the event id, unique by construction)
+- Schema registry / Avro / Protobuf serialization (the payload serializer is pluggable; none of these is built in)
+- Strict global total ordering across aggregates (the §9 design offers causal, happens-before, ordering only)
 - Vector-clock concurrency *detection* (Lamport clocks order causally but cannot detect concurrency)
 
-### 1.1 Design philosophy — Pareto's Law
+### 1.1 Design philosophy: Pareto's Law
 
-Tandem optimises for the **80%**: a service backed by PostgreSQL/MySQL and Kafka that needs reliable, ordered event delivery. For that majority, Tandem must be a near-drop-in — add the dependency, create the table, insert in your existing transaction. Everything the common case needs (per-aggregate ordering, failover, monitoring, replay) works out of the box with sensible defaults.
+Tandem optimises for the **80%**: a service backed by a relational database (PostgreSQL; MySQL once built) and Kafka that needs reliable, ordered event delivery. For that majority, Tandem must be a near-drop-in: add the dependency, create the table, insert in your existing transaction. Everything the common case needs (per-aggregate ordering, failover, monitoring, replay) works out of the box with sensible defaults.
 
-The hard **20%** — extreme scale, cross-aggregate global causal ordering, exotic datastores, massive analytical fan-out — is served **without taxing the 80%**:
+The hard **20%** (extreme scale, cross-aggregate causal ordering, exotic datastores, massive analytical fan-out) is served **without taxing the 80%**:
 
-- **Complexity is opt-in, never imposed.** Causal ordering is off by default; Spring is optional; the engine adapters and benchmark harness are separate modules. The simple path stays simple.
-- **Sensible defaults over configuration.** The common case should need almost no tuning (`N = cores × 2`, 60s lease, exponential backoff, JSON payload).
-- **Provide the key, don't reinvent the engine.** For the 20% that needs a stream processor or exotic ordering, Tandem integrates (Flink / Kafka Streams adapters, the Lamport key) rather than re-implementing those systems.
-- **Scope discipline.** A feature that would complicate the 80% path to serve a fraction of the 20% is pushed out of scope or into an optional module — not folded into the core.
+- **Complexity is opt-in, never imposed.** Spring is optional; tracing, the Admin API and lease coordination are off until configured; the RabbitMQ connector and the benchmark harness are separate modules; cross-aggregate causal ordering is designed as opt-in. The simple path stays simple.
+- **Sensible defaults over configuration.** The common case should need almost no tuning: workers = cores × 2, a 60 s row lease, exponential backoff with jitter on retries, a single relay instance owning every bucket, and, in the Spring tiers, a payload serializer on the application's own Jackson.
+- **Provide the key, don't reinvent the engine.** For the 20% that needs a stream processor or exotic ordering, Tandem integrates rather than re-implementing those systems: the §9 design feeds its Lamport key to Kafka Streams and Flink through adapters.
+- **Scope discipline.** A feature that would complicate the 80% path to serve a fraction of the 20% is pushed out of scope or into an optional module, not folded into the core.
 
-**Decision rule:** if a proposed feature makes the common case harder, slower, or more confusing in order to serve a minority case, it does not belong in the core path — make it opt-in, an adapter, or out of scope.
+**Decision rule:** if a proposed feature makes the common case harder, slower, or more confusing in order to serve a minority case, it does not belong in the core path. Make it opt-in, an adapter, or out of scope.
 
-### 1.2 Architecture — Hexagonal (Ports & Adapters)
+### 1.2 Architecture: Hexagonal (Ports & Adapters)
 
-Where a component has a clear functional core with at least one port and one adapter, Tandem uses the **Hexagonal (Ports & Adapters)** architecture. The core holds the pure logic and *defines* the ports (interfaces); technology-specific modules are *adapters* that implement them. The invariant: **adapters depend on the core; the core never depends on an adapter.** This is already the shape of Tandem's modules:
+Where a component has a clear functional core with at least one port and one adapter, Tandem uses the **Hexagonal (Ports & Adapters)** architecture. The core holds the pure logic and *defines* the ports (interfaces); technology-specific modules are *adapters* that implement them. The invariant: **adapters depend on the core; the core never depends on an adapter.** This is the shape of Tandem's modules:
 
 | Hexagonal role | Tandem |
 |---|---|
-| Functional core | `tandem-core` — models, contracts, pure logic (bucket hash, status state machine); zero external runtime deps |
-| Ports (defined by the core) | `OutboxRepository` (persistence), `OutboxDispatcher` (publish), `PayloadSerializer`, `MessageEncoder` (wire format), `TopicRouter`, `TracePropagator` (default no-op), `TandemMetrics` (default no-op) |
-| Driven (outbound) adapters | `tandem-jdbc` (JDBC persistence), `tandem-kafka` (Kafka publish), `tandem-test` `InMemoryOutbox` (in-memory persistence) |
-| Driving (inbound) adapters | `tandem-spring-producer` usage tiers (template, annotation, Spring events); `tandem-admin` REST layer over `AdminService` |
-| Observability / consumer-side adapters | `tandem-micrometer` (metrics), `tandem-tracing-otel` (trace capture), `tandem-kafka-streams`, `tandem-flink` |
+| Functional core | `tandem-core`: models, contracts, pure logic (bucket hash, status state machine); zero external runtime deps |
+| Ports (defined by the core) | Write side: `OutboxRepository`. Relay side: `OutboxStore`, `BucketCountStore`, `OutboxDispatcher` (publish). Format: `MessageEncoder`, `PayloadSerializer`, `TopicRouter`. Observability: `TandemMetrics`, `TracePropagator`, `TandemSpanRecorder` (all three default to no-op). Operations: `OutboxQuery`, `RelayQuery`, `ReplayService`, `DiscardService`, `RelayControl` |
+| Driven (outbound) adapters | `tandem-jdbc` (JDBC persistence and the relay engine), `tandem-kafka` and `tandem-rabbitmq` (publish, each with its message format), `tandem-cloudevents` (the CloudEvents envelope both share), `tandem-test` `InMemoryOutbox` (in-memory persistence) |
+| Driving (inbound) adapters | `tandem-spring-producer` usage tiers (template, annotation, Spring events); `tandem-admin` REST layer over the operations ports |
+| Observability adapters | `tandem-micrometer` (metrics), `tandem-tracing-otel` (trace capture and relay spans) |
 
 Two consequences:
 
 - **Testability** (a primary payoff): the core is exercised against the in-memory adapter (`InMemoryOutbox`) with no database, matching the no-mocks testing approach.
-- **Pragmatic boundary** (Pareto, §1.1): apply hexagonal only where a real core/port/adapter split exists. Do not impose port-and-adapter ceremony on modules with no swappable boundary (e.g. the BOM, the benchmark harness) — that would be complexity for its own sake.
+- **Pragmatic boundary** (Pareto, §1.1): apply hexagonal only where a real core/port/adapter split exists. Do not impose port-and-adapter ceremony on modules with no swappable boundary (e.g. the BOM, the benchmark harness): that would be complexity for its own sake.
 
 ### 1.3 Minimal client footprint
 
-The part of Tandem the **client application must import** — the **write-side** (the outbox INSERT; §3.2) — must carry the **minimum possible external dependencies, ideally none**.
+The part of Tandem the **client application must import**, the **write-side** (the outbox INSERT; §3.2), must carry the **minimum possible external dependencies, ideally none**.
 
-- `tandem-core` already has **zero runtime dependencies** and stays that way.
-- The write-side built on it (core + the JDBC insert in `tandem-jdbc`) must not drag in heavy transitive libraries: **no Kafka client, no CloudEvents SDK, no tracing library, no mandatory JSON binding, and no Spring unless the user opts into a Spring tier.** JDBC itself is the JDK's `java.sql` (not an external dependency); the client supplies the `DataSource`.
-- Everything that *requires* an external dependency — the Kafka client, the CloudEvents SDK (§4.8), tracing adapters (§7.1), stream-processing adapters (§9) — lives on the **relay / optional side**, never on the client path.
+- `tandem-core` has **zero runtime dependencies** and stays that way.
+- The write-side built on it (core + the JDBC insert in `tandem-jdbc`) must not drag in heavy transitive libraries: **no broker client, no CloudEvents SDK, no tracing library, no mandatory JSON binding, and no Spring unless the user opts into a Spring tier.** JDBC itself is the JDK's `java.sql` (not an external dependency); the client supplies the `DataSource`.
+- Everything that *requires* an external dependency (the broker clients, the CloudEvents SDK (§4.8), tracing adapters (§7.1), the planned stream-processing adapters (§9)) lives on the **relay / optional side**, never on the client path.
 - Where the write-side genuinely needs a library (e.g. JSON serialization of the payload), prefer the **client's already-present one** (a `provided`/optional dependency) or a **pluggable SPI with no forced default**, rather than bundling a heavy transitive tree.
 
 **Why:** the client must not inherit Tandem's delivery-side dependencies, which would risk version conflicts with its own libraries (dependency hell) and bloat its artifact. This reinforces the split deployment topology (§3.2) and the zero-dependency-core rule, and is a hard constraint on every write-side LLD.
 
-### 1.4 Backward & forward compatibility — every contract, not just the API
+### 1.4 Backward & forward compatibility: every contract, not just the API
 
 Tandem exposes several long-lived contracts: the **REST Admin API**, the **DB schema**
-(`tandem_*` tables), and the **published Kafka messages** (the CloudEvents envelope + headers).
-All must evolve with **both** backward and forward compatibility — and there is a *structural*
+(`tandem_*` tables), and the **published messages** (the CloudEvents envelope + headers).
+All must evolve with **both** backward and forward compatibility, and there is a *structural*
 reason this is non-negotiable: the **split deployment topology (§3.2)** lets the client
 write-side, the relay, and the Admin API run as **independently-deployed components at
 different Tandem versions, sharing the same database and event stream**. A rolling upgrade
 therefore *always* has mixed versions reading and writing the same contracts.
 
 - **Backward compatibility (producers/writers evolve additively).** New optional columns,
-  optional request/response fields, endpoints, or CloudEvents extension attributes — **never**
+  optional request/response fields, endpoints, or CloudEvents extension attributes; **never**
   a removal, rename, type change, newly-required field, narrowed range, or changed identifier
   (error `type` slug, event `type`). Breaking changes are a new major version (DB: a versioned
   migration with a transition window; REST: `/v2`).
@@ -89,10 +93,10 @@ therefore *always* has mixed versions reading and writing the same contracts.
   - **Kafka / CloudEvents:** ignore unknown headers and extension attributes; `type` /
     `partitionkey` semantics stay stable.
   - **REST:** tolerant readers (ignore unknown fields and enum values); schemas stay open.
-- **Over-strict validation is the enemy of forward compatibility** — `SELECT *`,
+- **Over-strict validation is the enemy of forward compatibility.** `SELECT *`,
   `additionalProperties: false`, closed enums that reject unknown values, or strict envelope
   parsing each break a reader the moment the contract grows. This directly shapes the schema
-  migration strategy (Q7).
+  migration strategy (Q7, [open-questions-lld.md](open-questions-lld.md)).
 
 What 1.0 freezes, which Java types count as API, how each contract may grow and the build gates that
 check it: [HLD-api-stability.md](HLD-api-stability.md).
@@ -132,29 +136,28 @@ Distributed two-phase commit (XA transactions) is theoretically correct but impr
 
 ### 2.3 The Outbox Solution
 
-The outbox pattern eliminates the dual-write by making the event write part of the same local transaction as the domain mutation:
+The outbox pattern eliminates the dual write by making the event write part of the same local transaction as the domain mutation:
 
 ```
 BEGIN TX
-  UPDATE aggregate SET version = version + 1 WHERE id = ? FOR UPDATE
-  INSERT INTO tandem_outbox (aggregate_id, seq, payload, ...) VALUES (...)
+  UPDATE aggregate SET ... WHERE id = ?
+  INSERT INTO tandem_outbox (aggregate_id, payload, ...) VALUES (...)
 COMMIT TX                        ← both or neither, guaranteed by DB ACID
 ```
 
-A separate **relay** process reads committed outbox rows and publishes them to Kafka. If the relay crashes after publishing but before marking the row `DONE`, it republishes on restart — a **duplicate**, not a divergence. Consumers handle duplicates (idempotent processing, or deduplication on the event id — `ce_id`, unique by construction and present on every event, unlike `seq`).
+A separate **relay** reads committed outbox rows and publishes them to the broker. If the relay crashes after publishing but before marking the row `DONE`, the row is published again once its lease expires: a **duplicate**, not a divergence. Consumers handle duplicates (idempotent processing, or deduplication on the event id, `ce_id`, unique by construction and present on every event, unlike the optional `seq`).
 
-### 2.4 Why the pattern is under-adopted (and where Tandem fits)
+Ordering within an aggregate additionally needs concurrent writers to that aggregate to be serialized, by the domain's own lock or by Tandem's opt-in `lockedWrite()`; §4.2 states the precondition and the `seq` the application may attach to each event.
 
-The outbox is essential for one specific class of service: those whose emitted events drive *other services' state* (sagas, inventory, payments — anywhere a lost or phantom event causes divergence). It is *not* needed for best-effort eventing (analytics, notifications, cache invalidation). Yet even where it is needed, adoption is low — for mostly avoidable reasons:
+### 2.4 When the pattern is needed, and why it is skipped (and where Tandem fits)
 
-- **The risk is invisible and deferred.** The naive `save(); publish();` works ~99.9% of the time; divergence appears only on partial failure and is usually misdiagnosed as a fluke. The cost of skipping the outbox is probabilistic and late; the cost of building it is upfront and certain — so teams under-invest.
-- **"Idempotent consumers" are mistaken for the guarantee.** Deduplication handles *duplicates*; it does nothing about *lost events / divergence*, which is the actual double-write failure. Teams feel covered by a mechanism for a different problem.
-- **It looks trivial but is full of traps.** "Write a row and poll it" hides `SKIP LOCKED` contention, ordering, mark-DONE-only-after-ack, producer reordering, poison messages, and lease failover. Naive versions appear to work; the bugs surface rarely and are hard to attribute.
-- **No lightweight, correct, standard library.** The space is fragmented into heavy CDC (Debezium), heavier opinionated frameworks (Eventuate Tram), weak-ordering Spring-only options (Spring Modulith), or DIY. No framework ships it on by default, so there is no paved road.
-- **The "serious" answer is operationally heavy.** Robustness got associated with log-based CDC + Kafka Connect — a separate distributed system — so teams defer the heavy solution and, with it, the pattern entirely.
-- **Defaults teach the anti-pattern.** Nearly every "Spring + Kafka" tutorial shows the double-write in the same method. Most teams learn the outbox only after being burned.
+The outbox is essential for one specific class of service: those whose emitted events drive *other services' state* (sagas, inventory, payments: anywhere a lost or phantom event causes divergence). It is *not* needed for best-effort eventing (analytics, notifications, cache invalidation). Even where it is needed, teams often skip it:
 
-**Tandem's wedge:** the avoidable reasons above — no lightweight library, CDC too heavy, DIY traps, no paved road — are exactly what a small, correct, infrastructure-free library addresses. Tandem does not reinvent the pattern; it makes the right thing the easy thing for a team that already has a relational database and Kafka and wants neither a Connect cluster nor a pile of subtle bugs.
+- **The risk is invisible and deferred.** The naive `save(); publish();` works almost always; divergence appears only on partial failure and is easily misdiagnosed as a fluke. The cost of skipping the outbox is probabilistic and late; the cost of adopting it is upfront and certain.
+- **"Idempotent consumers" are mistaken for the guarantee.** Deduplication handles *duplicates*; it does nothing about *lost events / divergence*, which is the actual double-write failure.
+- **It looks trivial but is full of traps.** "Write a row and poll it" hides `SKIP LOCKED` contention, per-aggregate ordering under concurrent writers, mark-DONE-only-after-ack, producer reordering, poison messages, and lease failover. Naive versions appear to work; the bugs surface rarely and are hard to attribute.
+
+**Where Tandem fits:** a team that already has a relational database and Kafka, wants no separate CDC or Connect cluster to operate, and needs the traps above handled rather than rediscovered. Tandem's answer is a library whose guarantees are stated and tested: per-aggregate order kept under failover and multiple relay instances (§4.3, §6.1), order violations reported rather than silent (§7), a poison message that blocks its aggregate and nothing else (§4.6), and a write-side that adds no dependency to the client (§1.3).
 
 ---
 
