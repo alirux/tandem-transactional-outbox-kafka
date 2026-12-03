@@ -61,7 +61,7 @@ the classpath.**
   requirement.
 
 Serialization always produces a `byte[]` that is stored in `OutboxMessage.payload`, and the serializer's
-`contentType()` is written to `headers["content-type"]` (the same slot the relay reads, HLD §6). The core
+`contentType()` is written to `headers["content-type"]` (the same slot the relay reads, [HLD-relay-engine.md](HLD-relay-engine.md) §3). The core
 `OutboxMessage` model is unchanged — it stays bytes-carrying; object payloads are serialized *before* the
 message is built, never stored as objects.
 
@@ -239,8 +239,8 @@ transaction the composed `@Transactional` opened, before commit. Concretely:
 ## 5. Tier 4 — Spring application events
 
 The domain publishes ordinary Spring events inside its own `@Transactional` method; Tandem maps each to
-an `OutboxMessage` and inserts it in the **same** transaction. This gives Spring-Modulith-style
-ergonomics with Tandem's per-aggregate ordering.
+an `OutboxMessage` and inserts it in the **same** transaction. This gives the ergonomics of plain
+Spring events with Tandem's per-aggregate ordering.
 
 ```java
 public interface OutboxEventMapper<T> {
@@ -375,7 +375,7 @@ method surface for a mechanism most callers, per §3.3 below, do not need.
 > looks correct. Flushing before the tier builds the message reverses that order, and the second
 > writer blocks on the aggregate row until the first commits (with `@Version` it then fails its
 > optimistic check — a normal retryable outcome, not a reorder). Measured against a real Hibernate
-> domain; HLD §4.2 carries the result.
+> domain; [HLD-seq.md](HLD-seq.md) §3.3 carries the result.
 >
 > **Neither workaround covers writers that never touch the same row.** Two transactions inserting only
 > *children* of the aggregate — order lines, an appended collection — have no shared row to lock and

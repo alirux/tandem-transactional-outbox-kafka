@@ -85,6 +85,61 @@ MySQL) and **stable across DB major-version upgrades** — no `hashtextextended`
 overflow, and the in-memory test adapter computes the same value. The client's `OutboxMessage` never
 carries `bucket`.
 
+### 1.1 Indexes
+
+All but one index on `tandem_outbox` are **partial**, which is the design decision worth recording:
+each serves a query the relay or the metrics tick runs constantly, and restricting it to the relevant
+status keeps it small even as `DONE` rows accumulate between cleanup passes.
+
+| Index | Serves | Restricted to |
+|---|---|---|
+| `idx_tandem_outbox_dispatch` | the bucket poll, by bucket then id | `PENDING` |
+| `idx_tandem_outbox_pending_id` | the claim's `ORDER BY id`, without the delivered rows the primary key carries | `PENDING` |
+| `idx_tandem_outbox_aggregate` | the head-of-chain / poison check per aggregate ([HLD-relay-engine.md](HLD-relay-engine.md) §3, E2) | `PENDING`, `IN_FLIGHT`, `FAILED` |
+| `idx_tandem_outbox_inflight` | the ~5 s lease-reclaim over expired leases | `IN_FLIGHT` |
+| `idx_tandem_outbox_failed` | the metrics tick's `failed.count` and `blocked.count` readings | `FAILED` |
+| `idx_tandem_outbox_correlation` | the Admin API's incident-time search by correlation id | *(not partial, see above)* |
+
+### 1.2 Column semantics
+
+| Column | Purpose |
+|---|---|
+| `id` | Auto-increment surrogate; used as global tie-break for `ORDER BY` in relay |
+| `aggregate_id` | Business identity of the aggregate; Kafka message key |
+| `aggregate_type` | Routes to Kafka topic: `kebab-case(aggregate_type)` + suffix `-topic` by default (e.g. `Order` → `order-topic`); see LLD-kafka §5 |
+| `type` | CloudEvents `type`, the event type (e.g. `com.acme.order.placed`); captured at produce time, mapped to the CloudEvent at publish (HLD §4.8) |
+| `bucket` | Virtual bucket `Math.floorMod(fnv1a64(aggregate_id), B)`, computed **in Java** by `tandem-jdbc` at insert (engine-independent; HLD §4.3); the unit of worker ownership. All events of an aggregate share a bucket |
+| `seq` | The application's number for the event, or `NULL` where the row declares none (HLD §4.2); enforced by `UNIQUE(aggregate_id, seq)`, which a `NULL` sits outside. No default: an INSERT that leaves it out stores `NULL` |
+| `payload` | Event data. The core treats it as `byte[]` produced by a pluggable `PayloadSerializer` (no JSON library forced on the client, HLD §1.3). Stored as `JSONB` (readable/inspectable), so it must be valid JSON: a binary format (Avro/Protobuf) is encoded into JSON by the application, for instance as a base64 string. A `BYTEA` column is not supported, since the bundled adapters bind and read the column as JSON; the `BYTEA` mention in the comment of the `v1` changeset is immutable with that changeset and does not describe a supported option. Becomes CloudEvents `data`. |
+| `headers` | Optional Kafka headers (e.g. `correlation-id`, `traceparent`); merged alongside the CloudEvents `ce_*` headers. Also where the payload's content type is stored: the `content-type` entry becomes CloudEvents `datacontenttype`, `application/json` when absent. The reserved names are listed in HLD-write-side-sdks §4.4 |
+| `status` | State machine: `PENDING → IN_FLIGHT → DONE` / `FAILED`; `FAILED → DISCARDED` (admin only). See HLD §5.3 |
+| `locked_by` | Worker identity (e.g. `worker-0@hostname`); enables lease-based failover. A long instance id is shortened (its tail is kept) to fit the column |
+| `locked_until` | Lease expiry timestamp; if elapsed, another worker can reclaim the row |
+| `attempts` | Publish attempts in the **current** delivery round; used for backoff and max-retry threshold. Reset by a replay; for the lifetime count of operator replays see `replays` |
+| `replays` | How many times an operator has replayed this row, `0` if never. Survives a replay (unlike `attempts`), giving the audit trail on the row ([HLD-admin-api.md](HLD-admin-api.md) §3) and letting the relay tell a replay from a write-side ordering violation ([HLD-seq.md](HLD-seq.md) §6.2) |
+| `last_error` | Error message from the last failed attempt; operational diagnostics. Read by nothing functional, only by the operator through the Admin API, which is why a replay keeps it ([HLD-admin-api.md](HLD-admin-api.md) §6.1) |
+| `next_attempt_at` | Earliest timestamp for the next retry (exponential backoff) |
+| `created_at` | Insertion timestamp; used for lag age metrics and the retention cleanup (HLD §4.7) |
+| `discard_reason` | Operator-supplied reason recorded when the Admin API discards a `FAILED` row (HLD-admin-api §6.1). Distinct from `last_error`, which stays the original delivery failure: the two answer different questions and neither overwrites the other |
+| `correlation_id` | Searchable copy of `headers['correlation-id']`, in its own indexed column so the list view can return it without reading the JSONB (HLD-tracing §4). `headers` stays the source of truth for what reaches Kafka. `NULL` for rows written with tracing off. Bounded length on purpose: the value typically arrives from outside the application, so it is untrusted input and must not widen an index without limit |
+
+### 1.3 `tandem_meta` keys
+
+`tandem_meta` holds four keys today: `bucket_count` (the single value the write-side and the relay
+must agree on), `relay_paused` (the whole-relay desired state the Admin API writes and every instance
+re-reads on its control tick), `coordination` (`SINGLE` or `LEASE`, written by the relay at startup so
+the Admin API knows which per-bucket endpoints this deployment can answer), and
+`relay_heartbeat_interval_seconds` (the cadence the heartbeat below is judged against). They share one
+key/value table rather than getting dedicated ones for a specific reason: **it is the only place a
+`SINGLE`-mode deployment can be reached at all.** `tandem_bucket_lease` exists only under `LEASE`, so a
+pause stored there would never reach a `SINGLE` relay, and a new table per setting would either
+duplicate this one or repeat that same mistake. The same table also carries the relay's liveness
+heartbeat (the `updated_at` of the `coordination` row), which is what lets the Admin API report a dead
+relay under either coordination mode (HLD §7). It is deliberately **not** seeded: the bucket-count
+guard writes the row on first startup from whatever the operator configured, so a fresh database with
+a non-default `B` is correct without anyone editing the schema, unlike the lease table, whose row
+count must equal `B` and is therefore seeded.
+
 ---
 
 ## 2. Write-side — `JdbcOutboxRepository` (implements `OutboxRepository`)
@@ -96,7 +151,7 @@ INSERT INTO tandem_outbox (aggregate_id, aggregate_type, type, bucket, seq, payl
 VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 ```
 - `bucket` is computed in Java from `aggregate_id` (§1).
-- `payload` is the `byte[]` from the `PayloadSerializer`, bound as JSON text into the `JSONB` column; a `BYTEA` column is not supported (HLD §5.2).
+- `payload` is the `byte[]` from the `PayloadSerializer`, bound as JSON text into the `JSONB` column; a `BYTEA` column is not supported (§1.2).
 - **`contentType`, when set, is merged into `headers["content-type"]`** before the INSERT — the key the
   relay reads for the CloudEvents `datacontenttype` (LLD-kafka §3.2). The typed field is the **single
   source of truth**: if a `content-type` entry is also present in `headers`, the field overrides it. No
@@ -411,7 +466,7 @@ interface BucketSource {
   > transaction, so a read held up by a busy DB would leave out the time it waited. `lag()` returns `oldestSince` placed that far back
   > from the host's now, so `LagSnapshot.ageSecondsAt` against the host's clock reads the DB's age.
   > *Known limitation:* `publish.latency` subtracts the DB's `created_at` from the host's ack instant,
-  > so a skew between the two hosts offsets every sample by the same amount (HLD §7).
+  > so a skew between the two hosts offsets every sample by the same amount ([HLD-monitoring.md](HLD-monitoring.md) §1).
   >
   > *Documented exception:* cleanup's retention cutoff (§3.7) **is** computed on the relay
   > (`clock.instant() - retention`, passed as an absolute `doneBefore`). It is deliberate and benign —
@@ -563,7 +618,7 @@ behind the aggregate's later events; to `FAILED`, it would block a chain that is
 
 The lease is the token because it identifies one claim: each claim stamps it from the DB's `now()`, and
 every way out of `IN_FLIGHT` (done, retry, failure, reclaim) clears it. `attempts` would not do: a replay
-resets it to 0 (HLD §8), so a claim after a replay can carry the count of a much older one.
+resets it to 0 ([HLD-seq.md](HLD-seq.md) §6.2), so a claim after a replay can carry the count of a much older one.
 
 The classification *retriable vs non-retriable* of the dispatch error is a `tandem-kafka` concern (Q17);
 `tandem-jdbc` just records the outcome.
@@ -623,7 +678,7 @@ message string is reused verbatim by the exception and the log:
   `tandem.relay.config.invalid{check="row_lease_not_above_delivery_timeout"} = 1`), emitted **before** the
   throw. It is best-effort because startup aborts (push registries capture it; a scrape registry may miss
   it) — the exception and log are authoritative; the metric's documented meaning is the same
-  `rowLease > delivery.timeout.ms` rule (HLD §7).
+  `rowLease > delivery.timeout.ms` rule (HLD §7, [HLD-monitoring.md](HLD-monitoring.md) §1).
 
 ### 3.6 Backoff (`BackoffStrategy`) — Q13
 
@@ -758,7 +813,7 @@ the watermark; **equal** is an at-least-once redelivery after a lease reclaim, n
 **lower** is a suspicion, not yet a finding.
 
 **Disambiguating a suspicion.** A replayed row and a reordered one are byte-identical on every field
-except `replays` (HLD §8), so a suspicion triggers a single primary-key `OutboxStore.replaysOf(id)`
+except `replays` ([HLD-seq.md](HLD-seq.md) §6.2), so a suspicion triggers a single primary-key `OutboxStore.replaysOf(id)`
 lookup — `replays > 0` suppresses it, `0` reports it (`ERROR` with the row and aggregate identifiers,
 plus `TandemMetrics.incrementOrderViolation()`). Two rules that are easy to get wrong and are pinned by
 tests: a suppressed row **never lowers the watermark** (it would mask the next genuine regression), and

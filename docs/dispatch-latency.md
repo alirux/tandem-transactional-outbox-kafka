@@ -301,7 +301,7 @@ Operational caveats, all manageable but all mandatory to document:
   consumption avoids it; the failure mode still has to be acknowledged.
 - The channel name is per-database, so it has to carry the schema once one database can host more
   than one outbox.
-- **PostgreSQL only.** MySQL has no equivalent primitive (HLD §5.4), so the fallback there is §3.1
+- **PostgreSQL only.** MySQL has no equivalent primitive ([LLD-jdbc.md](LLD-jdbc.md) §3.10), so the fallback there is §3.1
   and §3.2, permanently.
 
 **What was built.** The first variant, a second statement on the write-side connection, for the reason

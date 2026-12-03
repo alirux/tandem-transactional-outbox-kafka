@@ -23,7 +23,7 @@ resolved (or consciously deferred) to write correct per-module LLDs.
 - [x] **Q3 (P1)** — **`payload` type.** ✅ Resolved: core treats payload as **`byte[]`** via a
   pluggable **`PayloadSerializer`** (no forced JSON lib — minimal footprint §1.3); column is
   **`JSONB`** (readable/inspectable); a binary serializer (Avro/Protobuf) JSON-encodes its output,
-  and a `BYTEA` column is not supported (HLD §5.2). *(tandem-core / jdbc / kafka; HLD §5.1, §4.8)*
+  and a `BYTEA` column is not supported ([LLD-jdbc.md](LLD-jdbc.md) §1.2). *(tandem-core / jdbc / kafka; HLD §5.1, §4.8)*
 - [x] **Q4 (P1)** — **Metrics vs zero-dependency core.** ✅ Resolved: a **`TandemMetrics` port**
   in `tandem-core` (no-op default); the relay/poller calls it without knowing Micrometer. The
   **Micrometer adapter lives in an optional relay-side module `tandem-micrometer`**, so the
@@ -57,7 +57,7 @@ resolved (or consciously deferred) to write correct per-module LLDs.
   coverage). **Structural** per-aggregate exclusivity (no per-aggregate lock); changing worker count needs
   no migration (`B` fixed). Chosen over per-aggregate claim after the devil's-advocate analysis
   ([q8-worker-model-decision.md](q8-worker-model-decision.md)): structural exclusivity + *loud*
-  failure (coverage stall) beats lock-based exclusivity + *silent* reorder risk. HLD §4.3/§6. *(tandem-jdbc)*
+  failure (coverage stall) beats lock-based exclusivity + *silent* reorder risk. HLD §4.3/§6, [HLD-relay-engine.md](HLD-relay-engine.md) §2. *(tandem-jdbc)*
 - [x] **Q9 (P1)** — **Transaction boundaries.** ✅ [LLD-jdbc.md](LLD-jdbc.md) §3.3/§3.4: tx1 =
   head-of-chain claim + `UPDATE IN_FLIGHT` (commit; lease takes over), publish outside any tx
   (async, overlapping in-flight across the batch's distinct aggregates), tx2 = `markDoneBatch`
@@ -102,7 +102,7 @@ resolved (or consciously deferred) to write correct per-module LLDs.
   design spanning more than one statement, against Q9 (§5.3) — and the relay **must run at
   `READ COMMITTED`**: under MySQL's `REPEATABLE READ` default the head-of-chain claim locks every row
   it examines, across all buckets rather than the worker's own, and four workers measure **37% slower
-  than one**, with no deadlock, timeout or error to reveal it (§5.2). *(tandem-jdbc; HLD §5.4)*
+  than one**, with no deadlock, timeout or error to reveal it (§5.2). *(tandem-jdbc; [LLD-jdbc.md](LLD-jdbc.md) §5.2)*
   > **Reclassified 2026-08-13.** This sat under *H. Minor inconsistencies / cleanup* at **P3**, as
   > "MySQL DDL incomplete — no `TIMESTAMPTZ`, `JSONB`→`JSON`, partial indexes unsupported". Those
   > mappings were right as far as they went, but the framing was wrong on both axes: the blocking

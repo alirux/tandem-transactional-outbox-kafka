@@ -244,23 +244,7 @@ tandem-flink         ──▶ core   (Flink TimestampAssigner/WatermarkStrategy
 
 All four tiers are optional conveniences on top of the core library. Users choose the style that fits their codebase.
 
-#### Annotation tier — constraints and conventions
-
-`@TransactionalOutbox` is a **composed annotation**: it is itself meta-annotated with `@Transactional`, so a transaction is always guaranteed without requiring the user to add both annotations. It exposes all the same attributes as `@Transactional` (`propagation`, `isolation`, `timeout`, `readOnly`, `rollbackFor`, `noRollbackFor`), each aliased via `@AliasFor` to the corresponding `@Transactional` attribute. Users retain full transaction control within the annotation tier.
-
-The annotation tier requires a domain-side convention for event extraction and `seq` assignment:
-
-- **Event extraction:** the aggregate returned by the method must implement `TandemAggregate` (a `tandem-core` interface, analogous to Spring Data's `@DomainEvents`), exposing pending `OutboxMessage` instances. The AOP aspect collects them after the method returns, still within the open transaction.
-- **`seq` source:** each message carries the number the aggregate gave the event, or none (`unsequenced()`, [HLD-seq.md](HLD-seq.md) §4.4). The annotation cannot invent it: the aggregate assigns it before returning.
-
-#### Spring-events tier — constraints and conventions
-
-The domain publishes ordinary Spring application events (`ApplicationEventPublisher.publishEvent(...)`) inside its own `@Transactional` method; Tandem listens and writes them to the outbox. This keeps the ergonomics of plain Spring application events **with** Tandem's strong per-aggregate ordering. The correctness rules:
-
-- **The listener must run *inside* the transaction.** Tandem registers a **synchronous** `@EventListener` (which runs inline, in the publisher's thread and transaction) — **not** `@TransactionalEventListener(phase = AFTER_COMMIT)`, whose default phase runs *after* commit and would insert into the outbox in a separate transaction, breaking atomicity. This is the single most important constraint of this tier.
-- **Fail-fast if no transaction.** A synchronous listener fires even with no active transaction, which would insert under autocommit and lose atomicity. The listener therefore asserts an active transaction (`TransactionSynchronizationManager.isActualTransactionActive()`) and throws if absent — never a silent insert, and never a silent drop.
-- **Event → `OutboxMessage` mapping.** A published object that already is an `OutboxMessage` is inserted directly; otherwise Tandem looks up a registered `OutboxEventMapper<T>` (an SPI) to convert it. The listener is **scoped to exactly those handleable types** (`OutboxMessage` plus every type with a registered mapper), so framework and unrelated events are never intercepted — registering a mapper *is* how an event opts into the outbox. A published event with no mapper is simply ignored, following Spring's own "no listener, no-op" event-bus semantics; this does not weaken delivery guarantees, which apply once a row is in the outbox (LLD-spring-producer §5).
-- **`seq` source:** unchanged: the event carries the number the aggregate gave it, or none. Tandem never invents it.
+The two convenience tiers that carry a correctness rule are specified in LLD-spring-producer §4 (annotation) and §5 (Spring events). In both, the insert must run inside the caller's transaction (the Spring-events listener is synchronous, never `AFTER_COMMIT`), and `seq` comes from the aggregate or the event, never from Tandem ([HLD-seq.md](HLD-seq.md) §4.4).
 
 ### 3.2 Deployment topology & coordination mode: write-side in the client, relay embeddable or standalone, single or lease-coordinated
 
@@ -404,9 +388,8 @@ Full mapping, content modes, Tandem extensions (`seq`, emitted when the row carr
 which the flat `schema/postgres/tandem-baseline.sql` an operator applies is generated (LLD-jdbc §6);
 Tandem ships the changelog and does not run migrations itself. What follows is a **deliberate
 excerpt**, not a copy: the columns that carry a design decision, so the rest of this document can
-refer to them. Everything else — delivery state, and the operator-facing columns — is elided here and
-explained in §5.2. A full transcription would only drift, as it silently did twice before this note
-existed.
+refer to them. Everything else, delivery state and the operator-facing columns, is elided here and
+listed in §5.2. A full transcription would only drift.
 
 ```sql
 CREATE TABLE tandem_outbox (
@@ -420,52 +403,38 @@ CREATE TABLE tandem_outbox (
     -- 0 = PENDING, 1 = IN_FLIGHT, 2 = DONE, 3 = FAILED, 4 = DISCARDED
     -- … plus type, headers, the delivery-state columns (locked_by, locked_until, attempts,
     -- replays, last_error, next_attempt_at, created_at) and the operator-facing
-    -- discard_reason / correlation_id — all of them described in §5.2
+    -- discard_reason / correlation_id, all of them listed in §5.2
     UNIQUE (aggregate_id, seq)               -- the per-aggregate ordering safety net (§4.2); inert for a
                                              -- row with no seq, since PostgreSQL treats NULLs as distinct
 );
 ```
 
-**Indexes.** All but one are **partial**, which is the design decision worth recording: each serves a
-query the relay or the metrics tick runs constantly, and restricting it to the relevant status keeps
-it small even as `DONE` rows accumulate between cleanup passes.
-
-| Index | Serves | Restricted to |
-|---|---|---|
-| `idx_tandem_outbox_dispatch` | the bucket poll, by bucket then id | `PENDING` |
-| `idx_tandem_outbox_pending_id` | the claim's `ORDER BY id`, without the delivered rows the primary key carries | `PENDING` |
-| `idx_tandem_outbox_aggregate` | the head-of-chain / poison check per aggregate (§6, E2) | `PENDING`, `IN_FLIGHT`, `FAILED` |
-| `idx_tandem_outbox_inflight` | the ~5 s lease-reclaim over expired leases | `IN_FLIGHT` |
-| `idx_tandem_outbox_failed` | the metrics tick's `failed.count` and `blocked.count` readings | `FAILED` |
-| `idx_tandem_outbox_correlation` | the Admin API's incident-time search by correlation id | *(not partial — see below)* |
-
-The correlation index is deliberately **not** partial and not an expression index over `headers`,
-even though `(correlation_id) WHERE correlation_id IS NOT NULL` would be smaller: a plain B-tree on a
-real column ports to MySQL 8 unchanged, where partial and expression indexes are unavailable and
-would need a generated-column workaround (§5.4, LLD-jdbc §5).
+**Indexes.** All but one are **partial** (restricted to the statuses the relay and the metrics tick
+query constantly), so they stay small while `DONE` rows accumulate between cleanup passes. The index
+table and the reason the correlation index is not partial are in LLD-jdbc §1 and §1.1.
 
 ### 5.2 Column Semantics
 
+The full semantics of each column are in LLD-jdbc §1.2. In one line each:
+
 | Column | Purpose |
 |---|---|
-| `id` | Auto-increment surrogate; used as global tie-break for `ORDER BY` in relay |
+| `id` | Surrogate key; global tie-break for the relay's `ORDER BY` |
 | `aggregate_id` | Business identity of the aggregate; Kafka message key |
-| `aggregate_type` | Routes to Kafka topic — `kebab-case(aggregate_type)` + suffix `-topic` by default (e.g. `Order` → `order-topic`); see LLD-kafka §5 |
-| `type` | CloudEvents `type` — the event type (e.g. `com.acme.order.placed`); captured at produce time, mapped to the CloudEvent at publish (§4.8) |
-| `bucket` | Virtual bucket `Math.floorMod(fnv1a64(aggregate_id), B)`, computed **in Java** by `tandem-jdbc` at insert (engine-independent; §4.3); the unit of worker ownership. All events of an aggregate share a bucket |
-| `seq` | The application's number for the event, or `NULL` where the row declares none (§4.2); enforced by `UNIQUE(aggregate_id, seq)`, which a `NULL` sits outside. No default: an INSERT that leaves it out stores `NULL` |
-| `payload` | Event data. The core treats it as `byte[]` produced by a pluggable `PayloadSerializer` (no JSON library forced on the client, §1.3). Stored as `JSONB` (readable/inspectable), so it must be valid JSON: a binary format (Avro/Protobuf) is encoded into JSON by the application, for instance as a base64 string. A `BYTEA` column is not supported, since the bundled adapters bind and read the column as JSON; the `BYTEA` mention in the comment of the `v1` changeset is immutable with that changeset and does not describe a supported option. Becomes CloudEvents `data`. |
-| `headers` | Optional Kafka headers (e.g. `correlation-id`, `traceparent`); merged alongside the CloudEvents `ce_*` headers. Also where the payload's content type is stored: the `content-type` entry becomes CloudEvents `datacontenttype`, `application/json` when absent. The reserved names are listed in HLD-write-side-sdks §4.4 |
-| `status` | State machine: `PENDING → IN_FLIGHT → DONE` / `FAILED`; `FAILED → DISCARDED` (admin only). See §5.3 |
-| `locked_by` | Worker identity (e.g. `worker-0@hostname`); enables lease-based failover. A long instance id is shortened (its tail is kept) to fit the column |
-| `locked_until` | Lease expiry timestamp; if elapsed, another worker can reclaim the row |
-| `attempts` | Publish attempts in the **current** delivery round; used for backoff and max-retry threshold. Reset by a replay — for the lifetime count of operator replays see `replays` |
-| `replays` | How many times an operator has replayed this row, `0` if never. Survives a replay (unlike `attempts`), giving the audit trail on the row and letting the relay tell a replay from a write-side ordering violation (§8) |
-| `last_error` | Error message from the last failed attempt; operational diagnostics. Read by nothing functional — only by the operator through the Admin API, which is why a replay keeps it (§8) |
-| `next_attempt_at` | Earliest timestamp for the next retry (exponential backoff) |
-| `created_at` | Insertion timestamp; used for lag age metrics and the retention cleanup (§4.7) |
-| `discard_reason` | Operator-supplied reason recorded when the Admin API discards a `FAILED` row (HLD-admin-api §6.1). Distinct from `last_error`, which stays the original delivery failure — the two answer different questions and neither overwrites the other |
-| `correlation_id` | Searchable copy of `headers['correlation-id']`, in its own indexed column so the list view can return it without reading the JSONB (HLD-tracing §4). `headers` stays the source of truth for what reaches Kafka. `NULL` for rows written with tracing off. Bounded length on purpose: the value typically arrives from outside the application, so it is untrusted input and must not widen an index without limit |
+| `aggregate_type` | Routes to the Kafka topic (`Order` → `order-topic` by default) |
+| `type` | CloudEvents `type` (§4.8) |
+| `bucket` | Virtual bucket, computed in Java at insert; the unit of worker ownership (§4.3) |
+| `seq` | The application's number for the event, or `NULL`; enforced by `UNIQUE(aggregate_id, seq)` (§4.2) |
+| `payload` | Event data, stored as `JSONB`: it must be valid JSON, and a `BYTEA` column is not supported |
+| `headers` | Optional Kafka headers, including the payload's `content-type` |
+| `status` | The state machine of §5.3 |
+| `locked_by`, `locked_until` | Worker identity and lease expiry, for lease-based failover |
+| `attempts`, `next_attempt_at` | Retry count of the current delivery round and the earliest next retry (backoff) |
+| `replays` | How many times an operator replayed the row; survives a replay, unlike `attempts` (§8) |
+| `last_error` | Last delivery failure, for operators only (§8) |
+| `created_at` | Insertion time, for lag metrics and retention cleanup (§4.7) |
+| `discard_reason` | Reason an operator gave when discarding a `FAILED` row (HLD-admin-api §6.1) |
+| `correlation_id` | Searchable copy of `headers['correlation-id']` (HLD-tracing §4) |
 
 ### 5.3 Status State Machine
 
@@ -510,16 +479,14 @@ polled and is **not** counted by the head-of-chain check (§6, statuses 0/1/3), 
 the aggregate. It is otherwise immutable (subject to the same cleanup/retention as `DONE`).
 
 **Replay edges (not drawn above):** `ReplayService` / the Admin API can reset a `DONE` (2) or
-`FAILED` (3) row back to `PENDING` (0) — `DONE → PENDING` and `FAILED → PENDING` — resetting
+`FAILED` (3) row back to `PENDING` (0): `DONE → PENDING` and `FAILED → PENDING`, resetting
 `attempts`, `next_attempt_at` and the lease, counting the replay in `replays` and keeping
 `last_error` (§8). These are the only backward transitions;
 `DISCARDED` is terminal and is never replayed.
 
 ### 5.4 MySQL Considerations
 
-MySQL 8 supports `SKIP LOCKED`, and the `bucket` is computed in Java (§4.3), so it is identical on MySQL with no DB-specific hash function. The type mappings are mechanical: `GENERATED ALWAYS AS IDENTITY` → `BIGINT AUTO_INCREMENT`, `JSONB` → `JSON`, `TIMESTAMPTZ` → `DATETIME(3)`/`TIMESTAMP(3)`, and partial indexes are unsupported (replaced by a full index with `status` as the leading column).
-
-Two differences are architectural rather than mechanical. Both were established by experiment against MySQL 8.4; [LLD-jdbc §5](LLD-jdbc.md) specifies the port in full, including the measurements. First, MySQL has no `UPDATE … RETURNING`, so the claim cannot remain the single atomic statement it is on PostgreSQL — it becomes a locking `SELECT` plus an `UPDATE` inside one explicit transaction, the only operation in the design that spans more than one statement (Q9). Second, **the relay must run at `READ COMMITTED`**: under MySQL's `REPEATABLE READ` default the claim's head-of-chain check takes a lock on every row it examines, across all buckets rather than the worker's own, and four workers measured **37% slower than one** — negative scaling, with no deadlock, no timeout and no error to reveal it. PostgreSQL defaults to `READ COMMITTED`, which is why this requirement has been invisible so far: it is a property Tandem has always relied on, not a concession made for MySQL.
+The MySQL port is not built (LLD-jdbc §5 specifies it). Its design claim holds in two statements: the claim stops being a single atomic statement, because MySQL has no `UPDATE … RETURNING`, and **the relay must run at `READ COMMITTED`**, as it always has on PostgreSQL, since MySQL's `REPEATABLE READ` default makes the relay scale negatively with no error to reveal it. The measurements, the type mappings and the statement rewrites are in LLD-jdbc §5.
 
 ### 5.5 The Other Tables Tandem Owns
 
@@ -533,22 +500,10 @@ tables and never a domain table** (§9 records the same rule for the causal-orde
 | `tandem_meta` | always | Cross-cutting key/value settings and state, keyed by name |
 | `tandem_bucket_lease` | `LEASE` coordination only | Per-bucket ownership under a renewable lease (§3.2, §4.3) |
 | `tandem_relay_member` | `LEASE` coordination only | Relay-instance presence, so the fair-share split rebalances on a plain scale-up and not only on failover (§4.3) |
-| `tandem_aggregate_clock` | *(never — §9 is designed, not implemented; no clock table ships today)* | Lamport clock store, kept in a `tandem_*` table rather than on the client's aggregate row (§9) |
+| `tandem_aggregate_clock` | *(never: §9 is designed, not implemented; no clock table ships today)* | Lamport clock store, kept in a `tandem_*` table rather than on the client's aggregate row (§9) |
 
-**`tandem_meta` holds four keys today**: `bucket_count` (the single value the write-side and the
-relay must agree on), `relay_paused` (the whole-relay desired state the Admin API writes and every
-instance re-reads on its control tick), `coordination` (`SINGLE` or `LEASE`, written by the relay
-at startup so the Admin API knows which per-bucket endpoints this deployment can answer), and
-`relay_heartbeat_interval_seconds` (the cadence the heartbeat below is judged against). They share
-one key/value table rather than getting dedicated ones for a specific reason: **it is the only place
-a `SINGLE`-mode deployment can be reached at all.** `tandem_bucket_lease` exists only under `LEASE`,
-so a pause stored there would never reach a `SINGLE` relay — and a new table per setting would either
-duplicate this one or repeat that same mistake. The same table also carries the relay's
-liveness heartbeat (the `updated_at` of the `coordination` row), which is what lets the Admin API report a dead relay under either coordination
-mode (§7). It is deliberately **not** seeded: the bucket-count guard writes the row on first
-startup from whatever the operator configured, so a fresh database with a non-default `B` is correct
-without anyone editing the schema — unlike the lease table, whose row count must equal `B` and is
-therefore seeded.
+`tandem_meta` is the one place a `SINGLE`-mode deployment can be reached at all, which is why settings
+share it instead of getting tables of their own; its keys are explained in LLD-jdbc §1.3.
 
 ---
 
