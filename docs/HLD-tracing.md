@@ -57,7 +57,7 @@ TracePropagator.capture()  ──▶ { traceparent, tracestate, correlation-id }
    ▼                                   ▼
 [outbox row]  headers JSONB  ◀─────────┘        (durable, committed with the event)
    │
-   ▼  relay already copies headers → Kafka headers (HLD §6)
+   ▼  relay already copies headers → Kafka headers ([HLD-relay-engine.md](HLD-relay-engine.md) §3)
 [Kafka message]  headers: traceparent, tracestate, correlation-id
    │
    ▼  standard W3C header → any OTel-instrumented consumer continues the trace

@@ -66,7 +66,7 @@ Q23 asks for "main class, config binding, packaging (JAR/Docker), how it receive
 assignment (ties to Q8)". The first three are this document. **The fourth no longer exists:**
 under `LEASE` there is no `N` to configure and no assignment to receive. An instance registers
 itself in `tandem_relay_member`, the fair-share divisor counts live members, and buckets are
-claimed and rebalanced dynamically (HLD §3.2, LLD-jdbc §3.2). Scaling the deployment up or down
+claimed and rebalanced dynamically (HLD §3.2, [HLD-relay-engine.md](HLD-relay-engine.md) §2, LLD-jdbc §3.2). Scaling the deployment up or down
 needs no configuration change on any instance. That part of Q23 is recorded as resolved, not
 designed.
 
@@ -467,7 +467,7 @@ own error.
 **`tandem.relay.coordination` keeps the library default, `SINGLE`.** A container image invites
 scaling, and scaling a `SINGLE` deployment to two replicas is a misconfiguration — not a
 corruption (ordering and single-claim exclusivity are carried at the row by `IN_FLIGHT` +
-`SKIP LOCKED`, HLD §3.2), but every instance then re-scans every bucket for no gain. The
+`SKIP LOCKED`, [HLD-relay-engine.md](HLD-relay-engine.md) §1), but every instance then re-scans every bucket for no gain. The
 temptation is to default the image to `LEASE`. **Rejected:** the same configuration would then
 mean different things embedded and standalone, which is a worse trap than the one it avoids. The
 `docker-compose` example ships with `LEASE` set and two replicas, and the image documentation

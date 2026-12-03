@@ -2,7 +2,7 @@
 
 **Version:** 2.0  
 **Status:** Decided  
-**Companion to:** HLD §4.3, §6; open-questions-lld.md (Q8)
+**Companion to:** HLD §4.3, §6, [HLD-relay-engine.md](HLD-relay-engine.md) §2; open-questions-lld.md (Q8)
 
 This is the decision record for the relay's worker/sharding model. It states the decision,
 the options weighed, **verifies the chosen model (virtual-bucket sharding) against the
