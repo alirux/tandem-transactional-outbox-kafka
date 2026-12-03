@@ -488,7 +488,7 @@ How to read it, and what the run establishes:
 - **Until 8.2s the relay is down, so its half of the table is empty.** The backlog is real and
   growing — the probe watches it reach 3249 events aged 8.2s — but the relay reports *nothing*,
   because the reading is taken by the relay itself. This is the shape of the one failure these gauges
-  cannot cover on their own, and the reason HLD §7's alerting guidance also requires alerting on a
+  cannot cover on their own, and the reason the alerting guidance of [HLD-monitoring.md](HLD-monitoring.md) §3 also requires alerting on a
   **stale or absent** reading, not only on a high one.
 - **At 8.7s the relay starts and immediately reports** what it inherited: 2494 waiting, oldest 8.4s,
   8 workers alive. The first reading is taken at startup rather than one interval later precisely so

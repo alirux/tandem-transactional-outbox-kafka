@@ -219,6 +219,7 @@ adapter modules depend on `tandem-core`, never the reverse. See
 |---|---|
 | [HLD.md](../docs/HLD.md) | High-Level Design — architecture, decisions, data model, flow |
 | [HLD-relay-engine.md](../docs/HLD-relay-engine.md) | The relay engine in detail: deployment topology and coordination modes, bucket sharding, the claim loop end to end, lease failover |
+| [HLD-monitoring.md](../docs/HLD-monitoring.md) | The relay's metrics in detail: what each one measures, the limits of order-violation detection, alerting rules, and telling apart the causes of a growing backlog |
 | [HLD-api-stability.md](../docs/HLD-api-stability.md) | What 1.0 freezes: the five contracts, which Java types are API, how interfaces, records and enums may grow, and the build gates that check each contract. Accepted; the rules are applied, the gates are not built yet |
 | [LLD-api-stability.md](../docs/LLD-api-stability.md) | The compatibility gates: the baseline release, declared breaks, japicmp, the schema gates, oasdiff, the Spring metadata diff and the reference files. Under review, not built |
 | [LLD-base.md](../docs/LLD-base.md) | Shared build/package conventions |

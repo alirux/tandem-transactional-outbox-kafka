@@ -49,7 +49,7 @@ in `tandem-spring-relay`'s optional dependency *on this module* (§5).
 One row per `TandemMetrics` method. Every name below is `tandem.outbox.*` unless noted; dots are
 Micrometer's own naming convention (HLD §7), translated by each registry implementation (e.g.
 Prometheus renders `.` as `_` and appends its own unit/type suffixes — which is exactly why `published`
-carries no `.rate` suffix of its own, corrected in HLD §7 on the same day this LLD was written: a
+carries no `.rate` suffix of its own, corrected in [HLD-monitoring.md](HLD-monitoring.md) §1 on the same day this LLD was written: a
 throughput rate is a query the TSDB derives, never something Tandem computes).
 
 | Port method | Meter name | Type | Tags |
@@ -170,9 +170,9 @@ Spring wiring below registers as a singleton bean living exactly as long as the 
 
 `recordConfigInvalid` fires exactly once, immediately before the relay aborts the process (LLD-jdbc
 §3.5). Under a pull-based scraper (Prometheus) the process can exit before the next scrape ever reads
-it — the same absence-vs-presence problem HLD §7 documents for a dead relay, sharper here because the
+it — the same absence-vs-presence problem [HLD-monitoring.md](HLD-monitoring.md) §5 documents for a dead relay, sharper here because the
 process itself is what is ending. **Decision: register it as an ordinary gauge anyway, accept the
-gap, document it** (now also in HLD §7's table) — the relay's own `ERROR` log line at the same call
+gap, document it** (now also in the table of [HLD-monitoring.md](HLD-monitoring.md) §1) — the relay's own `ERROR` log line at the same call
 site is the durable channel for this specific case; the metric is a bonus for a continuous-poll
 backend or a sidecar reading the registry directly, not the primary signal for this one failure mode.
 
