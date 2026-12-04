@@ -23,6 +23,7 @@ explanation is a link to the user guide on Read the Docs, to the README or to th
 | `assets/inbox-flow-views.js` | `assets/inbox-flow-views.js` | `<tandem-inbox-flow-views>`: the 2D / 3D switch over the two panels, 2D first; `#flow-3d` opens the 3D view. |
 | `assets/vendor/three/` | `assets/vendor/three/` | Three.js r147, unmodified: `three.min.js`, `OrbitControls.js` (from `examples/js`) and its MIT `LICENSE`. A new release replaces the three files together; r147 is the last with the non module `OrbitControls.js`. |
 | `assets/inbox-flow.svg` | `assets/inbox-flow.svg` | The diagram: record in, conditional write on the mark, handler, commit, offset commit; the duplicate branch skips the handler. Drawn on the dark palette of the site. |
+| `assets/inbox-social-preview.png` | `assets/inbox-social-preview.png` | Open Graph social preview card (`1280×640`), rendered from `docs/tandem-inbox-social-preview.svg`. |
 
 The pages use root relative links (`/assets/style.css`, `/assets/logo.png`, `/assets/inbox-flow.svg`,
 `/assets/inbox-flow.js` and its siblings), so
