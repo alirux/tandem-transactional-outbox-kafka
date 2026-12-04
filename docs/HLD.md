@@ -1,7 +1,6 @@
-# Tandem — High-Level Design
+# Tandem: High-Level Design
 
-**Version:** 1.0  
-**Status:** Draft  
+**Status:** Accepted. Describes Tandem 1.0 as it ships; the design notes it points to hold the detail.  
 **License:** Apache 2.0
 
 ---
