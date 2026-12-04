@@ -17,7 +17,12 @@ interface PublishChannel extends AutoCloseable {
     /** The delivery tag the next {@link #publish} will use. Only meaningful under the caller's lock. */
     long nextPublishSeqNo();
 
-    /** Publishes with the {@code mandatory} flag set, so an unroutable message is returned, not dropped (§1). */
+    /**
+     * Publishes with the {@code mandatory} flag set, so an unroutable message is returned, not dropped (§1).
+     *
+     * @throws RecoveringException the channel was not publishing under the tag {@link #nextPublishSeqNo}
+     *         issued; nothing needs resetting
+     */
     void publish(AmqpRoute route, AMQP.BasicProperties properties, byte[] body) throws IOException;
 
     /**
@@ -37,6 +42,22 @@ interface PublishChannel extends AutoCloseable {
 
     @Override
     void close() throws IOException;
+
+    /**
+     * The publish could not be tracked by its confirm: connection recovery swapped the channel, and the
+     * replacement was not yet in confirm mode or no longer counts from the tag that was issued. The broker
+     * will never confirm the issued tag, but the channel's own count stays aligned with the broker's, so
+     * unlike any other publish failure it calls for no {@link #resetAfterPublishFailure()}. The message
+     * may have reached the broker, so a retry can deliver it twice, which at-least-once delivery allows.
+     */
+    final class RecoveringException extends IOException {
+
+        private static final long serialVersionUID = 1L;
+
+        RecoveringException(String message) {
+            super(message);
+        }
+    }
 
     /** An ack or a nack for one delivery tag, or for every tag up to it when {@code multiple}. */
     @FunctionalInterface

@@ -197,6 +197,37 @@ class RabbitRelayTest {
     }
 
     @Test
+    void GIVEN_a_channel_that_has_stopped_issuing_delivery_tags_WHEN_two_rows_are_dispatched_THEN_neither_is_left_waiting_forever() {
+        RabbitRelay relay = relayWithConfirmTimeout(50);
+        channel.stopIssuingTags();
+
+        CompletableFuture<Void> first = relay.dispatch(record(1, "order-1"));
+        CompletableFuture<Void> second = relay.dispatch(record(2, "order-2"));
+
+        assertThat(failureOf(first).isRetriable()).isTrue();
+        assertThat(failureOf(second).isRetriable()).isTrue();
+        assertThat(relay.inFlightConfirms()).isZero();
+        assertThat(relay.trackedMessageIds()).isZero();
+    }
+
+    @Test
+    void GIVEN_an_in_flight_row_WHEN_a_later_row_meets_the_channel_mid_recovery_THEN_only_the_later_row_is_retried() {
+        RabbitRelay relay = relay();
+
+        CompletableFuture<Void> earlier = relay.dispatch(record(1, "order-1"));
+        channel.failNextPublishWith(new PublishChannel.RecoveringException("recovering"));
+        CompletableFuture<Void> later = relay.dispatch(record(2, "order-2"));
+
+        assertThat(failureOf(later).isRetriable()).isTrue();
+        // Resetting the channel, as any other publish failure does, would fail the earlier row too.
+        assertThat(channel.isReset()).isFalse();
+        channel.confirm(channel.published().get(0).deliveryTag());
+        assertThat(earlier).isCompletedWithValue(null);
+        assertThat(relay.inFlightConfirms()).isZero();
+        assertThat(relay.trackedMessageIds()).isZero();
+    }
+
+    @Test
     void GIVEN_a_broker_that_rejects_the_write_WHEN_a_row_is_dispatched_THEN_the_row_is_retried_and_its_slot_is_released() {
         RabbitRelay relay = relay();
         channel.failNextPublishWith(new IOException("channel is closed"));

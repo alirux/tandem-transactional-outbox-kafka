@@ -11,6 +11,7 @@ import com.codingful.tandem.core.exception.OutboxDispatchException;
 import com.codingful.tandem.core.exception.TandemConfigurationException;
 import com.codingful.tandem.core.port.TandemSpanRecorder;
 import com.codingful.tandem.test.encoder.DebeziumStyleEncoder;
+import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.BuiltinExchangeType;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
@@ -22,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -299,6 +301,62 @@ class RabbitRelayIT {
                 assertThat(headerText(consumeOne(operator, queue), PREFIX + "id")).isEqualTo("601");
                 assertThat(headerText(consumeOne(operator, queue), PREFIX + "id")).isEqualTo("603");
             }
+        }
+    }
+
+    @Test
+    void GIVEN_a_channel_recovery_has_not_yet_put_back_in_confirm_mode_WHEN_a_row_is_dispatched_THEN_it_is_retried_without_reaching_the_queue_and_the_next_row_arrives()
+            throws Exception {
+        String exchange = "tandem-recovering";
+        String queue = "recovering-orders";
+        try (Connection connection = connectionFactory().newConnection();
+             Channel operator = connection.createChannel()) {
+            declareBound(operator, exchange, queue);
+            // What automatic recovery leaves behind before re-sending confirm.select: an open channel that
+            // publishes without counting. Closing the relay closes its connection.
+            Connection publishing = connectionFactory().newConnection();
+            Channel recovering = publishing.createChannel();
+            RabbitRelayConfig cfg = RabbitRelayConfig.of(SOURCE, exchange);
+            try (RabbitRelay relay = new RabbitRelay(new AmqpPublishChannel(publishing, recovering),
+                    new CloudEventAmqpEncoder(RabbitRouter.kebabWithSuffix(exchange, "-topic"), cfg),
+                    new DefaultRabbitErrorClassifier(), 10_000, TandemSpanRecorder.NOOP,
+                    Executors.newSingleThreadScheduledExecutor())) {
+
+                assertThatThrownBy(() -> relay.dispatch(order(701, "order-recovering", 1)).get(10, TimeUnit.SECONDS))
+                        .cause()
+                        .isInstanceOf(OutboxDispatchException.class)
+                        .satisfies(failure -> assertThat(((OutboxDispatchException) failure).isRetriable()).isTrue());
+                recovering.confirmSelect();
+
+                relay.dispatch(order(702, "order-recovering", 1)).get(10, TimeUnit.SECONDS);
+                assertThat(headerText(consumeOne(operator, queue), PREFIX + "id")).isEqualTo("702");
+                assertThat(operator.messageCount(queue)).isZero();
+                assertThat(relay.inFlightConfirms()).isZero();
+            }
+        }
+    }
+
+    @Test
+    void GIVEN_recovery_completing_between_a_tag_being_issued_and_its_publish_WHEN_the_row_is_published_THEN_it_is_refused_rather_than_tracked_under_the_wrong_tag()
+            throws Exception {
+        String exchange = "tandem-recovered-midway";
+        String queue = "recovered-midway-orders";
+        try (Connection connection = connectionFactory().newConnection();
+             Channel operator = connection.createChannel()) {
+            declareBound(operator, exchange, queue);
+            Connection publishing = connectionFactory().newConnection();
+            Channel recovering = publishing.createChannel();
+            AmqpPublishChannel publishChannel = new AmqpPublishChannel(publishing, recovering);
+            AmqpRoute route = new AmqpRoute(exchange, ORDER_ROUTING_KEY);
+            AMQP.BasicProperties properties = new AMQP.BasicProperties.Builder().messageId("801").build();
+
+            publishChannel.nextPublishSeqNo();
+            recovering.confirmSelect();
+
+            assertThatThrownBy(() -> publishChannel.publish(route, properties, new byte[0]))
+                    .isInstanceOf(PublishChannel.RecoveringException.class);
+            publishChannel.close();
+            assertThat(operator.messageCount(queue)).isZero();
         }
     }
 

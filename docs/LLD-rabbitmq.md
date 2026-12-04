@@ -61,6 +61,17 @@ sequence is one ahead of the broker's and every later confirm would settle the w
 therefore drops the failed row's pending entry, then closes the channel; the publishes still pending on
 it fail retriably through the ordinary shutdown path, and the next publish opens a replacement.
 
+**A publish that meets the channel mid-recovery is refused, not tracked.** Automatic recovery swaps a
+fresh channel in under the same `Channel` object, on a thread of the client's that takes no lock of the
+adapter's, and only then re-sends `confirm.select`. Until it does, the sequence number reads 0 and a
+publish does not advance it, so every publish would report the same tag and the broker would confirm
+none of them; once it does, the count starts again from 1. The adapter therefore checks the channel's
+sequence number against the one behind the issued tag before publishing, so nothing is sent on a channel
+that will never confirm it, and again afterwards, because the swap can land during the publish. Either
+mismatch fails the row retriably and leaves the channel in place: its count is still the broker's, and
+closing an auto-recovering channel by hand would take it out of recovery. A message refused after it was
+sent may arrive twice, which at-least-once delivery allows.
+
 ---
 
 ## 2. `OutboxDispatcher` implementation (`RabbitRelay`)
@@ -86,6 +97,10 @@ CompletableFuture<Void> dispatch(OutboxRecord record) {
   serialises is the socket write, not the round trip.
 - **Confirms resolve by delivery tag**, in a navigable map, because an ack may carry `multiple=true`
   and resolve every tag up to and including its own.
+- **A tag already in flight is never overwritten.** Registering a second publish under a tag the map
+  still holds would orphan the first row's future, and with it a slot of the relay's concurrency window
+  for the life of the process. The adapter fails the second row retriably instead, without publishing it.
+  Its own channel never issues such a tag (§1); the check holds whatever channel it is given.
 - **Returns resolve by message id.** `basic.return` carries no delivery tag, so the adapter sets the
   AMQP `messageId` property to the outbox row id and keeps an id-to-tag index. `messageId` is
   therefore **reserved by the adapter**: an encoder that sets it is overridden. The cost is nil, since
@@ -134,7 +149,7 @@ asserts after an interruption (LLD-benchmark §3.1, §8).
 | The client refuses to serialise the message (`IllegalArgumentException` out of `basicPublish`, such as a header frame over `frameMax`) | **Permanent** | Deterministic for the message: the same row is refused the same way on every retry, and each retry would replace the channel and fail every publish pending on it (§1). Decided at the publish site, not by the classifier |
 | `basic.return` (unroutable) | **Permanent** | No binding matches the routing key. Retrying cannot create one. The row fails, its aggregate stops, and the operator sees the routing key in the log |
 | `basic.nack` | Retriable | The broker accepted responsibility and then could not honour it, typically an internal or resource error. It is not a statement about the message |
-| Channel or connection shutdown | Retriable, whatever reply code the broker closed the channel with | A channel closed over one message's error (a `404` for a missing exchange, say) loses the confirms of every message pending on it and cannot say which one caused it, so none is judged permanent. Includes a publish the client refuses because the channel is already closed (the close happened over an earlier message, since a publish is asynchronous), the recovery case of §1, and a dispatch after `close()`, which fails its future without registering or publishing anything. The rows are still PENDING and come back on the next claim |
+| Channel or connection shutdown | Retriable, whatever reply code the broker closed the channel with | A channel closed over one message's error (a `404` for a missing exchange, say) loses the confirms of every message pending on it and cannot say which one caused it, so none is judged permanent. Includes a publish the client refuses because the channel is already closed (the close happened over an earlier message, since a publish is asynchronous), the recovery cases of §1 (a publish that meets the channel mid-recovery included), and a dispatch after `close()`, which fails its future without registering or publishing anything. The rows are still PENDING and come back on the next claim |
 | Confirm timeout (§3) | Retriable | The message may well have been delivered; the row is redelivered and consumers deduplicate on `ce_id`, as they already must |
 | Anything else | Retriable | Same default as the Kafka classifier: an unrecognised failure is assumed transient, because failing a row permanently is the unrecoverable direction |
 

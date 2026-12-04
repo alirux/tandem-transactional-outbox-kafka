@@ -31,6 +31,8 @@ final class RecordingPublishChannel implements PublishChannel {
     private Exception publishFailure;
     private IOException closeFailure;
     private boolean closed;
+    private boolean issuingTags = true;
+    private boolean reset;
 
     void failNextPublishWith(IOException failure) {
         this.publishFailure = failure;
@@ -39,6 +41,16 @@ final class RecordingPublishChannel implements PublishChannel {
     /** The real client throws an unchecked {@code AlreadyClosedException} on a channel already closed. */
     void failNextPublishWith(RuntimeException failure) {
         this.publishFailure = failure;
+    }
+
+    /**
+     * The channel stays open but leaves confirm mode, as {@code amqp-client}'s automatic recovery leaves it
+     * between swapping in a fresh channel and re-sending {@code confirm.select}: {@code nextPublishSeqNo}
+     * reads 0 and a publish does not advance it, so every publish reports the same tag and the broker
+     * confirms none of them.
+     */
+    void stopIssuingTags() {
+        issuingTags = false;
     }
 
     void failCloseWith(IOException failure) {
@@ -79,17 +91,25 @@ final class RecordingPublishChannel implements PublishChannel {
         shutdownHandler.handle(cause, lastTag);
     }
 
+    boolean isReset() {
+        return reset;
+    }
+
     boolean isClosed() {
         return closed;
     }
 
     @Override
     public long nextPublishSeqNo() {
-        return tagOffset + clientSeq;
+        return issuingTags ? tagOffset + clientSeq : tagOffset;
     }
 
     @Override
     public void publish(AmqpRoute route, AMQP.BasicProperties properties, byte[] body) throws IOException {
+        if (!issuingTags) {
+            published.add(new Published(tagOffset, route, properties, body));
+            return;
+        }
         // Real ChannelN.basicPublish advances nextPublishSeqNo at entry, before transmitting.
         clientSeq++;
         if (publishFailure != null) {
@@ -108,6 +128,7 @@ final class RecordingPublishChannel implements PublishChannel {
         if (closed) {
             return;
         }
+        reset = true;
         long lastTag = tagOffset + clientSeq - 1;
         if (shutdownHandler != null) {
             shutdownHandler.handle(new IOException("channel reset after publish failure"), lastTag);

@@ -24,11 +24,15 @@ final class AmqpPublishChannel implements PublishChannel {
     /** The delivery tags issued by the channels the current one replaced. */
     private long tagOffset;
 
+    /** The channel's own sequence number behind the tag {@link #nextPublishSeqNo()} issued last. */
+    private long issuedSeqNo;
+
     private volatile ConfirmHandler confirmHandler;
     private volatile ReturnHandler returnHandler;
     private volatile ShutdownHandler shutdownHandler;
 
-    private AmqpPublishChannel(Connection connection, Channel channel) {
+    /** For tests: {@link #open} is the way in, and puts {@code channel} in confirm mode first. */
+    AmqpPublishChannel(Connection connection, Channel channel) {
         this.connection = connection;
         this.channel = channel;
         attach(channel, 0);
@@ -85,7 +89,8 @@ final class AmqpPublishChannel implements PublishChannel {
     @Override
     public long nextPublishSeqNo() {
         reopenIfClosed();
-        return tagOffset + channel.getNextPublishSeqNo();
+        issuedSeqNo = channel.getNextPublishSeqNo();
+        return tagOffset + issuedSeqNo;
     }
 
     /**
@@ -132,9 +137,26 @@ final class AmqpPublishChannel implements PublishChannel {
         });
     }
 
+    /**
+     * Automatic recovery swaps a fresh channel in under the same {@link Channel} object, on a thread of its
+     * own that takes no lock of the relay's, and only afterwards sends it {@code confirm.select}: until then
+     * its sequence number reads 0 and a publish does not advance it, and afterwards it counts again from 1.
+     * The sequence number is therefore checked twice. Before publishing, so a message is not sent on a
+     * channel that will never confirm it; after, because the swap can land in between.
+     */
     @Override
     public void publish(AmqpRoute route, AMQP.BasicProperties properties, byte[] body) throws IOException {
-        channel.basicPublish(route.exchange(), route.routingKey(), MANDATORY, properties, body);
+        Channel target = channel;
+        long expected = issuedSeqNo;
+        if (expected == 0 || target.getNextPublishSeqNo() != expected) {
+            throw new RecoveringException("The AMQP publish channel is recovering and not issuing delivery tags"
+                    + " yet; nothing was published");
+        }
+        target.basicPublish(route.exchange(), route.routingKey(), MANDATORY, properties, body);
+        if (target.getNextPublishSeqNo() != expected + 1) {
+            throw new RecoveringException("The AMQP publish channel recovered during the publish; its delivery"
+                    + " tag is unknown");
+        }
     }
 
     @Override

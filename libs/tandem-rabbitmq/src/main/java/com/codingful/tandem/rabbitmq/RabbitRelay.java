@@ -176,11 +176,32 @@ public final class RabbitRelay implements OutboxDispatcher, AutoCloseable {
                 return ack;
             }
             long tag = channel.nextPublishSeqNo();
-            pending.put(tag, entry);
+            if (pending.putIfAbsent(tag, entry) != null) {
+                // A tag already in flight means the channel stopped counting, as connection recovery leaves it
+                // until confirms are re-enabled: overwriting the entry would leave the other row's future
+                // forever incomplete, and its slot in the relay with it.
+                LOG.warn("Publishing outbox row deferred, its delivery tag is already in flight rowId:{}, deliveryTag:{}",
+                        record.id(), tag);
+                OutboxDispatchException failure = new OutboxDispatchException("AMQP publish failed (retriable):"
+                        + " the channel issued a delivery tag still in flight", true);
+                span.end(failure);
+                ack.completeExceptionally(failure);
+                return ack;
+            }
             tagsByMessageId.put(messageId, tag);
             entry.timeout = timeouts.schedule(() -> expire(tag), confirmTimeoutMs, TimeUnit.MILLISECONDS);
             try {
                 channel.publish(route, properties, message.body());
+            } catch (PublishChannel.RecoveringException recovering) {
+                // The channel's count is still the broker's, so there is nothing to reset (PublishChannel).
+                Pending removed = discard(tag);
+                LOG.warn("Publishing outbox row deferred, the channel is recovering rowId:{}, exchange:{}, routingKey:{}",
+                        record.id(), route.exchange(), route.routingKey(), recovering);
+                if (removed != null) {
+                    span.end(recovering);
+                    ack.completeExceptionally(new OutboxDispatchException("AMQP publish failed (retriable): "
+                            + recovering.getMessage(), true, recovering));
+                }
             } catch (IOException | RuntimeException publishFailure) {
                 // Remove this row's pending entry first so any shutdown callback triggered by resetting an
                 // open channel fails only earlier in-flight rows and never steals this row's own failure.
