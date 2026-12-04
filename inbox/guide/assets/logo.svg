@@ -5,18 +5,18 @@
   <rect x="3" y="3" width="888" height="524" rx="69" fill="#030520" stroke="#DFE0E2" stroke-width="6"/>
   <g fill="none" stroke-linecap="round" stroke-linejoin="round">
     <!-- Two arriving chevrons (lower arm first, so the upper arm lies on top at the tip). -->
-    <g stroke-width="56">
-      <path d="M283 265 L156 392" stroke="#0FD4C2"/>
-      <path d="M156 138 L283 265" stroke="#1A96FF"/>
-      <path d="M441 265 L314 392" stroke="#FF3D7F"/>
-      <path d="M314 138 L441 265" stroke="#FF9E16"/>
+    <g stroke-width="64">
+      <path d="M262 265 L114 413" stroke="#0FD4C2"/>
+      <path d="M114 117 L262 265" stroke="#1A96FF"/>
+      <path d="M444 265 L296 413" stroke="#FF3D7F"/>
+      <path d="M296 117 L444 265" stroke="#FF9E16"/>
     </g>
-    <!-- High-water mark bar, tangent to the second chevron's tip (441 + 28 = 469 = 488 - 19). -->
-    <path d="M488 124 V406" stroke="#E8ECF4" stroke-width="38"/>
+    <!-- High-water mark bar, tangent to the second chevron's tip (444 + 32 = 476 = 497 - 21). -->
+    <path d="M497 100 V430" stroke="#E8ECF4" stroke-width="42"/>
     <!-- Ordered lanes past the high-water mark. -->
-    <g stroke-width="52">
-      <path d="M581 221 H741" stroke="#0F7CF2"/>
-      <path d="M581 309 H741" stroke="#5BD24A"/>
+    <g stroke-width="58">
+      <path d="M599 215 H783" stroke="#0F7CF2"/>
+      <path d="M599 315 H783" stroke="#5BD24A"/>
     </g>
   </g>
 </svg>
