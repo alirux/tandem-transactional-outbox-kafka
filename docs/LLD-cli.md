@@ -183,7 +183,9 @@ dominates right now"), which none of the other commands' responses do — a tabl
 single scalar doesn't gain anything from a refresh loop the way a multi-count snapshot does.
 
 - **`--watch`** re-polls `getOutboxSummary` every **`--interval`** (default `2s`) until the
-  process receives an interrupt (Ctrl+C), instead of taking one reading and exiting.
+  process receives an interrupt (Ctrl+C), instead of taking one reading and exiting. An interrupt
+  that lands while a request is in flight leaves the last frame on screen: the cancelled request is
+  the stop, not a failure to draw.
 - **`--output human` (default): a bar-chart dashboard, not the plain `key: value` block
   `summary` otherwise renders — but bar-charting only the three *live* states, `PENDING` /
   `IN_FLIGHT` / `FAILED`, scaled against the largest of those three.** `DONE` and `DISCARDED`
@@ -234,7 +236,7 @@ Flag beats env var throughout. Only the base URL is mandatory:
 | Base URL | `--base-url` | `TANDEM_ADMIN_URL` | **Required** — no default, since the Admin API's base path is itself configurable (HLD-admin-api §3), so the CLI cannot guess it |
 | Bearer token | `--token` | `TANDEM_ADMIN_TOKEN` | Sent as `Authorization: Bearer <token>` |
 | API key | `--api-key` | `TANDEM_ADMIN_API_KEY` | Sent as `X-API-Key`, the contract's other declared scheme |
-| Extra header | `--header 'K: V'` | — | Repeatable; the escape hatch for any scheme the two above don't cover |
+| Extra header | `--header 'K: V'` | — | Repeatable; the escape hatch for any scheme the two above don't cover. Names compare case-insensitively, as in HTTP, and the last occurrence wins |
 | CA bundle | `--ca-cert <file>` | `TANDEM_ADMIN_CA_CERT` | PEM bundle to verify the server against, for a private CA |
 | Skip TLS verification | `--insecure` | — | Warns on stderr each time it is used |
 | Request timeout | `--timeout <dur>` | — | Per request, default `60s`; `0` disables |
@@ -311,8 +313,9 @@ the CLI relaxing something the contract requires — would not be.
   after it, on exactly the rows where the color differs from its neighbors — found while adding
   the coloring below. `KeyValue` stays on `tabwriter` safely, since its colored value is always a
   line's last cell, which `tabwriter` never pads.
-- **Server values never drive the terminal.** Both `human` renderers write every control character
-  of a value as its escape (`\x1b`, `\x0d`, `\u009b`), letting through only the color sequences
+- **Server values never drive the terminal.** Both `human` renderers, the `--watch` dashboard, the
+  pagination hint and the `Error:` line on stderr write every control character of a value as its
+  escape (`\x1b`, `\x0d`, `\u009b`), letting through only the color sequences
   (SGR) the CLI itself emits: a correlation id comes from an inbound request and an error text from
   a broker, and either could otherwise retitle the window, plant a link or overwrite a line. `json`
   output stays the server's bytes, unchanged, since it is meant for a parser.

@@ -157,6 +157,27 @@ func TestResolve_extraHeaderOverridesAScheme(t *testing.T) {
 	}
 }
 
+func TestResolve_aHeaderRepeatedInAnotherCaseTakesItsLastValue(t *testing.T) {
+	// Header names are case-insensitive, so the two flags name one header and the later one wins,
+	// every time: the map they pass through must not let iteration order pick the survivor.
+	for attempt := 0; attempt < 50; attempt++ {
+		resolved, err := Resolve(Options{
+			BaseURL: "https://admin.example",
+			Headers: []string{"X-Tenant: first", "x-tenant: last"},
+		}, nil)
+		if err != nil {
+			t.Fatalf("Resolve() error = %v", err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "https://admin.example/outbox/summary", nil)
+		if applyErr := resolved.RequestEditor(context.Background(), req); applyErr != nil {
+			t.Fatalf("RequestEditor() error = %v", applyErr)
+		}
+		if got := req.Header.Values("X-Tenant"); len(got) != 1 || got[0] != "last" {
+			t.Fatalf("X-Tenant = %q on attempt %d, want only the last value", got, attempt)
+		}
+	}
+}
+
 func TestResolve_invalidHeaderFormatIsAUsageError(t *testing.T) {
 	_, err := Resolve(Options{
 		BaseURL: "https://admin.example",

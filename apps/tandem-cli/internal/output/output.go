@@ -180,7 +180,7 @@ func CursorHint(w io.Writer, nextCursor *string) error {
 	if nextCursor == nil || *nextCursor == "" {
 		return nil
 	}
-	_, err := fmt.Fprintf(w, "next page: --cursor=%s\n", *nextCursor)
+	_, err := fmt.Fprintf(w, "next page: --cursor=%s\n", Printable(*nextCursor))
 	return err
 }
 

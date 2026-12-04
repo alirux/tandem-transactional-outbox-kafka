@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/alirux/tandem-transactional-outbox-kafka/apps/tandem-cli/internal/output"
 )
 
 // Code is a process exit status. A named type, so a code can never be confused with any
@@ -94,7 +96,8 @@ func CodeOf(err error) Code {
 func Report(stderr io.Writer, err error) Code {
 	code := CodeOf(err)
 	if err != nil && code != Success {
-		_, _ = fmt.Fprintln(stderr, "Error:", err)
+		// The text can carry what the server relays; shown as text, it cannot drive the terminal.
+		_, _ = fmt.Fprintln(stderr, "Error:", output.Printable(err.Error()))
 	}
 	return code
 }

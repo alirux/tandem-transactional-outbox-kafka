@@ -215,6 +215,17 @@ func TestCursorHint_printsHintWhenNextCursorIsPresent(t *testing.T) {
 	}
 }
 
+func TestCursorHint_controlCharactersInTheCursorAreShownAsText(t *testing.T) {
+	var buf bytes.Buffer
+	cursor := "abc\x1b]0;retitled\x07"
+	if err := CursorHint(&buf, &cursor); err != nil {
+		t.Fatalf("CursorHint() = %v, want nil", err)
+	}
+	if got := buf.String(); got != `next page: --cursor=abc\x1b]0;retitled\x07`+"\n" {
+		t.Errorf("output = %q", got)
+	}
+}
+
 func TestCursorHint_printsNothingWhenNextCursorIsNil(t *testing.T) {
 	var buf bytes.Buffer
 	if err := CursorHint(&buf, nil); err != nil {

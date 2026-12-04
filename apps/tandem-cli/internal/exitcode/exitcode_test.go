@@ -147,6 +147,16 @@ func TestReport_nonSuccessErrorPrintsItAndReturnsItsCode(t *testing.T) {
 	}
 }
 
+func TestReport_controlCharactersInTheErrorAreShownAsText(t *testing.T) {
+	var stderr bytes.Buffer
+	err := New(UnexpectedError, "boom \x1b]0;retitled\x07")
+
+	Report(&stderr, err)
+	if got, want := stderr.String(), `Error: boom \x1b]0;retitled\x07`+"\n"; got != want {
+		t.Errorf("stderr = %q, want %q", got, want)
+	}
+}
+
 func TestReport_successCodedErrorPrintsNothing(t *testing.T) {
 	var stderr bytes.Buffer
 	// A command may return a Success-coded *Error purely to short-circuit further

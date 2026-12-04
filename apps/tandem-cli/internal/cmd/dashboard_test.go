@@ -127,6 +127,45 @@ func TestOutboxSummaryWatch_aFailedRequestIsShownInlineAndTheLoopKeepsGoing(t *t
 	}
 }
 
+func TestOutboxSummaryWatch_stoppingDuringARequestLeavesTheLastFrameInsteadOfAnError(t *testing.T) {
+	requests := make(chan struct{}, 16)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- struct{}{}
+		if len(requests) > 1 {
+			<-r.Context().Done() // the second request is still in flight when the watch is stopped
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"counts":{"PENDING":1}}`))
+	}))
+	defer server.Close()
+
+	stdout, _, err := watchUntilCancelled(t, server, 150*time.Millisecond, "--interval", "20ms")
+	if err != nil {
+		t.Fatalf("Execute() error = %v, want nil", err)
+	}
+	if strings.Contains(stdout, "Error:") {
+		t.Errorf("the stop was drawn as a failure over the dashboard:\n%s", stdout)
+	}
+}
+
+func TestOutboxSummaryWatch_controlCharactersInAFailureAreShownAsText(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(500)
+		w.Write([]byte(`{"type":"https://tandem.codingful.com/problems/internal-error","title":"boom \u001b]0;retitled\u0007","status":500}`))
+	}))
+	defer server.Close()
+
+	stdout, _, _ := watchUntilCancelled(t, server, 60*time.Millisecond, "--interval", "20ms")
+	if strings.Contains(stdout, "\x1b]") || strings.Contains(stdout, "\a") {
+		t.Errorf("a control sequence from the server reached the terminal:\n%q", stdout)
+	}
+	if !strings.Contains(stdout, `boom \x1b]0;retitled\x07`) {
+		t.Errorf("the failure is not shown with its control characters escaped:\n%q", stdout)
+	}
+}
+
 // failWriter fails every write - stands in for stdout disappearing mid-stream (the reader
 // end of a pipe closing, e.g. `tandem-cli ... | head -1`).
 type failWriter struct{}

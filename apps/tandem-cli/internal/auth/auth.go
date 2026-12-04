@@ -130,7 +130,7 @@ func Resolve(o Options, warn func(string)) (*Resolved, error) {
 
 // parseHeaders turns "Name: value" strings (one per --header flag occurrence) into a
 // name→value map. A later duplicate name overwrites an earlier one, matching a repeated
-// flag's usual last-wins behaviour.
+// flag's usual last-wins behaviour; names are compared as HTTP compares them, whatever their case.
 func parseHeaders(raw []string) (map[string]string, error) {
 	headers := make(map[string]string, len(raw))
 	for _, h := range raw {
@@ -142,7 +142,7 @@ func parseHeaders(raw []string) (map[string]string, error) {
 		if name == "" {
 			return nil, fmt.Errorf("empty header name in %q", h)
 		}
-		headers[name] = strings.TrimSpace(value)
+		headers[http.CanonicalHeaderKey(name)] = strings.TrimSpace(value)
 	}
 	return headers, nil
 }

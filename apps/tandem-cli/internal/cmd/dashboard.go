@@ -30,15 +30,20 @@ func watchOutboxSummary(cmd *cobra.Command, app *App, interval time.Duration) er
 
 	for {
 		body, err := do(app.Client.GetOutboxSummary(ctx))
+		// Stopped while the request was in flight: its failure is the stop itself, and drawing it
+		// would replace the last dashboard with an error the operator caused.
+		if ctx.Err() != nil {
+			return nil
+		}
 		switch {
 		// A failure in JSON mode goes to stderr, never stdout: stdout is an NDJSON stream
 		// a consumer parses line by line, and the human frame text is not valid JSON -
 		// printing it there would corrupt the stream on the first hiccup (§3.1).
 		case err != nil && app.Output == output.JSON:
-			_, _ = fmt.Fprintf(app.IO.Err, "Error: %v\n", err)
+			_, _ = fmt.Fprintf(app.IO.Err, "Error: %s\n", output.Printable(err.Error()))
 		case err != nil:
 			if derr := dash.Draw(renderWatchFrame(interval, func(w *strings.Builder) {
-				fmt.Fprintf(w, "Error: %v\n", err)
+				fmt.Fprintf(w, "Error: %s\n", output.Printable(err.Error()))
 			})); derr != nil {
 				return derr
 			}
