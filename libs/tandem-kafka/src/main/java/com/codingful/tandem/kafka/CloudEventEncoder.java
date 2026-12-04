@@ -8,6 +8,7 @@ import io.cloudevents.SpecVersion;
 import io.cloudevents.kafka.KafkaMessageFactory;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -25,10 +26,10 @@ final class CloudEventEncoder implements KafkaMessageEncoder {
 
     /**
      * The headers of every attribute the envelope owns: the spec's own and Tandem's extensions. A row
-     * header with one of these names never reaches the wire, whether or not this event carries the
-     * attribute: an application that copies a received {@code ce_id} onto its row would otherwise give
-     * the event a second identity, and a forwarded {@code ce_seq} would number an event its writer
-     * declared unsequenced.
+     * header with one of these names (matched as {@link #isReserved} says) never reaches the wire,
+     * whether or not this event carries the attribute: an application that copies a received
+     * {@code ce_id} onto its row would otherwise give the event a second identity, and a forwarded
+     * {@code ce_seq} would number an event its writer declared unsequenced.
      */
     private static final Set<String> RESERVED_HEADERS = reservedHeaders();
 
@@ -55,11 +56,21 @@ final class CloudEventEncoder implements KafkaMessageEncoder {
                 .writeBinary(factory.build(record));
 
         factory.passthroughHeaders(record).forEach((name, value) -> {
-            if (!RESERVED_HEADERS.contains(name)) {
+            if (!isReserved(name)) {
                 producerRecord.headers().add(name, value.getBytes(StandardCharsets.UTF_8));
             }
         });
         return producerRecord;
+    }
+
+    /**
+     * Matched the way a consumer's CloudEvents reader matches it: the {@code ce_} prefix as written, the
+     * attribute name after it in any case, since the reader lower-cases it. {@code ce_ID} is the id.
+     */
+    private static boolean isReserved(String name) {
+        return name.startsWith(CloudEventsHeaders.BINARY_PREFIX)
+                && RESERVED_HEADERS.contains(CloudEventsHeaders.BINARY_PREFIX
+                        + name.substring(CloudEventsHeaders.BINARY_PREFIX.length()).toLowerCase(Locale.ROOT));
     }
 
     private static Set<String> reservedHeaders() {

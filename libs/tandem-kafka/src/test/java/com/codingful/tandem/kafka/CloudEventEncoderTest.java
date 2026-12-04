@@ -11,7 +11,11 @@ import com.codingful.tandem.core.port.TopicRouter;
 import java.nio.charset.StandardCharsets;
 import com.codingful.tandem.core.EncodedMessage;
 import com.codingful.tandem.test.MessageEncoderContract;
+import io.cloudevents.CloudEvent;
+import io.cloudevents.core.v1.CloudEventV1;
+import io.cloudevents.kafka.KafkaMessageFactory;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -91,6 +95,24 @@ class CloudEventEncoderTest {
                 .header(CloudEventsHeaders.CE_SEQ, "upstream-sequence").build()).build();
 
         assertThat(encoder.encode(record).headers().headers(CloudEventsHeaders.CE_SEQ)).isEmpty();
+    }
+
+    @Test
+    void GIVEN_forwarded_attribute_headers_spelled_in_another_case_WHEN_a_consumer_reads_the_event_THEN_its_identity_and_sequence_come_from_its_own_row() {
+        // A consumer's CloudEvents reader takes any header after the ce_ prefix as an attribute, lower-casing
+        // its name, and the passthrough headers come after the envelope's: ce_ID would replace the event's
+        // id, and ce_Seq would number an event its writer declared unsequenced.
+        OutboxRecord record = recordOf(OutboxMessage.builder()
+                .aggregateId("order-forwarded").aggregateType("Order").unsequenced()
+                .payload("{}".getBytes(StandardCharsets.UTF_8))
+                .header(CloudEventsHeaders.BINARY_PREFIX + CloudEventV1.ID.toUpperCase(Locale.ROOT), "upstream-event-id")
+                .header(CloudEventsHeaders.BINARY_PREFIX + "Seq", "upstream-sequence").build()).build();
+
+        ProducerRecord<String, byte[]> encoded = encoder.encode(record);
+        CloudEvent read = KafkaMessageFactory.createReader(encoded.headers(), encoded.value()).toEvent();
+
+        assertThat(read.getId()).isEqualTo(Long.toString(record.id()));
+        assertThat(read.getExtensionNames()).doesNotContain(CloudEventsHeaders.EXT_SEQ);
     }
 
     @Test

@@ -167,7 +167,9 @@ as attributes. **A stored header named like an attribute the envelope owns never
 whether or not this event carries that attribute: the spec's attributes (`ce_id`, `ce_type`, `ce_time`,
 …) and Tandem's extensions (`ce_seq`, `ce_partitionkey`). An application that copies a received `ce_id`
 onto its row cannot give the new event a second identity, and a forwarded `ce_seq` cannot number an event
-written `unsequenced()`. Any other `ce_*` row header (an application's own extension) passes through.
+written `unsequenced()`. The name is matched as a consumer's CloudEvents reader matches it: the `ce_`
+prefix as written, the attribute name after it in any case, because the reader lower-cases it, so `ce_ID`
+is the id and is dropped too. Any other `ce_*` row header (an application's own extension) passes through.
 Trace headers (`traceparent`/`tracestate`) pass through as bare headers like any other
 row header; they are not mapped to the CloudEvents Distributed-Tracing extension (§6). The causal-ordering value
 *would be* carried as the CloudEvents extension **`logicalclock`** → header **`ce_logicalclock`** in
