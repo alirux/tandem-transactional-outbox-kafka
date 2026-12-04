@@ -50,7 +50,8 @@ tandem:
     # workers-per-instance: 8
 
     # tandem.relay.poll-interval — ceiling of the idle backoff between empty claims, so what the
-    # first row after a quiet stretch waits, and what bounds the idle query load. Default: 100ms.
+    # first row after a quiet stretch waits, and what bounds the idle query load. Must be positive.
+    # Default: 100ms.
     # poll-interval: 100ms
 
     # tandem.relay.poll-interval-floor — where that backoff restarts after a claim that returned
@@ -73,7 +74,8 @@ tandem:
     # tandem.relay.max-attempts — delivery attempts before a row is quarantined. Default: 10.
     # max-attempts: 10
 
-    # tandem.relay.retention — how long DONE rows are kept before cleanup. Default: 14d.
+    # tandem.relay.retention — how long DONE and DISCARDED rows are kept before cleanup. Must not be
+    # negative; 0 keeps none. Default: 14d.
     # retention: 14d
 
     # tandem.relay.cleanup-batch-size — rows deleted per cleanup statement; a pass repeats it until no

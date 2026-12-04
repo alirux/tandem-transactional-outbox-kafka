@@ -171,6 +171,20 @@ class RelayConfigTest {
     }
 
     @Test
+    void GIVEN_a_refused_poll_interval_or_retention_WHEN_the_relay_is_configured_anyway_THEN_the_earlier_values_hold() {
+        Duration pollInterval = Duration.ofMillis(250);
+        Duration retention = Duration.ofDays(3);
+        RelayConfig.Builder builder = RelayConfig.builder().pollInterval(pollInterval).retention(retention);
+
+        assertThatThrownBy(() -> builder.pollInterval(Duration.ZERO)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> builder.retention(Duration.ofMillis(-1))).isInstanceOf(IllegalArgumentException.class);
+        RelayConfig config = builder.build();
+
+        assertThat(config.pollInterval()).isEqualTo(pollInterval);
+        assertThat(config.retention()).isEqualTo(retention);
+    }
+
+    @Test
     void GIVEN_a_backoff_factor_that_would_never_climb_WHEN_built_THEN_it_is_rejected() {
         // At 1.0 the wait would sit on the floor for ever and the configured interval would stop
         // bounding the idle query load, which is the guarantee an operator sizes against.

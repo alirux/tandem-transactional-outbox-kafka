@@ -353,13 +353,16 @@ public final class RelayConfig {
          * keeps finding nothing, so this is what bounds both discovery latency and the idle query load
          * (§3.1). Also the first delay after a failed cycle, from which the relay backs off
          * exponentially up to {@link #reclaimInterval}. Default 100ms.
+         *
+         * @throws IllegalArgumentException if not positive: a zero wait would make an idle relay
+         *     query the outbox without pause
          */
-        /** Must be positive; zero or negative values would busy-loop the relay. */
         public Builder pollInterval(Duration pollInterval) {
-            this.pollInterval = Objects.requireNonNull(pollInterval, "pollInterval");
+            Objects.requireNonNull(pollInterval, "pollInterval");
             if (pollInterval.isNegative() || pollInterval.isZero()) {
                 throw new IllegalArgumentException("pollInterval must be positive");
             }
+            this.pollInterval = pollInterval;
             return this;
         }
 
@@ -420,12 +423,20 @@ public final class RelayConfig {
             return this;
         }
 
-        /** Must not be negative; zero means finished rows are eligible for immediate cleanup. Default 14 days. */
+        /**
+         * How long a {@code DONE} or {@code DISCARDED} row is kept before {@code cleanup} deletes it,
+         * counted from its creation. Zero keeps none: the next cleanup pass deletes every such row.
+         * Default 14 days.
+         *
+         * @throws IllegalArgumentException if negative: the cutoff would lie in the future, and
+         *     cleanup would delete rows delivered a moment ago
+         */
         public Builder retention(Duration retention) {
-            this.retention = Objects.requireNonNull(retention, "retention");
+            Objects.requireNonNull(retention, "retention");
             if (retention.isNegative()) {
                 throw new IllegalArgumentException("retention must not be negative");
             }
+            this.retention = retention;
             return this;
         }
 

@@ -23,6 +23,12 @@ class PayloadJsonTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"\"a stored string\"", "  {\"amount\":42}", "\n\"after a line break\""})
+    void GIVEN_a_json_string_or_an_object_after_whitespace_WHEN_rendered_THEN_it_is_embedded_verbatim(String stored) {
+        assertThat(render(stored)).isEqualTo(stored);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"[1,2]", "42", "true", "null"})
     void GIVEN_a_json_value_that_is_not_an_object_or_string_WHEN_rendered_THEN_it_becomes_a_json_string(String stored) {
         assertThat(render(stored)).isEqualTo(PayloadJson.quote(stored));
