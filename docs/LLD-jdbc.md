@@ -332,7 +332,8 @@ operator copies in full from the inbound request still finds its rows.
   instances, `LEASE` covers a dead *instance*.) If a worker cannot be restarted, the pool escalates by
   failing the process rather than running with a coverage gap.
 - **Graceful shutdown:** stop polling, let in-flight publishes finish (or let their row lease expire),
-  wait for a bucket heartbeat already running (bounded, like the worker join: the interrupt does not stop
+  write the acks and the failures each worker still holds (each attempted whatever the other does, a
+  refusal logged as a `WARN`, never taken for a worker death), wait for a bucket heartbeat already running (bounded, like the worker join: the interrupt does not stop
   a JDBC call blocked in I/O, and a heartbeat finishing after the release would register the stopped
   instance again and claim buckets nobody serves until their lease expires), release owned buckets
   (`LEASE` mode; no-op under `SINGLE`), then close. In-flight rows left

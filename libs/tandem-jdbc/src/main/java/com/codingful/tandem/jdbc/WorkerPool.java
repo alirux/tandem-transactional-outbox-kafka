@@ -351,8 +351,21 @@ public final class WorkerPool {
                 sleep(backoff.waitAfterFailedCycle());
             }
         }
-        worker.flushDone();       // best-effort drain of any acked ids on shutdown
-        worker.flushFailures();   // and of any captured failures, so no outcome is lost to the lease
+        // Best-effort drain of the acks and the failures still held, each attempted whatever the other
+        // does: what stays unwritten is handed back by the lease, and a failure the database refused is
+        // no reason to let the thread die as if the loop had crashed.
+        try {
+            worker.flushDone();
+        } catch (Exception e) {
+            LOG.log(Level.WARNING, "Relay worker could not record its last deliveries on shutdown workerIndex:"
+                    + index + ", instanceId:" + instanceId, e);
+        }
+        try {
+            worker.flushFailures();
+        } catch (Exception e) {
+            LOG.log(Level.WARNING, "Relay worker could not record its last failures on shutdown workerIndex:"
+                    + index + ", instanceId:" + instanceId, e);
+        }
     }
 
     private void reclaimTick() {

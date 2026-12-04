@@ -8,6 +8,7 @@ import com.codingful.tandem.core.LagSnapshot;
 import com.codingful.tandem.core.OutboxMessage;
 import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.OutboxStatus;
+import com.codingful.tandem.core.exception.OutboxDispatchException;
 import com.codingful.tandem.core.exception.TandemConfigurationException;
 import com.codingful.tandem.core.port.OutboxDispatcher;
 import com.codingful.tandem.core.port.OutboxStore;
@@ -706,6 +707,33 @@ class WorkerPoolTest {
         } finally {
             pool.stop();
         }
+    }
+
+    @Test
+    void GIVEN_acks_the_database_refuses_to_record_WHEN_the_relay_stops_THEN_the_failures_it_holds_are_still_recorded() {
+        // The ack's row stays IN_FLIGHT for the lease to hand back; the failure's row must not join it, or
+        // its retry waits out the lease instead of its own backoff.
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        outbox.insert(OutboxMessage.builder()
+                .aggregateId("order-1").aggregateType("Order").seq(1).payload("p".getBytes()).build());
+        outbox.insert(OutboxMessage.builder()
+                .aggregateId("order-2").aggregateType("Order").seq(1).payload("p".getBytes()).build());
+        HeldDispatcher dispatcher = new HeldDispatcher();
+        WorkerPool pool = WorkerPool.builder(new DoneUnwritable(outbox), dispatcher,
+                RelayConfig.builder().bucketCount(BUCKETS).workersPerInstance(1).build()).build();
+
+        pool.start();
+        try {
+            awaitUpTo(Duration.ofSeconds(5), () -> "both rows dispatched, got " + dispatcher.held.size(),
+                    () -> dispatcher.held.size() == 2);
+            dispatcher.ack(0);
+            dispatcher.held.get(1).completeExceptionally(new OutboxDispatchException("broker unavailable", true));
+        } finally {
+            pool.stop();
+        }
+
+        assertThat(outbox.statusCounts()).containsEntry(OutboxStatus.IN_FLIGHT, 1L)
+                .containsEntry(OutboxStatus.PENDING, 1L);
     }
 
     private static RelayConfig idlePollingEveryThirtySeconds() {
@@ -1673,6 +1701,24 @@ class WorkerPoolTest {
         @Override
         public OptionalLong failedCount() {
             return delegate.failedCount();
+        }
+    }
+
+    /** A database that refuses to record a delivery, and only that: every other write goes through. */
+    private static final class DoneUnwritable extends DelegatingStore {
+
+        DoneUnwritable(InMemoryOutbox delegate) {
+            super(delegate);
+        }
+
+        @Override
+        public void markDone(OutboxRecord claimed) {
+            throw new RuntimeException("simulated failure recording a delivery");
+        }
+
+        @Override
+        public void markDoneBatch(Collection<OutboxRecord> claimed) {
+            throw new RuntimeException("simulated failure recording a delivery");
         }
     }
 
