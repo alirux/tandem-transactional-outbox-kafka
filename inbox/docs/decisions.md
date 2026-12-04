@@ -14,20 +14,18 @@ Increment 1, [LLD-core §10](LLD-core.md).
 
 | # | Status | Decision |
 |---|---|---|
-| 1 | Open | The names: `MarkInbox` and its builder, `CloudEventsReader` and `TandemRawReader` in `core.envelope`. |
-| 2 | Open | `Advance(advanced, found)` as the report of the conditional write; a duplicate costs a second statement, the read under the upsert's lock ([LLD-jdbc §3](LLD-jdbc.md#3-jdbcmarkstore)). |
-| 3 | Open | The window as a parameter of the upsert (`[1:?]`) instead of the fixed 8 of the verified statement. |
-| 4 | Open | The guarded form only behind a package private constructor of `JdbcMarkStore`; the plain form is the public one. |
-| 5 | Open | The completion watched on every outcome, not only `APPLIED` (LLD-core §5.2), so that a duplicate whose transaction does not commit is a failed attempt too: an extension of [HLD §5.2](HLD.md#52-what-apply-does). |
-| 6 | Open | A store failure counted in `handler.failures`, and `none` as the exception class of a transaction that did not commit with no exception through the inbox. |
-| 7 | Open | The failure memory keeps one record per partition, the lowest offset, and its attempt count (LLD-core §5.4). |
-| 8 | Open | The schema checked on the first call of the store, not at startup ([LLD-jdbc §3](LLD-jdbc.md#3-jdbcmarkstore)). |
-| 9 | Open | The changelog's SQL files serve as the Flyway scripts, with no second copy ([LLD-jdbc §7](LLD-jdbc.md#7-schema)). |
-| 10 | Open | `tandem_inbox_meta (key, value, updated_at)`, seeded with `schema_version = '1'`. |
-| 11 | Open | `InMemoryTransactions` added to `tandem-inbox-test`, serial by construction. |
-| 12 | Open | The skip and reset statements of increment 3 and the update followed by an insert stay as SQL in `ConditionalWriteConcurrencyIT` until `InboxAdmin` exists. |
-| 13 | Open | No `stuck.age_seconds`, `skipped` or span port yet; `slf4j-api` out of `tandem-inbox-kafka`. |
-| 14 | Open | No benchmark harness in increment 1 (LLD-core §9): the module is increment 5's. |
+| 1 | Confirmed | The names: `MarkInbox` and its builder, `CloudEventsReader` and `TandemRawReader` in `core.envelope`. |
+| 2 | Confirmed | `Advance(advanced, found)` as the report of the conditional write; a duplicate costs a second statement, the read under the upsert's lock ([LLD-jdbc §3](LLD-jdbc.md#3-jdbcmarkstore)). |
+| 3 | Confirmed | The window as a parameter of the upsert (`[1:?]`) instead of the fixed 8 of the verified statement. |
+| 4 | Confirmed | The guarded form only behind a package private constructor of `JdbcMarkStore`; the plain form is the public one. |
+| 5 | Confirmed | The completion watched on every outcome, not only `APPLIED` (LLD-core §5.2), so that a duplicate whose transaction does not commit is a failed attempt too: an extension of [HLD §5.2](HLD.md#52-what-apply-does). |
+| 6 | Confirmed | A store failure counted in `handler.failures`, and `none` as the exception class of a transaction that did not commit with no exception through the inbox. |
+| 7 | Confirmed | The failure memory keeps one record per partition, the lowest offset, and its attempt count (LLD-core §5.4). |
+| 8 | Confirmed | The schema checked on the first call of the store, not at startup ([LLD-jdbc §3](LLD-jdbc.md#3-jdbcmarkstore)). |
+| 9 | Confirmed | The changelog's SQL files serve as the Flyway scripts, with no second copy ([LLD-jdbc §7](LLD-jdbc.md#7-schema)). |
+| 10 | Confirmed | `tandem_inbox_meta (key, value, updated_at)`, seeded with `schema_version = '1'`. |
+| 11 | Confirmed | `InMemoryTransactions` added to `tandem-inbox-test`, serial by construction. |
+| 12 | Confirmed | The counterexamples (a bare update, an update followed by an insert) stay as SQL in `ConditionalWriteConcurrencyIT`; skip and reset go through `JdbcMarkAdminStore`. |
 
 ## LLD-core §12.7
 
@@ -35,12 +33,12 @@ Increment 3, [LLD-core §12.7](LLD-core.md).
 
 | # | Status | Decision |
 |---|---|---|
-| 1 | Open | `InboxAdmin` implemented in core (`MarkAdmin`) over a store SPI (`MarkAdminStore`), not in `tandem-inbox-jdbc` as the table of [HLD §5.1](HLD.md#51-ports) first placed it: the store reports, the core logs and counts, and the in memory store serves the tests. |
-| 2 | Open | The operations run in the caller's transaction, as `apply` does: no transaction of their own. |
-| 3 | Open | `reset` takes `fromId`, the first id to apply again, and lowers the mark to `fromId - 1`. |
-| 4 | Open | A skip with no mark inserts one; a skip of an id already in the window does not repeat it. |
-| 5 | Open | `Mark.recentIds` may be empty after a reset (LLD-core §12.1), instead of a window holding an id that was never applied. |
-| 6 | Open | Every operation is recorded, a reset that changes nothing included; a bulk reset records its count, not each mark. |
+| 1 | Confirmed | `InboxAdmin` implemented in core (`MarkAdmin`) over a store SPI (`MarkAdminStore`): the store reports, the core logs and counts, and the in memory store serves the tests. |
+| 2 | Confirmed | The operations run in the caller's transaction, as `apply` does: no transaction of their own. |
+| 3 | Confirmed | `reset` takes `fromId`, the first id to apply again, and lowers the mark to `fromId - 1`. |
+| 4 | Confirmed | A skip with no mark inserts one; a skip of an id already in the window does not repeat it. |
+| 5 | Confirmed | `Mark.recentIds` may be empty after a reset (LLD-core §12.1), instead of a window holding an id that was never applied. |
+| 6 | Confirmed | Every operation is recorded, a reset that changes nothing included; a bulk reset records its count, not each mark. |
 | 7 | Open | Schema version 2 needed by both stores from this release ([LLD-jdbc §10.4](LLD-jdbc.md#104-schema-version-2)). |
 | 8 | Open | `skipped` counted when the operation is made, not on commit. |
 | 9 | Open | `InboxSkipRecoverer` runs its delegate before the skip; an unreadable record is passed over with a `WARN` ([LLD-spring §8.2](LLD-spring.md#82-inboxskiprecoverer)). |

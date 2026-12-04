@@ -378,7 +378,7 @@ public record Audit(String operator, String reason) { }
 | `MarkSelector` | One aggregate `(consumer, source, stream, aggregate)`, or a bulk selector `(consumer, source)` optionally narrowed to a stream. `consumer` and `source` bounded; `stream` and `aggregateId` bounded or `null`; an aggregate without a stream is refused. |
 | `Audit` | Who performs an operation and why, written in the operation's record. `operator` bounded; `reason` not blank, at most 1000 code points. |
 
-`Mark.recentIds` may now be empty: a reset that lowers the mark below every recent id removes them all.
+`Mark.recentIds` may be empty: a reset that lowers the mark below every recent id removes them all.
 An empty window classifies every id at or below the mark as an ordering violation, which is what an
 event at a new offset below a reset mark is ([HLD §3.2](HLD.md#32-diagnosing-an-unserialized-producer)).
 
