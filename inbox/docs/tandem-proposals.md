@@ -105,6 +105,7 @@ says where each file goes. In short:
 | `inbox/index.html` | `inbox/index.html` |
 | `inbox/how-it-works/index.html` | `inbox/how-it-works/index.html` |
 | `assets/inbox-flow.svg` | `assets/inbox-flow.svg`, and a line in `build.sh` if the SVG is single sourced from `docs/` like the others |
+| `assets/inbox-social-preview.png` | `assets/inbox-social-preview.png` (rendered from `docs/tandem-inbox-social-preview.svg`) |
 | `assets/inbox-flow.js` | `assets/inbox-flow.js` |
 | `assets/inbox-flow-3d.js`, `assets/inbox-flow-views.js` | the same paths |
 | `assets/vendor/three/` (Three.js r147 and its license) | `assets/vendor/three/` |
