@@ -110,7 +110,9 @@ func newOutboxSearchCmd() *cobra.Command {
 			if cursor != "" {
 				params.Cursor = &cursor
 			}
-			if limit > 0 {
+			// An explicit value always goes out, even one the API refuses: replacing it with the
+			// default would answer a different question than the one asked.
+			if cmd.Flags().Changed("limit") {
 				params.Limit = &limit
 			}
 			if createdFrom != "" {
@@ -314,7 +316,10 @@ func newOutboxReplayBulkCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// The API refuses a selector-less replay too (400 replay-no-selector); refusing it here
 			// keeps the exit code a usage error, like discard without --reason (LLD-cli.md §7).
-			if aggregateID == "" && aggregateType == "" && fromID == 0 && toID == 0 && len(statuses) == 0 {
+			// A bound is set when the flag is given, whatever its value: 0 is a real bound, and
+			// dropping it would widen the replay.
+			fromSet, toSet := cmd.Flags().Changed("from-id"), cmd.Flags().Changed("to-id")
+			if aggregateID == "" && aggregateType == "" && !fromSet && !toSet && len(statuses) == 0 {
 				return exitcode.New(exitcode.UsageError, "replay-bulk requires at least one selector:"+
 					" --aggregate-id, --aggregate-type, --from-id, --to-id or --status")
 			}
@@ -326,10 +331,10 @@ func newOutboxReplayBulkCmd() *cobra.Command {
 			if aggregateType != "" {
 				body.AggregateType = &aggregateType
 			}
-			if fromID != 0 {
+			if fromSet {
 				body.FromId = &fromID
 			}
-			if toID != 0 {
+			if toSet {
 				body.ToId = &toID
 			}
 			if len(statuses) > 0 {

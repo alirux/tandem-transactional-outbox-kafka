@@ -156,6 +156,12 @@ wrong one, and "list the collection" versus "show one member" is the same resour
 arities, not a CLI-invented aggregate operation. `--uncovered-only` applies only to the list
 form; passing it alongside a bucket argument is a usage error (exit 2).
 
+**A flag given is a value sent.** An optional parameter goes into the request when its flag is on
+the command line, whatever its value, and is left out only when the flag is absent: no value
+doubles as "not set". `--to-id 0` is a real bound that matches nothing, never a missing one that
+would widen a bulk replay, and `--limit 0` reaches the API, which refuses it, instead of turning
+into the default page size. The CLI does not repeat the contract's ranges; the API judges them.
+
 **LEASE-only endpoints.** `relay buckets` (either form), `relay release-bucket`, `relay
 workers`, and `relay pause`/`relay resume` **with** `--bucket` all require `LEASE`
 coordination — under `SINGLE` the relay never writes `tandem_bucket_lease`/

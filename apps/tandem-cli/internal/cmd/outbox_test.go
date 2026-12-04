@@ -162,6 +162,25 @@ func TestOutboxSearch_correlationIdIsForwardedAsAQueryParameter(t *testing.T) {
 	}
 }
 
+func TestOutboxSearch_aLimitTheServerWillRefuseIsStillSentRatherThanReplacedByTheDefault(t *testing.T) {
+	for _, limit := range []string{"0", "-5"} {
+		t.Run(limit, func(t *testing.T) {
+			var gotQuery url.Values
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotQuery = r.URL.Query()
+				w.Header().Set("Content-Type", "application/json")
+				w.Write([]byte(`{"items":[]}`))
+			}))
+			defer server.Close()
+
+			execute(t, server.URL, "outbox", "search", "--limit", limit)
+			if got := gotQuery.Get("limit"); got != limit {
+				t.Errorf("limit = %q, want %q forwarded for the server to judge", got, limit)
+			}
+		})
+	}
+}
+
 func TestOutboxSearch_invalidCreatedFromIsAUsageErrorBeforeAnyHTTPCall(t *testing.T) {
 	requests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -473,6 +492,48 @@ func TestOutboxReplayBulk_noSelectorIsAUsageErrorBeforeAnyHTTPCall(t *testing.T)
 	}
 	if requests != 0 {
 		t.Errorf("server received %d requests, want 0", requests)
+	}
+}
+
+// replayBulkBodyServer answers a dry run and keeps the request body it received.
+func replayBulkBodyServer(t *testing.T, body *map[string]any) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(body)
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"matched":0,"replayed":0,"dryRun":true}`))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestOutboxReplayBulk_anIdRangeBoundOfZeroNarrowsTheSelectionInsteadOfBeingDropped(t *testing.T) {
+	// Ids start at 1, so a range ending at 0 matches nothing: dropped, it would replay every Order.
+	var body map[string]any
+	server := replayBulkBodyServer(t, &body)
+
+	_, _, code := execute(t, server.URL, "outbox", "replay-bulk",
+		"--aggregate-type", "Order", "--from-id", "0", "--to-id", "0", "--dry-run")
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+	for _, key := range []string{"fromId", "toId"} {
+		if value, present := body[key]; !present || value != float64(0) {
+			t.Errorf("%s = %v (present: %v), want 0 in the request", key, value, present)
+		}
+	}
+}
+
+func TestOutboxReplayBulk_anIdRangeBoundOfZeroAloneIsASelector(t *testing.T) {
+	var body map[string]any
+	server := replayBulkBodyServer(t, &body)
+
+	_, stderr, code := execute(t, server.URL, "outbox", "replay-bulk", "--to-id", "0", "--dry-run")
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
+	}
+	if value, present := body["toId"]; !present || value != float64(0) {
+		t.Errorf("toId = %v (present: %v), want 0 in the request", value, present)
 	}
 }
 
