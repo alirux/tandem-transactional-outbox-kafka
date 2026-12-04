@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -77,7 +78,7 @@ class TransactionalOutboxAspect {
      * that happen to produce equal messages are two events.
      */
     private List<OutboxMessage> notYetWritten(List<OutboxMessage> messages) {
-        Set<OutboxMessage> written = written();
+        WrittenMessages written = written();
         Set<OutboxMessage> selected = identitySet();
         List<OutboxMessage> fresh = new ArrayList<>(messages.size());
         for (OutboxMessage message : messages) {
@@ -93,34 +94,65 @@ class TransactionalOutboxAspect {
      * it, not by a bound resource: Spring sets synchronizations aside with the transaction they belong to
      * when it suspends one (an inner {@code REQUIRES_NEW}, say), and drops them when it completes, so an
      * inner transaction keeps a record of its own and a message it wrote before rolling back is written
-     * again by the outer one. Empty, and kept nowhere, when the transaction runs no synchronization.
+     * again by the outer one. A savepoint is not suspended that way ({@code NESTED}), so the record follows
+     * its rollbacks instead, see {@link WrittenMessages}. Empty, and kept nowhere, when the transaction
+     * runs no synchronization.
      */
-    private Set<OutboxMessage> written() {
+    private WrittenMessages written() {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            return identitySet();
+            return new WrittenMessages(this);
         }
         for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
             if (synchronization instanceof WrittenMessages written && written.owner == this) {
-                return written.messages;
+                return written;
             }
         }
         WrittenMessages written = new WrittenMessages(this);
         TransactionSynchronizationManager.registerSynchronization(written);
-        return written.messages;
+        return written;
     }
 
     private static Set<OutboxMessage> identitySet() {
         return Collections.newSetFromMap(new IdentityHashMap<>());
     }
 
-    /** One transaction's record of the messages this aspect wrote in it; it reacts to no callback. */
+    /**
+     * One transaction's record of the messages this aspect wrote in it. A rollback to a savepoint takes
+     * away the rows written after it, so the record forgets those messages too, and a later method
+     * returning the same aggregate writes them again. A savepoint it was never told about was set before
+     * the record existed, so everything it holds was written after it. Spring reports savepoints to a
+     * synchronization from 6.2 on; on 6.1 these methods are never called (LLD-spring-producer §4).
+     */
     private static final class WrittenMessages implements TransactionSynchronization {
 
         private final TransactionalOutboxAspect owner;
         private final Set<OutboxMessage> messages = identitySet();
+        private final List<OutboxMessage> inWriteOrder = new ArrayList<>();
+        private final Map<Object, Integer> writtenBeforeSavepoint = new IdentityHashMap<>();
 
         private WrittenMessages(TransactionalOutboxAspect owner) {
             this.owner = owner;
+        }
+
+        boolean contains(OutboxMessage message) {
+            return messages.contains(message);
+        }
+
+        void addAll(List<OutboxMessage> written) {
+            messages.addAll(written);
+            inWriteOrder.addAll(written);
+        }
+
+        // Declared without @Override: the methods exist on TransactionSynchronization from Spring 6.2 only.
+        public void savepoint(Object savepoint) {
+            writtenBeforeSavepoint.put(savepoint, inWriteOrder.size());
+        }
+
+        public void savepointRollback(Object savepoint) {
+            Integer kept = writtenBeforeSavepoint.getOrDefault(savepoint, 0);
+            List<OutboxMessage> undone = inWriteOrder.subList(kept, inWriteOrder.size());
+            undone.forEach(messages::remove);
+            undone.clear();
         }
     }
 

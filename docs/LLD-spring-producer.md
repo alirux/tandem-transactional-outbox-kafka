@@ -225,7 +225,12 @@ return value:
   The aspect remembers the instances it has written, in a synchronization registered with the
   transaction, and skips them. A synchronization, not a bound resource, because Spring suspends it with
   its transaction: an inner `REQUIRES_NEW` keeps a record of its own, so a message it wrote before
-  rolling back is written again by the outer transaction instead of being lost. The comparison is by
+  rolling back is written again by the outer transaction instead of being lost. A `NESTED` method runs
+  on a savepoint of the same transaction, which suspends nothing, so the record follows savepoints
+  instead: a rollback to one forgets the messages written after it, and a method that returns the
+  aggregate later writes them again. Spring reports savepoints to a synchronization from 6.2 on
+  (Boot 3.4); on Spring 6.1 (Boot 3.3) the record cannot see such a rollback, and a message written
+  inside a rolled-back savepoint is not written again by the same transaction. The comparison is by
   identity, never by content: two changes that produce equal messages are two events;
 - if `aggregateType` is set on the annotation, every extracted message is asserted to carry it —
   a mismatch fails fast (`OutboxInsertException`), turning the attribute into a real guard rather than

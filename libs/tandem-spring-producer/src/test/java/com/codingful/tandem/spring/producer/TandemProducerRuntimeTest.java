@@ -8,9 +8,11 @@ import com.codingful.tandem.core.port.OutboxRepository;
 import com.codingful.tandem.core.port.TandemAggregate;
 import com.codingful.tandem.test.InMemoryOutbox;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -19,6 +21,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.EnableAspectJAutoProxy;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.support.TransactionSynchronization;
 
 /**
  * Runtime behaviour of the write-side tiers inside a live Spring context, with no database: the aspect must
@@ -36,6 +40,7 @@ class TandemProducerRuntimeTest {
     private static final String AGGREGATE_TYPE = "Order";
     private static final String LINE_ADDED = "com.acme.order.line-added";
     private static final String ORDER_CONFIRMED = "com.acme.order.confirmed";
+    private static final String ORDER_OPENED = "com.acme.order.opened";
     private static final String DOMAIN_TX = "domainTx";
     private static final String OUTBOX_TX = "ordersTx";
 
@@ -92,6 +97,38 @@ class TandemProducerRuntimeTest {
                     .extracting(OutboxRecord::type)
                     .containsExactly(LINE_ADDED, LINE_ADDED);
         });
+    }
+
+    @Test
+    void GIVEN_an_event_written_inside_a_nested_attempt_WHEN_the_attempt_rolls_back_THEN_the_caller_returning_the_aggregate_writes_it_again() {
+        // The attempt's savepoint takes its row away (the stub manager keeps none to take, so the outbox
+        // here still lists it): unless the caller writes the event again, its commit carries no row for it.
+        assumeSavepointNotifications();
+        runner.run(context -> {
+            context.getBean(RetryingCheckoutService.class).checkoutAfterFailedAttempt("order-nested");
+
+            assertThat(outboxOf(context.getBean(OutboxRepository.class)))
+                    .extracting(OutboxRecord::type)
+                    .containsExactly(LINE_ADDED, LINE_ADDED);
+        });
+    }
+
+    @Test
+    void GIVEN_an_event_written_before_a_nested_attempt_WHEN_the_attempt_rolls_back_THEN_only_the_attempt_s_event_is_written_again() {
+        assumeSavepointNotifications();
+        runner.run(context -> {
+            context.getBean(RetryingCheckoutService.class).openThenCheckoutAfterFailedAttempt("order-opened");
+
+            assertThat(outboxOf(context.getBean(OutboxRepository.class)))
+                    .extracting(OutboxRecord::type)
+                    .containsExactly(ORDER_OPENED, LINE_ADDED, LINE_ADDED);
+        });
+    }
+
+    /** Spring tells a transaction's synchronizations about its savepoints from 6.2 on (Boot 3.4). */
+    private static void assumeSavepointNotifications() {
+        Assumptions.assumeTrue(Arrays.stream(TransactionSynchronization.class.getMethods())
+                .anyMatch(method -> method.getName().equals("savepointRollback")));
     }
 
     @Test
@@ -183,6 +220,11 @@ class TandemProducerRuntimeTest {
         }
 
         @TransactionalOutbox
+        public Cart open(Cart cart) {
+            return cart.record(ORDER_OPENED);
+        }
+
+        @TransactionalOutbox
         public Cart addTwice(String id) {
             return new Cart(id).record(LINE_ADDED).record(LINE_ADDED);
         }
@@ -205,6 +247,56 @@ class TandemProducerRuntimeTest {
         public Cart addLineOnly(String id) {
             return cartService.addLine(new Cart(id));   // returned as the inner method left it
         }
+    }
+
+    /** A checkout that survives a failed attempt, run on a savepoint of its transaction. */
+    public static class RetryingCheckoutService {
+        private final CartService cartService;
+        private final AttemptService attemptService;
+
+        public RetryingCheckoutService(CartService cartService, AttemptService attemptService) {
+            this.cartService = cartService;
+            this.attemptService = attemptService;
+        }
+
+        @TransactionalOutbox
+        public Cart checkoutAfterFailedAttempt(String id) {
+            Cart cart = new Cart(id);
+            attemptQuietly(cart);
+            return cart;
+        }
+
+        @TransactionalOutbox
+        public Cart openThenCheckoutAfterFailedAttempt(String id) {
+            Cart cart = cartService.open(new Cart(id));
+            attemptQuietly(cart);
+            return cart;
+        }
+
+        private void attemptQuietly(Cart cart) {
+            try {
+                attemptService.addLineThenFail(cart);
+            } catch (AttemptFailed expected) {
+                // the attempt's savepoint is rolled back; the transaction goes on
+            }
+        }
+    }
+
+    public static class AttemptService {
+        private final CartService cartService;
+
+        public AttemptService(CartService cartService) {
+            this.cartService = cartService;
+        }
+
+        @TransactionalOutbox(propagation = Propagation.NESTED)
+        public Cart addLineThenFail(Cart cart) {
+            cartService.addLine(cart);   // written inside the savepoint
+            throw new AttemptFailed();
+        }
+    }
+
+    static final class AttemptFailed extends RuntimeException {
     }
 
     /** The application service under test — only {@code @TransactionalOutbox}, no explicit outbox call. */
@@ -254,6 +346,16 @@ class TandemProducerRuntimeTest {
         @Bean
         CheckoutService checkoutService(CartService cartService) {
             return new CheckoutService(cartService);
+        }
+
+        @Bean
+        AttemptService attemptService(CartService cartService) {
+            return new AttemptService(cartService);
+        }
+
+        @Bean
+        RetryingCheckoutService retryingCheckoutService(CartService cartService, AttemptService attemptService) {
+            return new RetryingCheckoutService(cartService, attemptService);
         }
     }
 }
