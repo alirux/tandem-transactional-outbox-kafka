@@ -70,6 +70,17 @@ class TandemAdminPathExceptionResolverTest {
     }
 
     @Test
+    void GIVEN_a_base_path_configured_without_its_leading_slash_WHEN_an_admin_path_fails_THEN_it_is_still_recognised() {
+        // Spring MVC maps the controllers under "/ops/tandem" either way; the problems must follow them there.
+        TandemAdminPathExceptionResolver relativeBase = new TandemAdminPathExceptionResolver(BASE_PATH.substring(1));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        relativeBase.resolveException(request("", BASE_PATH + "/v1/nope"), response, null, noResource("nope"));
+
+        assertThat(response.getStatus()).isEqualTo(404);
+    }
+
+    @Test
     void GIVEN_the_bare_API_root_WHEN_it_fails_THEN_it_is_an_admin_path() {
         MockHttpServletResponse response = new MockHttpServletResponse();
 

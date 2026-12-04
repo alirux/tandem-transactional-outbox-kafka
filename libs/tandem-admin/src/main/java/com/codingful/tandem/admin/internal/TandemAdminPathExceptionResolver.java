@@ -38,7 +38,9 @@ public final class TandemAdminPathExceptionResolver implements HandlerExceptionR
      * @throws NullPointerException if {@code basePath} is {@code null}
      */
     public TandemAdminPathExceptionResolver(String basePath) {
-        this.apiRoot = Objects.requireNonNull(basePath, "basePath") + "/v1";
+        Objects.requireNonNull(basePath, "basePath");
+        // Spring MVC maps a controller path without its leading slash as if it had one.
+        this.apiRoot = (basePath.startsWith("/") ? basePath : "/" + basePath) + "/v1";
     }
 
     @Override
