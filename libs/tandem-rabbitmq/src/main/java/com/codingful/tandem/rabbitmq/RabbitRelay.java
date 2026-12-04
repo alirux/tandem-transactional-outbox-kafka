@@ -107,10 +107,18 @@ public final class RabbitRelay implements OutboxDispatcher, AutoCloseable {
      */
     public RabbitRelay(ConnectionFactory factory, RabbitRelayConfig cfg, RabbitMessageEncoder encoder,
             TandemSpanRecorder spanRecorder) {
+        // Every argument is checked before the connection opens: a refusal after it would leave it open.
         this(AmqpPublishChannel.open(Objects.requireNonNull(factory, "factory"),
-                        Objects.requireNonNull(cfg, "cfg").exchange()),
+                        requireAll(cfg, encoder, spanRecorder).exchange()),
                 encoder, new DefaultRabbitErrorClassifier(), cfg.confirmTimeout().toMillis(), spanRecorder,
                 defaultTimeoutScheduler());
+    }
+
+    private static RabbitRelayConfig requireAll(RabbitRelayConfig cfg, RabbitMessageEncoder encoder,
+            TandemSpanRecorder spanRecorder) {
+        Objects.requireNonNull(encoder, "encoder");
+        Objects.requireNonNull(spanRecorder, "spanRecorder");
+        return Objects.requireNonNull(cfg, "cfg");
     }
 
     /** For tests: inject the channel, the classifier and the timeout scheduler directly. */

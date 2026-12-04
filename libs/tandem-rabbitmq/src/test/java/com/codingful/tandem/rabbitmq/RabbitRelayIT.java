@@ -17,14 +17,17 @@ import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.client.GetResponse;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -371,6 +374,38 @@ class RabbitRelayIT {
         assertThatThrownBy(() -> new RabbitRelay(connectionFactory(), RabbitRelayConfig.of(SOURCE, "no-such-exchange")))
                 .isInstanceOf(TandemConfigurationException.class)
                 .hasMessageContaining("no-such-exchange");
+    }
+
+    @Test
+    void GIVEN_a_missing_encoder_or_span_recorder_WHEN_the_relay_is_built_THEN_it_refuses_without_leaving_a_connection_open() {
+        RecordingConnectionFactory missingEncoder = new RecordingConnectionFactory();
+        assertThatThrownBy(() -> new RabbitRelay(missingEncoder, RabbitRelayConfig.of(SOURCE, EXCHANGE), null,
+                TandemSpanRecorder.NOOP)).isInstanceOf(NullPointerException.class);
+        RecordingConnectionFactory missingRecorder = new RecordingConnectionFactory();
+        assertThatThrownBy(() -> new RabbitRelay(missingRecorder, RabbitRelayConfig.of(SOURCE, EXCHANGE), null))
+                .isInstanceOf(NullPointerException.class);
+
+        assertThat(missingEncoder.opened).noneMatch(Connection::isOpen);
+        assertThat(missingRecorder.opened).noneMatch(Connection::isOpen);
+    }
+
+    /** The broker's connection settings, keeping every connection it opened for the test to inspect. */
+    private static final class RecordingConnectionFactory extends ConnectionFactory {
+        private final List<Connection> opened = new CopyOnWriteArrayList<>();
+
+        RecordingConnectionFactory() {
+            setHost(RABBIT.getHost());
+            setPort(RABBIT.getAmqpPort());
+            setUsername(RABBIT.getAdminUsername());
+            setPassword(RABBIT.getAdminPassword());
+        }
+
+        @Override
+        public Connection newConnection() throws IOException, TimeoutException {
+            Connection connection = super.newConnection();
+            opened.add(connection);
+            return connection;
+        }
     }
 
     @Test
