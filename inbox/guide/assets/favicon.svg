@@ -2,17 +2,17 @@
   <title>Tandem Inbox</title>
   <!-- Square favicon crop of docs/tandem-inbox-logo.svg on solid background, no border. -->
   <rect width="512" height="512" fill="#030520"/>
-  <g transform="translate(-67.5 64.4) scale(0.723)" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <g stroke-width="56">
-      <path d="M283 265 L156 392" stroke="#0FD4C2"/>
-      <path d="M156 138 L283 265" stroke="#1A96FF"/>
-      <path d="M441 265 L314 392" stroke="#FF3D7F"/>
-      <path d="M314 138 L441 265" stroke="#FF9E16"/>
+  <g transform="translate(-26.9 88.3) scale(0.6329)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke-width="64">
+      <path d="M262 265 L114 413" stroke="#0FD4C2"/>
+      <path d="M114 117 L262 265" stroke="#1A96FF"/>
+      <path d="M444 265 L296 413" stroke="#FF3D7F"/>
+      <path d="M296 117 L444 265" stroke="#FF9E16"/>
     </g>
-    <path d="M488 124 V406" stroke="#E8ECF4" stroke-width="38"/>
-    <g stroke-width="52">
-      <path d="M581 221 H741" stroke="#0F7CF2"/>
-      <path d="M581 309 H741" stroke="#5BD24A"/>
+    <path d="M497 100 V430" stroke="#E8ECF4" stroke-width="42"/>
+    <g stroke-width="58">
+      <path d="M599 215 H783" stroke="#0F7CF2"/>
+      <path d="M599 315 H783" stroke="#5BD24A"/>
     </g>
   </g>
 </svg>
