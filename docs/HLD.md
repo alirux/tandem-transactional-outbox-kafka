@@ -489,141 +489,29 @@ The claim statement, the poll loop and the reclaim SQL are in [HLD-relay-engine.
 
 ## 7. Monitoring
 
-Metrics are emitted through a **`TandemMetrics` port** (`tandem-core`, **no-op by default**) so
-that core and `tandem-jdbc` never depend on a metrics library. The optional **`tandem-micrometer`**
-adapter binds the port to a Micrometer `MeterRegistry`; it is wired only where the relay runs, so
-the client write-side never inherits Micrometer (§1.3). The metric names are a contract. The full
-catalogue (semantics, caveats, priorities) is in [HLD-monitoring.md](HLD-monitoring.md) §1; the
-measurements are:
+Metrics are emitted through a **`TandemMetrics` port** (`tandem-core`, **no-op by default**), so core and `tandem-jdbc` never depend on a metrics library. The optional **`tandem-micrometer`** adapter binds it to a Micrometer `MeterRegistry` and is wired only where the relay runs, so the client write-side never inherits Micrometer (§1.3). The metric names are a contract. The key signals:
 
-| Metric | Type | Description |
-|---|---|---|
-| `tandem.outbox.lag.count` | Gauge | Rows with `status=PENDING` |
-| `tandem.outbox.lag.age_seconds` | Gauge | Age of the oldest PENDING row (the critical lag signal) |
-| `tandem.outbox.published` | Counter | Rows transitioned to `DONE`, cumulative; a rate is the TSDB's query |
-| `tandem.outbox.publish.latency` | Timer (histogram) | `created_at` to broker ack, one sample per published row; approximates the §10 relay-latency KPI |
-| `tandem.outbox.failed.count` | Gauge | Rows with `status=FAILED` right now |
-| `tandem.outbox.blocked.count` | Gauge | PENDING rows behind a `FAILED` row of the same aggregate, unclaimable until an operator resolves the head |
-| `tandem.outbox.order_violation.count` | Counter | Events published behind one already published for the same aggregate (§4.2, §8) |
-| `tandem.outbox.retry.count` | Counter | Cumulative retry attempts |
-| `tandem.outbox.lease_expired.count` | Counter | Rows reclaimed from expired leases (proxy for worker crashes) |
-| `tandem.outbox.workers.active` | Gauge | Relay worker threads alive (not proof of progress) |
-| `tandem.outbox.workers.cycle_age_seconds` | Gauge | Seconds since the least-recently-progressed live worker completed a claim cycle; read in-process, so it works while the database is down |
-| `tandem.outbox.bucket.uncovered` | Gauge | Buckets with PENDING rows but no live owner (`LEASE` mode) |
-| `tandem.relay.config.invalid` | Gauge | 1 (tagged `check`) when a startup invariant is violated and the relay fail-fasts (LLD-jdbc §3.5) |
+- `tandem.outbox.lag.age_seconds`: age of the oldest PENDING row, the critical lag signal.
+- `tandem.outbox.blocked.count`: PENDING rows stuck behind a `FAILED` row of the same aggregate.
+- `tandem.outbox.failed.count`: rows in `FAILED` right now.
+- `tandem.outbox.order_violation.count`: events published behind an already published one for the same aggregate.
+- `tandem.outbox.workers.cycle_age_seconds`: time since the slowest live worker last completed a claim cycle.
 
-**Two alerting rules are essential**, because each of the two signals behind them is easy to
-misread:
-
-- **`lag.age_seconds` high and `blocked.count` == 0 → the relay is stalled or under-provisioned.**
-  The second half is not optional: a `FAILED` row blocks its aggregate's chain for good, so a single
-  poison message keeps `lag.age_seconds` climbing forever while every other aggregate is delivered
-  normally. Without the `blocked.count` qualifier the rule latches on and never clears. A
-  `blocked.count` above zero is not a relay problem: an aggregate needs a replay or a `DISCARDED`
-  decision.
-- **Any `increase()` of `order_violation.count` → a write-side bug.** The relay behaved correctly and
-  reports that two writers to one aggregate ran concurrently, which §4.2 forbids; nothing in Tandem
-  can repair it. The counter **under-reports by construction** (the most common case, both commits
-  inside one poll cycle, is invisible), so a non-zero reading is always a real violation but **zero is
-  not proof** the precondition held. That has to be established statically, never from a quiet alert.
-
-**The absence of the series must be alerted too.** The lag gauges are read by the relay, so a dead
-relay reports nothing while the backlog grows unseen; alert on a stale or missing reading
-(`absent()`), not only on a high value. A lag reading computed outside the relay, such as the Admin
-API's (§7.2), is the natural complement.
-
-[HLD-monitoring.md](HLD-monitoring.md) holds the rest: the limits of `order_violation.count`, the
-remaining alerting rules (`failed.count`, `lease_expired.count`, `workers.cycle_age_seconds`, the
-`metricsInterval` blind spot), the table that tells the four growing-backlog cases apart (relay
-absent, stalled, under-provisioned, aggregate blocked), and how an absent relay is detected from
-outside the process.
+The rule that matters most: **`lag.age_seconds` high with `blocked.count == 0` means the relay is stalled or under-provisioned**; without the second half the alert latches on after the first poison message. Any increase of `order_violation.count` is a write-side bug (§4.2), and the counter under-reports by construction, so zero is not proof. The full catalogue, the remaining alerting rules and the absent-relay detection are in [HLD-monitoring.md](HLD-monitoring.md) §1–§5.
 
 ### 7.1 Trace & Correlation Propagation (optional, off by default)
 
-Tandem can propagate distributed-tracing and correlation identifiers across the
-asynchronous outbox boundary, so a consumed event traces back to the business operation
-that produced it. The outbox makes this non-trivial: the event is *produced* in the domain
-transaction (trace context live) but *physically sent* later by the relay (context gone).
-Propagation is therefore split into **capture at produce time** and **propagate at publish
-time**.
-
-Design highlights (full design: [HLD-tracing.md](HLD-tracing.md)):
-
-- **Reuses the existing `headers` column** — the captured W3C `traceparent` / `tracestate`
-  and a configurable `correlation-id` are merged into `headers`. Since the relay already
-  publishes `headers` as message headers ([HLD-relay-engine.md](HLD-relay-engine.md) §3), basic propagation needs **no relay change and
-  no tracing library in the core/relay** — they just carry the opaque standard strings.
-- **Standard interop.** Emitting the W3C `traceparent` means any OpenTelemetry-instrumented
-  consumer continues the trace automatically.
-- **Hexagonal (§1.2).** Port `TracePropagator` in `tandem-core`, default
-  `NoOpTracePropagator`; capture happens at the `JdbcOutboxRepository.insert` chokepoint so
-  **all four usage tiers** get it transparently. Opt-in adapters: Micrometer Tracing (auto
-  in `tandem-spring-producer`) and OpenTelemetry (optional `tandem-tracing-otel`).
-- **Off by default, zero cost when off.** Guarded capture — no context lookup, no
-  allocation, nothing added to `headers` when disabled.
-- **Instrumented mode is per record, and only where work happened.** The optional relay-side span is
-  emitted **one per outbox record**, parented to that record's own captured context — a claimed
-  batch is a fan-in of unrelated traces, so no single parent for it is correct — and never for a
-  poll that claimed nothing. Span attributes carry the same structural identifiers as logs, never
-  payloads (HLD-tracing.md §6.1–§6.4).
-- `correlation_id` is distinct from the `causation_id` of §9.
+The event is produced in the domain transaction (trace context live) but sent later by the relay (context gone), so propagation is split in two. At produce time the W3C `traceparent`/`tracestate` and a `correlation-id` are captured into the existing `headers` column; the relay already publishes `headers` as message headers, so propagation needs no relay change and no tracing library in core. A `TracePropagator` port (no-op by default) does the capture, and it is off by default with zero cost when off. An optional relay span is emitted one per record. Full design: [HLD-tracing.md](HLD-tracing.md) §1–§9.
 
 ### 7.2 Admin API (optional, off by default)
 
-An optional REST operations layer over the outbox (the *sends*), plus relay control. Built
-**API-first**: the OpenAPI contract ([admin-api.openapi.yaml](admin-api.openapi.yaml)) is the
-source of truth, defined and reviewed before implementation; full design in
-[HLD-admin-api.md](HLD-admin-api.md).
-
-- **Operations.** Outbox: health summary, message search, single-message detail, single and
-  bulk replay (with `dryRun`), discard (with explicit ordering-break acknowledgement).
-  Relay: status, pause/resume (whole relay, or one bucket under `LEASE`), bucket ownership and
-  forced release, workers. `tandem-cli` is a command-line client of the same contract.
-- **Off by default + security is the host's job.** Not exposed unless `tandem.admin.enabled`
-  is set; Tandem ships the endpoints, not the authentication — the OpenAPI declares the
-  expected `bearerAuth` / `apiKeyAuth` schemes but wiring real auth is the application's
-  responsibility.
-- **Hexagonal (§1.2).** Operations are framework-agnostic ports in `tandem-core`
-  (`OutboxQuery`, `RelayQuery`, `ReplayService`, `DiscardService`, `RelayControl`), implemented
-  by `tandem-jdbc`; REST is a driving adapter in the optional `tandem-admin` module (depends only
-  on `tandem-core` + `tandem-jdbc`, never on the client's domain). The future Admin Web UI
-  (out of scope) consumes this same contract.
-- **Deployable embedded or fully standalone.** Because the DB is Tandem's coordination point,
-  the Admin API needs only access to the client's outbox database — **no runtime dependency
-  on the client service**. Reads, replay, and discard are pure DB operations (the relay reacts
-  to DB state on its next poll); relay pause/resume/status is mediated through `tandem_meta` (desired
-  state and heartbeat, §5.5) and the lease tables, so even that stays DB-only. The only coupling is a shared DB *schema*
-  contract, not a runtime service dependency. Full detail in §4 of [HLD-admin-api.md](HLD-admin-api.md).
+An optional REST operations layer over the outbox and the relay (read, replay, discard, pause/resume, bucket control). It is built **contract-first**: the OpenAPI document ([admin-api.openapi.yaml](admin-api.openapi.yaml)) is the source of truth, reviewed before the implementation. It is off unless `tandem.admin.enabled` is set, and authentication is the host's job: Tandem ships the endpoints, not the credentials. Operations are core ports implemented by `tandem-jdbc`, and REST is a driving adapter in the optional `tandem-admin` module. It runs embedded or standalone, needing only access to the outbox database, because the database is the coordination point. `tandem-cli` is a client of the same contract. Full design: [HLD-admin-api.md](HLD-admin-api.md) §1–§6.
 
 ---
 
 ## 8. Replay
 
-Replay resets DONE or FAILED rows back to PENDING, causing the relay to re-process and re-publish them. Safe because:
-1. The event itself is immutable: replay rewrites only *delivery* state (`status`, `attempts`, the lease, the retry schedule); `payload`, `headers`, `seq` and the aggregate identity are never touched, and a row is deleted only by the retention cleanup (§4.7)
-2. The row keeps its bucket, so its aggregate is still handled by one worker at a time and the head-of-chain claim preserves order
-3. Consumers must be idempotent on the event identity `(ce_source, ce_id)`, which a replay keeps unchanged: replay is an expected, documented scenario
-
-```sql
--- Replay a specific aggregate, optional ID range
-UPDATE tandem_outbox
-   SET status = 0, attempts = 0, replays = replays + 1,
-       next_attempt_at = NULL, locked_by = NULL, locked_until = NULL
- WHERE aggregate_id = ?
-   AND id BETWEEN :from_id AND :to_id
-   AND status IN (2, 3);   -- DONE or FAILED
-
--- Replay all FAILED rows for an aggregate type
-UPDATE tandem_outbox
-   SET status = 0, attempts = 0, replays = replays + 1,
-       next_attempt_at = NULL, locked_by = NULL, locked_until = NULL
- WHERE aggregate_type = ?
-   AND status = 3;
-```
-
-`last_error` deliberately survives a replay, so the operator who replays a row keeps the answer to why it failed ([HLD-admin-api.md](HLD-admin-api.md) §6.1). `replays` counts operator replays for the lifetime of the row, as an audit trail on the row itself ([HLD-admin-api.md](HLD-admin-api.md) §3), and it is what lets the relay's ordering detector tell a replay from a write-side violation ([HLD-seq.md](HLD-seq.md) §6.2).
-
-Tandem exposes a `ReplayService` port (defined in `tandem-core`, implemented by `tandem-jdbc`) that wraps these queries with parameter validation; the Admin API's replay endpoints call it.
+Replay resets `DONE` or `FAILED` rows to `PENDING` so the relay re-publishes them. It is safe because the event is immutable (only delivery state changes, never `payload`, `headers` or `seq`), the row keeps its bucket so order is preserved by the head-of-chain claim, and consumers dedupe on the unchanged event identity `(ce_source, ce_id)`. `last_error` survives a replay, and `replays` counts operator replays on the row. A `ReplayService` port (`tandem-core`, implemented by `tandem-jdbc`) wraps the reset and backs the Admin API's replay endpoints. The reset SQL and its rationale are in [HLD-admin-api.md](HLD-admin-api.md) §6.2, §6.1 and §3.
 
 ---
 

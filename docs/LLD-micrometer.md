@@ -47,7 +47,7 @@ in `tandem-spring-relay`'s optional dependency *on this module* (§5).
 ## 2. Meter mapping
 
 One row per `TandemMetrics` method. Every name below is `tandem.outbox.*` unless noted; dots are
-Micrometer's own naming convention (HLD §7), translated by each registry implementation (e.g.
+Micrometer's own naming convention ([HLD-monitoring.md](HLD-monitoring.md) §1), translated by each registry implementation (e.g.
 Prometheus renders `.` as `_` and appends its own unit/type suffixes — which is exactly why `published`
 carries no `.rate` suffix of its own, corrected in [HLD-monitoring.md](HLD-monitoring.md) §1 on the same day this LLD was written: a
 throughput rate is a query the TSDB derives, never something Tandem computes).

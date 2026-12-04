@@ -216,7 +216,7 @@ it needs its own retention policy — independent of the outbox cleanup:
 `trace_id` and `correlation_id` are read from the event's headers/context at attempt time.
 Fully populating them depends on those identifiers being propagated into the outbox
 `headers` at write time — the **trace & correlation propagation** feature
-([HLD-tracing.md](HLD-tracing.md), HLD §7.1). With propagation off, the archive simply captures
+([HLD-tracing.md](HLD-tracing.md)). With propagation off, the archive simply captures
 whatever identifiers the application already placed in the headers; with it on, capture is
 automatic. The archive is the primary *consumer* of those ids, which is why the two
 features are designed together: propagation puts the ids in `headers`, the archive reads them
@@ -226,7 +226,7 @@ the two columns null, and propagation is fully useful on its own, since the stan
 instrumented mode would additionally supply the `trace_id` of the real send instant rather than
 the write's.
 
-Also note the distinction that HLD §9 draws: `correlation_id` groups related work, whereas
+Also note the distinction that [HLD-tracing.md](HLD-tracing.md) §2 draws: `correlation_id` groups related work, whereas
 `causation_id` links an effect to its one cause. The archive stores the former.
 
 ---

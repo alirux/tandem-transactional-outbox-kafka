@@ -1,7 +1,6 @@
-# Tandem — Admin API (Design Note)
+# Tandem: Admin API (Design Note)
 
-**Version:** 1.0  
-**Status:** Draft  
+**Status:** Implemented. `tandem-admin` serves the `/v1` contract, and `tandem-cli` is its command-line client.  
 **Companion to:** HLD §7.2 (Admin API)  
 **Contract:** [admin-api.openapi.yaml](admin-api.openapi.yaml)
 
@@ -59,7 +58,7 @@ examples). See §5 for the full testing strategy.
 | **Outbox — act** | replay one message; bulk replay by criteria (with `dryRun` preview); discard a FAILED message (explicit ordering-break acknowledgement required) |
 | **Relay** | status (state, bucket coverage, worker count); pause / resume (whole relay or a single bucket); **per-bucket ownership + lag**, listed or one at a time (spot uncovered/hot buckets); **active workers**; **force-release a bucket** for reassignment (zombie owner recovery) |
 
-Replay builds on the per-aggregate `ReplayService` (HLD §8).
+Replay builds on the per-aggregate `ReplayService` (§6.2).
 
 **Search by correlation id is the incident-time entry point**, not just one filter among the
 others. The correlation id typically originates *outside* the application (an inbound request
@@ -279,7 +278,7 @@ relay rendered as a total coverage stall — and a per-bucket `pause` updates a 
 through — because the admin cannot infer it: coordination is the *relay's* configuration and a
 standalone admin has its own. Absent key — no relay of this version has started here — is treated
 as `SINGLE`, since nothing is known to be maintaining the coordination state. A value this version
-has no constant for, written by a newer relay sharing the database (HLD §1.4), is read as `UNKNOWN`
+has no constant for, written by a newer relay sharing the database (HLD §1.4, [HLD-api-stability.md](HLD-api-stability.md) §7), is read as `UNKNOWN`
 and treated like `SINGLE` in the table above, for the same reason: `GET /relay/status` answers with
 `0` lease fields, and every per-bucket operation is a `409` whose detail names `UNKNOWN`.
 
@@ -438,4 +437,40 @@ two versions of the provider's own document, so it is consistent with this stanc
   and only the Admin API reads it, i.e. the operator. Clearing it would delete the answer to "why did
   this fail?" for the very person who just replayed the row to fix it, and for good if the replay
   succeeds. A `PENDING` row carrying a `last_error` is not a new state shape either: it is exactly
-  what a retriable failure already produces (HLD §7).
+  what a retriable failure already produces ([LLD-jdbc.md](LLD-jdbc.md) §3.4).
+
+### 6.2 Replay: the reset and why it is safe
+
+Replay resets DONE or FAILED rows back to PENDING, causing the relay to re-process and re-publish
+them (the per-aggregate `ReplayService`, defined in `tandem-core`, implemented by `tandem-jdbc`; it
+wraps the queries below with parameter validation, and the replay endpoints call it). It is safe
+because:
+
+1. The event itself is immutable: replay rewrites only *delivery* state (`status`, `attempts`, the
+   lease, the retry schedule); `payload`, `headers`, `seq` and the aggregate identity are never
+   touched, and a row is deleted only by the retention cleanup (HLD §4.7).
+2. The row keeps its bucket, so its aggregate is still handled by one worker at a time and the
+   head-of-chain claim preserves order.
+3. Consumers must be idempotent on the event identity `(ce_source, ce_id)`, which a replay keeps
+   unchanged: replay is an expected, documented scenario.
+
+```sql
+-- Replay a specific aggregate, optional ID range
+UPDATE tandem_outbox
+   SET status = 0, attempts = 0, replays = replays + 1,
+       next_attempt_at = NULL, locked_by = NULL, locked_until = NULL
+ WHERE aggregate_id = ?
+   AND id BETWEEN :from_id AND :to_id
+   AND status IN (2, 3);   -- DONE or FAILED
+
+-- Replay all FAILED rows for an aggregate type
+UPDATE tandem_outbox
+   SET status = 0, attempts = 0, replays = replays + 1,
+       next_attempt_at = NULL, locked_by = NULL, locked_until = NULL
+ WHERE aggregate_type = ?
+   AND status = 3;
+```
+
+`last_error` survives the reset (§6.1); `replays` counts operator replays for the lifetime of the
+row, as an audit trail on the row itself (§3), and lets the relay's ordering detector tell a replay
+from a write-side violation ([HLD-seq.md](HLD-seq.md) §6.2).

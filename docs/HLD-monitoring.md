@@ -1,12 +1,12 @@
 # Tandem: Monitoring (Design Note)
 
-**Status:** Reviewed
+**Status:** Implemented. Every metric listed here is emitted by the relay.
 **Companion to:** [HLD.md](HLD.md) §7
 
 This note is the detail behind HLD §7: the metric catalogue behind the `TandemMetrics` port, what
 `order_violation.count` can and cannot tell an operator, the alerting guidance, how to tell the
 causes of a growing backlog apart, and how to detect an absent relay. HLD §7 keeps the port, the
-metric list and the two essential alerting rules; everything else lives here. Metric names are a
+key signals and the rule that matters most; everything else lives here. Metric names are a
 contract.
 
 ---
@@ -26,7 +26,7 @@ the client write-side never inherits Micrometer (HLD §1.3). The measurements be
 | `tandem.outbox.publish.latency` | Timer (histogram) | Time from a row's `created_at` to its broker ack, one sample per successfully published row — the runtime-verifiable approximation of the HLD §10 NFR "relay latency" KPI (`COMMIT` → ack, p50 < 200 ms / p99 < 1 s at normal load). Approximation, not exact: `created_at` is set at `INSERT`, not `COMMIT` (a caller transaction that does more work after the outbox insert makes this an upper bound, never an underestimate), and the two ends are read from different clocks — the database's and the relay's — so a persistent skew between them shows up as a constant offset, not noise. Published as a **percentile histogram**, not a client-computed percentile: percentiles cannot be averaged across relay instances, but a TSDB (e.g. Prometheus `histogram_quantile()`) derives a correct multi-instance p95/p99 from the published buckets | **Critical** |
 | `tandem.outbox.failed.count` | Gauge | Rows with `status=FAILED` **right now** — a live count, read the same way as `lag.count`, not a tally of failure events (a row can leave `FAILED` via an operator's `DISCARDED` transition, and this must reflect that) | High |
 | `tandem.outbox.blocked.count` | Gauge | PENDING rows sitting behind a `FAILED` row of the same aggregate — waiting, but unclaimable until an operator resolves the head. Counted by `lag.count` as well, deliberately: they are undelivered events, and a backlog gauge that hid them would read healthy while an aggregate is entirely stalled. Reported separately because the two situations demand opposite responses — see the alerting rules below | High |
-| `tandem.outbox.order_violation.count` | Counter | Cumulative events published **behind** one already published for the same aggregate — the symptom of a violated write-side ordering precondition (HLD §4.2, HLD §8). Each row is judged on the ordering it declares: the number the application supplied, or the row's `id` where it supplied none. Operator replays are excluded at the source (the relay checks the row's `replays`), so a non-zero value always means writers to one aggregate are not serialised, never that someone ran a recovery action. **It under-reports heavily: a zero reading is not evidence the precondition held** — see the note below the table before relying on it. Opt out with `orderViolationDetection = false` | **Critical** |
+| `tandem.outbox.order_violation.count` | Counter | Cumulative events published **behind** one already published for the same aggregate — the symptom of a violated write-side ordering precondition (HLD §4.2, [HLD-seq.md](HLD-seq.md) §6 and §6.2). Each row is judged on the ordering it declares: the number the application supplied, or the row's `id` where it supplied none. Operator replays are excluded at the source (the relay checks the row's `replays`), so a non-zero value always means writers to one aggregate are not serialised, never that someone ran a recovery action. **It under-reports heavily: a zero reading is not evidence the precondition held** — see the note below the table before relying on it. Opt out with `orderViolationDetection = false` | **Critical** |
 | `tandem.outbox.retry.count` | Counter | Cumulative retry attempts | Medium |
 | `tandem.outbox.lease_expired.count` | Counter | Rows reclaimed from expired leases (proxy for worker crashes) | Medium |
 | `tandem.outbox.workers.active` | Gauge | Number of active relay workers (thread alive; does **not** imply making progress — pair with `workers.cycle_age_seconds`) | Medium |
@@ -57,7 +57,7 @@ the client write-side never inherits Micrometer (HLD §1.3). The measurements be
 > 5. **`SINGLE` coordination with more than one relay instance** splits an aggregate's history across
 >    peers, since every instance polls every bucket. Nothing marks the division and no instance can
 >    detect the situation, which makes this the one cause with no signal at all. It is already a
->    misconfiguration for other reasons (HLD §3.2); degraded detection is the one that hides the others.
+>    misconfiguration for other reasons ([HLD-relay-engine.md](HLD-relay-engine.md) §1); degraded detection is the one that hides the others.
 >
 > A worker thread dying and being restarted does **not** lose its watermarks, nor does anything move
 > an aggregate between workers of one instance — the bucket-to-worker split is fixed at pool
@@ -67,7 +67,7 @@ the client write-side never inherits Micrometer (HLD §1.3). The measurements be
 > violation, worth an incident; a zero reading proves nothing. **There is no runtime signal that
 > confirms the precondition holds** — that has to be established statically, by checking that
 > concurrent writers to one aggregate actually serialise: that the domain write is flushed *before* the
-> outbox insert (HLD §4.2), and that concurrent writers contend on a shared row at all rather than only on
+> outbox insert (HLD §4.2, [HLD-seq.md](HLD-seq.md) §3.3), and that concurrent writers contend on a shared row at all rather than only on
 > children of the aggregate. Do not treat a long-running zero as verification.
 
 ## 3. Alerting guidance

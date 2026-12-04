@@ -597,7 +597,7 @@ passing assertion:
   1 530 rows `DONE`, 1 `FAILED` and 73 `PENDING` — all 73 behind that one failure, since a `FAILED`
   head blocks its chain for good. `lag.count` never returns to zero and `lag.age_seconds` climbs at one
   second per second for ever, drawing a perfectly straight line on the dashboard, while the relay
-  delivers every other aggregate normally. HLD §7's own alerting rule (`lag.age_seconds > 60s → relay
+  delivers every other aggregate normally. HLD-monitoring §3's own alerting rule (`lag.age_seconds > 60s → relay
   stalled or under-provisioned`) would therefore latch on after the first poison message and never
   clear. This is what `blocked.count` was added for, and the dashboard's "waiting: claimable vs blocked"
   panel is where the distinction is read. (First observed at a ~10× larger offered rate, with the same

@@ -39,7 +39,7 @@ So propagation must be split into two steps:
 |---|---|---|
 | **Trace context** | W3C Trace Context — distributed trace + span id; the OpenTelemetry standard | `traceparent` (+ optional `tracestate`) header |
 | **Correlation id** | App-level id grouping related operations (a request, a saga) | configurable header, default `correlation-id` |
-| **Causation id** | Points at the *specific causing event* (used for dependency-parking, HLD §9) | `causation_id` header |
+| **Causation id** | Points at the *specific causing event* (used for dependency-parking, [HLD-causal-ordering.md](HLD-causal-ordering.md) §5.6) | `causation_id` header |
 
 `correlation_id` ≠ `causation_id`: correlation *groups* related work; causation *links an
 effect to its one cause*. Both may coexist in the headers; this note covers the first two.
@@ -361,7 +361,7 @@ publishes it seconds later, when a retry publishes it an hour later, and when a 
 it next year. That inheritance is what keeps a trace coherent end to end, and it has a
 consequence: **the outbox dwell and relay behaviour are observable in traces only for the
 sampled fraction**, so tracing cannot be the primary evidence for "is the relay keeping up" —
-that is the metrics port's job, which samples nothing (HLD §7). The relay never force-samples
+that is the metrics port's job, which samples nothing ([HLD-monitoring.md](HLD-monitoring.md) §1). The relay never force-samples
 failed or aged rows: if the domain-side span was never exported under a head-sampling decision,
 flipping the trace-flag later does not resurrect it — it only produces an orphan relay span with
 no root in the backend, the same failure mode the replay decision below rules out. Visibility

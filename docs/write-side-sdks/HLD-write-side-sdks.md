@@ -510,7 +510,7 @@ of every release. Within a major version a newer schema never breaks an SDK, by 
   service. No equivalent exists across the other languages, and an SDK that is a function call inside
   the caller's transaction serves every framework of its language at once (HLD §1.1).
 - **Automatic trace capture.** The Java writer can read the current OpenTelemetry context
-  (HLD §7.1). An SDK's first version leaves `traceparent`, `tracestate` and `correlation-id` to the
+  ([HLD-tracing.md](../HLD-tracing.md)). An SDK's first version leaves `traceparent`, `tracestate` and `correlation-id` to the
   caller, who sets them as headers; automatic capture is a later, optional package of the SDK, since
   it needs the language's OpenTelemetry library.
 - **Causal ordering.** It is designed but not built in Java either (HLD §9). It reaches an SDK after

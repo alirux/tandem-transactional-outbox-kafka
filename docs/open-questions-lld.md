@@ -28,7 +28,7 @@ resolved (or consciously deferred) to write correct per-module LLDs.
   in `tandem-core` (no-op default); the relay/poller calls it without knowing Micrometer. The
   **Micrometer adapter lives in an optional relay-side module `tandem-micrometer`**, so the
   client write-side never depends on Micrometer and `tandem-jdbc` stays Micrometer-free.
-  *(tandem-core / tandem-micrometer; HLD §7, §1.2, §1.3)*
+  *(tandem-core / tandem-micrometer; HLD §7, [HLD-monitoring.md](HLD-monitoring.md) §1, HLD §1.2, §1.3)*
 - [x] **Q5 (P2)** — **Exception model.** ✅ Resolved: an **unchecked** hierarchy rooted at
   `TandemException` — `OutboxInsertException` → `DuplicateSeqException` (UNIQUE violation =
   optimistic-conflict signal), `PayloadSerializationException`, `OutboxDispatchException`,
@@ -207,7 +207,7 @@ resolved (or consciously deferred) to write correct per-module LLDs.
   on the sibling module (the first optional dependency between two Tandem modules; LLD-micrometer §5),
   and its wiring is covered on both Spring Boot lines by `bootFourTest`. Relay-side only, so the
   client write-side never inherits Micrometer (HLD §1.3). *(tandem-micrometer, tandem-spring-relay;
-  HLD §7, LLD-jdbc §4, LLD-spring-config §1.1/§4.4)*
+  HLD §7, HLD-monitoring §1, LLD-jdbc §4, LLD-spring-config §1.1/§4.4)*
 
 ## H. Minor inconsistencies / cleanup
 
