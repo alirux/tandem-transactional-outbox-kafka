@@ -57,6 +57,7 @@ final class PgNotifyWakeup implements WakeupSource {
             new FullJitterBackoff(Duration.ofSeconds(1), Duration.ofSeconds(30));
 
     private final DataSource dataSource;
+    private final BackoffStrategy reconnectBackoff;
 
     /** Read by the listening thread on every iteration; written by {@link #start}/{@link #stop}. */
     private volatile boolean running;
@@ -75,7 +76,13 @@ final class PgNotifyWakeup implements WakeupSource {
      * @throws NullPointerException if {@code dataSource} is {@code null}
      */
     PgNotifyWakeup(DataSource dataSource) {
+        this(dataSource, RECONNECT_BACKOFF);
+    }
+
+    /** For tests: a backoff of the test's choosing between a failed subscription and the next attempt. */
+    PgNotifyWakeup(DataSource dataSource, BackoffStrategy reconnectBackoff) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
+        this.reconnectBackoff = Objects.requireNonNull(reconnectBackoff, "reconnectBackoff");
     }
 
     @Override
@@ -134,6 +141,7 @@ final class PgNotifyWakeup implements WakeupSource {
         int failures = 0;
         while (running) {
             Connection conn = null;
+            Duration retryIn = null;
             try {
                 conn = dataSource.getConnection();
                 connection = conn;
@@ -146,10 +154,9 @@ final class PgNotifyWakeup implements WakeupSource {
                 if (!running) {
                     break;
                 }
-                Duration delay = RECONNECT_BACKOFF.delayFor(failures++);
+                retryIn = reconnectBackoff.delayFor(failures++);
                 LOG.log(Level.WARNING, "Relay wakeup subscription failed; polling until it is back"
-                        + " channel:" + Wakeup.CHANNEL + ", retryInMs:" + delay.toMillis(), e);
-                sleep(delay.toMillis());
+                        + " channel:" + Wakeup.CHANNEL + ", retryInMs:" + retryIn.toMillis(), e);
             } catch (LinkageError missingDriver) {
                 // The PostgreSQL driver is absent or incompatible. Retrying cannot fix it, and the relay
                 // is fully correct without wakeups, so this stops for good rather than looping (C5).
@@ -159,6 +166,11 @@ final class PgNotifyWakeup implements WakeupSource {
             } finally {
                 connection = null;
                 release(conn);
+            }
+            // Only once the connection is back: held through a backoff of up to its cap, it would be one
+            // the pool cannot lend, and stop() would wait for it instead of waking this thread.
+            if (retryIn != null) {
+                sleep(retryIn.toMillis());
             }
         }
     }

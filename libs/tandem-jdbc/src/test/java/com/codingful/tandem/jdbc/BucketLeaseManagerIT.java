@@ -213,6 +213,66 @@ class BucketLeaseManagerIT extends AbstractPostgresIT {
     }
 
     @Test
+    void GIVEN_a_bucket_handed_to_another_instance_while_this_one_releases_its_excess_WHEN_the_release_completes_THEN_the_other_instance_keeps_it()
+            throws Exception {
+        // The release reads which buckets are its own before it writes, and on a pool with autocommit on
+        // nothing locks them in between: the bucket can be freed (Admin API, lease expiry) and claimed by a
+        // peer before the write reaches its row. The write must then leave the peer's fresh lease alone.
+        int handedOver = BUCKETS - 1;   // the release frees the highest-numbered buckets first
+        claimBucket(handedOver, "instance-a");
+        BucketLeaseManager releasing = manager("instance-a");
+
+        try (Connection peer = DATA_SOURCE.getConnection()) {
+            peer.setAutoCommit(false);
+            claimBucketIn(peer, handedOver, "instance-b");   // not committed yet: the row stays locked
+
+            ExecutorService executor = Executors.newSingleThreadExecutor();
+            try {
+                Future<?> release = executor.submit(() -> {
+                    try (Connection conn = DATA_SOURCE.getConnection()) {
+                        releasing.releaseExcess(conn, 1);
+                    }
+                    return null;
+                });
+                awaitStatementWaitingOnALock();   // it has read the bucket as its own and waits on the row
+                peer.commit();
+                release.get(10, TimeUnit.SECONDS);
+            } finally {
+                executor.shutdownNow();
+            }
+        }
+
+        assertThat(manager("instance-b").ownedBuckets()).contains(handedOver);
+    }
+
+    private static void claimBucketIn(Connection conn, int bucket, String owner) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE tandem_bucket_lease SET owner = ?, lease_until = now() + interval '1 minute' WHERE bucket = ?")) {
+            ps.setString(1, owner);
+            ps.setInt(2, bucket);
+            ps.executeUpdate();
+        }
+    }
+
+    private static void awaitStatementWaitingOnALock() throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            try (Connection conn = DATA_SOURCE.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(
+                         "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                                 + " AND query LIKE 'UPDATE tandem_bucket_lease SET owner = NULL%'");
+                 java.sql.ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                if (rs.getInt(1) > 0) {
+                    return;
+                }
+            }
+            Thread.sleep(20);
+        }
+        throw new AssertionError("The release never waited on the locked bucket row");
+    }
+
+    @Test
     void GIVEN_free_buckets_locked_by_another_open_transaction_WHEN_an_instance_heartbeats_THEN_claimDeficit_skips_exactly_those()
             throws Exception {
         // Deterministic proof (no timing) that claimDeficit's FOR UPDATE SKIP LOCKED never assigns a

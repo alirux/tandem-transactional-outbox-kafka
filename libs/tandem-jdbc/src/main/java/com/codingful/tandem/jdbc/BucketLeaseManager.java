@@ -69,9 +69,13 @@ final class BucketLeaseManager implements BucketSource {
     private static final String OWNED_BUCKETS_SQL =
             "SELECT bucket FROM tandem_bucket_lease WHERE owner = ? AND lease_until > now()";
 
+    // The outer owner check is the one that counts: on a row another transaction changed after this
+    // statement read it, PostgreSQL re-checks the outer conditions against the new version but keeps the
+    // subquery's original answer, so without it a bucket a peer has just claimed would be freed again.
     private static final String RELEASE_EXCESS_SQL =
             "UPDATE tandem_bucket_lease SET owner = NULL, lease_until = NULL, updated_at = now()"
                     + " WHERE bucket IN (SELECT bucket FROM tandem_bucket_lease WHERE owner = ? ORDER BY bucket DESC LIMIT ?)"
+                    + " AND owner = ?"
                     + " RETURNING bucket";
 
     private static final String CLAIM_DEFICIT_SQL =
@@ -282,10 +286,12 @@ final class BucketLeaseManager implements BucketSource {
         });
     }
 
-    private void releaseExcess(Connection conn, int excess) throws SQLException {
+    /** Package-private so a test can run it alone, between the statements of a concurrent transaction. */
+    void releaseExcess(Connection conn, int excess) throws SQLException {
         Jdbc.exec(conn, RELEASE_EXCESS_SQL, ps -> {
             ps.setString(1, ownerId);
             ps.setInt(2, excess);
+            ps.setString(3, ownerId);
             List<Integer> released = returnedBuckets(ps);
             if (!released.isEmpty()) {
                 LOG.log(Level.INFO, "Relay released excess buckets owner:" + ownerId

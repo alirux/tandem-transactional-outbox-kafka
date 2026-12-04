@@ -514,6 +514,7 @@ public final class WorkerPool {
         stopWakeups();   // outside the lock too: it joins a thread of its own, and briefly blocks
         try {
             joinAll(toJoin);   // outside the lock, so a worker's uncaught-handler restart never stalls on it
+            awaitJobs();
             try {
                 bucketSource.release();
             } catch (Exception e) {
@@ -579,6 +580,31 @@ public final class WorkerPool {
             }
         }
         return snapshot;
+    }
+
+    /**
+     * Waits for a bucket heartbeat already running on the jobs thread: the interrupt from
+     * {@link #beginHalt()} does not stop a JDBC call blocked in I/O, and a heartbeat that finished after
+     * the release would register this instance again and claim buckets that nobody then serves until
+     * their lease expires. Bounded like the worker join; past it the release goes ahead anyway.
+     */
+    private void awaitJobs() {
+        ScheduledExecutorService jobs = jobsScheduler();
+        if (jobs == null) {
+            return;
+        }
+        try {
+            if (!jobs.awaitTermination(10, TimeUnit.SECONDS)) {
+                LOG.log(Level.WARNING, "Relay jobs still running at shutdown; releasing buckets anyway"
+                        + " instanceId:" + instanceId);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private synchronized ScheduledExecutorService jobsScheduler() {
+        return scheduler;
     }
 
     private synchronized void finishHalt() {

@@ -323,7 +323,10 @@ operator copies in full from the inbound request still finds its rows.
   instances, `LEASE` covers a dead *instance*.) If a worker cannot be restarted, the pool escalates by
   failing the process rather than running with a coverage gap.
 - **Graceful shutdown:** stop polling, let in-flight publishes finish (or let their row lease expire),
-  release owned buckets (`LEASE` mode; no-op under `SINGLE`), then close. In-flight rows left
+  wait for a bucket heartbeat already running (bounded, like the worker join: the interrupt does not stop
+  a JDBC call blocked in I/O, and a heartbeat finishing after the release would register the stopped
+  instance again and claim buckets nobody serves until their lease expires), release owned buckets
+  (`LEASE` mode; no-op under `SINGLE`), then close. In-flight rows left
   `IN_FLIGHT` are recovered by the lease reclaim (§3.5) — no event is lost.
 - **Connections:** plain pooled connections (HikariCP or the app's `DataSource`). **No dedicated/affined
   connection** is required (the bucket-lease design removed the advisory-lock connection-affinity of the
@@ -856,7 +859,9 @@ its design follows from one rule: it may only make discovery faster, never make 
 - **The relay side subscribes on a connection of its own.** `PgNotifyWakeup` holds one connection for
   the relay's lifetime, `LISTEN`s on `tandem_wakeup`, and hands each bucket number to the pool. It
   reconnects with full jitter after a failure and asks for a full sweep of every worker whenever it
-  subscribes, since nothing emitted while it was disconnected was delivered. It logs and stops for
+  subscribes, since nothing emitted while it was disconnected was delivered. It hands the failed
+  connection back before waiting out the backoff, so the wait holds no connection the pool could lend
+  and `stop()` wakes it at once. It logs and stops for
   good only when the PostgreSQL driver is absent, where retrying could not help.
 - **The connection goes back to the application's pool clean, and only once the listener is done with
   it.** On a pooled `DataSource`, closing a connection returns its session to the pool instead of

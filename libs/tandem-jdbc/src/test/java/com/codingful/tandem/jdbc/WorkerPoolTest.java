@@ -709,6 +709,27 @@ class WorkerPoolTest {
     }
 
     @Test
+    void GIVEN_a_bucket_heartbeat_still_running_WHEN_the_relay_stops_gracefully_THEN_the_buckets_are_released_only_after_it()
+            throws Exception {
+        // A heartbeat that finished after the release would register the stopped instance again and claim
+        // buckets for it, which then sit idle until their lease expires, as if the instance had crashed.
+        UninterruptibleHeartbeat buckets = new UninterruptibleHeartbeat(BUCKETS);
+        WorkerPool pool = WorkerPool.builder(new InMemoryOutbox(), new RecordingDispatcher(),
+                        RelayConfig.builder().bucketCount(BUCKETS).workersPerInstance(1).build())
+                .bucketSource(buckets)
+                .build();
+        pool.start();
+        assertThat(buckets.inHeartbeat.await(5, TimeUnit.SECONDS)).isTrue();
+
+        CompletableFuture<Void> stopped = CompletableFuture.runAsync(pool::stop);
+        Thread.sleep(300);   // ample for the workers to be joined, which is what stop() waits for before releasing
+        buckets.finishHeartbeat.countDown();
+        stopped.get(15, TimeUnit.SECONDS);
+
+        assertThat(buckets.events).containsExactly("heartbeat finished", "released");
+    }
+
+    @Test
     void GIVEN_a_running_relay_WHEN_killed_THEN_threads_stop_but_the_bucket_source_is_NOT_released() {
         // The distinction kill() exists for: a graceful stop() releases immediately (LEASE: buckets +
         // presence freed at once); kill() simulates a crash, where nothing is released explicitly —
@@ -1838,6 +1859,48 @@ class WorkerPoolTest {
      * — {@link #release()} calls and ownership reads — and can be made to fail its reads or its
      * heartbeat, as a lease query against an unreachable database does. No mocks.
      */
+    /** A heartbeat blocked in I/O that ignores the interrupt, as pgjdbc's socket reads do. */
+    private static final class UninterruptibleHeartbeat implements BucketSource {
+        private final Set<Integer> all = new HashSet<>();
+        private final CountDownLatch inHeartbeat = new CountDownLatch(1);
+        private final CountDownLatch finishHeartbeat = new CountDownLatch(1);
+        private final List<String> events = new CopyOnWriteArrayList<>();
+
+        UninterruptibleHeartbeat(int bucketCount) {
+            for (int b = 0; b < bucketCount; b++) {
+                all.add(b);
+            }
+        }
+
+        @Override
+        public Set<Integer> ownedBuckets() {
+            return all;
+        }
+
+        @Override
+        public void heartbeat() {
+            inHeartbeat.countDown();
+            boolean interrupted = false;
+            while (true) {
+                try {
+                    finishHeartbeat.await();
+                    break;
+                } catch (InterruptedException ignoredLikeSocketIo) {
+                    interrupted = true;
+                }
+            }
+            events.add("heartbeat finished");
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        @Override
+        public void release() {
+            events.add("released");
+        }
+    }
+
     private static final class RecordingBucketSource implements BucketSource {
         private final Set<Integer> all;
         private final AtomicInteger releaseCalls = new AtomicInteger();
