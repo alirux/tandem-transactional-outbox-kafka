@@ -686,6 +686,34 @@ class WorkerPoolTest {
     }
 
     @Test
+    void GIVEN_an_ack_arriving_while_the_worker_writes_the_previous_one_WHEN_nothing_else_is_in_flight_THEN_it_is_written_without_waiting_out_the_idle_poll() {
+        // The last ack lands after the worker emptied its queue and before it decides how long to wait:
+        // with nothing left in flight it would take the idle wait, here 30 s, and leave a delivered row
+        // IN_FLIGHT, holding back the rest of its aggregate, until the next cycle.
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        outbox.insert(OutboxMessage.builder()
+                .aggregateId("order-1").aggregateType("Order").seq(1).payload("p".getBytes()).build());
+        outbox.insert(OutboxMessage.builder()
+                .aggregateId("order-2").aggregateType("Order").seq(1).payload("p".getBytes()).build());
+        HeldDispatcher dispatcher = new HeldDispatcher();
+        AckDuringWrite store = new AckDuringWrite(outbox, dispatcher);
+        WorkerPool pool = WorkerPool.builder(store, dispatcher, idlePollingEveryThirtySeconds()).build();
+
+        pool.start();
+        try {
+            awaitUpTo(Duration.ofSeconds(5), () -> "both rows written DONE, got " + outbox.statusCounts(),
+                    () -> outbox.byStatus(OutboxStatus.DONE).size() == 2);
+        } finally {
+            pool.stop();
+        }
+    }
+
+    private static RelayConfig idlePollingEveryThirtySeconds() {
+        return RelayConfig.builder().bucketCount(BUCKETS).workersPerInstance(1)
+                .pollIntervalFloor(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(30)).build();
+    }
+
+    @Test
     void GIVEN_a_running_relay_WHEN_stopped_THEN_it_shuts_down_cleanly() {
         WorkerPool pool = new WorkerPool(new InMemoryOutbox(), new RecordingDispatcher(),
                 RelayConfig.builder().bucketCount(BUCKETS).workersPerInstance(2).build());
@@ -1859,6 +1887,75 @@ class WorkerPoolTest {
      * — {@link #release()} calls and ownership reads — and can be made to fail its reads or its
      * heartbeat, as a lease query against an unreachable database does. No mocks.
      */
+    /** Holds every publish until the test completes it, in dispatch order. */
+    private static final class HeldDispatcher implements OutboxDispatcher {
+        private final List<CompletableFuture<Void>> held = new CopyOnWriteArrayList<>();
+
+        @Override
+        public CompletableFuture<Void> dispatch(OutboxRecord record) {
+            CompletableFuture<Void> ack = new CompletableFuture<>();
+            held.add(ack);
+            return ack;
+        }
+
+        void ack(int index) {
+            held.get(index).complete(null);
+        }
+    }
+
+    /**
+     * Puts the two acks where the race is: the first on the claim of a cycle that finds nothing new, so
+     * that cycle's flush writes it; the second while that write runs, after the queue was emptied.
+     */
+    private static final class AckDuringWrite implements OutboxStore {
+        private final OutboxStore delegate;
+        private final HeldDispatcher dispatcher;
+        private final AtomicInteger claims = new AtomicInteger();
+        private final AtomicBoolean secondAcked = new AtomicBoolean();
+
+        AckDuringWrite(OutboxStore delegate, HeldDispatcher dispatcher) {
+            this.delegate = delegate;
+            this.dispatcher = dispatcher;
+        }
+
+        @Override
+        public List<OutboxRecord> claimBatch(Set<Integer> buckets, String workerId, Duration lease, int batchSize) {
+            List<OutboxRecord> claimed = delegate.claimBatch(buckets, workerId, lease, batchSize);
+            if (claims.incrementAndGet() == 2) {
+                dispatcher.ack(0);
+            }
+            return claimed;
+        }
+
+        @Override
+        public void markDone(OutboxRecord claimed) {
+            delegate.markDone(claimed);
+            if (secondAcked.compareAndSet(false, true)) {
+                dispatcher.ack(1);
+            }
+        }
+
+        @Override
+        public void markForRetry(OutboxRecord claimed, String error, Duration retryDelay) {
+            delegate.markForRetry(claimed, error, retryDelay);
+        }
+
+        @Override
+        public void markFailed(OutboxRecord claimed, String error) {
+            delegate.markFailed(claimed, error);
+        }
+
+        @Override
+        public int reclaimExpiredLeases() {
+            return delegate.reclaimExpiredLeases();
+        }
+
+        @Override
+        public int cleanup(Instant doneBefore, int batchSize) {
+            return delegate.cleanup(doneBefore, batchSize);
+        }
+    }
+
     /** A heartbeat blocked in I/O that ignores the interrupt, as pgjdbc's socket reads do. */
     private static final class UninterruptibleHeartbeat implements BucketSource {
         private final Set<Integer> all = new HashSet<>();

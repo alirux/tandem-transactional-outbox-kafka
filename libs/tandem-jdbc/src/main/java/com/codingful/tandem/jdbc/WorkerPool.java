@@ -326,8 +326,13 @@ public final class WorkerPool {
                 }
                 // The loop reports what the cycle did and is told how long to wait; which of the three
                 // waits that is, and how the idle one grows, belongs to PollBackoff (§3.1).
-                long wait = backoff.waitAfterCycle(claimRan, claimed, settled, worker.inFlight());
-                if (wait > 0) {
+                int inFlight = worker.inFlight();
+                long wait = backoff.waitAfterCycle(claimRan, claimed, settled, inFlight);
+                // The last outcome can arrive after the flush and before the count above: with nothing left
+                // in flight the idle wait would hold it unwritten, its row IN_FLIGHT and its aggregate
+                // with it. Only the idle wait: the draining one is short, and it is what batches the acks.
+                boolean lastOutcomeUnwritten = inFlight == 0 && worker.hasUnflushedOutcomes();
+                if (wait > 0 && !lastOutcomeUnwritten) {
                     // A signal ends this wait early; it does not reset the ramp. The claim that follows
                     // does, but only if it finds something (waitAfterCycle above), which is the whole
                     // difference: a wake that claims nothing leaves the worker where it was instead of

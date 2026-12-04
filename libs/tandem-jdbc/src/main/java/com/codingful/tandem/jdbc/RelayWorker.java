@@ -290,6 +290,15 @@ final class RelayWorker {
         return inFlight.get();
     }
 
+    /**
+     * Whether an outcome is queued that no flush has written yet. Read after {@link #inFlight()}: a
+     * completion queues its outcome before it leaves the in-flight count, so one that the count no longer
+     * shows is always seen here.
+     */
+    boolean hasUnflushedOutcomes() {
+        return !acked.isEmpty() || !failures.isEmpty();
+    }
+
     long okCount() {
         return okCount.get();
     }

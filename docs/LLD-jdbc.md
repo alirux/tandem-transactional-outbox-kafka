@@ -277,6 +277,12 @@ operator copies in full from the inbound request still finds its rows.
   floor, while **the idle query load and the worst case** stay bounded by `pollInterval`, which is
   why the ceiling remains the value an operator sizes against. Setting the floor equal to the ceiling
   restores a fixed interval exactly.
+- **The idle wait is never taken over an unwritten outcome.** The last publish can complete after the
+  cycle's flush and before the loop reads the in-flight count, which then reads zero: the worker would
+  wait idle with that ack unwritten, its row `IN_FLIGHT` and its aggregate held for up to
+  `pollInterval`. So with nothing in flight the loop checks the outcome queues once more (a completion
+  queues its outcome before it leaves the count) and runs another cycle instead of waiting. The
+  draining pause is left alone: it is what batches the acks of publishes still in flight.
 - **The idle wait is a bounded wait, not a bare sleep** (§3.10). A worker waits on a signal flag of
   its own with exactly the timeout the backoff computed, so a wakeup for one of its buckets ends the
   wait immediately; with the default `WakeupSource.NONE` nothing ever signals and the wait behaves as
