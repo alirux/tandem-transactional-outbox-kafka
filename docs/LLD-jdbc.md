@@ -319,7 +319,10 @@ operator copies in full from the inbound request still finds its rows.
 - **Supervised threads (coverage must not be silently lost).** Each worker's poll loop runs inside a
   `try/catch` that never lets an uncaught exception kill the thread silently: a per-iteration error is
   logged and the loop continues (after a short idle backoff); a fatal/unexpected death **restarts the
-  worker thread** so its buckets are not abandoned. This matters most under the **`SINGLE`** coordination
+  worker thread** so its buckets are not abandoned. The restart reuses the same `RelayWorker`, so a
+  publish the failure interrupted must not keep its in-flight slot: a dispatcher that throws an `Error`,
+  or returns no future, has the row handed to the failure path first, retried like any other failed
+  publish, and only then does the `Error` end the thread. This matters most under the **`SINGLE`** coordination
   mode (§3.2), which has no `tandem_bucket_lease` table to self-heal — a worker thread that died without
   restart would leave its buckets permanently uncovered, visible only as rising `lag.age_seconds`. (Under
   **`LEASE`** a dead *instance* still self-heals via lease expiry, §3.2; the `bucket.uncovered` metric is

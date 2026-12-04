@@ -108,9 +108,17 @@ final class RelayWorker {
             CompletableFuture<Void> ack;
             try {
                 ack = dispatcher.dispatch(record);
+                if (ack == null) {
+                    throw new NullPointerException("The dispatcher returned no future for rowId:" + record.id());
+                }
             } catch (RuntimeException synchronousFailure) {
                 onComplete(record, synchronousFailure);
                 continue;
+            } catch (Error fatal) {
+                // Still fatal to this thread (§3.1), but the supervisor restarts it on this same worker,
+                // which would otherwise carry the slot of a publish that can never complete.
+                onComplete(record, fatal);
+                throw fatal;
             }
             ack.whenComplete((ignored, error) -> onComplete(record, error));
         }

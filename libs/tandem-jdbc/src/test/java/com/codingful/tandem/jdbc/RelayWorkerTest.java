@@ -239,6 +239,45 @@ class RelayWorkerTest {
     }
 
     @Test
+    void GIVEN_a_dispatcher_that_returns_no_future_WHEN_the_relay_publishes_THEN_the_row_is_retried_and_its_slot_is_freed() {
+        // A slot held by a publish that can never complete is lost for the life of the worker: enough of
+        // them and it claims nothing at all.
+        insert("order-1", 1);
+        OutboxDispatcher broken = record -> null;
+        RelayWorker worker = new RelayWorker(outbox, broken, cfg, attempts -> Duration.ofSeconds(10),
+                TandemMetrics.NOOP, clock, "worker-1", outbox::allBuckets);
+
+        worker.claimAndDispatch();
+        worker.flushFailures();
+
+        assertThat(worker.inFlight()).isZero();
+        OutboxRecord row = outbox.byId(1);
+        assertThat(row.status()).isEqualTo(OutboxStatus.PENDING);
+        assertThat(row.attempts()).isEqualTo(1);
+    }
+
+    @Test
+    void GIVEN_a_dispatcher_that_throws_an_error_WHEN_the_relay_publishes_THEN_the_error_still_ends_the_cycle_but_the_row_is_retried_and_its_slot_is_freed() {
+        // The error still escapes, so the supervisor restarts the worker thread (§3.1); the worker it
+        // restarts is this same instance, which must not carry the lost publish into its next life.
+        insert("order-1", 1);
+        LinkageError fatal = new LinkageError("broker client class failed to load");
+        OutboxDispatcher broken = record -> {
+            throw fatal;
+        };
+        RelayWorker worker = new RelayWorker(outbox, broken, cfg, attempts -> Duration.ofSeconds(10),
+                TandemMetrics.NOOP, clock, "worker-1", outbox::allBuckets);
+
+        assertThatThrownBy(worker::claimAndDispatch).isSameAs(fatal);
+        worker.flushFailures();
+
+        assertThat(worker.inFlight()).isZero();
+        OutboxRecord row = outbox.byId(1);
+        assertThat(row.status()).isEqualTo(OutboxStatus.PENDING);
+        assertThat(row.attempts()).isEqualTo(1);
+    }
+
+    @Test
     void GIVEN_a_permanent_failure_reported_through_a_dependent_stage_WHEN_the_relay_handles_it_THEN_the_row_fails_without_a_retry() {
         // A dependent stage of a failed future completes with the failure wrapped in a
         // CompletionException: the verdict must still be read from the dispatcher's own exception.
