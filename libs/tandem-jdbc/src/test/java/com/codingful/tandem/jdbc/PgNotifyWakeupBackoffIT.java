@@ -10,6 +10,8 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -49,6 +51,59 @@ class PgNotifyWakeupBackoffIT extends AbstractPostgresIT {
         long startedAt = System.nanoTime();
         wakeup.stop();
         assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(1));
+    }
+
+    @Test
+    void GIVEN_a_stop_arriving_while_a_failed_subscription_still_holds_its_session_WHEN_the_listener_gives_it_back_THEN_it_stops_without_waiting_out_the_backoff()
+            throws Exception {
+        // The failure is reported while the session is still held, so a stop at that moment finds one and
+        // does not wake the thread: the thread itself must see the stop before it starts the backoff.
+        CountDownLatch failureReported = new CountDownLatch(1);
+        CountDownLatch stopRequested = new CountDownLatch(1);
+        Handler holdTheReport = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getLevel() == java.util.logging.Level.WARNING && failureReported.getCount() > 0) {
+                    failureReported.countDown();
+                    try {
+                        stopRequested.await(5, TimeUnit.SECONDS);
+                        Thread.sleep(200);   // ample for stop() to have taken its decision
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        java.util.logging.Logger wakeupLogger = java.util.logging.Logger.getLogger(PgNotifyWakeup.class.getName());
+        wakeupLogger.addHandler(holdTheReport);
+        try {
+            PgNotifyWakeup wakeup = new PgNotifyWakeup(new BrokenSessions(), LONG_BACKOFF);
+            wakeup.start(new WakeupSource.Listener() {
+                @Override
+                public void wake(int bucket) {
+                }
+
+                @Override
+                public void wakeAll() {
+                }
+            });
+            assertThat(failureReported.await(10, TimeUnit.SECONDS)).isTrue();
+
+            long startedAt = System.nanoTime();
+            stopRequested.countDown();
+            wakeup.stop();
+            assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(2));
+        } finally {
+            wakeupLogger.removeHandler(holdTheReport);
+        }
     }
 
     private static int openBrokenSessions() throws SQLException {

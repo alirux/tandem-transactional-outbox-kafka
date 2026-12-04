@@ -168,8 +168,9 @@ final class PgNotifyWakeup implements WakeupSource {
                 release(conn);
             }
             // Only once the connection is back: held through a backoff of up to its cap, it would be one
-            // the pool cannot lend, and stop() would wait for it instead of waking this thread.
-            if (retryIn != null) {
+            // the pool cannot lend, and stop() would wait for it instead of waking this thread. A stop
+            // that still found the connection did not wake this thread either, so it is checked here.
+            if (running && retryIn != null) {
                 sleep(retryIn.toMillis());
             }
         }
