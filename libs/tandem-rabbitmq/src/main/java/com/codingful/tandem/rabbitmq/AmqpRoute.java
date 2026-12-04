@@ -33,7 +33,12 @@ public record AmqpRoute(String exchange, String routingKey) {
         requireShortString(Objects.requireNonNull(routingKey, "routingKey"), "routingKey");
     }
 
-    private static void requireShortString(String value, String name) {
+    static void requireShortString(String value, String name) {
+        // Every UTF-16 code unit encodes to at most 3 UTF-8 bytes (a 4-byte surrogate pair takes two
+        // code units), so strings up to 85 chars can never overflow 255 bytes: skip allocating byte[].
+        if (value.length() <= MAX_BYTES / 3) {
+            return;
+        }
         int bytes = value.getBytes(StandardCharsets.UTF_8).length;
         if (bytes > MAX_BYTES) {
             throw new IllegalArgumentException(

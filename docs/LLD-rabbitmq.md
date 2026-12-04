@@ -54,6 +54,13 @@ it restarts. Delivery tags keep counting across the replacement, and a shutdown 
 publishes of the channel that went away, so a late notice from the old channel never settles one of the
 new.
 
+**A publish that throws on an open channel also replaces it.** The client takes the delivery tag as
+the first step of `basicPublish`, before it serialises the properties or checks the header frame against
+the negotiated `frameMax`. A publish refused at that point never reaches the broker, so the client's tag
+sequence is one ahead of the broker's and every later confirm would settle the wrong row. The adapter
+therefore drops the failed row's pending entry, then closes the channel; the publishes still pending on
+it fail retriably through the ordinary shutdown path, and the next publish opens a replacement.
+
 ---
 
 ## 2. `OutboxDispatcher` implementation (`RabbitRelay`)
@@ -123,7 +130,8 @@ asserts after an interruption (LLD-benchmark §3.1, §8).
 
 | Failure | Verdict | Why |
 |---|---|---|
-| Encoding throws, including a route too long for AMQP (§6) | **Permanent** | Re-encoding the same row fails the same way. Classified at the encode site and deliberately not routed through the classifier, which defaults the unknown to retriable and would block the aggregate for the whole backoff ladder |
+| Encoding throws, including a route, a property or a header name too long for AMQP (§6) | **Permanent** | Re-encoding the same row fails the same way. Classified at the encode site and deliberately not routed through the classifier, which defaults the unknown to retriable and would block the aggregate for the whole backoff ladder |
+| The client refuses to serialise the message (`IllegalArgumentException` out of `basicPublish`, such as a header frame over `frameMax`) | **Permanent** | Deterministic for the message: the same row is refused the same way on every retry, and each retry would replace the channel and fail every publish pending on it (§1). Decided at the publish site, not by the classifier |
 | `basic.return` (unroutable) | **Permanent** | No binding matches the routing key. Retrying cannot create one. The row fails, its aggregate stops, and the operator sees the routing key in the log |
 | `basic.nack` | Retriable | The broker accepted responsibility and then could not honour it, typically an internal or resource error. It is not a statement about the message |
 | Channel or connection shutdown | Retriable, whatever reply code the broker closed the channel with | A channel closed over one message's error (a `404` for a missing exchange, say) loses the confirms of every message pending on it and cannot say which one caused it, so none is judged permanent. Includes a publish the client refuses because the channel is already closed (the close happened over an earlier message, since a publish is asynchronous), the recovery case of §1, and a dispatch after `close()`, which fails its future without registering or publishing anything. The rows are still PENDING and come back on the next claim |
@@ -132,12 +140,14 @@ asserts after an interruption (LLD-benchmark §3.1, §8).
 
 Only the last row goes through `RabbitErrorClassifier`, which mirrors `ErrorClassifier` in
 `tandem-kafka` and is pluggable; it judges a publish that itself fails (the client throws), unless the
-throw comes from a channel or connection already closed, which is the shutdown row. The default judges
-every such failure retriable: a refusal of this very message by the broker can only arrive as a later
-channel close, so no throw is evidence of a permanent fault, and an application that knows one plugs its
-own classifier. The others do not: an encode failure, a return, a nack, a shutdown and a confirm
-timeout are protocol facts rather than thrown exceptions, and their verdict is part of the adapter's
-contract rather than a mapping an implementation may reinterpret.
+throw comes from a channel or connection already closed, which is the shutdown row, or is the client
+refusing to serialise the message, which is the second row. The default judges
+every failure it is handed retriable: a refusal of this very message by the broker can only arrive as a
+later channel close, so no throw that reaches the classifier is evidence of a permanent fault, and an
+application that knows one plugs its own classifier. The other rows are decided by the adapter itself:
+an encode failure and a serialisation refusal fail the same way for the same row on every attempt, while
+a return, a nack, a shutdown and a confirm timeout are protocol facts rather than thrown exceptions. Their
+verdict is part of the adapter's contract rather than a mapping an implementation may reinterpret.
 
 ---
 
@@ -189,8 +199,10 @@ rather than growing a second copy of the transform.
 
 `AmqpRoute` refuses an exchange or a routing key longer than 255 bytes in UTF-8, the bound of an AMQP
 short string. A long `aggregate_type` (or, routing by aggregate id, a long or non-ASCII id) can produce
-one. The client would only throw at publish time, a failure §4 judges retriable whatever it is; built
-inside the encoder, the route's refusal is an encoding failure, so the row fails permanently.
+one. The client would only throw at publish time, after taking a delivery tag (§1); built inside the
+encoder, the route's refusal is an encoding failure, so the row fails permanently without touching the
+channel. `AmqpMessage` applies the same bound to every string property of `BasicProperties` and to
+every header name, nested tables included.
 
 `aggregate_type` is the routing source, not the finer CloudEvents `type`, for the same reason as on
 Kafka (LLD-kafka §5): the routing granularity a consumer binds to is the aggregate, and a per-`type`

@@ -182,15 +182,19 @@ public final class RabbitRelay implements OutboxDispatcher, AutoCloseable {
             try {
                 channel.publish(route, properties, message.body());
             } catch (IOException | RuntimeException publishFailure) {
-                // The client increments the delivery tag inside the publish, so a throw leaves the tag
-                // unconsumed and the next publish would reuse it: this entry has to go.
-                discard(tag);
+                // Remove this row's pending entry first so any shutdown callback triggered by resetting an
+                // open channel fails only earlier in-flight rows and never steals this row's own failure.
+                Pending removed = discard(tag);
+                // amqp-client increments nextPublishSeqNo at the start of basicPublish, before serialising
+                // properties or checking frameMax, so a throw on an open channel leaves client and broker
+                // delivery tags permanently out of sync unless the channel is closed and replaced.
+                channel.resetAfterPublishFailure();
                 LOG.error("Publishing outbox row failed rowId:{}, exchange:{}, routingKey:{}", record.id(),
                         route.exchange(), route.routingKey(), publishFailure);
-                span.end(publishFailure);
-                ack.completeExceptionally(isShutdown(publishFailure)
-                        ? shutdownRetriable(publishFailure)
-                        : classifier.classify(publishFailure));
+                if (removed != null) {
+                    span.end(publishFailure);
+                    ack.completeExceptionally(failureOfPublish(publishFailure));
+                }
             }
         }
         return ack;
@@ -296,6 +300,25 @@ public final class RabbitRelay implements OutboxDispatcher, AutoCloseable {
     private static void fail(Pending entry, OutboxDispatchException failure) {
         entry.span.end(failure);
         entry.ack.completeExceptionally(failure);
+    }
+
+    /**
+     * The verdict on a publish the client threw out of. A closed channel says nothing about this message
+     * (shutdown row of §4). An {@link IllegalArgumentException} is the client refusing to serialise this
+     * very message (a header frame over the negotiated {@code frameMax}, a value type AMQP cannot carry),
+     * so the same row fails the same way on every retry: permanent, like an encoding failure, and not
+     * handed to the classifier. Anything else is the classifier's call.
+     */
+    private OutboxDispatchException failureOfPublish(Exception publishFailure) {
+        if (isShutdown(publishFailure)) {
+            return shutdownRetriable(publishFailure);
+        }
+        if (publishFailure instanceof IllegalArgumentException refused) {
+            String detail = refused.getMessage() == null ? "" : " - " + refused.getMessage();
+            return new OutboxDispatchException("AMQP client refused to serialise the message (permanent): "
+                    + refused.getClass().getSimpleName() + detail, false, refused);
+        }
+        return classifier.classify(publishFailure);
     }
 
     private static OutboxDispatchException permanent(RuntimeException encodeFailure) {

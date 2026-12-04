@@ -16,7 +16,9 @@ import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.client.GetResponse;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -215,6 +217,61 @@ class RabbitRelayIT {
                     .cause()
                     .isInstanceOf(OutboxDispatchException.class)
                     .satisfies(failure -> assertThat(((OutboxDispatchException) failure).isRetriable()).isFalse());
+        }
+    }
+
+    @Test
+    void GIVEN_a_row_whose_header_name_is_longer_than_AMQP_allows_WHEN_it_is_published_THEN_it_fails_permanently_and_the_next_row_arrives()
+            throws Exception {
+        OutboxRecord badHeader = OutboxRecord.builder()
+                .id(502)
+                .message(OutboxMessage.builder()
+                        .aggregateId("order-bad-header").aggregateType("Order").seq(1).payload("{}".getBytes())
+                        .header("h".repeat(256), "value").build())
+                .createdAt(Instant.parse("2024-01-01T00:00:00Z"))
+                .build();
+
+        try (Connection connection = connectionFactory().newConnection();
+             Channel consumer = connection.createChannel();
+             RabbitRelay relay = new RabbitRelay(connectionFactory(), RabbitRelayConfig.of(SOURCE, EXCHANGE))) {
+            assertThatThrownBy(() -> relay.dispatch(badHeader).get(10, TimeUnit.SECONDS))
+                    .cause()
+                    .isInstanceOf(OutboxDispatchException.class)
+                    .satisfies(failure -> assertThat(((OutboxDispatchException) failure).isRetriable()).isFalse());
+
+            relay.dispatch(order(503, "order-after-bad-header", 1)).get(10, TimeUnit.SECONDS);
+            assertThat(headerText(consumeOne(consumer), PREFIX + "id")).isEqualTo("503");
+            assertThat(relay.inFlightConfirms()).isZero();
+        }
+    }
+
+    @Test
+    void GIVEN_a_row_whose_headers_exceed_the_brokers_frame_limit_WHEN_a_valid_row_follows_it_THEN_the_first_fails_permanently_and_the_valid_row_arrives()
+            throws Exception {
+        // amqp-client increments nextPublishSeqNo before checking frameMax (128 KiB by default), so
+        // without resetting the channel every later publish on it would wait for the wrong delivery tag
+        // until confirm timeout.
+        RabbitRelayConfig cfg = new RabbitRelayConfig(URI.create(SOURCE), "application/json", null, EXCHANGE,
+                "-topic", Duration.ofSeconds(5));
+        OutboxRecord oversizedHeaders = OutboxRecord.builder()
+                .id(504)
+                .message(OutboxMessage.builder()
+                        .aggregateId("order-oversized").aggregateType("Order").seq(1).payload("{}".getBytes())
+                        .header("x-big", "a".repeat(140_000)).build())
+                .createdAt(Instant.parse("2024-01-01T00:00:00Z"))
+                .build();
+
+        try (Connection connection = connectionFactory().newConnection();
+             Channel consumer = connection.createChannel();
+             RabbitRelay relay = new RabbitRelay(connectionFactory(), cfg)) {
+            assertThatThrownBy(() -> relay.dispatch(oversizedHeaders).get(5, TimeUnit.SECONDS))
+                    .cause()
+                    .isInstanceOf(OutboxDispatchException.class)
+                    .satisfies(failure -> assertThat(((OutboxDispatchException) failure).isRetriable()).isFalse());
+
+            relay.dispatch(order(505, "order-after-frame-overflow", 1)).get(5, TimeUnit.SECONDS);
+            assertThat(headerText(consumeOne(consumer), PREFIX + "id")).isEqualTo("505");
+            assertThat(relay.inFlightConfirms()).isZero();
         }
     }
 

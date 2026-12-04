@@ -20,6 +20,15 @@ interface PublishChannel extends AutoCloseable {
     /** Publishes with the {@code mandatory} flag set, so an unroutable message is returned, not dropped (§1). */
     void publish(AmqpRoute route, AMQP.BasicProperties properties, byte[] body) throws IOException;
 
+    /**
+     * Discards an open channel after {@link #publish} threw, so the next publish opens a fresh channel
+     * with delivery tags aligned to the broker. {@code amqp-client} increments {@code nextPublishSeqNo}
+     * before serialising properties or checking {@code frameMax}, so continuing on the same open channel
+     * would permanently shift every later confirm off by one. Called under the caller's publish lock
+     * after the failing publish's own pending entry has been removed.
+     */
+    void resetAfterPublishFailure();
+
     void onConfirm(ConfirmHandler handler);
 
     void onReturn(ReturnHandler handler);

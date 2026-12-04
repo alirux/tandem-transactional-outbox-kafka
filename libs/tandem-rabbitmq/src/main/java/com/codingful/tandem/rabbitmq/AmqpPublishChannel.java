@@ -84,17 +84,18 @@ final class AmqpPublishChannel implements PublishChannel {
 
     @Override
     public long nextPublishSeqNo() {
-        reopenIfClosedByBroker();
+        reopenIfClosed();
         return tagOffset + channel.getNextPublishSeqNo();
     }
 
     /**
-     * The broker closes a channel over a channel-level error, such as a publish to an exchange that no
-     * longer exists, and connection recovery does not reopen it: every later publish would fail on the
-     * closed channel until the relay restarts. Tags keep counting across the replacement, so a late
-     * confirm or shutdown of the old channel never settles a publish of the new one.
+     * Reopens a closed publishing channel on the same live connection, whether the broker closed it over
+     * a channel-level error (a publish to an exchange that no longer exists; connection recovery never
+     * reopens such a channel) or {@link #resetAfterPublishFailure()} closed it after a failed publish
+     * advanced {@code nextPublishSeqNo} without reaching the broker. Tags keep counting across the
+     * replacement, so a late confirm or shutdown of the old channel never settles a publish of the new one.
      */
-    private void reopenIfClosedByBroker() {
+    private void reopenIfClosed() {
         Channel closed = channel;
         if (closed.isOpen() || !connection.isOpen()) {
             return;   // open, or the whole connection is down and its recovery reopens the channel
@@ -134,6 +135,16 @@ final class AmqpPublishChannel implements PublishChannel {
     @Override
     public void publish(AmqpRoute route, AMQP.BasicProperties properties, byte[] body) throws IOException {
         channel.basicPublish(route.exchange(), route.routingKey(), MANDATORY, properties, body);
+    }
+
+    @Override
+    public void resetAfterPublishFailure() {
+        Channel current = channel;
+        if (current.isOpen()) {
+            LOG.warn("Closing AMQP publish channel after failed publish host:{}, port:{}",
+                    connection.getAddress(), connection.getPort());
+            closeQuietly(current);
+        }
     }
 
     @Override

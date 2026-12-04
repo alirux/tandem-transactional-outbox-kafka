@@ -9,8 +9,10 @@ import java.util.List;
  * An in-memory {@link PublishChannel} that records what was published and lets a test drive the
  * broker's half of the protocol explicitly: confirm, nack, return, shutdown.
  *
- * <p>A real test double, not a mock: it behaves like a channel, including the detail that matters for
- * the tag bookkeeping, namely that a failed publish does not consume a delivery tag.
+ * <p>A real test double, not a mock: it behaves like {@code amqp-client}'s {@code ChannelN}, including
+ * the detail that matters for tag bookkeeping: {@code basicPublish} advances {@code nextPublishSeqNo}
+ * before serialising properties or writing to the socket, so a failing publish on an open channel leaves
+ * client and broker tags out of sync until {@link #resetAfterPublishFailure()} replaces the channel.
  */
 final class RecordingPublishChannel implements PublishChannel {
 
@@ -23,7 +25,9 @@ final class RecordingPublishChannel implements PublishChannel {
     private ReturnHandler returnHandler;
     private ShutdownHandler shutdownHandler;
 
-    private long nextTag = 1;
+    private long tagOffset;
+    private long clientSeq = 1;
+    private long brokerSeq = 1;
     private Exception publishFailure;
     private IOException closeFailure;
     private boolean closed;
@@ -67,7 +71,7 @@ final class RecordingPublishChannel implements PublishChannel {
 
     /** The channel goes away with every tag it issued. */
     void shutdown(Throwable cause) {
-        shutdownHandler.handle(cause, nextTag - 1);
+        shutdownHandler.handle(cause, tagOffset + clientSeq - 1);
     }
 
     /** A channel that was replaced goes away late: only tags up to {@code lastTag} were its own. */
@@ -81,21 +85,36 @@ final class RecordingPublishChannel implements PublishChannel {
 
     @Override
     public long nextPublishSeqNo() {
-        return nextTag;
+        return tagOffset + clientSeq;
     }
 
     @Override
     public void publish(AmqpRoute route, AMQP.BasicProperties properties, byte[] body) throws IOException {
+        // Real ChannelN.basicPublish advances nextPublishSeqNo at entry, before transmitting.
+        clientSeq++;
         if (publishFailure != null) {
             Exception failure = publishFailure;
             publishFailure = null;
-            // the tag stays unconsumed, exactly as the real client leaves it
             if (failure instanceof IOException io) {
                 throw io;
             }
             throw (RuntimeException) failure;
         }
-        published.add(new Published(nextTag++, route, properties, body));
+        published.add(new Published(tagOffset + brokerSeq++, route, properties, body));
+    }
+
+    @Override
+    public void resetAfterPublishFailure() {
+        if (closed) {
+            return;
+        }
+        long lastTag = tagOffset + clientSeq - 1;
+        if (shutdownHandler != null) {
+            shutdownHandler.handle(new IOException("channel reset after publish failure"), lastTag);
+        }
+        tagOffset = lastTag;
+        clientSeq = 1;
+        brokerSeq = 1;
     }
 
     @Override

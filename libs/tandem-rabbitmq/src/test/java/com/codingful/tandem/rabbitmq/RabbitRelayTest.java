@@ -203,11 +203,63 @@ class RabbitRelayTest {
 
         assertThat(failureOf(relay.dispatch(record(1, "order-1"))).isRetriable()).isTrue();
 
-        // The failed publish consumed no delivery tag, so the next row takes the one it left behind and
-        // its confirm still resolves the right record.
+        // The failed publish advanced the client's tag without reaching the broker, so resetting the
+        // channel realigns delivery tags and the next row's confirm still resolves the right record.
         CompletableFuture<Void> next = relay.dispatch(record(2, "order-2"));
         channel.confirm(channel.last().deliveryTag());
         assertThat(next).isCompletedWithValue(null);
+    }
+
+    @Test
+    void GIVEN_an_in_flight_row_WHEN_the_client_refuses_to_serialise_a_later_row_THEN_that_row_fails_permanently_the_earlier_is_retried_and_the_next_confirms() {
+        RabbitRelay relay = relay();
+        CompletableFuture<Void> earlier = relay.dispatch(record(1, "order-1"));
+
+        channel.failNextPublishWith(new IllegalArgumentException("Content headers exceeded max frame size"));
+        CompletableFuture<Void> failing = relay.dispatch(record(2, "order-2"));
+
+        assertThat(failureOf(failing).isRetriable()).isFalse();
+        assertThat(failureOf(earlier).isRetriable()).isTrue();
+
+        CompletableFuture<Void> following = relay.dispatch(record(3, "order-3"));
+        channel.confirm(channel.last().deliveryTag());
+        assertThat(following).isCompletedWithValue(null);
+        assertThat(relay.inFlightConfirms()).isZero();
+        assertThat(relay.trackedMessageIds()).isZero();
+    }
+
+    @Test
+    void GIVEN_a_row_with_an_oversized_header_name_WHEN_it_is_dispatched_THEN_it_fails_permanently_without_touching_the_channel() {
+        RabbitRelay relay = relay();
+        OutboxRecord badHeader = OutboxRecord.builder()
+                .id(1)
+                .message(OutboxMessage.builder()
+                        .aggregateId("order-1").aggregateType("Order").seq(1).payload("{}".getBytes())
+                        .header("h".repeat(256), "value").build())
+                .createdAt(Instant.parse("2024-01-01T00:00:00Z"))
+                .build();
+
+        assertThat(failureOf(relay.dispatch(badHeader)).isRetriable()).isFalse();
+        assertThat(channel.published()).isEmpty();
+
+        CompletableFuture<Void> next = relay.dispatch(record(2, "order-2"));
+        channel.confirm(channel.last().deliveryTag());
+        assertThat(next).isCompletedWithValue(null);
+    }
+
+    @Test
+    void GIVEN_a_row_with_an_oversized_content_type_WHEN_it_is_dispatched_THEN_it_fails_permanently_without_touching_the_channel() {
+        RabbitRelay relay = relay();
+        OutboxRecord badContentType = OutboxRecord.builder()
+                .id(1)
+                .message(OutboxMessage.builder()
+                        .aggregateId("order-1").aggregateType("Order").seq(1).payload("{}".getBytes())
+                        .contentType("a".repeat(256)).build())
+                .createdAt(Instant.parse("2024-01-01T00:00:00Z"))
+                .build();
+
+        assertThat(failureOf(relay.dispatch(badContentType)).isRetriable()).isFalse();
+        assertThat(channel.published()).isEmpty();
     }
 
     /**
