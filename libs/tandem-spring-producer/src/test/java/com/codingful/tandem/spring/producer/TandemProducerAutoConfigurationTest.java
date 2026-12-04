@@ -8,6 +8,10 @@ import com.codingful.tandem.core.port.PayloadSerializer;
 import com.codingful.tandem.core.port.TracePropagator;
 import com.codingful.tandem.test.InMemoryOutbox;
 import com.codingful.tandem.test.spring.OptionalLibraryConditions;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import io.micrometer.tracing.Span;
@@ -17,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.FilteredClassLoader;
@@ -98,6 +103,34 @@ class TandemProducerAutoConfigurationTest {
                 .run(context -> assertThat(new String(context.getBean(PayloadSerializer.class)
                         .serialize(new OrderPlaced("order-42")), StandardCharsets.UTF_8))
                         .isEqualTo("{\"order_id\":\"order-42\"}"));
+    }
+
+    @Test
+    void GIVEN_two_object_mappers_and_none_primary_WHEN_the_context_starts_THEN_it_starts_and_a_plain_mapper_writes_payloads() {
+        // An application with a JSON and an XML mapper is an ordinary one, and one that only ever writes
+        // byte[] payloads must not fail to start over a mapper it never uses.
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        Logger logger = (Logger) LoggerFactory.getLogger(JacksonPayloadSerializers.class);
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            runner.withBean(DataSource.class, NoopDataSource::new)
+                    .withBean(OutboxRepository.class, InMemoryOutbox::new)
+                    .withBean("jsonMapper", ObjectMapper.class,
+                            () -> new ObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE))
+                    .withBean("xmlMapper", ObjectMapper.class, ObjectMapper::new)
+                    .run(context -> {
+                        assertThat(new String(context.getBean(PayloadSerializer.class)
+                                .serialize(new OrderPlaced("order-42")), StandardCharsets.UTF_8))
+                                .isEqualTo("{\"orderId\":\"order-42\"}");
+                        assertThat(logs.list).singleElement().satisfies(event -> {
+                            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                            assertThat(event.getFormattedMessage()).contains("jsonMapper", "xmlMapper");
+                        });
+                    });
+        } finally {
+            logger.detachAppender(logs);
+        }
     }
 
     @Test

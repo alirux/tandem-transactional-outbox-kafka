@@ -5,7 +5,7 @@ import com.codingful.tandem.core.port.PayloadSerializer;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Objects;
-import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.ListableBeanFactory;
 
 /**
  * Jackson 2 ({@code com.fasterxml.jackson}) {@link PayloadSerializer}, the optional object-payload path for
@@ -28,9 +28,9 @@ final class JacksonPayloadSerializer implements PayloadSerializer {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
     }
 
-    /** The serializer on the application's {@code ObjectMapper} bean, or {@code null} when it has none. */
-    static PayloadSerializer onApplicationMapper(BeanFactory beanFactory) {
-        ObjectMapper mapper = beanFactory.getBeanProvider(ObjectMapper.class).getIfAvailable();
+    /** The serializer on the application's {@code ObjectMapper} bean, or {@code null} when it has none it would inject. */
+    static PayloadSerializer onApplicationMapper(ListableBeanFactory beanFactory) {
+        ObjectMapper mapper = JacksonPayloadSerializers.applicationMapper(beanFactory, ObjectMapper.class);
         return mapper == null ? null : new JacksonPayloadSerializer(mapper);
     }
 

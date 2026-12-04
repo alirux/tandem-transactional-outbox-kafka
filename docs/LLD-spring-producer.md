@@ -96,6 +96,12 @@ as it was. The choice is made when the bean is created, by looking the mappers u
 conditions, so it does not depend on the order in which the Jackson autoconfigurations run
 (LLD-spring-config §4.4).
 
+"A mapper bean" means the one the application would inject. Several of one generation and none
+`@Primary` (a JSON and an XML `ObjectMapper`, say) count as none: the next rule applies, and a `WARN` at
+startup names the beans and says to mark one `@Primary` or declare a `PayloadSerializer`. Failing the
+start instead would stop an application that only ever writes `byte[]` payloads over a mapper it never
+uses.
+
 Each generation's code lives in a class of its own (`JacksonPayloadSerializer`, `Jackson3PayloadSerializer`),
 loaded only once its library is known to be present, and no Jackson type appears in a bean method's
 signature: an application has one generation in the common case, and the one it lacks must not be resolved

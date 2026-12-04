@@ -1,6 +1,10 @@
 package com.codingful.tandem.spring.producer;
 
 import com.codingful.tandem.core.port.PayloadSerializer;
+import java.util.Arrays;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.core.env.Environment;
 import org.springframework.util.ClassUtils;
@@ -19,6 +23,10 @@ import org.springframework.util.ClassUtils;
  *       existed.</li>
  * </ol>
  *
+ * <p>An application mapper counts only when it is the one the application would inject: several of a
+ * generation and none {@code @Primary} (a JSON and an XML mapper, say) count as none, with a warning, so
+ * an application that only ever writes {@code byte[]} payloads still starts.
+ *
  * <p>The choice is made when the bean is created, never by bean conditions, so it does not depend on the
  * order in which the Jackson autoconfigurations run. The class names below are resolved through the
  * application's class loader, and each generation's code lives in a class of its own, loaded only once its
@@ -31,6 +39,8 @@ final class JacksonPayloadSerializers {
     static final String PREFERRED_JSON_MAPPER = "spring.http.converters.preferred-json-mapper";
 
     private static final String JACKSON_2 = "jackson2";
+
+    private static final Logger LOG = LoggerFactory.getLogger(JacksonPayloadSerializers.class);
 
     private JacksonPayloadSerializers() {
     }
@@ -59,6 +69,23 @@ final class JacksonPayloadSerializers {
                     : Jackson3PayloadSerializer.onDefaultMapper();
         }
         return serializer;
+    }
+
+    /**
+     * The application's mapper of {@code type}, or {@code null} when it has none or several and none of them
+     * primary. Generic so that neither generation's databind appears in a signature of this class.
+     */
+    static <T> T applicationMapper(ListableBeanFactory beanFactory, Class<T> type) {
+        T mapper = beanFactory.getBeanProvider(type).getIfUnique();
+        if (mapper == null) {
+            String[] names = beanFactory.getBeanNamesForType(type, true, false);
+            if (names.length > 1) {
+                LOG.warn("Several Jackson mappers and none is primary; payloads are serialized with the next"
+                        + " mapper in line. Mark one @Primary or declare a PayloadSerializer bean"
+                        + " mapperType:{}, beanNames:{}", type.getSimpleName(), Arrays.toString(names));
+            }
+        }
+        return mapper;
     }
 
     private static PayloadSerializer jackson2Mapper(ConfigurableListableBeanFactory beanFactory, boolean present) {

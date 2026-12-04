@@ -3,7 +3,7 @@ package com.codingful.tandem.spring.producer;
 import com.codingful.tandem.core.exception.PayloadSerializationException;
 import com.codingful.tandem.core.port.PayloadSerializer;
 import java.util.Objects;
-import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.ListableBeanFactory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -27,9 +27,9 @@ final class Jackson3PayloadSerializer implements PayloadSerializer {
         this.jsonMapper = Objects.requireNonNull(jsonMapper, "jsonMapper");
     }
 
-    /** The serializer on the application's {@code JsonMapper} bean, or {@code null} when it has none. */
-    static PayloadSerializer onApplicationMapper(BeanFactory beanFactory) {
-        JsonMapper mapper = beanFactory.getBeanProvider(JsonMapper.class).getIfAvailable();
+    /** The serializer on the application's {@code JsonMapper} bean, or {@code null} when it has none it would inject. */
+    static PayloadSerializer onApplicationMapper(ListableBeanFactory beanFactory) {
+        JsonMapper mapper = JacksonPayloadSerializers.applicationMapper(beanFactory, JsonMapper.class);
         return mapper == null ? null : new Jackson3PayloadSerializer(mapper);
     }
 

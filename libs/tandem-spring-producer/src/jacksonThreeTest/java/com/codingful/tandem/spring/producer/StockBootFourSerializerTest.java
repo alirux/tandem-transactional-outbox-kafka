@@ -14,6 +14,8 @@ import com.codingful.tandem.core.exception.PayloadSerializationException;
 import com.codingful.tandem.core.port.PayloadSerializer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The default serializer on a stock Spring Boot 4 classpath: Jackson 3 and no Jackson 2 databind, which
@@ -51,6 +53,15 @@ class StockBootFourSerializerTest {
     @Test
     void GIVEN_jackson_three_without_a_mapper_bean_WHEN_an_object_payload_is_serialized_THEN_a_plain_mapper_writes_it() {
         writeSide().run(context -> assertThat(serialized(context)).isEqualTo(WRITTEN_BY_A_PLAIN_MAPPER));
+    }
+
+    @Test
+    void GIVEN_two_json_mappers_and_none_primary_WHEN_the_context_starts_THEN_it_starts_and_a_plain_mapper_writes_payloads() {
+        writeSide()
+                .withBean("ordersMapper", JsonMapper.class,
+                        () -> JsonMapper.builder().propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build())
+                .withBean("auditMapper", JsonMapper.class, () -> JsonMapper.builder().build())
+                .run(context -> assertThat(serialized(context)).isEqualTo(WRITTEN_BY_A_PLAIN_MAPPER));
     }
 
     @Test
