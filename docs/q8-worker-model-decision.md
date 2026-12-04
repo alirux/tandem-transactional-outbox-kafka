@@ -13,7 +13,7 @@ rejected per-aggregate-claim model as the **evidence** that drove the choice.
 
 ## 1. Decision
 
-**Chosen: virtual-bucket sharding** (HLD §4.3). Aggregates map to a fixed, large number of
+**Chosen: virtual-bucket sharding** (HLD §4.3, [HLD-relay-engine.md](HLD-relay-engine.md) §2). Aggregates map to a fixed, large number of
 virtual buckets `B` (e.g. 256, never changed); each bucket is owned by exactly one worker at
 a time; workers own bucket subsets (in-process for embedded, a `tandem_bucket_lease` table for
 standalone). Per-aggregate exclusivity is **structural** (by partitioning), not lock-based.
@@ -161,7 +161,7 @@ decision toward making exclusivity structural instead.
 
 ## 6. Consequences / follow-ups
 
-- HLD §4.2 (E1 precondition), §4.3 (bucket model + prior art), §5.1 (`bucket` column + indexes),
+- HLD §4.2 (E1 precondition), HLD-relay-engine §2 (bucket model + prior art), §5.1 (`bucket` column + indexes),
   §6 (head-of-chain poll + structural per-aggregate order — one head in flight, overlapping sends
   across the batch's distinct aggregates — + stop-on-failure), §7 (`bucket.uncovered`) are
   updated to this decision.

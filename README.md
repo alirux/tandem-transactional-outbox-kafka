@@ -413,7 +413,7 @@ insert happens earlier, so by default the lock is taken too late to order anythi
 row after an explicit flush, and it does its job. That still doesn't cover writers that only touch
 *children* of the aggregate, where there is no shared row to lock; `lockedWrite()` asks Tandem to take
 its own advisory lock on the aggregate id instead. Details and measurements:
-[HLD §4.2](docs/HLD.md#42-ordering-established-at-write-time), [HLD-seq.md](docs/HLD-seq.md).
+[HLD §4.2](docs/HLD.md#42-ordering-established-at-write-time), [HLD-seq §3 and §4](docs/HLD-seq.md).
 
 **If you pick `seq(...)`, that same flush timing is a second trap.** A JPA `@Version` only advances at
 flush, so a write-side tier running inside the caller's transaction reads the pre-increment value —

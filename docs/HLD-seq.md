@@ -21,7 +21,7 @@ carry an app-assigned `seq` (HLD §4.2):
 1. **The aggregate must number its events.** An aggregate with no version field, or whose version
    does not advance once per event, has no `seq` source, so adoption reaches into the *domain*
    schema rather than only adding the `tandem_*` tables.
-2. **Writes to one aggregate must be serialised.** HLD §4.2 states this as a hard precondition:
+2. **Writes to one aggregate must be serialised.** This is a hard precondition (§3.3):
    within an aggregate, commit order must equal `seq` order must equal `id` order. An existing
    application that writes an aggregate from several code paths (a service, a batch job, an admin
    action) frequently does not satisfy it, and nothing in the application fails when it does not.
@@ -198,7 +198,7 @@ downstream reader, polling or log-tailing, can recover an order the write side n
 because once two writers race with no lock between them there is no single "correct" order left to
 recover; whichever commits first *is* first, for anyone watching.
 
-The precondition in HLD §4.2 is therefore not a gap particular to this library, or to the poll versus
+The precondition of §3.3 is therefore not a gap particular to this library, or to the poll versus
 CDC choice: **any** consumer of committed database state depends on the write side actually
 serialising per-aggregate writers. What CDC changes is unrelated to this hazard: it removes Tandem's
 *own* approximation of order (`id` plus polling visibility, §2 above) in favour of reading the
@@ -471,7 +471,7 @@ rather than only those that opt into §4.2.
 The relay knows the last ordering value it published per aggregate; a value that goes **backwards**
 is never legitimate. (A *gap* may be legitimate, since not every event of an aggregate necessarily
 passes through the outbox, so only the backwards case is a sound signal.) That is
-`tandem.outbox.order_violation.count`, specified in [HLD-monitoring.md](HLD-monitoring.md) §2 and [HLD.md](HLD.md) §8: an in-process check at
+`tandem.outbox.order_violation.count`, specified in [HLD-monitoring.md](HLD-monitoring.md) §2 and §6.2: an in-process check at
 publish time, because the rows are left in the table in perfect order and no later query can find the
 violation. Operator replays are excluded at the source via the row's `replays` count (§6.2).
 
@@ -496,7 +496,7 @@ with several instances has **no signal at all**: every instance polls every buck
 aggregate's history is divided among peers with nothing marking the division, and no instance can
 even detect the situation (knowing whether peers exist would require the lease table that `SINGLE`
 by definition does not use). That deployment is already documented as a misconfiguration for other
-reasons (HLD §3.2); degraded detection is one more, and the one that hides the others.
+reasons ([HLD-relay-engine.md](HLD-relay-engine.md) §1); degraded detection is one more, and the one that hides the others.
 
 **Persisting or sharing the watermarks is not the answer.** Losing a watermark has no correctness
 cliff (the next row is simply a first sighting, exactly as an eviction already makes it), so nothing
@@ -581,13 +581,13 @@ regardless of whether the violation they cause is later reported.
 
 ### 6.2 Operator replays and the `replays` count
 
-The detector runs on the `replays` count of the row (HLD §8). A replay republishes a row behind the
+The detector runs on the `replays` count of the row (§6.2). A replay republishes a row behind the
 aggregate's watermark, and a replayed row looks on its own exactly like a write-side ordering
 violation, so a detector reading the ordering key alone would raise an incident during the very
 replay an operator is running to recover from one. The relay therefore separates the two causes: when
 a row's ordering key (`seq`, or `id` for a row with none) is lower than the last one published for
 that aggregate, a single primary-key lookup of `replays` tells a replayed row (suppressed) from a
-genuine regression (`ERROR` plus `tandem.outbox.order_violation.count`, HLD §7).
+genuine regression (`ERROR` plus `tandem.outbox.order_violation.count`, [HLD-monitoring.md](HLD-monitoring.md) §1).
 
 Two constraints, both easy to get wrong:
 

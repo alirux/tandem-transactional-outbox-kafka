@@ -324,7 +324,7 @@ public interface TandemSpanRecorder {                   // §7.1, HLD-tracing.md
 apart on what an operator's saved dashboard query is written against.
 
 The **no-op defaults** make every capability zero-cost when off; callers also guard on
-`isEnabled()` before building any payload (HLD §7.1).
+`isEnabled()` before building any payload ([HLD-tracing.md](HLD-tracing.md)).
 
 ### 2.6 Replay & aggregate hook
 
@@ -379,7 +379,7 @@ public final class BucketHash {                       // §4.3 HLD
     /** Virtual bucket for an aggregate id: a 64-bit FNV-1a hash over the UTF-8 bytes of
         {@code aggregateId}, reduced with {@code Math.floorMod} into {@code [0, bucketCount)}.
         Pure, dependency-free, and deterministic across DB engines and versions — so the
-        stored bucket is stable for the life of the data (HLD §4.3). */
+        stored bucket is stable for the life of the data ([HLD-relay-engine.md](HLD-relay-engine.md) §2). */
     public static int bucketFor(String aggregateId, int bucketCount) {
         long h = 0xcbf29ce484222325L;                 // FNV-1a 64-bit offset basis
         for (byte b : aggregateId.getBytes(StandardCharsets.UTF_8)) {

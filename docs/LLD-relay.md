@@ -6,7 +6,7 @@
 [`tandem-kafka`](LLD-kafka.md) (the one transport the image carries, §3.2),
 [`tandem-micrometer`](LLD-micrometer.md) (the metrics adapter, §4.3),
 [`tandem-admin`](HLD-admin-api.md) (optional second role, §4)
-**Companion to:** [HLD.md](HLD.md) §3.2 (deployment topology — the split relay this module ships),
+**Companion to:** [HLD.md](HLD.md) §3.2 and [HLD-relay-engine.md](HLD-relay-engine.md) §1 (deployment topology — the split relay this module ships),
 [HLD-admin-api.md](HLD-admin-api.md) §4.1 (the standalone Admin API deployment, delivered by the same image)
 **Resolves:** Q23 in [open-questions-lld.md](open-questions-lld.md) §D
 **Published:** **Not** to Maven Central. Distributed as an OCI container image and an executable
@@ -16,7 +16,7 @@ library release that every image names (§7.3).
 
 This document specifies `tandem-relay`, a prebuilt runnable application that hosts the Tandem
 relay — and, optionally, the Admin API — as its own deployable. It is the **split topology**
-of [HLD.md](HLD.md) §3.2 delivered as an artifact instead of as instructions.
+of [HLD-relay-engine.md](HLD-relay-engine.md) §1 delivered as an artifact instead of as instructions.
 
 ---
 
@@ -24,7 +24,7 @@ of [HLD.md](HLD.md) §3.2 delivered as an artifact instead of as instructions.
 
 The split topology is a documented, supported deployment: the relay runs as its own process
 pointed at the client's outbox database and Kafka, so the client application depends only on the
-write-side and never on the Kafka client. HLD §3.2 promises it, the README lists it, and
+write-side and never on the Kafka client. HLD-relay-engine §1 promises it, the README lists it, and
 `tandem-spring-relay` implements every moving part of it — but an adopter who wants it today must
 still create a Spring Boot project, add the dependency, write a main class, and build their own
 image. This module removes that step.
@@ -199,7 +199,7 @@ already exist in the library and neither is invented here:
 
 | Role | `tandem.relay.enabled` | `tandem.admin.enabled` | Notes |
 |---|---|---|---|
-| **Relay** (default) | `true` (default) | `false` (default) | The Pareto case: the split relay of HLD §3.2 |
+| **Relay** (default) | `true` (default) | `false` (default) | The Pareto case: the split relay of HLD-relay-engine §1 |
 | **Admin API** | `false` | `true` | The standalone deployment HLD-admin-api §4.1 promises and never shipped |
 | **Both** | `true` | `true` | One process, one DB connection pool; convenient for small deployments |
 

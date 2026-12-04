@@ -205,47 +205,24 @@ tandem-kafka-streams ──▶ core   (Kafka Streams TimestampExtractor for the 
 tandem-flink         ──▶ core   (Flink TimestampAssigner/WatermarkStrategy for the Lamport header)
 ```
 
-`tandem-core` is the only module with zero external runtime dependencies. All other modules depend on it.
+`tandem-core` is the only module with zero external runtime dependencies; all others depend on it.
 
-`tandem-spring-producer` (the client's write-side module) provides four optional usage tiers, from lowest to highest abstraction:
-
-| Tier | API | How it works |
-|---|---|---|
-| **Plain** | Inject `OutboxRepository`, call `.insert()` inside `@Transactional` | No Spring magic; full user control |
-| **Template** | `TransactionalOutboxTemplate.execute(collector -> …)` | Runs the work in a transaction and inserts the messages added to the collector in the same one; explicit and testable |
-| **Annotation** | `@TransactionalOutbox(aggregateType = "Order")` on a `@Transactional` method | AOP intercept: extracts pending events from the return value after the method completes, then inserts them into the outbox within the same transaction |
-| **Spring events** | `ApplicationEventPublisher.publishEvent(event)` inside `@Transactional` | Tandem's in-transaction listener maps each published event to an `OutboxMessage` and inserts it within the *same* transaction |
-
-All four tiers are optional conveniences on top of the core library. Users choose the style that fits their codebase.
-
-The two convenience tiers that carry a correctness rule are specified in LLD-spring-producer §4 (annotation) and §5 (Spring events). In both, the insert must run inside the caller's transaction (the Spring-events listener is synchronous, never `AFTER_COMMIT`), and `seq` comes from the aggregate or the event, never from Tandem ([HLD-seq.md](HLD-seq.md) §4.4).
+The client's write-side offers four optional tiers, from lowest to highest abstraction: plain (`OutboxRepository.insert()`), template, annotation and Spring events. The tiers, their mechanics and the correctness rules of the two highest are in [LLD-spring-producer.md](LLD-spring-producer.md) §1, §3 to §5.
 
 ### 3.2 Deployment topology & coordination mode: write-side in the client, relay embeddable or standalone, single or lease-coordinated
 
-Because the database is Tandem's coordination point, only one thing *must* run inside the client application: the **write-side** (the outbox INSERT), because it participates in the domain transaction. Everything else (polling, publishing, marking `DONE`, lease/failover, retry/backoff, poison handling, cleanup) is DB-coordinated and can run **embedded in the client or as a fully standalone process**.
+Only the **write-side** (the outbox INSERT) must run inside the client, because it joins the domain transaction. Everything else (polling, publishing, marking `DONE`, lease, retry, poison handling, cleanup, the Admin API) is DB-coordinated and runs embedded or standalone.
 
-| Component | Where it can run | Needs |
-|---|---|---|
-| Write-side (outbox INSERT) | **Client only** (in the domain transaction) | DB; core + JDBC; **no broker client** |
-| Relay (poll, publish, mark DONE, lease, retry, poison, cleanup) | Embedded in the client **or** standalone | DB + broker |
-| Admin API (§7.2) | Embedded **or** standalone | DB (relay control mediated via DB) |
+A relay deployment is described by two independent axes:
 
-**Two orthogonal axes.** A relay deployment is described by two independent choices that compose freely:
+- **Location:** embedded in the client (default) or split into its own deployable (opt-in), so the client carries no broker client and the two have independent lifecycles.
+- **Coordination:** `SINGLE` (default, one instance owns all buckets, no coordination table) or `LEASE` (opt-in, bucket ownership partitioned across instances through `tandem_bucket_lease`).
 
-- **Location (where the relay runs).** **Embedded** is the default (Pareto 80%): the relay runs in-process in the client, one deployable, simplest setup. **Split** is opt-in: the relay is its own deployable, pointed at the outbox DB and the broker, so the client carries no broker client, and relay and client have independent lifecycles and failure domains. They communicate only through the outbox DB.
-- **Coordination (how relay instances share buckets).** **`SINGLE`** is the default: one instance owns all buckets, no coordination table, correct only with exactly one relay instance. **`LEASE`** is opt-in: bucket ownership is partitioned across instances through the `tandem_bucket_lease` table under renewable leases, and a dead instance's buckets are reclaimed by the survivors.
+**Running more than one relay instance requires `LEASE`.** Without it nothing is corrupted or reordered (the row carries ordering and single-claim exclusivity), but every instance polls every bucket and the write-side ordering detector (§7) largely goes blind. The mode is declared, not auto-detected, because an instance cannot discover its peers without the table `LEASE` provides.
 
-**Running more than one relay instance requires `LEASE`.** Without it the instances do not corrupt or reorder anything (ordering and single-claim exclusivity are carried by the row), but each one polls every bucket, multiplying DB work for no gain, and the write-side ordering detector (§8) largely goes blind. Coordination is a declared option, not auto-detected, because an instance cannot discover whether it has peers without the very table `LEASE` provides.
+Ordering and all delivery guarantees are identical across topologies: they belong to the DB, the hash-sharding and the publish adapter's config (§4.4), not to where the relay runs.
 
-**Modules split by role only:**
-
-- `tandem-spring-producer`: the write-side (JDBC only, no broker), the only module the client needs in the split topology.
-- `tandem-spring-relay`: the relay autoconfiguration, with the Kafka adapter when `tandem-kafka` is present or the application's own `OutboxDispatcher`.
-- `tandem-relay`: a prebuilt standalone relay (Spring Boot app and container image over `tandem-spring-relay`).
-
-Ordering and all delivery guarantees are **identical regardless of topology**: they are properties of the DB, the hash-sharding and the publish adapter's config (§4.4), not of where the relay runs.
-
-The full design (the location and coordination combinations, why coordination is declared, the `SINGLE` misconfiguration and its cost, the domain-agnostic relay, module support) is in [HLD-relay-engine.md](HLD-relay-engine.md) §1.
+The combinations, the cost of the `SINGLE` misconfiguration and the module support are in [HLD-relay-engine.md](HLD-relay-engine.md) §1.
 
 ---
 
@@ -261,45 +238,25 @@ The full design (the location and coordination combinations, why coordination is
 
 ### 4.2 Ordering Established at Write Time
 
-**Decision:** An aggregate's event order is fixed inside the domain transaction, by serializing its writers, not reconstructed by the relay. The relay publishes in that order (`id` order within the aggregate); the application may also attach its own per-event `seq`.
+**Decision:** An aggregate's event order is fixed inside the domain transaction, by serializing its writers, not reconstructed by the relay. The relay publishes in that order (`id` order within the aggregate).
 
-**Rationale:** The relay cannot reconstruct an order that was never imposed at the source. The only correct place to serialize per-aggregate writes is where the aggregate mutation happens.
+**Rationale:** The relay cannot reconstruct an order that was never imposed at the source; the only correct place to serialize per-aggregate writes is where the aggregate mutation happens.
 
-**`seq` is the application's number for an event, and it is optional.** Where present it increases with each event of a single aggregate and has no defined relationship across aggregates. It numbers events, not states: it equals the aggregate's version only while every version produces exactly one event ([HLD-seq.md](HLD-seq.md) §2). Tandem never assigns it ([HLD-seq.md](HLD-seq.md) §4.5). It is **not** the relay's ordering key: the claim orders by `id` (§6), and the `UNIQUE(aggregate_id, seq)` constraint is a safety net against a write-side bug, not the source of ordering.
+`seq` is the application's own number for an event and is optional. It is **not** the relay's ordering key (the claim orders by `id`, §6); `UNIQUE(aggregate_id, seq)` is a safety net against a write-side bug. A message states one of two modes and there is no default: `seq(long)` supplies the aggregate's number (strongest ordering detection), `unsequenced()` gives the row no number. Building a message that states neither fails.
 
-**A message states which of two modes it uses, and there is no default** ([HLD-seq.md](HLD-seq.md) §4.1, §4.4). `seq(long)` supplies the aggregate's number for the event, which buys the strongest ordering detection ([HLD-seq.md](HLD-seq.md) §6.1) at the price of keeping that number in step with an ORM's flush. `unsequenced()` gives the row no number at all, publishes no `ce_seq`, and leaves consumers to deduplicate on the event id, which is unique by construction; it is the usual answer when nothing downstream reads a number per event. Building a message that states neither fails.
+`lockedWrite()` is an opt-in, per-message flag: the write-side adapter takes a transaction-scoped advisory lock on the aggregate before its insert, so concurrent writers to it wait.
 
-**Opt-in, per message, independent of the mode: `lockedWrite()`.** The write-side adapter takes a transaction-scoped `pg_advisory_xact_lock` on the aggregate before its insert ([HLD-seq.md](HLD-seq.md) §4.2), so a concurrent writer to the same aggregate blocks until the first commits. It costs one statement on the write and makes concurrent writers wait, which is why it is explicit.
+**Hard precondition.** Writers to one aggregate must be serialized, and the lock must be taken before the outbox row is inserted (with an ORM, flush first). Otherwise rows reorder silently in the data, and only the relay's `tandem.outbox.order_violation.count` (§7; [HLD-seq.md](HLD-seq.md) §6) reports it, partly.
 
-**Mechanism:**
-```sql
--- Domain transaction
-SELECT version FROM aggregates WHERE id = ? FOR UPDATE   -- pessimistic lock
--- or: optimistic lock with version field + retry on conflict
--- or: lockedWrite(), Tandem's advisory lock on the aggregate id
-INSERT INTO tandem_outbox (aggregate_id, seq, ...)   -- seq = version + 1 here, or none (unsequenced)
--- UNIQUE(aggregate_id, seq) constraint is the safety net when a seq is supplied
-```
-
-**Hard precondition (not optional).** Writers to one aggregate must be serialized so that, within the aggregate, commit order = `seq` order = `id` order, and the lock must be taken before the outbox row is inserted: with an ORM, flush before building the row. Otherwise rows reorder silently in the data, because the relay publishes committed rows, and no relay model can repair an ordering defect baked into the data. Only the relay's `tandem.outbox.order_violation.count` (§7, §8) reports it, and it under-reports.
-
-The measurements, the ORM flush hazards, the writers no flush can help and the detector's limits are in [HLD-seq.md](HLD-seq.md) §3 (measurements), §4 (the two mechanisms and the choice of mode) and §6 (detection).
+Measurements: [HLD-seq.md](HLD-seq.md) §3; the two mechanisms and the choice of mode: §4; detection: §6.
 
 ### 4.3 Bucket-Sharded Relay Preserves Ordering
 
-**Decision:** Aggregates are partitioned into a **fixed, large number of virtual buckets** (`B`, e.g. 256), computed **in Java** by `tandem-jdbc` at insert: `bucket = Math.floorMod(fnv1a64(aggregate_id), B)`, a 64-bit FNV-1a hash over the UTF-8 bytes of `aggregate_id`. Each bucket is owned by **exactly one worker at a time**, so all events of an aggregate go to the same bucket, the same worker, and are published in `id` order. There is **no per-aggregate lock**: exclusivity is *structural* (by partitioning), so it cannot be lost to a non-fencing lock. The hash is computed in Java, not in SQL, so the stored bucket is identical across DB engines and versions, and `InMemoryOutbox` computes the same bucket as the real database.
+**Decision:** Aggregates are partitioned into a fixed, large number of virtual buckets (`B`, e.g. 256). The bucket is computed in Java at insert with a 64-bit FNV-1a hash of `aggregate_id`, so it is identical across DB engines and versions. Each bucket has exactly one owner at a time, so an aggregate's events are published in `id` order with no per-aggregate lock. `B` is fixed once and never changes, so changing the worker count never needs a schema migration.
 
-**Instance to bucket assignment** (the coordination mode, §3.2 axis 2):
-- **`SINGLE`:** the instance owns all `B` buckets; its worker threads split them in-process (`bucket % workerCount`). No coordination table.
-- **`LEASE`:** instances own buckets through the `tandem_bucket_lease` table under renewable leases and register their presence in `tandem_relay_member`, so coverage self-heals on failure and the fleet rebalances on a plain scale-up.
+**Rationale:** Structural exclusivity removes the fragility of a per-aggregate lock and makes the failure mode loud: an uncovered bucket stalls and `lag.age_seconds` climbs, which is alertable. For a library whose primary contract is ordering, fewer silent ways to reorder is the decisive property.
 
-`B` is fixed once and **never changes**, so changing the worker count never requires a schema migration.
-
-**Rationale:** structural exclusivity removes the per-aggregate lock fragility and makes the failure mode **loud**: an uncovered bucket simply stalls and `lag.age_seconds` climbs (alertable). For a library whose primary contract is ordering, *fewer silent ways to reorder* is the decisive property.
-
-**Kafka partition alignment:** key = `aggregate_id` closes the full ordering chain: DB write lock → outbox `id` order → bucket → worker → Kafka partition.
-
-Prior art, the rejected alternatives and the full membership detail are in [HLD-relay-engine.md](HLD-relay-engine.md) §2.
+Instances are assigned buckets by the coordination mode (`SINGLE` or `LEASE`, §3.2). Prior art, the rejected alternatives and the membership detail are in [HLD-relay-engine.md](HLD-relay-engine.md) §2.
 
 ### 4.4 A Publish Adapter Must Be Configured for No Loss and No Reordering
 

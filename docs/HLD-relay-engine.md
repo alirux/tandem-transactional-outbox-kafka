@@ -1,7 +1,6 @@
 # Tandem: Relay Engine (Design Note)
 
-**Version:** 1.0
-**Status:** Draft
+**Status:** Implemented. The relay engine of `tandem-jdbc`, as it ships.
 **Companion to:** [HLD.md](HLD.md), [LLD-jdbc.md](LLD-jdbc.md)
 
 This note is the detail behind [HLD.md](HLD.md) §3.2, §4.3 and §6: how the relay engine is deployed,
@@ -21,7 +20,7 @@ Because the database is Tandem's coordination point, only one thing *must* run i
 |---|---|---|
 | Write-side (outbox INSERT) | **Client only** (in the domain transaction) | DB; core + JDBC; **no broker client** |
 | Relay (poll, publish, mark DONE, lease, retry, poison, cleanup) | Embedded in the client **or** standalone | DB + broker |
-| Admin API (HLD §7.2) | Embedded **or** standalone | DB (relay control mediated via DB) |
+| Admin API ([HLD-admin-api.md](HLD-admin-api.md) §4.1) | Embedded **or** standalone | DB (relay control mediated via DB) |
 
 **Two orthogonal axes.** A relay deployment is described by *two independent* choices — **where** the relay process runs and **how** multiple relay instances coordinate bucket ownership. They compose freely; do not conflate them.
 
@@ -31,7 +30,7 @@ Because the database is Tandem's coordination point, only one thing *must* run i
 - **Split (opt-in — robustness / isolation).** The relay runs as its own deployable, pointed at the client's outbox DB and the broker. Benefits:
   - **Dependency isolation** — the client depends only on the write-side (`tandem-spring-producer` → core + JDBC), with **no broker client** or its transitive tree, avoiding version conflicts with the app's own libraries.
   - **Physical separation / robustness** — relay and client have independent lifecycles, scaling, and failure domains: the client scales for request load, the relay for outbox throughput; a relay crash or GC pause does not touch request handling.
-  - **No runtime coupling** — relay and client communicate only through the outbox DB. The sole shared contract is the DB *schema* (versioned), exactly as for the Admin API (HLD §7.2).
+  - **No runtime coupling** — relay and client communicate only through the outbox DB. The sole shared contract is the DB *schema* (versioned), exactly as for the Admin API ([HLD-admin-api.md](HLD-admin-api.md) §4.1).
 
 **Axis 2 — coordination mode (how concurrent relay instances share buckets):**
 
@@ -49,7 +48,7 @@ Because the database is Tandem's coordination point, only one thing *must* run i
 | **Split + `LEASE`** | The standalone relay scaled out to multiple processes for outbox throughput. |
 | **Split + `SINGLE`** | A single dedicated relay process (isolation without horizontal scale). |
 
-> **Running more than one relay instance without `LEASE` is a misconfiguration, not a corruption.** Per-aggregate ordering and single-claim exclusivity are carried by `status = IN_FLIGHT` + `FOR UPDATE SKIP LOCKED` at the row (§2, §3), *not* by bucket ownership, so multiple `SINGLE` instances never reorder or double-claim a row — they merely all poll every bucket, multiplying DB work for no gain. **It does cost one thing beyond wasted work:** every instance keeps its own in-memory ordering watermarks, so one aggregate's history is split across peers and the write-side ordering detector (HLD §8) goes largely blind — with no event marking the division and no way for an instance to notice. The signal that would tell you your write side is broken is the one this configuration degrades. `LEASE` is the correct answer whenever more than one relay instance runs.
+> **Running more than one relay instance without `LEASE` is a misconfiguration, not a corruption.** Per-aggregate ordering and single-claim exclusivity are carried by `status = IN_FLIGHT` + `FOR UPDATE SKIP LOCKED` at the row (§2, §3), *not* by bucket ownership, so multiple `SINGLE` instances never reorder or double-claim a row — they merely all poll every bucket, multiplying DB work for no gain. **It does cost one thing beyond wasted work:** every instance keeps its own in-memory ordering watermarks, so one aggregate's history is split across peers and the write-side ordering detector ([HLD-seq.md](HLD-seq.md) §6, [HLD-monitoring.md](HLD-monitoring.md) §2) goes largely blind — with no event marking the division and no way for an instance to notice. The signal that would tell you your write side is broken is the one this configuration degrades. `LEASE` is the correct answer whenever more than one relay instance runs.
 
 The relay is **fully domain-agnostic**: it reads rows (`aggregate_id`, `aggregate_type`, serialized `payload`, `headers`) and ships them to the broker (on Kafka: topic from `aggregate_type`, key = `aggregate_id`, value = payload bytes, headers copied). It never deserializes domain types, so it needs nothing from the client's code.
 
@@ -139,7 +138,7 @@ The flow below is shown as a single sequence for clarity. The boundary after `CO
     │   UPDATE tandem_outbox SET status = 1 (IN_FLIGHT), locked_by = '<worker>',
     │       locked_until = now() + :row_lease
     │     FROM claimed WHERE tandem_outbox.id = claimed.id
-    │   RETURNING <named columns>                     -- one statement on PostgreSQL (HLD §5.4)
+    │   RETURNING <named columns>                     -- one statement on PostgreSQL (LLD-jdbc §5.1)
     │
     ▼
 [KafkaRelay]

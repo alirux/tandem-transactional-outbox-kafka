@@ -18,7 +18,7 @@ algorithm is reimplementable and every side effect is isolated behind the port.
 `bucketCount` is consumed by two independent sides:
 
 - the **write-side**, `JdbcOutboxRepository(dataSource, bucketCount)`, which computes each row's
-  `bucket` at INSERT time (HLD §4.3);
+  `bucket` at INSERT time (HLD §4.3, [HLD-relay-engine.md](HLD-relay-engine.md) §2);
 - the **relay**, `RelayConfig.bucketCount`, which determines the bucket range workers poll and own.
 
 The value must be identical on both sides and must never change after first deployment — it is baked

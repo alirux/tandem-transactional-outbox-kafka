@@ -21,7 +21,16 @@ transparently and it needs no per-tier design. This LLD only cross-references it
 
 Carried in from the HLD as constraints, not re-opened:
 
-- **Four tiers** exist, from lowest to highest abstraction (Plain, Template, Annotation, Spring events).
+- **Four tiers** exist, from lowest to highest abstraction (Plain, Template, Annotation, Spring events):
+
+  | Tier | API | How it works |
+  |---|---|---|
+  | **Plain** | Inject `OutboxRepository`, call `.insert()` inside `@Transactional` | No Spring magic; full user control |
+  | **Template** | `TransactionalOutboxTemplate.execute(collector -> …)` | Runs the work in a transaction and inserts the messages added to the collector in the same one; explicit and testable |
+  | **Annotation** | `@TransactionalOutbox(aggregateType = "Order")` on a `@Transactional` method | AOP intercept: extracts pending events from the return value after the method completes, then inserts them into the outbox within the same transaction |
+  | **Spring events** | `ApplicationEventPublisher.publishEvent(event)` inside `@Transactional` | Tandem's in-transaction listener maps each published event to an `OutboxMessage` and inserts it within the *same* transaction |
+
+  All four are optional conveniences on top of the core library; users choose the style that fits their codebase. `tandem-spring-producer` is the client's write-side module (JDBC only, no broker).
 - **`@TransactionalOutbox` is a composed annotation** meta-annotated with `@Transactional`, exposing
   every `@Transactional` attribute via `@AliasFor`. A transaction is always present; the user never
   writes both annotations.
@@ -367,7 +376,7 @@ method surface for a mechanism most callers, per §3.3 below, do not need.
 > events needs two numbers ([HLD-seq.md](HLD-seq.md) §2).
 
 > **Of those two workarounds the flush is the stronger one, because it also fixes something else.**
-> HLD §4.2 makes per-aggregate write serialization a hard precondition, and the flush is what decides
+> HLD §4.2 makes per-aggregate write serialization a hard precondition ([HLD-seq.md](HLD-seq.md) §3.3), and the flush is what decides
 > whether the domain's own lock delivers it. Hibernate defers the aggregate's `UPDATE` to flush while
 > every tier in this document runs earlier, so **by default the outbox row is inserted first and the
 > row lock is taken too late to serialize anything**: two concurrent writers both insert, and the one
