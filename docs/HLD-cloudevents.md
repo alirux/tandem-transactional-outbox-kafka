@@ -1,7 +1,6 @@
-# Tandem — CloudEvents Publication Format (Spec)
+# Tandem: CloudEvents Publication Format (Spec)
 
-**Version:** 1.0  
-**Status:** Draft  
+**Status:** Implemented. Binary content mode on Kafka and AMQP 0.9.1 ships as the default envelope.  
 **Companion to:** HLD §4.8 (CloudEvents as the publication format)
 
 Tandem publishes to Kafka using the **CloudEvents** (CNCF) format as its default,

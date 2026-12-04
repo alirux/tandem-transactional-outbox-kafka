@@ -40,12 +40,12 @@ Every addition to a published type is additive, so none of this is a breaking ch
 
 A documentation step, plus one javadoc correction.
 
-- **HLD.md §4.8 and HLD-cloudevents §3** restate `causationid` as **reserved**, in the same words
+- **HLD-cloudevents §3** restate `causationid` as **reserved**, in the same words
   already used for `logicalclock`: a wire name reserved by the unbuilt causal-ordering design
   (HLD-causal-ordering §0.1) and emitted by nothing. In the attribute table of
   HLD-cloudevents §3 the `seq, logicalclock, causationid` row splits in two: `seq` (emitted when the
   row carries a number) and `logicalclock, causationid` (reserved, never emitted). The extension list
-  of HLD.md §4.8 names the wire names (`seq` / `logicalclock` / `causationid`, not the design term
+  of HLD-cloudevents §3 names the wire names (`seq` / `logicalclock` / `causationid`, not the design term
   `lamport`) and marks the last two reserved.
 - **`CloudEventsHeaders.EXT_SEQ`**: the javadoc "(always present)" becomes "present only when the row
   carries a number; a row written unsequenced publishes none (HLD-seq §4.1)".
@@ -482,7 +482,7 @@ the row (LLD-kafka §3.3 describes them otherwise). The documents move:
 
 | Step | Production files | Test files | Documents in the same change |
 |---|---|---|---|
-| 1 | `CloudEventsHeaders` | none | HLD.md §4.8, HLD-cloudevents §3 |
+| 1 | `CloudEventsHeaders` | none | HLD-cloudevents §3 |
 | 2 | `RawMessageEncoder`, `RawHeaders`, `TopicRouter` javadoc | `RawMessageEncoderTest` | HLD-cloudevents §1 and §4, LLD-kafka §3.1, HLD.md §4.8, LLD-core §2, `open-questions-lld.md` Q19, `guide/message-format.md` (raw section), `guide/consuming-events.md` |
 | 3 | `MessageEncoderContract`, `CloudEventsHeaders.CE_ID` and `AMQP_ID` | `MessageEncoderContractTest`, `RawMessageEncoderContractTest`, one case each in `CloudEventEncoderTest` and `CloudEventAmqpEncoderTest` | LLD-test, LLD-core §2.4 |
 | 4 and 5 | `DebeziumStyleEncoder` (testFixtures) | `DebeziumStyleEncoderTest` | `guide/message-format.md` |

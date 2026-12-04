@@ -227,3 +227,35 @@ Every row marked breaking goes under **Breaking** in the `1.0.0-rc.1` release no
 | The guides that wire Tandem by hand follow the changes above (`reliability.md`, `advanced-integration.md`, `observability.md`, `configuration.md`, `message-format.md`), and so do LLD-jdbc, LLD-spring-config and LLD-alternative-envelope; the release checklist in AGENTS.md refers to the gates of §5, and its Testing §4 states the reference-file exception; the package layout recorded in IMPLEMENTATION-PLAN-admin-api §7 gets a note on the `internal` move | docs | | |
 
 The gates of §5 land in the same pass, before the tag.
+
+---
+
+## 7. Evolving and reading every contract
+
+The contracts of §2 are long-lived, and all of them must evolve with **both** backward and forward
+compatibility, not only the REST API. The reason is structural: in the split deployment topology
+(HLD §3.2) the client write-side, the relay and the Admin API run as independently deployed components
+at possibly different Tandem versions, sharing the same database and event stream. A rolling upgrade
+therefore always has mixed versions reading and writing the same contracts.
+
+**Backward compatibility: writers evolve additively.** New optional columns, optional request and
+response fields, endpoints and CloudEvents extension attributes are allowed. A removal, a rename, a
+type change, a newly required field, a narrowed range or a changed identifier (an error `type` slug,
+an event `type`) is not. A breaking change is a new major version: for the database a versioned
+migration with a transition window, for REST `/v2`.
+
+**Forward compatibility: readers are tolerant.** An older component reading a newer contract must not
+break on what it does not know:
+
+- **SQL:** select named columns, never `SELECT *`; tolerate extra columns; new columns are nullable
+  or defaulted.
+- **Kafka and CloudEvents:** ignore unknown headers and extension attributes; the semantics of `type`
+  and `partitionkey` stay stable.
+- **REST:** ignore unknown fields and enum values; schemas stay open.
+
+**Over-strict validation is the enemy of forward compatibility.** `SELECT *`,
+`additionalProperties: false`, closed enums that reject unknown values and strict envelope parsing
+each break a reader the moment the contract grows. This shapes the schema migration strategy
+([open-questions-lld.md](open-questions-lld.md) Q7), and the gates of §5 check it: the schema
+compatibility test runs the previous release against the current schema, and the reference files pin
+the published message.

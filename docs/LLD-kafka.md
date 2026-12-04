@@ -32,6 +32,13 @@ them to unsafe values — they protect the no-loss + ordering guarantees:
 Everything else (bootstrap servers, security, compression, batching) is user-supplied and passed
 through.
 
+**Why idempotence rather than a single in-flight request.** With `max.in.flight.requests.per.connection`
+above 1 (Kafka's default is 5), retried batches can be reordered even from a single thread. Idempotent
+producer mode prevents this at the cost of a sequence number per partition. Setting
+`max.in.flight.requests.per.connection=1` also prevents reordering but halves throughput on
+high-latency connections, so it is not the default. A setting the guarantee rests on is never one an
+operator can weaken silently: the same posture holds for every publish adapter (LLD-rabbitmq §1).
+
 **The filled-in `delivery.timeout.ms` grows with the floor Kafka enforces.** Kafka rejects a producer
 whose `delivery.timeout.ms < linger.ms + request.timeout.ms`, and Tandem's 30 s default sits exactly on
 that floor when `linger.ms` is 0 and `request.timeout.ms` is 30 s. Filling it in blindly therefore

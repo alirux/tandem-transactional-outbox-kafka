@@ -73,33 +73,7 @@ The part of Tandem the **client application must import**, the **write-side** (t
 
 ### 1.4 Backward & forward compatibility: every contract, not just the API
 
-Tandem exposes several long-lived contracts: the **REST Admin API**, the **DB schema**
-(`tandem_*` tables), and the **published messages** (the CloudEvents envelope + headers).
-All must evolve with **both** backward and forward compatibility, and there is a *structural*
-reason this is non-negotiable: the **split deployment topology (§3.2)** lets the client
-write-side, the relay, and the Admin API run as **independently-deployed components at
-different Tandem versions, sharing the same database and event stream**. A rolling upgrade
-therefore *always* has mixed versions reading and writing the same contracts.
-
-- **Backward compatibility (producers/writers evolve additively).** New optional columns,
-  optional request/response fields, endpoints, or CloudEvents extension attributes; **never**
-  a removal, rename, type change, newly-required field, narrowed range, or changed identifier
-  (error `type` slug, event `type`). Breaking changes are a new major version (DB: a versioned
-  migration with a transition window; REST: `/v2`).
-- **Forward compatibility (readers are tolerant).** An older component reading a newer contract
-  must not break on the unknown:
-  - **SQL:** select **named columns, never `SELECT *`**; tolerate extra columns; new columns are
-    nullable or defaulted.
-  - **Kafka / CloudEvents:** ignore unknown headers and extension attributes; `type` /
-    `partitionkey` semantics stay stable.
-  - **REST:** tolerant readers (ignore unknown fields and enum values); schemas stay open.
-- **Over-strict validation is the enemy of forward compatibility.** `SELECT *`,
-  `additionalProperties: false`, closed enums that reject unknown values, or strict envelope
-  parsing each break a reader the moment the contract grows. This directly shapes the schema
-  migration strategy (Q7, [open-questions-lld.md](open-questions-lld.md)).
-
-What 1.0 freezes, which Java types count as API, how each contract may grow and the build gates that
-check it: [HLD-api-stability.md](HLD-api-stability.md).
+Every long-lived contract (the REST Admin API, the `tandem_*` schema, the published CloudEvents envelope and headers) evolves **additively only**: new optional columns, fields, endpoints and extension attributes, never a removal, rename, retype or changed identifier. A breaking change is a new major version (`/v2`, a versioned migration). **Readers are tolerant**: SQL selects named columns and tolerates extra ones, consumers ignore unknown headers and extension attributes, REST readers ignore unknown fields and enum values and schemas stay open. This is structural, not a nicety: in the split topology (§3.2) client, relay and admin run at different versions on the same database and event stream, so every rolling upgrade mixes versions. Full rules and gates: [HLD-api-stability.md](HLD-api-stability.md) §7, §5.
 
 ---
 
@@ -329,17 +303,9 @@ Prior art, the rejected alternatives and the full membership detail are in [HLD-
 
 ### 4.4 A Publish Adapter Must Be Configured for No Loss and No Reordering
 
-**Decision:** The Kafka producer must be configured with `enable.idempotence=true` and `acks=all`. Every
-other publish adapter carries the same obligation in its own protocol's terms: on AMQP 0.9.1 that is
-publisher confirms, persistent delivery and the `mandatory` flag (LLD-rabbitmq §1).
+**Decision:** every publish adapter must be configured so a message is neither lost nor reordered, and **fails fast** (`TandemConfigurationException` at startup) if an operator weakens a setting the guarantee rests on. On Kafka that is `acks=all` and `enable.idempotence=true`; on AMQP 0.9.1 it is publisher confirms, persistent delivery and the `mandatory` flag.
 
-**Rationale:** With `max.in.flight.requests.per.connection > 1` (the default), retried batches can be reordered even from a single thread. Idempotent producer mode prevents this at the cost of a sequence number per partition.
-
-**Alternative:** `max.in.flight.requests.per.connection=1` also prevents reordering but halves throughput on high-latency connections.
-
-**Enforcement:** Tandem sets these as defaults and **fails fast** (`TandemConfigurationException` at startup) if the user overrides them to unsafe values (`acks=0/1`, idempotence off, `max.in.flight > 5`) — the no-loss and ordering guarantees depend on them (LLD-kafka §1). The same posture applies to every adapter: a setting the guarantee rests on is not a setting an operator can weaken silently.
-
-**What does not carry across:** Kafka's partition key keeps an aggregate's events ordered even under competing consumers. AMQP has no partitions, so `tandem-rabbitmq` preserves *publish* order and leaves consumer-observed order to a queue arrangement the operator chooses (LLD-rabbitmq §7). The relay's own guarantee is identical on both; what differs is what the broker does with it afterwards.
+**Rationale:** retried batches can be reordered even from one thread unless the producer is idempotent, and a confirm that guarantees nothing would let a row be marked DONE for a lost message (§4.5). Publish order per aggregate is the relay's guarantee on every adapter; on AMQP, consumer-observed order is the operator's queue arrangement. See [LLD-kafka.md](LLD-kafka.md) §1 and [LLD-rabbitmq.md](LLD-rabbitmq.md) §1, §7.
 
 ### 4.5 Mark DONE Only After the Broker Acks
 
@@ -370,13 +336,9 @@ Duplicates are a known, managed outcome. Data loss is not.
 
 ### 4.8 CloudEvents as the Publication Format
 
-**Decision:** The relay publishes using the **CloudEvents 1.0** (CNCF) envelope as the default standard, in **binary content mode** (attributes → protocol headers, Kafka `ce_*` on Kafka; payload → message body), which is the only content mode implemented. Structured mode is **not implemented and not planned**: it belongs to a custom encoder if an application ever needs it. A **raw passthrough** encoder (`RawMessageEncoder`) is the escape hatch: **implemented, opt-in**, with the contract of [HLD-alternative-envelope.md](HLD-alternative-envelope.md) §6.
+**Decision:** the relay publishes **CloudEvents 1.0** in **binary content mode** by default, behind a replaceable message format; a raw passthrough encoder (`RawMessageEncoder`) is the opt-in escape hatch. Formatting is a **relay-side** concern: the client write-side never depends on CloudEvents, it only captures the event `type`.
 
-**Rationale:** A standard envelope is interoperable with the CNCF ecosystem (Knative, brokers, tracing tooling) and exposes consistent metadata (`id`, `source`, `type`, `subject`, `time`) for routing/filtering without deserializing the payload — decoupling consumers from Tandem-internal shapes. CloudEvents' `partitionkey` extension and `subject` map cleanly onto `aggregate_id`, so per-aggregate ordering is unchanged (Kafka key stays `aggregate_id`).
-
-**Where it lives:** CloudEvents formatting is a **relay-side** concern: the envelope mapping is in `tandem-cloudevents`, and each publish adapter binds it to its protocol (`tandem-kafka` via `io.cloudevents:cloudevents-kafka`, `tandem-rabbitmq` on AMQP properties). Consistent with the deployment topology (§3.2), the **client / write-side does not depend on CloudEvents** — it only captures the event `type`; the relay builds the CloudEvent from the stored row + configuration. Topic routing (`aggregate_type` → topic) and payload serialization (`PayloadSerializer` → `data`) are orthogonal and unchanged.
-
-Full mapping, content modes, Tandem extensions (`seq`, emitted when the row carries a number; `logicalclock` and `causationid`, **reserved** names of the unbuilt causal-ordering feature, emitted by nothing: [HLD-causal-ordering.md](HLD-causal-ordering.md) §0.1), **event versioning** (the version lives in the CloudEvents `type` as a `.v{n}` suffix, never in the topic; §1.4 compatibility applies), and schema impact: [HLD-cloudevents.md](HLD-cloudevents.md). Publishing an envelope other than CloudEvents: [HLD-alternative-envelope.md](HLD-alternative-envelope.md).
+**Rationale:** a standard envelope is interoperable with the CNCF ecosystem and exposes routing metadata without deserializing the payload, while `partitionkey` and `subject` map onto `aggregate_id`, so per-aggregate ordering is unchanged. Mapping, content modes, extensions and event versioning: [HLD-cloudevents.md](HLD-cloudevents.md); other envelopes: [HLD-alternative-envelope.md](HLD-alternative-envelope.md).
 
 ---
 
@@ -715,13 +677,9 @@ All throughput/latency targets are stated against the **reference baseline** (si
 
 ### 10.1 Spring Boot 3.x / 4.x compatibility strategy
 
-The Spring modules (`tandem-spring-producer`, `tandem-spring-relay`) must support both Spring Boot generations. They share everything Tandem relies on: the autoconfiguration import mechanism (`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`), the Jakarta (`jakarta.*`) namespace, the `@AutoConfiguration` / `@ConditionalOn…` annotations, `@ConfigurationProperties` binding, and the core AOP / `@Transactional` model (including the composed-annotation + `@AliasFor` used by `@TransactionalOutbox`). They differ in the underlying Spring Framework (6.x for Boot 3, 7.x for Boot 4); both keep a **Java 17** baseline, matching Tandem.
+**Decision:** each Spring module is **one artifact serving Boot 3.x and 4.x**, compiled against the 3.x baseline with Spring `compileOnly`, so the consumer's own Boot supplies the version at runtime.
 
-**Resolved strategy — a single artifact per module on the common API subset.** Each Spring module is **one jar**, compiled against the lowest supported generation (Boot 3.x / Framework 6.x) with Spring declared `compileOnly` (Gradle) / `provided` (Maven) so no Spring version is propagated to the consumer. The consumer's own starter/BOM supplies Boot 3.x **or** 4.x, and the JVM binds Tandem's symbolic references at class-load time. This is sound because every Spring symbol Tandem references exists with an identical binary signature in both Framework 6.x and 7.x; if a later generation breaks one, the failure is loud (`NoSuchMethodError` / `NoClassDefFoundError`), not silent. The full mechanism is in [LLD-spring-config.md](LLD-spring-config.md) §1.1.
-
-**CI obligation — a version matrix, in the build.** Because one artifact claims dual-generation support, it is tested against **at least one Boot 3.x line and one Boot 4.x line** — a green single-version build does not prove dual-generation compatibility. The matrix lives in the build itself (Gradle JVM Test Suites: lightweight `ApplicationContextRunner` tests run against both generations under `./gradlew check`), with the heavier Testcontainers smoke run once on the baseline; specified in [LLD-spring-config.md](LLD-spring-config.md) §1.2.
-
-**Fallback, if a real incompatibility surfaces.** Only then split the version-agnostic logic into `tandem-spring-core` and ship thin `-boot3` / `-boot4` modules over it. This is the escape hatch, not the plan: it doubles the published Spring surface and protects no invariant until an incompatibility is actually observed.
+**Rationale:** both generations share every Spring API Tandem uses, and a split into per-generation modules would double the published surface while protecting no invariant. Because one jar claims two generations, a dual-line test matrix in the build is part of the design. Mechanism, matrix and fallback: [LLD-spring-config.md](LLD-spring-config.md) §1, §1.1, §1.2.
 
 ---
 

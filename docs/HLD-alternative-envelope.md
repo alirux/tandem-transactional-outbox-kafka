@@ -103,7 +103,7 @@ Step 4 adds this asymmetry to the guide.
 7. **Closed by step 8.** **Tooling assumes CloudEvents.** The benchmark harnesses and scenarios, both sample modules and
    `EndToEndIT` read `ce_*` headers on Kafka; the RabbitMQ harness reads the `cloudEvents_*` form.
    With another envelope the benchmark measures nothing and the end-to-end test cannot verify order.
-8. **Closed by step 1.** **The `causationid` extension is documented but never emitted.** HLD §4.8 and HLD-cloudevents §3
+8. **Closed by step 1.** **The `causationid` extension is documented but never emitted.** HLD-cloudevents §3
    describe `ce_causationid`. The code declares no such extension, and the javadoc of
    `CloudEventsHeaders.EXT_SEQ` says `seq` is "always present", which contradicts HLD-cloudevents §3.
 
