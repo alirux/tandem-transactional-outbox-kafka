@@ -81,6 +81,28 @@ class TandemAdminPathExceptionResolverTest {
     }
 
     @Test
+    void GIVEN_an_empty_base_path_WHEN_an_admin_path_fails_THEN_it_is_recognised_at_the_root() {
+        // An empty base path is how the API is served at /v1 itself.
+        TandemAdminPathExceptionResolver rootBase = new TandemAdminPathExceptionResolver("");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        rootBase.resolveException(request("", "/v1/nope"), response, null, noResource("nope"));
+
+        assertThat(response.getStatus()).isEqualTo(404);
+    }
+
+    @Test
+    void GIVEN_a_base_path_ending_in_a_slash_WHEN_an_admin_path_fails_THEN_it_is_recognised_where_the_controllers_answer() {
+        // Spring MVC keeps the slash, so the controllers answer under "/ops/tandem//v1" and only there.
+        TandemAdminPathExceptionResolver slashEnded = new TandemAdminPathExceptionResolver(BASE_PATH + "/");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        slashEnded.resolveException(request("", BASE_PATH + "//v1/nope"), response, null, noResource("nope"));
+
+        assertThat(response.getStatus()).isEqualTo(404);
+    }
+
+    @Test
     void GIVEN_the_bare_API_root_WHEN_it_fails_THEN_it_is_an_admin_path() {
         MockHttpServletResponse response = new MockHttpServletResponse();
 

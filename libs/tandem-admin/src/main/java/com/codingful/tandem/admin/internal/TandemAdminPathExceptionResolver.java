@@ -39,8 +39,9 @@ public final class TandemAdminPathExceptionResolver implements HandlerExceptionR
      */
     public TandemAdminPathExceptionResolver(String basePath) {
         Objects.requireNonNull(basePath, "basePath");
-        // Spring MVC maps a controller path without its leading slash as if it had one.
-        this.apiRoot = (basePath.startsWith("/") ? basePath : "/" + basePath) + "/v1";
+        // Spring MVC maps a controller path without its leading slash as if it had one; an empty base path
+        // serves the API at /v1 itself. A trailing slash stays: the controllers keep it too ("//v1").
+        this.apiRoot = (basePath.isEmpty() || basePath.startsWith("/") ? basePath : "/" + basePath) + "/v1";
     }
 
     @Override
