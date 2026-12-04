@@ -3,16 +3,16 @@
   <!-- Ordered lanes feeding into the two advancing chevrons. -->
   <rect x="3" y="3" width="888" height="524" rx="69" fill="#030520" stroke="#DFE0E2" stroke-width="6"/>
   <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <g stroke-width="52">
-      <path d="M232 221 H452" stroke="#0F7CF2"/>
-      <path d="M232 309 H452" stroke="#5BD24A"/>
+    <g stroke-width="58">
+      <path d="M197 215 H456" stroke="#0F7CF2"/>
+      <path d="M197 315 H456" stroke="#5BD24A"/>
     </g>
     <!-- Lower arm first, so the upper arm lies on top at the tip. -->
-    <g stroke-width="56">
-      <path d="M503 265 L376 392" stroke="#0FD4C2"/>
-      <path d="M376 138 L503 265" stroke="#1A96FF"/>
-      <path d="M661 265 L534 392" stroke="#FF3D7F"/>
-      <path d="M534 138 L661 265" stroke="#FF9E16"/>
+    <g stroke-width="64">
+      <path d="M512 265 L364 413" stroke="#0FD4C2"/>
+      <path d="M364 117 L512 265" stroke="#1A96FF"/>
+      <path d="M694 265 L546 413" stroke="#FF3D7F"/>
+      <path d="M546 117 L694 265" stroke="#FF9E16"/>
     </g>
   </g>
 </svg>
