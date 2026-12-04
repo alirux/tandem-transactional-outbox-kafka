@@ -230,10 +230,11 @@ public class TandemRelayAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    RelayLifecycle tandemRelayLifecycle(WorkerPool workerPool, DataSource dataSource, TandemOutboxProperties outbox) {
+    RelayLifecycle tandemRelayLifecycle(WorkerPool workerPool, DataSource dataSource, RelayConfig relayConfig) {
         // Return the concrete type, not SmartLifecycle: @ConditionalOnMissingBean on the SmartLifecycle
         // interface would back off whenever the application has any other lifecycle bean (a real Boot app
-        // has several), silently leaving the relay unstarted.
-        return new RelayLifecycle(workerPool, dataSource, outbox.bucketCount());
+        // has several), silently leaving the relay unstarted. The guard checks the bucket count the workers
+        // poll with, which an application RelayConfig may set apart from the property.
+        return new RelayLifecycle(workerPool, dataSource, relayConfig.bucketCount());
     }
 }

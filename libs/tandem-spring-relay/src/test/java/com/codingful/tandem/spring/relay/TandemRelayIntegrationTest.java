@@ -3,8 +3,10 @@ package com.codingful.tandem.spring.relay;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.codingful.tandem.core.OutboxMessage;
+import com.codingful.tandem.core.exception.TandemConfigurationException;
 import com.codingful.tandem.core.port.OutboxRepository;
 import com.codingful.tandem.jdbc.JdbcOutboxRepository;
+import com.codingful.tandem.jdbc.RelayConfig;
 import com.codingful.tandem.jdbc.Wakeup;
 import com.codingful.tandem.test.TandemTestContainer;
 import java.nio.charset.StandardCharsets;
@@ -124,6 +126,25 @@ class TandemRelayIntegrationTest {
                         assertThat(consume(consumer, 1, Duration.ofSeconds(10))).containsOnlyKeys("order-woken");
                     }
                 });
+    }
+
+    @Test
+    void GIVEN_an_application_relay_config_with_fewer_buckets_than_the_database_records_WHEN_the_relay_starts_THEN_it_refuses_instead_of_leaving_buckets_unserved() {
+        // The bucket-count property is left at its default, which agrees with the database: only the
+        // count the relay actually polls with can reveal that buckets beyond it would never be served.
+        infrastructure.newRepository(BUCKET_COUNT);   // the database records BUCKET_COUNT
+        int fewerBuckets = BUCKET_COUNT / 4;
+
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(
+                        TandemKafkaAutoConfiguration.class, TandemRelayAutoConfiguration.class))
+                .withBean(DataSource.class, () -> infrastructure.dataSource())
+                .withBean(RelayConfig.class, () -> RelayConfig.builder().bucketCount(fewerBuckets).build())
+                .withPropertyValues(
+                        "tandem.kafka.source=/tandem/relay-it",
+                        "tandem.kafka.producer[bootstrap.servers]=" + infrastructure.bootstrapServers())
+                .run(context -> assertThat(context).getFailure()
+                        .hasRootCauseInstanceOf(TandemConfigurationException.class));
     }
 
     /** A stand-in for the other lifecycle beans a real application has, to guard the relay's own. */

@@ -556,8 +556,10 @@ storage port in `tandem-core`, a JDBC adapter in `tandem-jdbc`. It is specified 
 **[LLD-bucket-count-guard.md](LLD-bucket-count-guard.md)**. The guard is an explicit startup check
 (`BucketCountGuard.check`) run against a plain `DataSource`, not something an adapter constructor does
 — so each autoconfiguration runs it against the raw `DataSource` bean at startup: `tandem-spring-producer`
-before exposing the write-side repository, `tandem-spring-relay` before starting the relay. Beyond that
-call, the Spring layer only binds `tandem.outbox.bucket-count` (§2.1) into the components.
+before exposing the write-side repository, `tandem-spring-relay` before starting the relay. Each side
+checks the count it actually uses: the producer the property, the relay the `RelayConfig` bean's, which an
+application that supplies its own `RelayConfig` may set apart from the property. Beyond that call, the
+Spring layer only binds `tandem.outbox.bucket-count` (§2.1) into the components.
 
 ---
 
