@@ -73,6 +73,7 @@ class PayloadJsonTest {
             "[{\"a\":true},{\"a\":false}]",
             "\"a string payload\"",
             "\"escaped \\\" quote and \\u00e9\"",
+            "\"mixed-case hex at the range ends \\" + "u0AfF\"",
             // Whitespace between tokens can be tab/newline/CR, not just space.
             "{\n\t\"a\":\r[1]}",
             // Every named escape a JSON string can carry, including the forward-slash one.
@@ -119,6 +120,10 @@ class PayloadJsonTest {
             // resolved backslash sitting right in front of a literal "u12" in one literal
             // is later rejected by the lexer as an illegal escape character.
             "\"\\" + "u12\"",
+            // A unicode escape takes ASCII hex digits only, never another script's digits or letters.
+            "{\"a\":\"\\" + "u\uFF10\uFF11\uFF12\uFF13\"}",
+            "\"\\" + "u00\uFF21\uFF22\"",
+            "\"\\" + "u\u0661\u0662\u0663\u0664\"",
             "01",
             "+1",
             "1.",

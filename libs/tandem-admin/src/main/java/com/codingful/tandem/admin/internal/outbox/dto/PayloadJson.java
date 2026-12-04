@@ -205,13 +205,18 @@ final class PayloadJson {
                     return false;
                 }
                 for (int end = i + 4; i < end; i++) {
-                    if (Character.digit(s.charAt(i), 16) < 0) {
+                    if (!isAsciiHexDigit(s.charAt(i))) {
                         return false;
                     }
                 }
                 return true;
             }
             return c == '"' || c == '\\' || c == '/' || c == 'b' || c == 'f' || c == 'n' || c == 'r' || c == 't';
+        }
+
+        // RFC 8259 allows the ASCII hex digits only; Character.digit also takes other scripts' digits.
+        private static boolean isAsciiHexDigit(char c) {
+            return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
         }
 
         // Every path that returns without an earlier "return false" has advanced i past its entry
