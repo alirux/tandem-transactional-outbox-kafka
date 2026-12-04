@@ -108,7 +108,7 @@ status keeps it small even as `DONE` rows accumulate between cleanup passes.
 | `aggregate_id` | Business identity of the aggregate; Kafka message key |
 | `aggregate_type` | Routes to Kafka topic: `kebab-case(aggregate_type)` + suffix `-topic` by default (e.g. `Order` → `order-topic`); see LLD-kafka §5 |
 | `type` | CloudEvents `type`, the event type (e.g. `com.acme.order.placed`); captured at produce time, mapped to the CloudEvent at publish (HLD §4.8) |
-| `bucket` | Virtual bucket `Math.floorMod(fnv1a64(aggregate_id), B)`, computed **in Java** by `tandem-jdbc` at insert (engine-independent; HLD §4.3); the unit of worker ownership. All events of an aggregate share a bucket |
+| `bucket` | Virtual bucket `Math.floorMod(fnv1a64(aggregate_id), B)`, computed **in Java** by `tandem-jdbc` at insert (engine-independent; [HLD-relay-engine.md](HLD-relay-engine.md) §2); the unit of worker ownership. All events of an aggregate share a bucket |
 | `seq` | The application's number for the event, or `NULL` where the row declares none (HLD §4.2); enforced by `UNIQUE(aggregate_id, seq)`, which a `NULL` sits outside. No default: an INSERT that leaves it out stores `NULL` |
 | `payload` | Event data. The core treats it as `byte[]` produced by a pluggable `PayloadSerializer` (no JSON library forced on the client, HLD §1.3). Stored as `JSONB` (readable/inspectable), so it must be valid JSON: a binary format (Avro/Protobuf) is encoded into JSON by the application, for instance as a base64 string. A `BYTEA` column is not supported, since the bundled adapters bind and read the column as JSON; the `BYTEA` mention in the comment of the `v1` changeset is immutable with that changeset and does not describe a supported option. Becomes CloudEvents `data`. |
 | `headers` | Optional Kafka headers (e.g. `correlation-id`, `traceparent`); merged alongside the CloudEvents `ce_*` headers. Also where the payload's content type is stored: the `content-type` entry becomes CloudEvents `datacontenttype`, `application/json` when absent. The reserved names are listed in HLD-write-side-sdks §4.4 |
@@ -123,6 +123,8 @@ status keeps it small even as `DONE` rows accumulate between cleanup passes.
 | `discard_reason` | Operator-supplied reason recorded when the Admin API discards a `FAILED` row (HLD-admin-api §6.1). Distinct from `last_error`, which stays the original delivery failure: the two answer different questions and neither overwrites the other |
 | `correlation_id` | Searchable copy of `headers['correlation-id']`, in its own indexed column so the list view can return it without reading the JSONB (HLD-tracing §4). `headers` stays the source of truth for what reaches Kafka. `NULL` for rows written with tracing off. Bounded length on purpose: the value typically arrives from outside the application, so it is untrusted input and must not widen an index without limit |
 
+**Status transitions.** A replay (Admin API or `ReplayService`) resets a `DONE` or `FAILED` row to `PENDING`: it resets `attempts`, `next_attempt_at` and the lease, counts the replay in `replays` and keeps `last_error` ([HLD-admin-api.md](HLD-admin-api.md) §6.2). These are the only backward transitions. `DISCARDED` is reachable only through the Admin API discard of a `FAILED` row, is terminal and is never replayed.
+
 ### 1.3 `tandem_meta` keys
 
 `tandem_meta` holds four keys today: `bucket_count` (the single value the write-side and the relay
@@ -135,7 +137,7 @@ key/value table rather than getting dedicated ones for a specific reason: **it i
 pause stored there would never reach a `SINGLE` relay, and a new table per setting would either
 duplicate this one or repeat that same mistake. The same table also carries the relay's liveness
 heartbeat (the `updated_at` of the `coordination` row), which is what lets the Admin API report a dead
-relay under either coordination mode (HLD §7). It is deliberately **not** seeded: the bucket-count
+relay under either coordination mode ([HLD-admin-api.md](HLD-admin-api.md) §4.1). It is deliberately **not** seeded: the bucket-count
 guard writes the row on first startup from whatever the operator configured, so a fresh database with
 a non-default `B` is correct without anyone editing the schema, unlike the lease table, whose row
 count must equal `B` and is therefore seeded.
@@ -535,7 +537,7 @@ RETURNING o.*;                                          -- the claimed OutboxRec
 - **Reading a claimed row must not fail on what another writer stored.** The claim has already marked
   the whole batch `IN_FLIGHT` when the rows are read back, so one row the mapper rejects loses the batch:
   every aggregate in it waits for the lease reclaim, and each reclaim counts as an attempt. The `headers`
-  reader is therefore tolerant (HLD §1.4): a `null` value reads as an absent header, and any other non-string
+  reader is therefore tolerant (HLD §1.4, [HLD-api-stability.md](HLD-api-stability.md) §7): a `null` value reads as an absent header, and any other non-string
   scalar is kept as its literal text.
 
 ### 3.4 Publish & mark (Q9 tx2, Q10/E6) — driven by the relay loop
@@ -551,7 +553,7 @@ for row in batch:                              # distinct aggregates → indepen
     dispatcher.dispatch(row)                   # async; future completes on ack (LLD-kafka §2)
         .whenComplete((ok, err) -> {
             if err == null: acked.add(row)                    # success → DONE (batched, §3.4.1)
-                            metrics.recordPublishLatency(now() - row.createdAt())   # §4, HLD §7
+                            metrics.recordPublishLatency(now() - row.createdAt())   # §4, HLD-monitoring §1
             else:           store.markForRetryOrFailed(row, err)   # §3.4.2; this aggregate stops
             freeInFlightSlot()                                 # lets the loop claim more (§3.1)
         })
@@ -678,7 +680,7 @@ message string is reused verbatim by the exception and the log:
   `tandem.relay.config.invalid{check="row_lease_not_above_delivery_timeout"} = 1`), emitted **before** the
   throw. It is best-effort because startup aborts (push registries capture it; a scrape registry may miss
   it) — the exception and log are authoritative; the metric's documented meaning is the same
-  `rowLease > delivery.timeout.ms` rule (HLD §7, [HLD-monitoring.md](HLD-monitoring.md) §1).
+  `rowLease > delivery.timeout.ms` rule ([HLD-monitoring.md](HLD-monitoring.md) §1).
 
 ### 3.6 Backoff (`BackoffStrategy`) — Q13
 
@@ -912,7 +914,7 @@ Spring both sides read the same key, `tandem.outbox.wakeup: pg-notify`, for the 
 
 ## 4. Metrics
 
-Emitted through the `TandemMetrics` port (no Micrometer dependency here). Mapping to HLD §7:
+Emitted through the `TandemMetrics` port (no Micrometer dependency here). Mapping to [HLD-monitoring.md](HLD-monitoring.md) §1:
 `recordLag` / `recordLagAgeSeconds` (both from `OutboxStore.lag()` — a **single** query returning the
 count of PENDING rows and the oldest `created_at`, so the two gauges always describe the same instant;
 read every `metricsInterval`, default 10 s, on a thread of its own: the readings grow with the backlog and
@@ -925,7 +927,7 @@ would never go back down, permanently misreporting a resolved incident as still 
 until an operator resolves the head. **Not subtracted from `lag()`**: they are undelivered events, and
 a backlog gauge that hid them would read healthy while an aggregate is entirely stalled. Reported
 separately because without it a single terminal failure makes `lag.age_seconds` climb for ever and
-latches any alert built on it — see HLD §7. The query is driven from the `FAILED` rows, grouped by
+latches any alert built on it — see [HLD-monitoring.md](HLD-monitoring.md) §3. The query is driven from the `FAILED` rows, grouped by
 aggregate, then range-scanned forward on `idx_tandem_outbox_aggregate`, so its cost tracks the number
 of blocked rows rather than the size of the outbox; `idx_tandem_outbox_failed` was added for the
 `status = 3` step it shares with `failedCount()`, which until then seq-scanned the whole table on every
@@ -945,7 +947,7 @@ new index needed. Empty under `SINGLE` — there is no lease table to stall; `Bu
 only implementation).
 
 **No adapter = no cost.** With no `tandem-micrometer` adapter wired, the `TandemMetrics` port is
-the no-op default (HLD §7), so each metric's **computation is guarded on `isEnabled()`** — the lag,
+the no-op default ([HLD-monitoring.md](HLD-monitoring.md) §1), so each metric's **computation is guarded on `isEnabled()`** — the lag,
 failed-count, blocked-count, and uncovered-bucket readings go further and are **never scheduled at
 all**, so their queries never run. The `config.invalid` fail-fast metric
 (§3.5) is the one exception — it is recorded once at startup regardless, before aborting.

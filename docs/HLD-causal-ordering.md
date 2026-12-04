@@ -129,6 +129,19 @@ does not exist.
 
 A real, separate mechanism is required.
 
+### 2.2 `seq` vs `lamport`
+
+| | `seq` | `lamport` |
+|---|---|---|
+| Scope | Single aggregate | Across all aggregates |
+| Purpose | Order within one aggregate | Causally-consistent global order |
+| Owner | The application (the aggregate's number for the event) | Tandem (managed clock) |
+| Presence | Optional: absent on an `unsequenced()` row (HLD §4.2) | Only when causal ordering is enabled |
+| Comparable across aggregates? | No | Yes |
+
+The two coexist: `seq`, where supplied, keeps the `UNIQUE(aggregate_id, seq)` safety net and the
+ordering detection ([HLD-seq.md](HLD-seq.md) §6); `lamport` is an additional, optional ordering key.
+
 ---
 
 ## 3. The mechanism

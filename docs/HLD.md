@@ -306,9 +306,7 @@ Duplicates are a known, managed outcome. Data loss is not.
 **The authoritative definition is the Liquibase changelog** at `schema/postgres/changelog/`, from
 which the flat `schema/postgres/tandem-baseline.sql` an operator applies is generated (LLD-jdbc §6);
 Tandem ships the changelog and does not run migrations itself. What follows is a **deliberate
-excerpt**, not a copy: the columns that carry a design decision, so the rest of this document can
-refer to them. Everything else, delivery state and the operator-facing columns, is elided here and
-listed in §5.2. A full transcription would only drift.
+excerpt**, not a copy: the columns that carry a design decision. A full transcription would only drift.
 
 ```sql
 CREATE TABLE tandem_outbox (
@@ -322,38 +320,20 @@ CREATE TABLE tandem_outbox (
     -- 0 = PENDING, 1 = IN_FLIGHT, 2 = DONE, 3 = FAILED, 4 = DISCARDED
     -- … plus type, headers, the delivery-state columns (locked_by, locked_until, attempts,
     -- replays, last_error, next_attempt_at, created_at) and the operator-facing
-    -- discard_reason / correlation_id, all of them listed in §5.2
+    -- discard_reason / correlation_id, all of them specified in LLD-jdbc §1.2
     UNIQUE (aggregate_id, seq)               -- the per-aggregate ordering safety net (§4.2); inert for a
                                              -- row with no seq, since PostgreSQL treats NULLs as distinct
 );
 ```
 
-**Indexes.** All but one are **partial** (restricted to the statuses the relay and the metrics tick
-query constantly), so they stay small while `DONE` rows accumulate between cleanup passes. The index
-table and the reason the correlation index is not partial are in LLD-jdbc §1 and §1.1.
+Most indexes are partial, so they stay small while `DONE` rows accumulate (LLD-jdbc §1.1).
 
 ### 5.2 Column Semantics
 
-The full semantics of each column are in LLD-jdbc §1.2. In one line each:
-
-| Column | Purpose |
-|---|---|
-| `id` | Surrogate key; global tie-break for the relay's `ORDER BY` |
-| `aggregate_id` | Business identity of the aggregate; Kafka message key |
-| `aggregate_type` | Routes to the Kafka topic (`Order` → `order-topic` by default) |
-| `type` | CloudEvents `type` (§4.8) |
-| `bucket` | Virtual bucket, computed in Java at insert; the unit of worker ownership (§4.3) |
-| `seq` | The application's number for the event, or `NULL`; enforced by `UNIQUE(aggregate_id, seq)` (§4.2) |
-| `payload` | Event data, stored as `JSONB`: it must be valid JSON, and a `BYTEA` column is not supported |
-| `headers` | Optional Kafka headers, including the payload's `content-type` |
-| `status` | The state machine of §5.3 |
-| `locked_by`, `locked_until` | Worker identity and lease expiry, for lease-based failover |
-| `attempts`, `next_attempt_at` | Retry count of the current delivery round and the earliest next retry (backoff) |
-| `replays` | How many times an operator replayed the row; survives a replay, unlike `attempts` (§8) |
-| `last_error` | Last delivery failure, for operators only (§8) |
-| `created_at` | Insertion time, for lag metrics and retention cleanup (§4.7) |
-| `discard_reason` | Reason an operator gave when discarding a `FAILED` row (HLD-admin-api §6.1) |
-| `correlation_id` | Searchable copy of `headers['correlation-id']` (HLD-tracing §4) |
+The columns that carry a design decision are in the §5.1 excerpt; the delivery-state and operator
+columns are specified in LLD-jdbc §1.2. Two facts other documents rely on: `aggregate_type` routes to
+the Kafka topic (`Order` → `order-topic` by default), and `payload` is `JSONB`, so it must be valid
+JSON (a `BYTEA` column is not supported).
 
 ### 5.3 Status State Machine
 
@@ -397,15 +377,11 @@ with an explicit ordering-break acknowledgement (HLD-admin-api). A discarded row
 polled and is **not** counted by the head-of-chain check (§6, statuses 0/1/3), so it unblocks
 the aggregate. It is otherwise immutable (subject to the same cleanup/retention as `DONE`).
 
-**Replay edges (not drawn above):** `ReplayService` / the Admin API can reset a `DONE` (2) or
-`FAILED` (3) row back to `PENDING` (0): `DONE → PENDING` and `FAILED → PENDING`, resetting
-`attempts`, `next_attempt_at` and the lease, counting the replay in `replays` and keeping
-`last_error` (§8). These are the only backward transitions;
-`DISCARDED` is terminal and is never replayed.
+A replay moves a `DONE` or `FAILED` row back to `PENDING` (§8, LLD-jdbc §1.2); `DISCARDED` is terminal.
 
 ### 5.4 MySQL Considerations
 
-The MySQL port is not built (LLD-jdbc §5 specifies it). Its design claim holds in two statements: the claim stops being a single atomic statement, because MySQL has no `UPDATE … RETURNING`, and **the relay must run at `READ COMMITTED`**, as it always has on PostgreSQL, since MySQL's `REPEATABLE READ` default makes the relay scale negatively with no error to reveal it. The measurements, the type mappings and the statement rewrites are in LLD-jdbc §5.
+The MySQL port is specified, not built: LLD-jdbc §5 holds the design, including the requirement that the relay run at `READ COMMITTED`.
 
 ### 5.5 The Other Tables Tandem Owns
 
@@ -421,8 +397,7 @@ tables and never a domain table** (§9 records the same rule for the causal-orde
 | `tandem_relay_member` | `LEASE` coordination only | Relay-instance presence, so the fair-share split rebalances on a plain scale-up and not only on failover (§4.3) |
 | `tandem_aggregate_clock` | *(never: §9 is designed, not implemented; no clock table ships today)* | Lamport clock store, kept in a `tandem_*` table rather than on the client's aggregate row (§9) |
 
-`tandem_meta` is the one place a `SINGLE`-mode deployment can be reached at all, which is why settings
-share it instead of getting tables of their own; its keys are explained in LLD-jdbc §1.3.
+`tandem_meta` holds cross-cutting settings and state in one key/value table, because it is the only table a `SINGLE`-mode deployment can always reach (keys: LLD-jdbc §1.3).
 
 ---
 
@@ -474,32 +449,20 @@ Replay resets `DONE` or `FAILED` rows to `PENDING` so the relay re-publishes the
 
 ## 9. Cross-Aggregate Causal Ordering (Optional)
 
-> **Status: designed, not implemented.** Nothing of it ships (no type, header, column, clock table or engine adapter), and there is **no way to enable it**. Full design, and what building it adds: [HLD-causal-ordering.md](HLD-causal-ordering.md) (start at §0).
+> **Status: designed, not implemented.** Nothing of it ships (no type, header, column, clock table or engine adapter), and there is **no way to enable it**. Full design: [HLD-causal-ordering.md](HLD-causal-ordering.md) (start at §0).
 
-By default Tandem orders events only within an aggregate (§4.1). Some consumers need to apply events from *different* aggregates in an order that never shows an effect before its cause — a materialized view folding several aggregates into one global timeline being the canonical case. For those, the design adds an **opt-in** per-aggregate **Lamport clock** producing a total order consistent with cross-aggregate causality.
-
-**What it would guarantee:** if event A happened-before event B (across any aggregates), then `lamport(A) < lamport(B)`. The converse does **not** hold — Lamport values cannot *detect* concurrency, only impose a causally-consistent order. Strict global total ordering and vector-clock concurrency detection are out of scope.
+By default Tandem orders events only within an aggregate (§4.1). The design adds an **opt-in** per-aggregate Lamport clock for consumers that must never see an effect before its cause. **What it would guarantee:** if event A happened-before event B (across any aggregates), then `lamport(A) < lamport(B)`; Lamport values cannot detect concurrency.
 
 ### 9.1 `seq` vs `lamport`
 
-| | `seq` | `lamport` |
-|---|---|---|
-| Scope | Single aggregate | Across all aggregates |
-| Purpose | Order within one aggregate | Causally-consistent global order |
-| Owner | The application (the aggregate's number for the event) | Tandem (managed clock) |
-| Presence | Optional: absent on an `unsequenced()` row (§4.2) | Only when causal ordering is enabled |
-| Comparable across aggregates? | No | Yes |
-
-The two coexist: `seq`, where supplied, keeps the `UNIQUE(aggregate_id, seq)` safety net and the ordering detection (§8); `lamport` is an additional, optional ordering key.
+`seq` orders events within one aggregate and `lamport` across aggregates; they coexist (HLD-causal-ordering §2.2).
 
 ### 9.2 The architectural decisions
 
-Everything else — the merge mechanism, the consumer's buffering burden, the engine landscape, and the future `tandem-projection` inbox — is in [HLD-causal-ordering.md](HLD-causal-ordering.md). Only the decisions that bind the rest of this document are recorded here:
+- **The clock lives in a `tandem_*` table**, never on the client's aggregate row, so Tandem keeps writing only tables it owns (§5.5, HLD-causal-ordering §3.1).
+- **Tandem supplies the ordering key, never the reordering engine** (§1.1); engines are fed the Lamport value through adapters (HLD-causal-ordering §7).
 
-- **The clock lives in a `tandem_*` table**, never on the client's aggregate row (design §3.1). A `lamport_clock` column on a domain table was rejected: it would intrude on the client's schema *and* force Tandem to write tables it does not own. The boundary holds: Tandem writes only its own `tandem_*` tables (§5.5), the clock table among them.
-- **Ship (a) clock + propagation and (b) the engine adapters together** (design §7). (a) alone writes a number into a Kafka header that no consumer can act on, so it delivers nothing on its own — "implement causal ordering" therefore includes two new modules, `tandem-kafka-streams` and `tandem-flink`.
-- **Tandem supplies the ordering key, never the reordering engine** (§1.1). No mainstream stream processor does *causal* reordering from an application clock; they do *event-time* reordering, and the adapters simply feed them the Lamport value in place of a timestamp. That is correct for ordering but breaks every time-based semantic of those engines — windows, grace periods, retention.
-- **Delivery semantics are unchanged.** At-least-once still holds and consumers must still deduplicate on the event id; a causal clock orders events, it does not deliver them.
+---
 
 ## 10. Non-Functional Requirements
 
