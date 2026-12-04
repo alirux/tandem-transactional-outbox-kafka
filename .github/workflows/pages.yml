@@ -8,6 +8,7 @@ on:
     paths:
       - 'site/**'
       - 'docs/tandem-logo-blackbg-shade.png'
+      - 'docs/tandem-favicon.png'
       - 'docs/tandem-architecture.svg'
       - 'docs/tandem-cli-status-watch.png'
       - 'docs/tandem-metrics-dashboard.png'

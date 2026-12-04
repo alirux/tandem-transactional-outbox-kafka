@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Tandem</title>
+  <!-- Square favicon crop of docs/tandem-logo.svg on solid background, no border. -->
+  <rect width="512" height="512" fill="#030520"/>
+  <g transform="translate(-172.0 2.5) scale(0.9565)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke-width="52">
+      <path d="M232 221 H452" stroke="#0F7CF2"/>
+      <path d="M232 309 H452" stroke="#5BD24A"/>
+    </g>
+    <g stroke-width="56">
+      <path d="M503 265 L376 392" stroke="#0FD4C2"/>
+      <path d="M376 138 L503 265" stroke="#1A96FF"/>
+      <path d="M661 265 L534 392" stroke="#FF3D7F"/>
+      <path d="M534 138 L661 265" stroke="#FF9E16"/>
+    </g>
+  </g>
+</svg>
