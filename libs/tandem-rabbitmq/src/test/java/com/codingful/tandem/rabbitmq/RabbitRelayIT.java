@@ -363,6 +363,20 @@ class RabbitRelayIT {
         }
     }
 
+    @Test
+    void GIVEN_a_channel_that_closed_before_recovery_put_it_back_in_confirm_mode_WHEN_a_new_one_replaces_it_THEN_its_tags_keep_counting_forward()
+            throws Exception {
+        // A channel closed at sequence number 0 issued no tag: its replacement starts after the last one
+        // issued, never on it.
+        Connection publishing = connectionFactory().newConnection();
+        Channel neverConfirming = publishing.createChannel();
+        try (AmqpPublishChannel publishChannel = new AmqpPublishChannel(publishing, neverConfirming)) {
+            neverConfirming.close();
+
+            assertThat(publishChannel.nextPublishSeqNo()).isEqualTo(1);
+        }
+    }
+
     private static void declareBound(Channel channel, String exchange, String queue) throws Exception {
         channel.exchangeDeclare(exchange, BuiltinExchangeType.TOPIC, true);
         channel.queueDeclare(queue, true, false, false, null);

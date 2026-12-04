@@ -109,7 +109,8 @@ final class AmqpPublishChannel implements PublishChannel {
         try {
             replacement = connection.createChannel();
             replacement.confirmSelect();
-            long issued = tagOffset + closed.getNextPublishSeqNo() - 1;
+            // A channel at sequence number 0 was never put back in confirm mode and issued no tag.
+            long issued = tagOffset + Math.max(closed.getNextPublishSeqNo() - 1, 0);
             attach(replacement, issued);
             channel = replacement;
             tagOffset = issued;
