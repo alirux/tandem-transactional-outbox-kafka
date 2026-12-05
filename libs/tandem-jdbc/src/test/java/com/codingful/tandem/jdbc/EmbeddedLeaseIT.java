@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -65,13 +66,23 @@ class EmbeddedLeaseIT extends AbstractPostgresIT {
             // steady state — disjoint (no bucket owned by both) and full coverage (every bucket owned by
             // exactly one instance). A brief rebalance window can leave released-not-yet-reclaimed buckets
             // momentarily free, so await rather than sample once.
+            // The assertions below judge the very snapshot the await accepted: ownership keeps rebalancing,
+            // so a fresh read after the await could catch a bucket released and not yet reclaimed.
+            AtomicReference<List<Set<Integer>>> steady = new AtomicReference<>();
             awaitUpTo(Duration.ofSeconds(10),
                     () -> "a disjoint two-way split covering the whole ring; " + ownership(buckets1, buckets2),
-                    () -> disjoint(buckets1, buckets2)
-                            && union(buckets1.ownedBuckets(), buckets2.ownedBuckets()).size() == BUCKETS);
+                    () -> {
+                        List<Set<Integer>> owned = snapshot(buckets1, buckets2);
+                        boolean steadyState = intersection(owned.get(0), owned.get(1)).isEmpty()
+                                && union(owned.get(0), owned.get(1)).size() == BUCKETS;
+                        if (steadyState) {
+                            steady.set(owned);
+                        }
+                        return steadyState;
+                    });
 
-            Set<Integer> owned1 = buckets1.ownedBuckets();
-            Set<Integer> owned2 = buckets2.ownedBuckets();
+            Set<Integer> owned1 = steady.get().get(0);
+            Set<Integer> owned2 = steady.get().get(1);
             assertThat(intersection(owned1, owned2)).as("buckets owned by both instances").isEmpty();
             assertThat(union(owned1, owned2))
                     .containsExactlyInAnyOrderElementsOf(IntStream.range(0, BUCKETS).boxed().toList());
@@ -130,14 +141,11 @@ class EmbeddedLeaseIT extends AbstractPostgresIT {
             // even learned its peers exist (round 1 of the converge-over-several-heartbeats algorithm,
             // §3.2) — which would let the test "kill" a victim owning zero buckets, a vacuous exercise
             // of the reclaim path. Found by this test itself flaking on that exact snapshot.
+            AtomicReference<List<Set<Integer>>> fair = new AtomicReference<>();
             awaitUpTo(Duration.ofSeconds(10),
                     () -> fairThreeWaySplit(buckets1, buckets2, buckets3),
-                    () -> disjoint(buckets1, buckets2) && disjoint(buckets1, buckets3)
-                            && disjoint(buckets2, buckets3)
-                            && union(union(buckets1.ownedBuckets(), buckets2.ownedBuckets()), buckets3.ownedBuckets()).size() == BUCKETS
-                            && hasAFairShare(buckets1, 3, BUCKETS) && hasAFairShare(buckets2, 3, BUCKETS)
-                            && hasAFairShare(buckets3, 3, BUCKETS));
-            assertThat(buckets3.ownedBuckets()).as("instance-3 must actually own something before the kill").isNotEmpty();
+                    () -> fairSplitReached(fair, buckets1, buckets2, buckets3));
+            assertThat(fair.get().get(2)).as("instance-3 must actually own something before the kill").isNotEmpty();
 
             // kill(), not stop(): simulates an abrupt crash — instance-3's buckets and presence stay
             // claimed until their lease expires, not released immediately (LLD-jdbc §3.2).
@@ -206,15 +214,12 @@ class EmbeddedLeaseIT extends AbstractPostgresIT {
         try {
             // Wait for a genuinely fair three-way split, so the two victims each actually own a share
             // before the kill (see the one-kill test for why disjoint+coverage alone is too weak).
+            AtomicReference<List<Set<Integer>>> fair = new AtomicReference<>();
             awaitUpTo(Duration.ofSeconds(10),
                     () -> fairThreeWaySplit(buckets1, buckets2, buckets3),
-                    () -> disjoint(buckets1, buckets2) && disjoint(buckets1, buckets3)
-                            && disjoint(buckets2, buckets3)
-                            && union(union(buckets1.ownedBuckets(), buckets2.ownedBuckets()), buckets3.ownedBuckets()).size() == BUCKETS
-                            && hasAFairShare(buckets1, 3, BUCKETS) && hasAFairShare(buckets2, 3, BUCKETS)
-                            && hasAFairShare(buckets3, 3, BUCKETS));
-            assertThat(buckets2.ownedBuckets()).as("victim relay-2 must own something before the kill").isNotEmpty();
-            assertThat(buckets3.ownedBuckets()).as("victim relay-3 must own something before the kill").isNotEmpty();
+                    () -> fairSplitReached(fair, buckets1, buckets2, buckets3));
+            assertThat(fair.get().get(1)).as("victim relay-2 must own something before the kill").isNotEmpty();
+            assertThat(fair.get().get(2)).as("victim relay-3 must own something before the kill").isNotEmpty();
 
             // A double crash: kill TWO instances abruptly. Neither releases eagerly (kill(), not stop()),
             // so both dead instances' buckets and presence rows linger until their leases expire.
@@ -357,6 +362,26 @@ class EmbeddedLeaseIT extends AbstractPostgresIT {
                         Collectors.mapping(OutboxRecord::seq, Collectors.toList())))
                 .forEach((aggregate, seqs) ->
                         assertThat(seqs).as("order within %s", aggregate).isSorted());
+    }
+
+    /** One read of each instance's ownership, so a condition and the assertions after it see the same state. */
+    private static List<Set<Integer>> snapshot(BucketSource... instances) {
+        return Arrays.stream(instances).map(BucketSource::ownedBuckets).toList();
+    }
+
+    /** True when one snapshot is a fair, disjoint three-way split of the ring; that snapshot is kept in {@code seen}. */
+    private static boolean fairSplitReached(AtomicReference<List<Set<Integer>>> seen, BucketSource b1,
+                                            BucketSource b2, BucketSource b3) {
+        List<Set<Integer>> owned = snapshot(b1, b2, b3);
+        boolean reached = intersection(owned.get(0), owned.get(1)).isEmpty()
+                && intersection(owned.get(0), owned.get(2)).isEmpty()
+                && intersection(owned.get(1), owned.get(2)).isEmpty()
+                && union(union(owned.get(0), owned.get(1)), owned.get(2)).size() == BUCKETS
+                && owned.stream().allMatch(o -> o.size() >= fairShareFloor(3, BUCKETS));
+        if (reached) {
+            seen.set(owned);
+        }
+        return reached;
     }
 
     private static boolean disjoint(BucketSource a, BucketSource b) {
