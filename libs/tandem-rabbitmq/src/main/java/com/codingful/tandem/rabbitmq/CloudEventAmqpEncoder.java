@@ -9,6 +9,7 @@ import io.cloudevents.SpecVersion;
 import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -28,7 +29,7 @@ public final class CloudEventAmqpEncoder implements RabbitMessageEncoder {
 
     /**
      * The headers of every attribute the envelope owns: the spec's own and Tandem's extensions. A row
-     * header with one of these names never reaches the wire, whether or not this event carries the
+     * header with one of these names (matched as {@link #isReserved} says) never reaches the wire, whether or not this event carries the
      * attribute: a forwarded {@code cloudEvents_id} would replace the event's identity, and a forwarded
      * {@code cloudEvents_seq} would number an event its writer declared unsequenced.
      */
@@ -75,7 +76,7 @@ public final class CloudEventAmqpEncoder implements RabbitMessageEncoder {
         // datacontenttype rides the contentType property, not a header: that is what the AMQP binding
         // specifies and where an AMQP consumer looks for it.
         factory.passthroughHeaders(record).forEach((name, value) -> {
-            if (!RESERVED_HEADERS.contains(name)) {
+            if (!isReserved(name)) {
                 headers.put(name, value);
             }
         });
@@ -87,6 +88,16 @@ public final class CloudEventAmqpEncoder implements RabbitMessageEncoder {
 
         byte[] body = event.getData() == null ? new byte[0] : event.getData().toBytes();
         return new AmqpMessage(router.routeFor(record), properties, body);
+    }
+
+    /**
+     * The {@code cloudEvents_} prefix as written, the attribute name after it in any case: attribute names
+     * are lower-case by the spec, so {@code cloudEvents_ID} can only mean the id, and a field table would keep
+     * it beside the envelope's own.
+     */
+    private static boolean isReserved(String name) {
+        return name.startsWith(PREFIX)
+                && RESERVED_HEADERS.contains(PREFIX + name.substring(PREFIX.length()).toLowerCase(Locale.ROOT));
     }
 
     private static Set<String> reservedHeaders() {

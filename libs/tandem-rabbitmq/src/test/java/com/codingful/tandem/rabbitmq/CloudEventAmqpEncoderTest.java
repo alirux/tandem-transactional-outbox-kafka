@@ -116,6 +116,23 @@ class CloudEventAmqpEncoderTest {
     }
 
     @Test
+    void GIVEN_forwarded_attribute_headers_spelled_in_another_case_WHEN_the_row_is_bound_THEN_none_of_them_reaches_the_consumer() {
+        // A field table keeps cloudEvents_ID apart from the envelope's cloudEvents_id, and a reader that
+        // takes the attribute name in any case would find two ids, or a sequence its writer never declared.
+        String forwardedId = PREFIX + "ID";
+        String forwardedSeq = PREFIX + "Seq";
+        OutboxRecord record = recordWith(OutboxMessage.builder()
+                .aggregateId(AGGREGATE_ID).aggregateType("Order").unsequenced().payload(PAYLOAD)
+                .header(forwardedId, "upstream-event-id")
+                .header(forwardedSeq, "upstream-sequence").build()).build();
+
+        Map<String, Object> headers = encoder().encode(record).properties().getHeaders();
+
+        assertThat(headers).doesNotContainKeys(forwardedId, forwardedSeq)
+                .containsEntry(CloudEventsHeaders.AMQP_ID, String.valueOf(record.id()));
+    }
+
+    @Test
     void GIVEN_an_extension_the_envelope_does_not_own_WHEN_the_row_is_bound_THEN_the_row_header_reaches_the_consumer() {
         String tenantHeader = PREFIX + "tenant";
         String tenant = "acme";

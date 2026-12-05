@@ -205,7 +205,10 @@ Only the binding differs, and it is written here:
 - the payload is the body, and the stored passthrough headers are copied verbatim, except one named like
   an attribute the envelope owns (the spec's, `cloudEvents_seq` and `cloudEvents_partitionkey`), whether
   or not this event carries it: a forwarded `cloudEvents_id` cannot replace the event's identity, and a
-  forwarded `cloudEvents_seq` cannot number an event written `unsequenced()`.
+  forwarded `cloudEvents_seq` cannot number an event written `unsequenced()`. The name is matched with
+  the `cloudEvents_` prefix as written and the attribute name after it in any case: attribute names are
+  lower-case by the spec, so `cloudEvents_ID` can only mean the id, and a field table would keep it beside
+  the envelope's own.
 
 There is no CloudEvents SDK binding to delegate to: the SDK ships an AMQP binding for Proton, which
 is AMQP 1.0, and none for 0.9.1. The binding is written by hand, which is thirty lines and the reason
