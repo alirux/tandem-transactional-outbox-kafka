@@ -72,6 +72,14 @@ mismatch fails the row retriably and leaves the channel in place: its count is s
 closing an auto-recovering channel by hand would take it out of recovery. A message refused after it was
 sent may arrive twice, which at-least-once delivery allows.
 
+The sequence number alone cannot see every case, because the client resets it to 1 a moment *before*
+`confirm.select` leaves: a publish in that moment would read a matching number and reach the broker
+ahead of the `confirm.select`, outside confirm mode, leaving every later tag one off the broker's. The
+adapter therefore also follows the channel's recovery listener. Nothing is published between the start
+of a recovery and its end, nor with a tag issued before a recovery that has since begun; and a publish
+during which a recovery began fails like any publish that throws: the channel is closed, since its tags
+can no longer be trusted, and the replacement counts on from them.
+
 ---
 
 ## 2. `OutboxDispatcher` implementation (`RabbitRelay`)

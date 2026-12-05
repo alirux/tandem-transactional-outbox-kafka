@@ -5,7 +5,10 @@ import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import com.rabbitmq.client.Recoverable;
+import com.rabbitmq.client.RecoveryListener;
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,6 +29,13 @@ final class AmqpPublishChannel implements PublishChannel {
 
     /** The channel's own sequence number behind the tag {@link #nextPublishSeqNo()} issued last. */
     private long issuedSeqNo;
+
+    /** Recoveries of the current channel begun so far, and whether the last one has not ended yet. */
+    private final AtomicLong recoveriesStarted = new AtomicLong();
+    private volatile boolean recovering;
+
+    /** {@link #recoveriesStarted} when {@link #nextPublishSeqNo()} issued its last tag. */
+    private long issuedInRecovery;
 
     private volatile ConfirmHandler confirmHandler;
     private volatile ReturnHandler returnHandler;
@@ -89,6 +99,7 @@ final class AmqpPublishChannel implements PublishChannel {
     @Override
     public long nextPublishSeqNo() {
         reopenIfClosed();
+        issuedInRecovery = recoveriesStarted.get();
         issuedSeqNo = channel.getNextPublishSeqNo();
         return tagOffset + issuedSeqNo;
     }
@@ -114,6 +125,7 @@ final class AmqpPublishChannel implements PublishChannel {
             attach(replacement, issued);
             channel = replacement;
             tagOffset = issued;
+            recovering = false;
         } catch (IOException | RuntimeException reopenFailure) {
             // The closed channel stays in place: the publish fails on it, retriably whatever reason the
             // broker closed it with (LLD-rabbitmq §4), and the next publish tries again.
@@ -130,6 +142,24 @@ final class AmqpPublishChannel implements PublishChannel {
                 (deliveryTag, multiple) -> confirmHandler.handle(offset + deliveryTag, multiple, false));
         target.addReturnListener(returned -> returnHandler.handle(returned.getProperties().getMessageId(),
                 returned.getReplyCode(), returned.getReplyText()));
+        if (target instanceof Recoverable recoverable) {
+            recoverable.addRecoveryListener(new RecoveryListener() {
+                @Override
+                public void handleRecoveryStarted(Recoverable recovered) {
+                    if (target == channel) {
+                        recovering = true;
+                        recoveriesStarted.incrementAndGet();
+                    }
+                }
+
+                @Override
+                public void handleRecovery(Recoverable recovered) {
+                    if (target == channel) {
+                        recovering = false;
+                    }
+                }
+            });
+        }
         target.addShutdownListener(cause -> {
             ShutdownHandler handler = shutdownHandler;
             if (handler != null) {
@@ -142,18 +172,28 @@ final class AmqpPublishChannel implements PublishChannel {
      * Automatic recovery swaps a fresh channel in under the same {@link Channel} object, on a thread of its
      * own that takes no lock of the relay's, and only afterwards sends it {@code confirm.select}: until then
      * its sequence number reads 0 and a publish does not advance it, and afterwards it counts again from 1.
-     * The sequence number is therefore checked twice. Before publishing, so a message is not sent on a
-     * channel that will never confirm it; after, because the swap can land in between.
+     * The client also counts from 1 a moment <i>before</i> the {@code confirm.select} leaves, so a publish in
+     * that moment can reach the broker ahead of it, outside confirm mode, and every later tag would then be
+     * one off the broker's. So nothing is published while a recovery has not ended, and a publish that a
+     * recovery began during closes the channel: its tags can no longer be trusted, and the replacement
+     * counts on from them. The sequence number is checked too, before publishing, so a message is not sent
+     * on a channel that will never confirm it, and after, because the swap can land in between.
      */
     @Override
     public void publish(AmqpRoute route, AMQP.BasicProperties properties, byte[] body) throws IOException {
         Channel target = channel;
         long expected = issuedSeqNo;
-        if (expected == 0 || target.getNextPublishSeqNo() != expected) {
+        long recovery = issuedInRecovery;
+        if (expected == 0 || recovering || recoveriesStarted.get() != recovery
+                || target.getNextPublishSeqNo() != expected) {
             throw new RecoveringException("The AMQP publish channel is recovering and not issuing delivery tags"
                     + " yet; nothing was published");
         }
         target.basicPublish(route.exchange(), route.routingKey(), MANDATORY, properties, body);
+        if (recoveriesStarted.get() != recovery) {
+            throw new IOException("The AMQP publish channel began a recovery during the publish; the message may"
+                    + " have reached the broker outside confirm mode");
+        }
         if (target.getNextPublishSeqNo() != expected + 1) {
             throw new RecoveringException("The AMQP publish channel recovered during the publish; its delivery"
                     + " tag is unknown");

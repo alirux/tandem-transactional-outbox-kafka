@@ -17,6 +17,8 @@ import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.client.GetResponse;
+import com.rabbitmq.client.Recoverable;
+import com.rabbitmq.client.RecoveryListener;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +27,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -374,6 +377,123 @@ class RabbitRelayIT {
             neverConfirming.close();
 
             assertThat(publishChannel.nextPublishSeqNo()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void GIVEN_a_channel_recovery_that_has_not_finished_WHEN_a_row_is_published_THEN_it_is_refused_until_the_recovery_ends()
+            throws Exception {
+        // The client puts the recovered channel back in confirm mode before telling anyone the recovery ended,
+        // and until it ends a publish may cross the confirm.select on the wire, outside confirm mode, which
+        // would leave every later delivery tag one off the broker's.
+        String exchange = "tandem-recovery-window";
+        String queue = "recovery-window-orders";
+        try (Connection setup = connectionFactory().newConnection(); Channel operator = setup.createChannel()) {
+            declareBound(operator, exchange, queue);
+        }
+        ConnectionFactory recovering = connectionFactory();
+        recovering.setAutomaticRecoveryEnabled(true);
+        recovering.setNetworkRecoveryInterval(200);
+        Connection publishing = recovering.newConnection("tandem-recovery-window");
+        Channel channel = publishing.createChannel();
+        channel.confirmSelect();
+        // Registered before the relay's own listener, so the relay hears that the recovery ended only once this
+        // one lets it go: until then the channel is back in confirm mode and the recovery is not over.
+        CountDownLatch confirmModeRestored = new CountDownLatch(1);
+        CountDownLatch finishRecovery = new CountDownLatch(1);
+        ((Recoverable) channel).addRecoveryListener(new RecoveryListener() {
+            @Override
+            public void handleRecovery(Recoverable recoverable) {
+                confirmModeRestored.countDown();
+                try {
+                    finishRecovery.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+
+            @Override
+            public void handleRecoveryStarted(Recoverable recoverable) {
+            }
+        });
+        AmqpPublishChannel publishChannel = new AmqpPublishChannel(publishing, channel);
+        AmqpRoute route = new AmqpRoute(exchange, ORDER_ROUTING_KEY);
+        try {
+            RABBIT.execInContainer("rabbitmqctl", "close_all_connections", "forced by the test");
+            assertThat(confirmModeRestored.await(20, TimeUnit.SECONDS)).isTrue();
+
+            publishChannel.nextPublishSeqNo();
+            assertThatThrownBy(() -> publishChannel.publish(route,
+                    new AMQP.BasicProperties.Builder().messageId("901").build(), new byte[0]))
+                    .isInstanceOf(PublishChannel.RecoveringException.class);
+
+            finishRecovery.countDown();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            boolean published = false;
+            while (!published && System.nanoTime() < deadline) {
+                publishChannel.nextPublishSeqNo();
+                try {
+                    publishChannel.publish(route, new AMQP.BasicProperties.Builder().messageId("902").build(),
+                            new byte[0]);
+                    published = true;
+                } catch (PublishChannel.RecoveringException stillRecovering) {
+                    Thread.sleep(50);
+                }
+            }
+            assertThat(published).isTrue();
+        } finally {
+            finishRecovery.countDown();
+            publishChannel.close();
+        }
+        try (Connection check = connectionFactory().newConnection(); Channel operator = check.createChannel()) {
+            // Only the publish made after the recovery ended reached the queue.
+            assertThat(consumeOne(operator, queue).getProps().getMessageId()).isEqualTo("902");
+            assertThat(operator.messageCount(queue)).isZero();
+        }
+    }
+
+    @Test
+    void GIVEN_a_tag_issued_before_a_channel_recovery_WHEN_the_row_is_published_after_it_THEN_it_is_refused()
+            throws Exception {
+        // The recovered channel counts from 1 again, so a tag issued before the recovery can match its sequence
+        // number by coincidence: only the recovery itself tells that the tag belongs to the channel it replaced.
+        String exchange = "tandem-recovered-before-publish";
+        String queue = "recovered-before-publish-orders";
+        try (Connection setup = connectionFactory().newConnection(); Channel operator = setup.createChannel()) {
+            declareBound(operator, exchange, queue);
+        }
+        ConnectionFactory recovering = connectionFactory();
+        recovering.setAutomaticRecoveryEnabled(true);
+        recovering.setNetworkRecoveryInterval(200);
+        Connection publishing = recovering.newConnection("tandem-recovered-before-publish");
+        Channel channel = publishing.createChannel();
+        channel.confirmSelect();
+        AmqpPublishChannel publishChannel = new AmqpPublishChannel(publishing, channel);
+        // Registered after the relay's own listener, so it hears that the recovery ended after the relay did.
+        CountDownLatch recovered = new CountDownLatch(1);
+        ((Recoverable) channel).addRecoveryListener(new RecoveryListener() {
+            @Override
+            public void handleRecovery(Recoverable recoverable) {
+                recovered.countDown();
+            }
+
+            @Override
+            public void handleRecoveryStarted(Recoverable recoverable) {
+            }
+        });
+        try {
+            publishChannel.nextPublishSeqNo();
+            RABBIT.execInContainer("rabbitmqctl", "close_all_connections", "forced by the test");
+            assertThat(recovered.await(20, TimeUnit.SECONDS)).isTrue();
+
+            assertThatThrownBy(() -> publishChannel.publish(new AmqpRoute(exchange, ORDER_ROUTING_KEY),
+                    new AMQP.BasicProperties.Builder().messageId("911").build(), new byte[0]))
+                    .isInstanceOf(PublishChannel.RecoveringException.class);
+        } finally {
+            publishChannel.close();
+        }
+        try (Connection check = connectionFactory().newConnection(); Channel operator = check.createChannel()) {
+            assertThat(operator.messageCount(queue)).isZero();
         }
     }
 
