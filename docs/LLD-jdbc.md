@@ -318,7 +318,10 @@ operator copies in full from the inbound request still finds its rows.
   outcomes are harmless, being fenced to their claims (§3.4.1, §3.4.2).
 - **Supervised threads (coverage must not be silently lost).** Each worker's poll loop runs inside a
   `try/catch` that never lets an uncaught exception kill the thread silently: a per-iteration error is
-  logged and the loop continues (after a short idle backoff); a fatal/unexpected death **restarts the
+  logged and the loop continues (after a short idle backoff). The three steps of a cycle (claim, record
+  deliveries, record failures) are each attempted whatever the others do, so a claim that keeps failing
+  on its own never leaves delivered rows `IN_FLIGHT` for their lease to hand back, nor a refused write
+  of acks the failures behind it; any failed step makes the cycle a failed one for the backoff. A fatal/unexpected death **restarts the
   worker thread** so its buckets are not abandoned. The restart reuses the same `RelayWorker`, so a
   publish the failure interrupted must not keep its in-flight slot: a dispatcher that throws an `Error`,
   or returns no future, has the row handed to the failure path first, retried like any other failed
@@ -833,7 +836,9 @@ lookup — `replays > 0` suppresses it, `0` reports it (`ERROR` with the row and
 plus `TandemMetrics.incrementOrderViolation()`). Two rules that are easy to get wrong and are pinned by
 tests: a suppressed row **never lowers the watermark** (it would mask the next genuine regression), and
 an **unknown** count — the port's default, which is what any `OutboxStore` decorator that forgets to
-forward the method returns — suppresses too, since a replay cannot be ruled out. The lookup stays off
+forward the method returns — suppresses too, since a replay cannot be ruled out. So does a lookup that
+fails, with a `WARNING` naming the row: the deliveries are already recorded, and the suspects behind it
+are still judged. The lookup stays off
 the hot path by construction: it runs only in the already-rare backwards branch, so `replays` is
 deliberately **not** in `claimBatch`'s projection, which is also what lets a relay older than the column
 run against a migrated database (HLD §1.4).

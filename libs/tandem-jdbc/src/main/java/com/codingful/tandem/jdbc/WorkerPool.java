@@ -301,6 +301,13 @@ public final class WorkerPool {
         t.start();
     }
 
+    /** Logs one failed step of a worker's cycle; always {@code true}, so the cycle counts as failed. */
+    private boolean stepFailed(int index, String step, Exception failure) {
+        LOG.log(Level.ERROR, "Relay worker iteration failed workerIndex:" + index + ", instanceId:" + instanceId
+                + ", step:" + step, failure);
+        return true;
+    }
+
     private void runWorker(int index, long workerRun) {
         RelayWorker worker = workers[index];
         // A local, so the failure counter is this thread's by construction — never shared, never
@@ -312,8 +319,32 @@ public final class WorkerPool {
                 // Only a draining worker ever skips the claim, and then only until its ramp says the
                 // next one is due: its flush keeps the short pause either way (§3.1).
                 boolean claimRan = backoff.claimDue();
-                int claimed = claimRan ? worker.claimAndDispatch() : 0;
-                int settled = worker.flushDone() + worker.flushFailures();
+                // Each step is attempted whatever the others do: a claim that fails on its own (a timeout
+                // on the heavier query) must not hold delivered rows IN_FLIGHT until their lease hands
+                // them back for a second publish, nor a refused ack hold the failures behind it (§3.1).
+                int claimed = 0;
+                int settled = 0;
+                boolean failed = false;
+                if (claimRan) {
+                    try {
+                        claimed = worker.claimAndDispatch();
+                    } catch (Exception claimFailure) {
+                        failed = stepFailed(index, "claim", claimFailure);
+                    }
+                }
+                try {
+                    settled += worker.flushDone();
+                } catch (Exception doneFailure) {
+                    failed = stepFailed(index, "recordDeliveries", doneFailure);
+                }
+                // Last, so a failure here simply takes the catch below like any failed cycle.
+                settled += worker.flushFailures();
+                if (failed) {
+                    // Growing wait, not a fixed pollInterval: a database that is down would otherwise have
+                    // every worker re-querying and logging a stack trace ten times a second (§3.1).
+                    sleep(backoff.waitAfterFailedCycle());
+                    continue;
+                }
                 // Progress, deliberately marked only on a cycle that completed without throwing: a
                 // worker whose every iteration fails is not making progress, and status() must say so
                 // (§3.8). Claiming nothing is still progress — an idle relay is a working relay.

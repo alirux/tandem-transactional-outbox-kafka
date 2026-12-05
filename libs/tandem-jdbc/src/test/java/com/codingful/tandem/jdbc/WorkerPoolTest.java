@@ -736,6 +736,57 @@ class WorkerPoolTest {
                 .containsEntry(OutboxStatus.PENDING, 1L);
     }
 
+    @Test
+    void GIVEN_a_claim_that_keeps_failing_WHEN_publishes_of_an_earlier_claim_settle_THEN_their_outcomes_are_still_recorded() {
+        // A claim can fail on its own (a timeout on the heavier query) while single-row writes go through:
+        // the delivered row must not sit IN_FLIGHT until its lease hands it back for a second publish.
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        outbox.insert(OutboxMessage.builder()
+                .aggregateId("order-1").aggregateType("Order").seq(1).payload("p".getBytes()).build());
+        outbox.insert(OutboxMessage.builder()
+                .aggregateId("order-2").aggregateType("Order").seq(1).payload("p".getBytes()).build());
+        HeldDispatcher dispatcher = new HeldDispatcher();
+        WorkerPool pool = WorkerPool.builder(new ClaimsOnlyOnce(outbox), dispatcher,
+                RelayConfig.builder().bucketCount(BUCKETS).workersPerInstance(1).build()).build();
+
+        pool.start();
+        try {
+            awaitUpTo(Duration.ofSeconds(5), () -> "both rows dispatched, got " + dispatcher.held.size(),
+                    () -> dispatcher.held.size() == 2);
+            dispatcher.ack(0);
+            dispatcher.held.get(1).completeExceptionally(new OutboxDispatchException("broker unavailable", true));
+            awaitUpTo(Duration.ofSeconds(5), () -> "one row DONE and one back to PENDING, got " + outbox.statusCounts(),
+                    () -> outbox.byStatus(OutboxStatus.DONE).size() == 1
+                            && outbox.byStatus(OutboxStatus.PENDING).size() == 1);
+        } finally {
+            pool.stop();
+        }
+    }
+
+    @Test
+    void GIVEN_acks_the_database_refuses_to_record_WHEN_a_publish_fails_while_the_relay_runs_THEN_the_failure_is_recorded_without_waiting_for_the_stop() {
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        outbox.insert(OutboxMessage.builder()
+                .aggregateId("order-1").aggregateType("Order").seq(1).payload("p".getBytes()).build());
+        outbox.insert(OutboxMessage.builder()
+                .aggregateId("order-2").aggregateType("Order").seq(1).payload("p".getBytes()).build());
+        HeldDispatcher dispatcher = new HeldDispatcher();
+        WorkerPool pool = WorkerPool.builder(new DoneUnwritable(outbox), dispatcher,
+                RelayConfig.builder().bucketCount(BUCKETS).workersPerInstance(1).build()).build();
+
+        pool.start();
+        try {
+            awaitUpTo(Duration.ofSeconds(5), () -> "both rows dispatched, got " + dispatcher.held.size(),
+                    () -> dispatcher.held.size() == 2);
+            dispatcher.ack(0);
+            dispatcher.held.get(1).completeExceptionally(new OutboxDispatchException("broker unavailable", true));
+            awaitUpTo(Duration.ofSeconds(5), () -> "the failed row back to PENDING, got " + outbox.statusCounts(),
+                    () -> outbox.byStatus(OutboxStatus.PENDING).size() == 1);
+        } finally {
+            pool.stop();
+        }
+    }
+
     private static RelayConfig idlePollingEveryThirtySeconds() {
         return RelayConfig.builder().bucketCount(BUCKETS).workersPerInstance(1)
                 .pollIntervalFloor(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(30)).build();
@@ -1719,6 +1770,23 @@ class WorkerPoolTest {
         @Override
         public void markDoneBatch(Collection<OutboxRecord> claimed) {
             throw new RuntimeException("simulated failure recording a delivery");
+        }
+    }
+
+    /** A database whose claim works once and then always fails, while every other write goes through. */
+    private static final class ClaimsOnlyOnce extends DelegatingStore {
+        private final AtomicBoolean claimed = new AtomicBoolean();
+
+        ClaimsOnlyOnce(InMemoryOutbox delegate) {
+            super(delegate);
+        }
+
+        @Override
+        public List<OutboxRecord> claimBatch(Set<Integer> buckets, String workerId, Duration lease, int batchSize) {
+            if (claimed.getAndSet(true)) {
+                throw new RuntimeException("simulated claim timeout");
+            }
+            return super.claimBatch(buckets, workerId, lease, batchSize);
         }
     }
 

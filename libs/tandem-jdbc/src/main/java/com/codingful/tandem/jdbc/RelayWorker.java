@@ -245,7 +245,18 @@ final class RelayWorker {
      * the diagnosis.
      */
     private void reportIfRegression(OutboxRecord record) {
-        if (store.replaysOf(record.id()).orElse(1) > 0) {
+        int replays;
+        try {
+            replays = store.replaysOf(record.id()).orElse(1);
+        } catch (RuntimeException lookupFailure) {
+            // Unknown, so counted as replayed like an absent count; the delivery is recorded already and
+            // the suspects behind this one are still judged.
+            LOG.log(Level.WARNING, "Checking a suspected ordering violation failed; not reported workerId:"
+                    + workerId + ", rowId:" + record.id() + ", aggregateType:" + record.aggregateType()
+                    + ", aggregateId:" + record.aggregateId(), lookupFailure);
+            return;
+        }
+        if (replays > 0) {
             return;
         }
         PublishOrderWatermarks.Watermark against = watermarks.lastPublished(record.aggregateId());

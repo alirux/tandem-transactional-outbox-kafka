@@ -333,10 +333,31 @@ class RelayWorkerOrderViolationTest {
         assertThat(metrics.orderViolations()).isEqualTo(1);
     }
 
+    @Test
+    void GIVEN_two_suspected_events_WHEN_checking_whether_the_first_was_replayed_fails_THEN_the_second_is_still_reported_and_both_are_recorded() {
+        AggregateId order2 = AggregateId.of("order-2");
+        insert(ORDER_1, 2);
+        insert(ORDER_1, 1);
+        insert(order2, 2);
+        insert(order2, 1);
+        MarkDoneFailsOnDemandStore store = new MarkDoneFailsOnDemandStore(outbox);
+        RelayWorker worker = worker(store);
+        worker.claimAndDispatch();
+        worker.flushDone();                        // seq 2 of both aggregates goes out first
+        worker.claimAndDispatch();                 // seq 1 of both goes out behind it
+        store.failNextReplaysLookup = true;
+
+        worker.flushDone();                        // a diagnostic that fails must not fail the flush
+
+        assertThat(outbox.byStatus(OutboxStatus.DONE)).hasSize(4);
+        assertThat(metrics.orderViolations()).isEqualTo(1);
+    }
+
     /** A database that rejects the next write recording deliveries when told to, and works otherwise. */
     private static final class MarkDoneFailsOnDemandStore implements OutboxStore {
         private final OutboxStore delegate;
         boolean failNextMarkDone;
+        boolean failNextReplaysLookup;
 
         MarkDoneFailsOnDemandStore(OutboxStore delegate) {
             this.delegate = delegate;
@@ -383,6 +404,10 @@ class RelayWorkerOrderViolationTest {
 
         @Override
         public OptionalInt replaysOf(long id) {
+            if (failNextReplaysLookup) {
+                failNextReplaysLookup = false;
+                throw new IllegalStateException("database briefly unreachable");
+            }
             return delegate.replaysOf(id);
         }
     }
