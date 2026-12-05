@@ -8,6 +8,7 @@ import com.codingful.tandem.core.exception.TandemConfigurationException;
 import com.codingful.tandem.test.RecordingMetrics;
 import java.lang.System.Logger;
 import java.time.Duration;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -111,6 +112,33 @@ class RelayConfigTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("batchSize must be positive");
         assertThatCode(() -> RelayConfig.builder().batchSize(1)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void GIVEN_a_reclaim_interval_shorter_than_a_millisecond_WHEN_built_THEN_it_is_rejected() {
+        // The relay schedules its maintenance jobs in whole milliseconds: anything shorter would only fail
+        // when the relay starts, far from the configuration that caused it.
+        assertRejectsBelowOneMillisecond("reclaimInterval", interval -> RelayConfig.builder().reclaimInterval(interval));
+    }
+
+    @Test
+    void GIVEN_a_cleanup_interval_shorter_than_a_millisecond_WHEN_built_THEN_it_is_rejected() {
+        assertRejectsBelowOneMillisecond("cleanupInterval", interval -> RelayConfig.builder().cleanupInterval(interval));
+    }
+
+    @Test
+    void GIVEN_a_metrics_interval_shorter_than_a_millisecond_WHEN_built_THEN_it_is_rejected() {
+        assertRejectsBelowOneMillisecond("metricsInterval", interval -> RelayConfig.builder().metricsInterval(interval));
+    }
+
+    private static void assertRejectsBelowOneMillisecond(String field, Consumer<Duration> setter) {
+        for (Duration tooShort : new Duration[] {Duration.ZERO, Duration.ofMillis(-1), Duration.ofNanos(999_999)}) {
+            assertThatThrownBy(() -> setter.accept(tooShort))
+                    .as(field + " " + tooShort)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining(field);
+        }
+        assertThatCode(() -> setter.accept(Duration.ofMillis(1))).doesNotThrowAnyException();
     }
 
     @Test

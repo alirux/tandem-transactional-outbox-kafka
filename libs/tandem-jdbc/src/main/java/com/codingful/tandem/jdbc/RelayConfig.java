@@ -448,25 +448,25 @@ public final class RelayConfig {
 
         /**
          * How often the maintenance job reclaims expired leases — and the cap of a worker's backoff
-         * after a failing cycle, which grows from {@link #pollInterval}. Default 5s.
+         * after a failing cycle, which grows from {@link #pollInterval}. At least 1 ms; default 5s.
          */
         public Builder reclaimInterval(Duration reclaimInterval) {
-            this.reclaimInterval = Objects.requireNonNull(reclaimInterval, "reclaimInterval");
+            this.reclaimInterval = atLeastOneMillisecond(reclaimInterval, "reclaimInterval");
             return this;
         }
 
         /**
-         * How often the lag gauges are read. Default 10s. Only used when a metrics adapter is wired —
+         * How often the lag gauges are read. At least 1 ms; default 10s. Only used when a metrics adapter is wired —
          * with the no-op default the reading job is never scheduled, so the query never runs (§4).
          */
         public Builder metricsInterval(Duration metricsInterval) {
-            this.metricsInterval = Objects.requireNonNull(metricsInterval, "metricsInterval");
+            this.metricsInterval = atLeastOneMillisecond(metricsInterval, "metricsInterval");
             return this;
         }
 
-        /** How often the maintenance job runs {@code cleanup}. Default 15min. */
+        /** How often the maintenance job runs {@code cleanup}. At least 1 ms; default 15min. */
         public Builder cleanupInterval(Duration cleanupInterval) {
-            this.cleanupInterval = Objects.requireNonNull(cleanupInterval, "cleanupInterval");
+            this.cleanupInterval = atLeastOneMillisecond(cleanupInterval, "cleanupInterval");
             return this;
         }
 
@@ -512,6 +512,15 @@ public final class RelayConfig {
         /** @throws IllegalArgumentException if, under {@code LEASE}, {@code bucketLease} is not longer than {@code reclaimInterval} */
         public RelayConfig build() {
             return new RelayConfig(this);
+        }
+
+        /** The maintenance jobs are scheduled in whole milliseconds, so a shorter interval is no interval at all. */
+        private static Duration atLeastOneMillisecond(Duration value, String field) {
+            Objects.requireNonNull(value, field);
+            if (value.compareTo(Duration.ofMillis(1)) < 0) {
+                throw new IllegalArgumentException(field + " must be at least 1 ms");
+            }
+            return value;
         }
 
         private static int positive(int value, String field) {

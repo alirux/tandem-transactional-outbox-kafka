@@ -44,8 +44,6 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 class WorkerPoolTest {
 
@@ -91,21 +89,6 @@ class WorkerPoolTest {
             if (originalThread.get() != null) {
                 originalThread.get().join(5_000);
             }
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(longs = {0, -1})
-    void GIVEN_an_invalid_maintenance_interval_WHEN_startup_is_rejected_THEN_no_relay_is_left_running(long seconds) {
-        RelayConfig cfg = RelayConfig.builder().workersPerInstance(1)
-                .cleanupInterval(Duration.ofSeconds(seconds)).build();
-        WorkerPool pool = new WorkerPool(new InMemoryOutbox(), new RecordingDispatcher(), cfg);
-        try {
-            assertThatThrownBy(pool::start).isInstanceOf(IllegalArgumentException.class);
-            assertThat(pool.status().state()).isEqualTo(RelayStatus.State.STOPPED);
-            assertThat(pool.status().workersAlive()).isZero();
-        } finally {
-            pool.stop();
         }
     }
 

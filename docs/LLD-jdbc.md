@@ -1140,6 +1140,9 @@ The defaults the basic round needs (the full property reference is the `tandem.*
 | `topicSuffix` | `-topic` | LLD-kafka §5 |
 | `defaultContentType` | `application/json` | LLD-kafka §3.2 |
 
+The maintenance intervals (`reclaimInterval`, `cleanupInterval`, `metricsInterval`) are refused at build below
+1 ms: their jobs are scheduled in whole milliseconds, so a shorter one would only fail at start.
+
 The **baseline DDL** to create is `tandem_outbox` + its indexes (HLD §5.1) plus, for the `LEASE`
 coordination mode (§3.2), `tandem_bucket_lease` + `tandem_relay_member` (§1). Optional features add
 their tables only when enabled.
