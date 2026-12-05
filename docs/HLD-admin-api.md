@@ -450,7 +450,10 @@ because:
    lease, the retry schedule); `payload`, `headers`, `seq` and the aggregate identity are never
    touched, and a row is deleted only by the retention cleanup (HLD §4.7).
 2. The row keeps its bucket, so its aggregate is still handled by one worker at a time and the
-   head-of-chain claim preserves order.
+   head-of-chain claim preserves order. That claim waits only on *earlier* rows, so a row with a
+   later row of its aggregate still `IN_FLIGHT` is not replayed: it would reach the broker after
+   that successor. It is skipped and not counted (a single-message replay answers `409
+   message-not-replayable`), and can be replayed once the successor has settled.
 3. Consumers must be idempotent on the event identity `(ce_source, ce_id)`, which a replay keeps
    unchanged: replay is an expected, documented scenario.
 
@@ -461,14 +464,18 @@ UPDATE tandem_outbox
        next_attempt_at = NULL, locked_by = NULL, locked_until = NULL
  WHERE aggregate_id = ?
    AND id BETWEEN :from_id AND :to_id
-   AND status IN (2, 3);   -- DONE or FAILED
+   AND status IN (2, 3)    -- DONE or FAILED
+   AND NOT EXISTS (SELECT 1 FROM tandem_outbox f   -- no later row of the aggregate in flight
+                    WHERE f.aggregate_id = tandem_outbox.aggregate_id
+                      AND f.status = 1 AND f.id > tandem_outbox.id);
 
 -- Replay all FAILED rows for an aggregate type
 UPDATE tandem_outbox
    SET status = 0, attempts = 0, replays = replays + 1,
        next_attempt_at = NULL, locked_by = NULL, locked_until = NULL
  WHERE aggregate_type = ?
-   AND status = 3;
+   AND status = 3
+   AND NOT EXISTS (...);   -- the same in-flight guard
 ```
 
 `last_error` survives the reset (§6.1); `replays` counts operator replays for the lifetime of the

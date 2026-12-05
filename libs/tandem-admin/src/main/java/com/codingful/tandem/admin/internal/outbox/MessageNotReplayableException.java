@@ -6,6 +6,7 @@ final class MessageNotReplayableException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     MessageNotReplayableException(long id) {
-        super("Outbox message " + id + " is not in a replayable state (must be DONE or FAILED)");
+        super("Outbox message " + id + " is not in a replayable state (must be DONE or FAILED, with no later message of its aggregate"
+                + " IN_FLIGHT)");
     }
 }

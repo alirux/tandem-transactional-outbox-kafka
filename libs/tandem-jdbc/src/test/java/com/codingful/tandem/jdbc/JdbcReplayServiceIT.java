@@ -66,6 +66,46 @@ class JdbcReplayServiceIT extends AbstractPostgresIT {
     }
 
     @Test
+    void GIVEN_a_later_row_of_the_aggregate_in_flight_WHEN_the_aggregate_is_replayed_THEN_only_the_rows_after_it_reset() {
+        // Reset to PENDING, the earlier row would be claimed behind its in-flight successor and reach the
+        // broker after it: the head-of-chain claim only waits on earlier rows.
+        insert("order-1", 1);   // id 1 → DONE, behind the in-flight row: skipped
+        insert("order-1", 2);   // id 2 → IN_FLIGHT
+        insert("order-1", 3);   // id 3 → FAILED, after the in-flight row: replayed
+        setStatus(1, OutboxStatus.DONE, 1);
+        setStatus(2, OutboxStatus.IN_FLIGHT, 1);
+        setStatus(3, OutboxStatus.FAILED, 5);
+        ReplayCriteria criteria = new ReplayCriteria(AggregateId.of("order-1"), null, null, null, Set.of(), false);
+
+        ReplayResult dryRun = replay.replay(new ReplayCriteria(
+                criteria.aggregateId(), null, null, null, Set.of(), true));
+        ReplayResult result = replay.replay(criteria);
+
+        assertThat(dryRun.matched()).isEqualTo(1);   // the preview counts what the replay would reset
+        assertThat(result.matched()).isEqualTo(1);
+        assertThat(result.replayed()).isEqualTo(1);
+        assertThat(statusOf(1)).isEqualTo(OutboxStatus.DONE.code());
+        assertThat(statusOf(2)).isEqualTo(OutboxStatus.IN_FLIGHT.code());
+        assertThat(statusOf(3)).isEqualTo(OutboxStatus.PENDING.code());
+    }
+
+    @Test
+    void GIVEN_a_row_in_flight_in_another_aggregate_WHEN_replayed_in_bulk_THEN_it_holds_back_only_its_own_aggregate() {
+        insert("order-1", 1);   // id 1 → DONE, nothing of order-1 in flight: replayed
+        insert("order-2", 1);   // id 2 → DONE, behind order-2's in-flight row: skipped
+        insert("order-2", 2);   // id 3 → IN_FLIGHT
+        setStatus(1, OutboxStatus.DONE, 1);
+        setStatus(2, OutboxStatus.DONE, 1);
+        setStatus(3, OutboxStatus.IN_FLIGHT, 1);
+
+        ReplayResult result = replay.replay(new ReplayCriteria(null, "Order", null, null, Set.of(), false));
+
+        assertThat(result.replayed()).isEqualTo(1);
+        assertThat(statusOf(1)).isEqualTo(OutboxStatus.PENDING.code());
+        assertThat(statusOf(2)).isEqualTo(OutboxStatus.DONE.code());
+    }
+
+    @Test
     void GIVEN_a_row_replayed_repeatedly_WHEN_inspected_THEN_every_replay_is_counted() {
         // "Replayed twice" is a different story from "replayed once" when reconstructing an incident,
         // so the row carries a count rather than a flag.

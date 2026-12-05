@@ -652,7 +652,7 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
         synchronized (lock) {
             List<Entry> matched = new ArrayList<>();
             for (Entry entry : rows.values()) {
-                if (matchesReplay(entry.record, criteria, statuses)) {
+                if (matchesReplay(entry.record, criteria, statuses) && !behindInFlightRow(entry.record)) {
                     matched.add(entry);
                 }
             }
@@ -671,6 +671,17 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
             }
             return new ReplayResult(matched.size(), matched.size(), false);
         }
+    }
+
+    /** Mirrors {@code JdbcReplayService}: replayed, the row would be published after its in-flight successor. */
+    private boolean behindInFlightRow(OutboxRecord r) {
+        for (Entry other : rows.values()) {
+            OutboxRecord o = other.record;
+            if (o.status() == OutboxStatus.IN_FLIGHT && o.id() > r.id() && o.aggregateId().equals(r.aggregateId())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Requested statuses intersected with the replayable set; defaults to all replayable when unset. */

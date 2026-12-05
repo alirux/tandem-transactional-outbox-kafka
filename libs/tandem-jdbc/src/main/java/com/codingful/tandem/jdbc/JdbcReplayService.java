@@ -25,6 +25,8 @@ import javax.sql.DataSource;
  * {@code replays} is <em>incremented</em>, so the replay leaves a trace on the row rather than only in
  * the admin log: {@code attempts} is the budget of the current delivery round and must reset, while
  * the lifetime count of operator replays survives (HLD §8).
+ * A row with a later row of its aggregate still {@code IN_FLIGHT} is skipped, and not counted: replayed, it
+ * would be published after that successor (HLD-admin-api §6.2). Replay it once the successor has settled.
  * Honours {@code dryRun}.
  *
  * <p>Each call is a transaction of its own, committed even on a pool that hands out connections with
@@ -34,6 +36,15 @@ import javax.sql.DataSource;
 public final class JdbcReplayService implements ReplayService {
 
     private static final Set<OutboxStatus> REPLAYABLE = Set.of(OutboxStatus.DONE, OutboxStatus.FAILED);
+
+    /**
+     * Skips a row with a later row of its aggregate in flight: the claim waits only on earlier rows, so the
+     * replayed row would reach the broker after its successor. The in-flight rows are read through a derived
+     * table so MySQL, which refuses a subquery on the table being updated, materialises them first.
+     */
+    private static final String BEHIND_NO_IN_FLIGHT_ROW = " AND NOT EXISTS (SELECT 1 FROM"
+            + " (SELECT aggregate_id, id FROM tandem_outbox WHERE status = " + OutboxStatus.IN_FLIGHT.code() + ") f"
+            + " WHERE f.aggregate_id = tandem_outbox.aggregate_id AND f.id > tandem_outbox.id)";
 
     private final DataSource dataSource;
 
@@ -97,6 +108,7 @@ public final class JdbcReplayService implements ReplayService {
             where.append(" AND id <= ?");
             params.add(criteria.toId());
         }
+        where.append(BEHIND_NO_IN_FLIGHT_ROW);
         return where.toString();
     }
 

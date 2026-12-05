@@ -39,6 +39,9 @@
       on it, and if it fails it will land in <code>FAILED</code>, where replay applies. Retrying
       the replay call immediately is not useful — this is a state conflict, not a transient
       error.</p>
+    <p>A <code>DONE</code> or <code>FAILED</code> message is refused too while a later message of
+      its aggregate is <code>IN_FLIGHT</code>: replayed then, it would reach the broker after that
+      later message. Replay it once the later message has settled.</p>
 
     <h2>Example</h2>
 <pre>{

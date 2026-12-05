@@ -8,6 +8,7 @@ import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.OutboxStatus;
 import com.codingful.tandem.core.ReplayCriteria;
 import com.codingful.tandem.core.ReplayResult;
+import java.time.Duration;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,8 +29,12 @@ class InMemoryOutboxReplayAndDiscardTest {
     }
 
     private long insert(String aggregateId) {
+        return insert(aggregateId, 1);
+    }
+
+    private long insert(String aggregateId, long seq) {
         outbox.insert(OutboxMessage.builder()
-                .aggregateId(aggregateId).aggregateType("Order").seq(1).payload("{}".getBytes()).build());
+                .aggregateId(aggregateId).aggregateType("Order").seq(seq).payload("{}".getBytes()).build());
         return outbox.byId(outbox.size()).id();
     }
 
@@ -52,6 +57,43 @@ class InMemoryOutboxReplayAndDiscardTest {
         assertThat(outbox.byId(done).status()).isEqualTo(OutboxStatus.PENDING);
         assertThat(outbox.byId(failed).status()).isEqualTo(OutboxStatus.PENDING);
         assertThat(outbox.byId(discarded).status()).isEqualTo(OutboxStatus.DISCARDED);   // terminal, untouched
+    }
+
+    @Test
+    void GIVEN_a_later_row_of_the_aggregate_in_flight_WHEN_the_aggregate_is_replayed_THEN_only_the_rows_after_it_reset() {
+        long behind = insert("order-1");
+        outbox.forceDone(behind);
+        long inFlight = insert("order-1", 2);
+        outbox.claimBatch(outbox.allBuckets(), "relay-1", Duration.ofMinutes(1), 10);
+        long after = insert("order-1", 3);
+        outbox.forceFailed(after, "boom");
+        ReplayCriteria criteria = new ReplayCriteria(AggregateId.of("order-1"), null, null, null, Set.of(), false);
+
+        ReplayResult dryRun = outbox.replay(new ReplayCriteria(
+                criteria.aggregateId(), null, null, null, Set.of(), true));
+        ReplayResult result = outbox.replay(criteria);
+
+        assertThat(dryRun.matched()).isEqualTo(1);
+        assertThat(result.replayed()).isEqualTo(1);
+        assertThat(outbox.byId(behind).status()).isEqualTo(OutboxStatus.DONE);
+        assertThat(outbox.byId(inFlight).status()).isEqualTo(OutboxStatus.IN_FLIGHT);
+        assertThat(outbox.byId(after).status()).isEqualTo(OutboxStatus.PENDING);
+    }
+
+    @Test
+    void GIVEN_a_row_in_flight_in_another_aggregate_WHEN_replayed_in_bulk_THEN_it_holds_back_only_its_own_aggregate() {
+        long free = insert("order-1");
+        outbox.forceDone(free);
+        long behind = insert("order-2");
+        outbox.forceDone(behind);
+        insert("order-2", 2);
+        outbox.claimBatch(outbox.allBuckets(), "relay-1", Duration.ofMinutes(1), 10);
+
+        ReplayResult result = outbox.replay(new ReplayCriteria(null, "Order", null, null, Set.of(), false));
+
+        assertThat(result.replayed()).isEqualTo(1);
+        assertThat(outbox.byId(free).status()).isEqualTo(OutboxStatus.PENDING);
+        assertThat(outbox.byId(behind).status()).isEqualTo(OutboxStatus.DONE);
     }
 
     @Test

@@ -212,7 +212,9 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Message is not in a replayable state (must be DONE or FAILED)
+          description: >
+            Message is not in a replayable state: it must be DONE or FAILED, with no later
+            message of its aggregate IN_FLIGHT
           content:
             application/problem+json:
               schema:
