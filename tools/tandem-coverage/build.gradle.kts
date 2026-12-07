@@ -17,6 +17,7 @@ val coveredProjects = listOf(
     ":tandem-test",
     ":tandem-spring-producer",
     ":tandem-spring-relay",
+    ":tandem-spring-modulith",
     ":tandem-micrometer",
     ":tandem-tracing-otel",
     ":tandem-admin",

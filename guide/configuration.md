@@ -23,7 +23,8 @@ other property source, and Tandem binds it with the usual relaxed rules (`bucket
 and `TANDEM_OUTBOX_BUCKET_COUNT` are the same setting). Durations use Spring's notation: `500ms`,
 `30s`, `15m`, `14d`. Your IDE offers completion and help for each key from metadata generated with
 the modules. Each module also carries a commented reference file with every key it binds
-(`tandem-producer-reference.yml` and `tandem-relay-reference.yml` inside the jars).
+(`tandem-producer-reference.yml`, `tandem-relay-reference.yml` and `tandem-modulith-reference.yml`
+inside the jars).
 
 **Without Spring**, the same settings are arguments of the builders and constructors. The last column
 of each table names the equivalent.
@@ -39,6 +40,7 @@ with separate configuration, so it matters which one reads which namespace.
 | `tandem.relay` | | Yes | |
 | `tandem.kafka` | | Yes | |
 | `tandem.metrics` | | Yes | |
+| `tandem.modulith` (**Since 1.1**) | Yes | | |
 | `tandem.admin` | | | Yes |
 
 ---
@@ -117,7 +119,7 @@ Read by the relay, when it publishes to Kafka.
 | `tandem.kafka.default-content-type` | `application/json` | The `datacontenttype` for a row that stored none. | `KafkaRelayConfig` constructor |
 | `tandem.kafka.default-data-schema` | unset | A default `dataschema` URI. Left out of the envelope when unset. | `KafkaRelayConfig` constructor |
 | `tandem.kafka.topic-suffix` | `-topic` | Appended to the kebab-cased aggregate type to name the topic (`OrderLine` becomes `order-line-topic`). | `TopicRouter.kebabWithSuffix(...)` |
-| `tandem.kafka.topic-from-header` | `false` | **Since 1.1.** Publish a row that names its topic, in the `tandem-destination` header, to that topic as written. Every other row keeps the rule above. A `TopicRouter` bean replaces both. See [A topic chosen by the writer](advanced-integration.md#22-a-topic-chosen-by-the-writer). | `TopicRouter.fromHeaderOr(...)` |
+| `tandem.kafka.topic-from-header` | `false` | **Since 1.1.** Publish a row that names its topic, in the `tandem-destination` header, to that topic as written. Every other row keeps the rule above. The [Spring Modulith](#8-tandemmodulith) recorder names the topic of each event this way. A `TopicRouter` bean replaces both. See [A topic chosen by the writer](advanced-integration.md#22-a-topic-chosen-by-the-writer). | `TopicRouter.fromHeaderOr(...)` |
 | `tandem.kafka.producer.*` | empty | Raw Kafka producer properties, passed through: `bootstrap.servers`, security, compression. Tandem protects the settings that guard delivery and refuses an unsafe override at startup. See [Advanced Integration](advanced-integration.md#1-the-kafka-producer). | The `Map` given to `KafkaRelay` |
 
 ---
@@ -156,7 +158,21 @@ Read by the Admin API, provided by `tandem-admin`. See [Admin API](admin-api.md#
 
 ---
 
-## 8. Settings that depend on each other
+## 8. `tandem.modulith`
+
+**Since 1.1.** Read by `tandem-spring-modulith`, which writes the events Spring Modulith externalizes as outbox rows
+(Spring Boot 4 only). The module is switched on by Spring Modulith's own key,
+`spring.modulith.events.externalization.mode=outbox`; which events are written, their topic and their key
+stay Spring Modulith's configuration. Set `tandem.kafka.topic-from-header=true` on the relay, so each event
+reaches the topic Spring Modulith names.
+
+| Property | Default | Meaning |
+|---|---|---|
+| `tandem.modulith.locked-write` | `false` | Whether each row takes a transaction-scoped lock on its key before the insert, so concurrent transactions writing events of one key commit in the order they publish them. Turn it on when those writers do not already serialize on a shared row, for example when they only insert children of the aggregate. |
+
+---
+
+## 9. Settings that depend on each other
 
 Three relationships are checked for you at startup, and a violation stops the application with a
 message that says what to change.
