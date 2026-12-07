@@ -188,6 +188,23 @@ class TandemModulithRecorderTest {
                 });
     }
 
+    @Test
+    void GIVEN_a_configuration_mapping_an_event_to_nothing_WHEN_it_is_published_THEN_it_is_refused() {
+        outboxMode.withBean(EventExternalizationConfiguration.class, () -> EventExternalizationConfiguration
+                        .externalizing().select(OrderCompleted.class::isInstance)
+                        // The untyped mapping: the one taking a type falls back to the event on null.
+                        .mapping(event -> null)
+                        .routeAll(event -> RoutingTarget.forTarget("orders").withoutKey())
+                        .build())
+                .run(context -> {
+                    assertThatThrownBy(() -> publishInTransaction(context, new OrderCompleted(ORDER_ID)))
+                            .isInstanceOf(OutboxInsertException.class)
+                            .hasMessageContaining(OrderCompleted.class.getName());
+
+                    assertThat(rows(context)).isEmpty();
+                });
+    }
+
     /** A key expression may call a bean, as it may in Modulith's own transports (HLD-spring-modulith §5.2). */
     @Test
     void GIVEN_a_key_expression_that_calls_a_bean_WHEN_an_event_is_published_THEN_the_key_is_what_the_bean_returns() {
@@ -267,6 +284,15 @@ class TandemModulithRecorderTest {
                         .rootCause().isInstanceOf(TandemConfigurationException.class)
                         .hasMessageContaining(
                                 org.springframework.modulith.events.namastack.NamastackOutboxEventRecorder.class.getName()));
+    }
+
+    @Test
+    void GIVEN_another_outbox_provider_listening_through_an_annotated_method_WHEN_the_context_starts_THEN_it_fails_naming_it() {
+        outboxMode.withBean(org.springframework.modulith.events.jobrunr.JobRunrEventExternalizer.class)
+                .run(context -> assertThat(context).getFailure()
+                        .rootCause().isInstanceOf(TandemConfigurationException.class)
+                        .hasMessageContaining(
+                                org.springframework.modulith.events.jobrunr.JobRunrEventExternalizer.class.getName()));
     }
 
     private static ContextConsumer<AssertableApplicationContext> failsWith(Class<? extends Throwable> type) {

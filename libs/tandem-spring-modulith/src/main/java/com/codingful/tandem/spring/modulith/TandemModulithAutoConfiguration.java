@@ -16,7 +16,6 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.event.GenericApplicationListener;
 import org.springframework.context.expression.BeanFactoryResolver;
@@ -102,7 +101,9 @@ public class TandemModulithAutoConfiguration {
     }
 
     private static void refuseOtherProviders(ListableBeanFactory beanFactory) {
-        List<String> others = Arrays.stream(beanFactory.getBeanNamesForType(ApplicationListener.class, true, false))
+        // Every bean, not only ApplicationListener ones: a recorder that listens through @EventListener keeps
+        // its class name and would otherwise slip through.
+        List<String> others = Arrays.stream(beanFactory.getBeanDefinitionNames())
                 .map(name -> beanFactory.getType(name, false))
                 .filter(Objects::nonNull)
                 .map(Class::getName)

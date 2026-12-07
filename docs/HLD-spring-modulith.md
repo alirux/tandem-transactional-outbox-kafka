@@ -112,15 +112,17 @@ registers nothing for Tandem and stays inert.
 
 ### 5.1 Activation
 
-The recorder is registered when all of these hold:
+The recorder is registered when both of these hold:
 
 - `spring.modulith.events.externalization.mode=outbox`;
-- `spring.modulith.events.externalization.enabled` is not `false` (Modulith's own switch);
-- an `EventExternalizationConfiguration` bean exists (Modulith contributes the default one);
-- an `OutboxRepository` bean exists (contributed by `tandem-spring-producer`'s autoconfiguration).
+- `spring.modulith.events.externalization.enabled` is not `false` (Modulith's own switch).
 
-The autoconfiguration orders itself after Modulith's externalization autoconfiguration and after
-Tandem's producer autoconfiguration, by name (AGENTS.md, Spring modules; LLD-spring-config §4.4).
+What it needs from the context is looked up when the recorder is created, not put in its conditions:
+Modulith's `EventExternalizationConfiguration`, the listener of Tandem's application events tier (the
+write side `tandem-spring-producer` configures) and a `PayloadSerializer`. A missing one fails startup
+with a `TandemConfigurationException` naming it. A bean condition would leave the recorder silently
+absent instead, with the mode set to `outbox` and every event lost; a lookup at creation time also needs
+no ordering against the autoconfigurations that contribute those beans.
 
 With the module present and the mode left at `module-listener`, nothing is registered and one `WARN`
 line at startup names the property to set. It is a `WARN`, not an error, because the application
@@ -170,12 +172,15 @@ rolls back and nothing is published half way:
 - **A connection the transaction does not own.** The `TransactionBindingGuard` of
   `tandem-spring-producer` applies unchanged.
 - **An event selected twice.** An event that the Modulith configuration supports **and** for which
-  the application events tier has a mapper (or that is itself an `OutboxMessage`) would be inserted
-  twice. The recorder refuses it on the first such event. The check cannot run at startup: which
+  the application events tier has a mapper would be inserted twice. An `OutboxMessage` published
+  directly is not one: the recorder leaves it to the events tier, which writes it once, as it is. The recorder refuses it on the first such event. The check cannot run at startup: which
   types Modulith selects is a predicate over instances, not a list.
 - **A payload `map` turns into a Spring `Message`.** Modulith's transports honour the message's own
   headers; Tandem would have to decide which of them are its row headers and which are transport
   settings. Refused, with the event type, until a real use case defines the mapping (§12).
+- **A payload `map` turns into `null`.** No payload is left to write, and serializing `null` would
+  give the row a meaning nobody chose. Refused, with the event type: an event that should not leave
+  the application belongs outside the selection.
 
 A serializer failure propagates as `PayloadSerializationException`, as on the other tiers.
 
@@ -279,7 +284,7 @@ would publish each event twice, through two outboxes. The module refuses to star
 another provider, and names it.
 
 **The detection is best effort, and documented as such.** It looks for the providers Modulith ships
-today by the names of their recorder classes, which are internal to Modulith and may change in any
+today by the names of their recorder classes, among every bean of the context whatever way it listens, which are internal to Modulith and may change in any
 release. The floor and latest test runs (§9) catch a rename in the lines they cover; a provider they
 do not cover, or one added later, goes undetected. The documentation therefore states the rule, one
 outbox provider per application, rather than presenting the check as a guarantee.

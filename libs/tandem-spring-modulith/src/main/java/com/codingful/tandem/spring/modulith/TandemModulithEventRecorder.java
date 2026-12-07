@@ -80,6 +80,11 @@ final class TandemModulithEventRecorder implements ApplicationListener<PayloadAp
         BrokerRouting routing = BrokerRouting.of(configuration.determineTarget(event), evaluationContext);
         String key = routing.getKey(event);
         Object mapped = configuration.map(event);
+        if (mapped == null) {
+            throw new OutboxInsertException("Spring Modulith mapped an event to null, which leaves Tandem no payload"
+                    + " to write; map it to an object, or leave it out of the selection eventType:"
+                    + event.getClass().getName());
+        }
         if (isSpringMessage(mapped)) {
             throw new OutboxInsertException("Spring Modulith mapped an event to a Spring Message, which Tandem does"
                     + " not write; map it to the payload object instead eventType:" + event.getClass().getName());
