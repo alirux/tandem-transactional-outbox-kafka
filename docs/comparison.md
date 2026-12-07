@@ -37,15 +37,15 @@ consume from Kafka rather than deliver to it, so they are compared separately in
 |---|---|---|---|---|---|
 | Write-side ordering | App code | App code | App code | App code | App code **+ in-library contract** (`seq`, `UNIQUE`) |
 | Relay ordering | Strong (CDC log) | Good | Weak | DIY | **Strong (hash routing)** |
-| Monitoring | Connector metrics | Minimal | Spring Actuator | DIY | **Micrometer native** |
-| Relay failover | One active reader per slot: Connect rebalance, or your own election (embedded) | Not assessed | Resubmit incomplete events (no ownership split) | DIY | **Opt-in `LEASE`: all instances active, takeover per bucket** |
+| Monitoring | Connector metrics | Micrometer (CDC service) | Spring Actuator | DIY | **Micrometer native** |
+| Relay failover | One active reader per slot: Connect rebalance, or your own election (embedded) | One active reader per pipeline (ZooKeeper, Redis or Kafka election) | Resubmit incomplete events (no ownership split) | DIY | **Opt-in `LEASE`: all instances active, takeover per bucket** |
 | Targeted replay (per aggregate) | No (offset rewind) | Manual | No | DIY | **Yes, first-class** |
 | Operational admin API | Connect REST (on Connect only) | No | No | DIY | **Opt-in REST (API-first)** |
 | Trace / correlation propagation | Headers (CDC) | Partial | No | DIY | **Opt-in (W3C `traceparent`)** |
 | Message envelope | CloudEvents (converter) | Custom | Spring event | DIY | **CloudEvents by default** |
-| Extra infrastructure | A replication slot; Connect or Debezium Server unless embedded | CDC/polling service | None | None | **None** |
+| Extra infrastructure | A replication slot; Connect or Debezium Server unless embedded | Its CDC service, a leader election store; a slot or binlog access when tailing the log | None | None | **None** |
 | DB coupling | Per-connector (WAL/binlog) | Supported DBs | JPA/relational | Yours | **PostgreSQL** |
-| Spring required | No | Optional | **Yes** | No | Optional |
+| Spring required | No | Optional (also Micronaut, Quarkus) | **Yes** | No | Optional |
 | Ordering granularity | Per-table/partition | Per-aggregate | Weak | DIY | **Per-aggregate** |
 | Operational burden | Medium (embedded) to high (Connect) | Medium | Low | Medium | **Low** |
 | License | Apache 2.0 | Apache 2.0 | Apache 2.0 | — | Apache 2.0 |
@@ -136,40 +136,60 @@ natural shape; otherwise the Engine avoids a cluster.
 
 ## 3. Eventuate Tram
 
-**What it is.** A library by Chris Richardson providing transactional messaging and a
-transactional outbox, with a relay (CDC or polling) that forwards messages to a broker.
-The direct conceptual ancestor of Tandem.
+**What it is.** A library by Chris Richardson providing transactional messaging (messages,
+events, commands) over a transactional outbox, plus sagas in a companion project. The
+application writes to a message table; the separate **Eventuate CDC service**, a Spring Boot
+application shipped as a container image, forwards the rows to the broker. The service
+reads in one of three ways: tailing the MySQL binlog, tailing the PostgreSQL WAL through a
+replication slot, or polling the table (`published = 0` rows in id order, then marked
+`published = 1`). The direct conceptual ancestor of Tandem.
 
 **Strengths.**
-- **Per-aggregate ordering** is a first-class concept.
-- **Library-level integration** — no separate CDC product mandatory (it offers both
-  polling and CDC relays).
-- **Saga support** — Eventuate's broader ecosystem (Eventuate Tram Sagas) is a mature
+- **Per-aggregate ordering** is a first-class concept: a domain event's partition key is
+  its aggregate id.
+- **Consumer-side deduplication built in**: a `received_messages` table lets the consuming
+  side discard redelivered messages, a concern Tandem leaves to the consumer.
+- **Breadth**: Kafka, RabbitMQ, ActiveMQ and Redis Streams as brokers; MySQL, PostgreSQL
+  and SQL Server as databases; Spring Boot, Micronaut and Quarkus integrations.
+- **Saga support**: Eventuate's broader ecosystem (Eventuate Tram Sagas) is a mature
   orchestration story Tandem does not attempt.
 
 **Costs.**
-- **Relay is a separate service** in the CDC configuration, adding a process to operate
-  on top of the log-reading costs Debezium has (§2).
-- **Monitoring is modest** — limited out-of-the-box operational metrics; lag/age
-  visibility must be assembled.
-- **Replay must be built** — no first-class per-aggregate replay API.
-- **Heavier dependency surface** and framework conventions than a minimal-dependency
-  library.
+- **The relay is always a separate service**, polling included: the documented deployment
+  is the CDC service next to the application, one more process to deploy, scale and
+  upgrade.
+- **One active reader per pipeline.** CDC service instances elect a leader per reader
+  (ZooKeeper by default, Redis or a Kafka consumer group as alternatives); the others stand
+  by. Throughput does not grow with instances, and the default election adds a ZooKeeper to
+  operate.
+- **Tailing the log brings the log-reading costs of §2**: replication privilege, a slot
+  that retains WAL while the reader is down, slots lost on primary failover before
+  PostgreSQL 17. The polling reader avoids them.
+- **Monitoring covers the service, not the outbox**: Micrometer metrics for event age,
+  replication lag, events sent, duplicates and leadership, plus a heartbeat table.
+- **A processing failure stops the reader**, for the whole pipeline: it is reported through
+  the service's health check, not isolated to the aggregate it belongs to.
+- **Replay must be built**: no first-class per-aggregate replay API.
+- **Heavier dependency surface** in the CDC service, which carries every broker client and
+  database reader, and the framework conventions of its messaging model.
 
-**Choose Eventuate Tram when:** you want the broader saga/orchestration ecosystem, not
-just outbox publishing, and are comfortable with its conventions.
+**Choose Eventuate Tram when:** you want the broader saga/orchestration ecosystem, or
+consumer-side deduplication out of the box, not just outbox publishing, and are comfortable
+running its CDC service and its conventions.
 
-**How Tandem differs.** The two are close peers — Eventuate is the acknowledged
-inspiration — so the difference is one of **scope and philosophy: Tandem trades breadth for
+**How Tandem differs.** The two are close peers (Eventuate is the acknowledged
+inspiration), so the difference is one of **scope and philosophy: Tandem trades breadth for
 depth + minimalism.** It keeps the per-aggregate ordering idea but:
 
-- **Minimal footprint** — `tandem-core` has zero dependencies and the client imports almost
-  nothing, without Eventuate's heavier dependency surface and framework conventions.
-- **Operations as a first-class deliverable** — Micrometer-native monitoring, first-class
-  per-aggregate replay, and an opt-in admin API, where Eventuate's monitoring is modest and
-  replay is build-your-own.
-- **No mandatory relay service** — in-process sharded polling by default, or in a separate
-  process you assemble yourself; and a modern **CloudEvents** envelope by default.
+- **Minimal footprint**: `tandem-core` has zero dependencies and the client imports almost
+  nothing.
+- **No mandatory relay service, and no single active reader**: the relay runs in-process
+  by default, or standalone (the prebuilt relay image), and with `LEASE` every instance
+  publishes its share of the buckets, coordinated through the outbox database alone, with
+  no ZooKeeper or other election store.
+- **Operations as a first-class deliverable**: outbox-specific metrics (blocked and failed
+  rows, ordering violations), a poison message that blocks only its aggregate, first-class
+  per-aggregate replay, and an opt-in admin API; and a **CloudEvents** envelope by default.
 
 **The trade-off, in Eventuate's favour:** Eventuate provides **sagas / orchestration**;
 Tandem deliberately does **not**. If you need orchestration, choose Eventuate.
