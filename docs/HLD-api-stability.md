@@ -85,8 +85,8 @@ versioned artifacts keep contracts of their own: `tandem-rabbitmq` (LLD-rabbitmq
 **A type is API when it is `public`, belongs to a published library module, and no segment of its
 package is `internal`.** Nothing else is API, whatever its visibility. The published library modules
 are `tandem-core`, `tandem-jdbc`, `tandem-cloudevents`, `tandem-kafka`, `tandem-test`,
-`tandem-spring-producer`, `tandem-spring-relay`, `tandem-micrometer`, `tandem-tracing-otel` and
-`tandem-admin` (`tandem-bom` carries no code).
+`tandem-spring-producer`, `tandem-spring-relay`, `tandem-spring-modulith`, `tandem-micrometer`,
+`tandem-tracing-otel` and `tandem-admin` (`tandem-bom` carries no code).
 
 Three consequences:
 
@@ -195,16 +195,16 @@ file** (below) compares it instead with a file committed in the repository.
 | Admin API | **oasdiff:** the OpenAPI document is valid on every build, and compatible with the document at the baseline tag under Tandem's own severity rules: response enums may grow, but removals, new obligations, type changes, narrower ranges and changed defaults fail even when upstream considers them compatible. The problem `type` slugs and the document's server URLs, including variable defaults and allowed values, have their own comparison; servers are declared once, for the whole document | Yes |
 | | Responses validated against the document in the integration tests | Yes |
 | Spring properties | Diff of `META-INF/spring-configuration-metadata.json` against the baseline jars: no key removed, no type changed, no declared default changed | Yes |
-| Effective defaults | **Reference file:** for every `tandem.*` key of the three Spring modules, the value in force when the application sets nothing, wherever it is applied (`RelayConfig`, `MicrometerTandemMetrics`, the producer settings `KafkaProducerConfig` fills in, the Admin API). A derived default, such as the instance id, is recorded as its rule | Yes |
+| Effective defaults | **Reference file:** for every `tandem.*` key of the four Spring modules, the value in force when the application sets nothing, wherever it is applied (`RelayConfig`, `MicrometerTandemMetrics`, the producer settings `KafkaProducerConfig` fills in, the Admin API). A derived default, such as the instance id, is recorded as its rule | Yes |
 | | **Reference file:** the defaults of the classes an application wires without Spring (`RelayConfig.defaults()`, `KafkaRelayConfig.of`, the producer settings, `MicrometerTandemMetrics`), including values no key exposes. The Spring tier hands some values to these classes itself, such as the bucket count, so its defaults and theirs are recorded apart | Yes |
 | Metric and span names | **Reference file:** the meters the Micrometer adapter registers (name, type, base unit, tag keys) and the spans both span recorders emit (name, kind, attribute keys) | Yes |
 | Other names | Review | n/a |
 
 The Spring metadata reports a default only where the property record declares one: all 5 in
-`tandem-spring-producer` and 6 of 28 in `tandem-spring-relay`, where the rest come from `RelayConfig`,
-`MicrometerTandemMetrics` or nowhere (a property with no default). The 2 of `tandem-admin` come from
-metadata written by hand, which states what the code is meant to do rather than what it does. The
-metadata diff therefore guards keys and types, and the effective defaults have a gate of their own.
+`tandem-spring-producer`, the only one in `tandem-spring-modulith` and 7 of 29 in
+`tandem-spring-relay`, where the rest come from `RelayConfig`, `MicrometerTandemMetrics` or nowhere
+(a property with no default). The 2 of `tandem-admin` come from metadata written by hand, which
+states what the code is meant to do rather than what it does. The metadata diff therefore guards keys and types, and the effective defaults have a gate of their own.
 
 **A reference file** is committed next to its test, which renders what the code actually produces and
 fails on any difference, so a change reaches the file only through an edit the review sees. A line

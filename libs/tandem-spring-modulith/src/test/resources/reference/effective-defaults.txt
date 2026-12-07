@@ -1,0 +1,2 @@
+# Rendered by EffectiveDefaultsReferenceTest; regenerate with ./gradlew :tandem-spring-modulith:test -PupdateReferenceFiles
+tandem.modulith.locked-write=false

@@ -455,8 +455,8 @@ the build stays green and the keys it documents simply vanish from the metadata.
 
 **Reference file — a documented `application.yml`.** Each module ships one, listing every `tandem.*`
 key it binds with its default and a one-line explanation, as a starting point a user copies and trims:
-`tandem-producer-reference.yml` and `tandem-relay-reference.yml`, at the root of each module's
-resources (distinct names, because both land on the classpath of an application that runs a relay).
+`tandem-producer-reference.yml`, `tandem-relay-reference.yml` and `tandem-modulith-reference.yml`, at
+the root of each module's resources (distinct names, because both land on the classpath of an application that runs a relay).
 Every key is shown commented out at its default, so a deployment that sets none of them behaves exactly
 as the file describes; only the required `tandem.kafka.source` is active.
 
@@ -464,8 +464,8 @@ The file is a **rendering** of the contract, not a second definition — it has 
 Javadoc. What keeps it from drifting is not discipline but a test: each module asserts, in both
 directions, that the reference names exactly the keys the **generated metadata** declares. The
 parsing/comparison logic itself is written once — `ConfigurationMetadataReference`, a `tandem-test`
-**test fixture** (`java-test-fixtures`, not `tandem-test`'s published main sources), since the two
-modules' own tests are its only callers and neither may depend on the other (the write side must
+**test fixture** (`java-test-fixtures`, not `tandem-test`'s published main sources), since those
+modules' own tests are its only callers and the first two may not depend on each other (the write side must
 never pull `tandem-kafka`). Kept out of the published jar entirely — the build explicitly skips the
 `testFixtures*` component variants, since `java-test-fixtures` publishes them by default otherwise.
 

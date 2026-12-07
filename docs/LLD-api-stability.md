@@ -36,8 +36,8 @@ and how the gates run locally and in CI.
 | Database schema | schema compatibility test (§5.2) | `schemaCompatTest` | `tandem-jdbc` | yes | yes |
 | Published message | reference file (§8.2) | `test` | `tandem-kafka` | no | no |
 | Admin API | oasdiff: validity, compatibility, frozen names (§6) | `checkOpenApi`, `checkOpenApiCases` | `tandem-admin` | validity and cases: no; the rest: yes (tag) | yes |
-| Spring properties | metadata diff (§7) | `checkSpringMetadata` | `tandem-spring-producer`, `tandem-spring-relay`, `tandem-admin` | yes | no |
-| Effective defaults | reference files (§8.3) | `test` | the three Spring modules, `tandem-jdbc`, `tandem-kafka`, `tandem-micrometer` | no | no |
+| Spring properties | metadata diff (§7) | `checkSpringMetadata` | `tandem-spring-producer`, `tandem-spring-relay`, `tandem-spring-modulith`, `tandem-admin` | yes | no |
+| Effective defaults | reference files (§8.3) | `test` | the four Spring modules, `tandem-jdbc`, `tandem-kafka`, `tandem-micrometer` | no | no |
 | Metric and span names | reference files (§8.4) | `test` | `tandem-micrometer`, `tandem-spring-relay`, `tandem-tracing-otel` | no | no |
 
 The published library modules are those of HLD-api-stability §3. `tandem-bom` carries no code, so its
@@ -705,8 +705,8 @@ finding without an identity of its own. `buildSrc`'s unit tests feed them to the
 
 ## 7. Spring properties: metadata diff
 
-`checkSpringMetadata` runs in `tandem-spring-producer`, `tandem-spring-relay` and `tandem-admin`, the
-modules the root build names in `springMetadataModules`. It compares
+`checkSpringMetadata` runs in `tandem-spring-producer`, `tandem-spring-relay`, `tandem-spring-modulith` and
+`tandem-admin`, the modules the root build names in `springMetadataModules`. It compares
 `META-INF/spring-configuration-metadata.json` in the baseline jar (`compatibilityBaselineArchive`) with
 the same file in the module's `jar`, and fails when a property of the baseline:
 
@@ -732,9 +732,9 @@ different type, default or deprecation level. A key declared twice the same way 
 
 **A complete file in every jar.** The configuration processor reads descriptions from the sources of
 the classes the compiler processes, so an incremental compilation, which recompiles only some, writes
-metadata without them. `compileJava` in the three modules is therefore non-incremental: every
+metadata without them. `compileJava` in those modules is therefore non-incremental: every
 compilation regenerates the whole file, so the jar the gate reads, like any jar built locally, carries
-the complete metadata. The three modules are small, and the cost is a few seconds when one of them
+the complete metadata. The modules are small, and the cost is a few seconds when one of them
 changes. The setting is not part of the build cache key, so `compileJava` also declares an input of its
 own, `fullCompilation`: an output an incremental compilation stored, before the setting or on a branch
 without it, has another key, and the cache never hands it back for the same sources.
@@ -819,7 +819,7 @@ The AMQP binding belongs to `tandem-rabbitmq` and its own contract.
 
 | File | Module | Values |
 |---|---|---|
-| `effective-defaults.txt` | `tandem-spring-producer`, `tandem-spring-relay`, `tandem-admin` | every `tandem.*` key the module binds, as a Spring application gets it |
+| `effective-defaults.txt` | `tandem-spring-producer`, `tandem-spring-relay`, `tandem-spring-modulith`, `tandem-admin` | every `tandem.*` key the module binds, as a Spring application gets it |
 | `defaults.txt` | `tandem-jdbc` | every accessor of `RelayConfig.defaults()`; the base and cap of `BackoffStrategy.fullJitter()` |
 | `defaults.txt` | `tandem-kafka` | `KafkaRelayConfig.of(source)`; the Kafka producer settings Tandem applies |
 | `defaults.txt` | `tandem-micrometer` | the publish-latency histogram's ceiling, as the one-argument constructor sets it |
@@ -969,7 +969,7 @@ the repository's `.gitignore` excludes, and its sources would never be committed
 | `tandem-bom` | `checkBomModules` |
 | `tandem-jdbc` | `checkShippedChangesets`, the `schemaCompatTest` source set and task |
 | `tandem-admin` | `checkOpenApi`, `checkOpenApiCases` and its cases directory (§6.4) |
-| root convention, the modules of `springMetadataModules` (`tandem-spring-producer`, `tandem-spring-relay`, `tandem-admin`) | `checkSpringMetadata`, non-incremental `compileJava` (§7) |
+| root convention, the modules of `springMetadataModules` (`tandem-spring-producer`, `tandem-spring-relay`, `tandem-spring-modulith`, `tandem-admin`) | `checkSpringMetadata`, non-incremental `compileJava` (§7) |
 | root | `checkCompatibility`, which runs every gate that reads a baseline |
 | root build script | `schemaCompatTest` in `dockerBoundTestTasks`; the configurations of §2.2 in `centralClasspaths`; the property `updateReferenceFiles` passed to every `Test` task, and refused in CI (§8.1) |
 | `gradle.properties` | `tandemBaseline` |

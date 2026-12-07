@@ -54,7 +54,7 @@ val libraryModules = subprojects.map { it.name }.toSet() - unpublishedModules - 
 
 // The library modules whose jar carries Spring configuration metadata: each runs checkSpringMetadata
 // (LLD-api-stability §7).
-val springMetadataModules = setOf("tandem-spring-producer", "tandem-spring-relay", "tandem-admin")
+val springMetadataModules = setOf("tandem-spring-producer", "tandem-spring-relay", "tandem-spring-modulith", "tandem-admin")
 
 // Independently versioned modules (today: tandem-rabbitmq) depend on their siblings by published
 // coordinate with an explicit floor, because a project dependency would stamp their own version into

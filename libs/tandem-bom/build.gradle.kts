@@ -17,6 +17,7 @@ dependencies {
         api(project(":tandem-test"))
         api(project(":tandem-spring-producer"))
         api(project(":tandem-spring-relay"))
+        api(project(":tandem-spring-modulith"))
         api(project(":tandem-micrometer"))
         api(project(":tandem-tracing-otel"))
         api(project(":tandem-admin"))
