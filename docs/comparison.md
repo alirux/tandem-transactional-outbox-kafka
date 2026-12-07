@@ -38,6 +38,7 @@ consume from Kafka rather than deliver to it, so they are compared separately in
 | Write-side ordering | App code | App code | App code | App code | App code **+ in-library contract** (`seq`, `UNIQUE`) |
 | Relay ordering | Strong (CDC log) | Good | Weak | DIY | **Strong (hash routing)** |
 | Monitoring | Connector metrics | Minimal | Spring Actuator | DIY | **Micrometer native** |
+| Relay failover | One active reader per slot: Connect rebalance, or your own election (embedded) | Not assessed | Resubmit incomplete events (no ownership split) | DIY | **Opt-in `LEASE`: all instances active, takeover per bucket** |
 | Targeted replay (per aggregate) | No (offset rewind) | Manual | No | DIY | **Yes, first-class** |
 | Operational admin API | Connect REST (on Connect only) | No | No | DIY | **Opt-in REST (API-first)** |
 | Trace / correlation propagation | Headers (CDC) | Partial | No | DIY | **Opt-in (W3C `traceparent`)** |
@@ -107,6 +108,23 @@ reading the log, not from Kafka Connect.
   and deciding what a record that keeps failing does (it stops the whole stream, not one
   aggregate) are the application's to write. It also brings the Kafka Connect runtime
   libraries onto the application's classpath.
+
+**Coordination and failover.** Debezium has one reader per slot, and how a standby takes
+over depends on the shape.
+- **On Kafka Connect**, a dead worker's task is reassigned by the cluster's rebalancing.
+  With incremental cooperative rebalancing the cluster first waits for the worker to come
+  back, up to `scheduled.rebalance.max.delay.ms` (five minutes by default), so failover time
+  is a tuning choice traded against task churn on short outages.
+- **Embedded**, the Engine coordinates nothing. The database's refusal of a second reader
+  acts as a crude mutex: a standby instance that keeps retrying takes the slot once it is
+  free. Nothing fences a reader that hangs while still connected: it keeps the slot until
+  the server drops the connection (`wal_sender_timeout`, 60 seconds by default). The read
+  position must live in a shared store (Kafka or a database table); with the file store a
+  standby on another host starts without it, which under the default snapshot mode means a
+  new snapshot.
+- **In both**, a takeover resumes from the last flushed position, so what was published
+  since then is delivered again; and the one active reader carries the whole slot's stream,
+  so scaling out means more slots split by table, never by aggregate.
 
 **Choose Debezium when:** you can enable logical decoding and grant the replication
 privilege, one active reader at a time is acceptable, and you want minimal read load on the
@@ -293,8 +311,14 @@ is down, and on Kafka Connect a cluster to operate):
 - **No extra infrastructure** (just your relational database and Kafka, like a
   hand-rolled outbox) **and no replication log**: plain queries on the outbox table, so a
   stopped relay means delayed delivery, never retained log on the primary.
-- **Every relay instance active**: work is split by bucket and taken over by lease
-  expiry, where a log reader has one active instance per slot.
+- **Coordination in the database, failover per bucket.** The default runs one relay
+  instance; with `LEASE` (opt-in) any number run at once, each owning a share of the buckets
+  under a renewable lease kept in the outbox database, with no external coordinator. A dead
+  instance's buckets are taken over as its leases expire, while the other instances keep
+  publishing, and the rows it held in flight return to pending when their own lease expires.
+  Per-aggregate order holds through the takeover because a bucket has one owner at a time
+  (HLD §4.3, §6.1); the cost is at-least-once duplicates for the reclaimed batch. A log
+  reader, by contrast, has one active instance per slot (§2).
 - **Correctness built in** — the ordering, failover, idempotence, poison-message, and
   ack-before-DONE traps are handled, unlike a hand-rolled outbox.
 - **First-class targeted replay** — per-aggregate replay as an API, which none of the
