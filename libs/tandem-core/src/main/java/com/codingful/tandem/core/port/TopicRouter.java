@@ -1,6 +1,7 @@
 package com.codingful.tandem.core.port;
 
 import com.codingful.tandem.core.OutboxRecord;
+import com.codingful.tandem.core.TandemHeaders;
 import java.util.Objects;
 
 /**
@@ -29,6 +30,30 @@ public interface TopicRouter {
     static TopicRouter kebabWithSuffix(String suffix) {
         Objects.requireNonNull(suffix, "suffix");
         return record -> kebabCase(record.aggregateType()) + suffix;
+    }
+
+    /**
+     * Routes a row to the destination its writer named in the {@link TandemHeaders#DESTINATION} header, as
+     * written, and every other row to what {@code fallback} says (HLD-row-destination §4).
+     *
+     * @param fallback routes the rows without the header
+     * @return the router; it throws {@link IllegalArgumentException} for a row whose header is blank, since
+     *         the writer asked for a destination and named none
+     * @throws NullPointerException if {@code fallback} is {@code null}
+     * @since 1.1
+     */
+    static TopicRouter fromHeaderOr(TopicRouter fallback) {
+        Objects.requireNonNull(fallback, "fallback");
+        return record -> {
+            String destination = record.headers().get(TandemHeaders.DESTINATION);
+            if (destination == null) {
+                return fallback.topicFor(record);
+            }
+            if (destination.isBlank()) {
+                throw new IllegalArgumentException("Blank `" + TandemHeaders.DESTINATION + "` header rowId:" + record.id());
+            }
+            return destination;
+        };
     }
 
     /** {@code OrderLine} → {@code order-line}; inserts a hyphen at camel-case boundaries and lower-cases. */

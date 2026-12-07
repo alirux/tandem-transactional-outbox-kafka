@@ -116,7 +116,7 @@ envelope knows where it keeps its id.
 | 3 | The event id is present and stable | the extractor returns `null`, blank, or two different values |
 | 4 | Distinct rows have distinct event ids | two rows with different ids yield one event id |
 | 5 | The ordering key is the aggregate id | `key` differs from `aggregate_id`, unless declared |
-| 6 | Row headers reach the wire | a header not declared consumed is missing, or its value is not the row value's UTF-8 bytes |
+| 6 | Row headers reach the wire | a header not declared consumed is missing, or its value is not the row value's UTF-8 bytes; `tandem-destination` is exempt, being addressed to the relay (HLD-row-destination §4) |
 
 A violation names the check, the row id and the offending field names, never a payload or a header
 value (AGENTS.md, Logging §5). Not checked: purity beyond determinism, and the permanence of an

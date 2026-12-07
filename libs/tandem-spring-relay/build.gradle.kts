@@ -36,6 +36,9 @@ dependencies {
     testImplementation(libs.spring.boot.autoconfigure)
     testImplementation(libs.spring.boot.test)
     testImplementation(libs.slf4j.api)
+    // A binding whose appenders a test can read, for the warnings this module logs; also the one Spring
+    // Boot itself brings.
+    testImplementation(libs.logback.classic)
     // AbstractDataSource is the real base the wiring tests' stub DataSource extends (test-only).
     testImplementation(libs.spring.jdbc)
     testImplementation(project(":tandem-test"))
@@ -99,6 +102,7 @@ dependencies {
     bootLatestThreeTestRuntimeClasspath(libs.spring.boot.test)
     bootLatestThreeTestRuntimeClasspath(libs.spring.jdbc)
     bootLatestThreeTestRuntimeClasspath(libs.slf4j.api)
+    bootLatestThreeTestRuntimeClasspath(libs.logback.classic)
     bootLatestThreeTestRuntimeClasspath(project(":tandem-test"))
     bootLatestThreeTestRuntimeClasspath(testFixtures(project(":tandem-test")))
     bootLatestThreeTestRuntimeClasspath(project(":tandem-micrometer"))
@@ -121,6 +125,7 @@ dependencies {
     bootFourTestRuntimeClasspath(libs.spring.boot.test)
     bootFourTestRuntimeClasspath(libs.spring.jdbc)
     bootFourTestRuntimeClasspath(libs.slf4j.api)
+    bootFourTestRuntimeClasspath(libs.logback.classic)
     bootFourTestRuntimeClasspath(project(":tandem-test"))
     bootFourTestRuntimeClasspath(testFixtures(project(":tandem-test")))
     bootFourTestRuntimeClasspath(project(":tandem-micrometer"))

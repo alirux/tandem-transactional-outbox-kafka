@@ -37,6 +37,10 @@
           "description": "Total time a send may take before it fails. Must stay below tandem.relay.row-lease — the relay validates the invariant against this effective value at startup."
         },
         {
+          "value": "max.block.ms",
+          "description": "How long one send may wait for topic metadata or buffer room, before delivery.timeout.ms starts. 10000 unless set. Keep tandem.relay.row-lease longer than the two together: the relay warns at startup otherwise."
+        },
+        {
           "value": "request.timeout.ms",
           "description": "Per-request broker timeout. Counts towards the minimum delivery.timeout.ms Kafka accepts."
         },

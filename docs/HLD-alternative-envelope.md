@@ -57,7 +57,7 @@ because the default encoder happens to honour them. None is enforced today.
 |---|---|---|
 | The ordering key is the aggregate id | Per-aggregate order is observable only through the Kafka partition key, which is taken verbatim from `EncodedMessage.key()` | The default encoder |
 | The event id is stable across encodes of the same row | Consumer dedup and replay ("a replay republishes the same id") depend on it | `CloudEventFactory` deriving `id` from the outbox row id |
-| Row headers not consumed as envelope attributes reach the wire (`traceparent`, `tracestate`, `correlation-id`) | Trace continuation and correlation on the consumer side | `CloudEventFactory.passthroughHeaders`, which withholds `content-type` and `dataschema` because they become `datacontenttype` and `dataschema` |
+| Row headers not consumed as envelope attributes reach the wire (`traceparent`, `tracestate`, `correlation-id`) | Trace continuation and correlation on the consumer side | `CloudEventFactory.passthroughHeaders`, which withholds `content-type` and `dataschema` because they become `datacontenttype` and `dataschema`, and `tandem-destination` because it is addressed to the relay (HLD-row-destination §4) |
 | `seq` is published only when the row carries one | Consumers must not depend on a value that an unsequenced row lacks | The default encoder |
 | The ordering key reaches the consumer as data, not only as the broker key | A consumer can see which key the event was partitioned by without knowing the broker's key concept | The `partitionkey` extension, which `CloudEventFactory` always emits; an envelope that drops it drops this with it |
 | Encoding is pure and thread-safe | Called concurrently from several relay workers | Documented rule, not verified |
@@ -150,7 +150,8 @@ match how a custom encoder is already selected.
     without parsing the body;
   - every **row header** follows verbatim, except that `tandem-id` and `tandem-type` are the
     encoder's own: a row header with either name does not reach the wire, the same rule
-    `CloudEventFactory` applies to `content-type` and `dataschema`;
+    `CloudEventFactory` applies to `content-type` and `dataschema`; and `tandem-destination` is addressed
+    to the relay, so it stays out as well (HLD-row-destination §4);
   - a **`content-type`** header always carries the payload's media type: the stored row header, or
     the record's content type when the row stored none.
 

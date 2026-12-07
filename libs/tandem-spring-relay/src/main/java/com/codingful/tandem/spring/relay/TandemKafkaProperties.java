@@ -15,6 +15,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param defaultContentType {@code datacontenttype} when a row stored none; default {@code application/json}
  * @param defaultDataSchema  optional default {@code dataschema} URI; unset → omitted from the envelope
  * @param topicSuffix        appended to the kebab-cased aggregate type for the topic; default {@code -topic}
+ * @param topicFromHeader    whether a row that names its destination is published there; default {@code false}
  * @param producer           raw Kafka producer properties (e.g. {@code bootstrap.servers}); default empty
  */
 @ConfigurationProperties("tandem.kafka")
@@ -23,6 +24,7 @@ record TandemKafkaProperties(
         @DefaultValue("application/json") String defaultContentType,
         URI defaultDataSchema,
         @DefaultValue("-topic") String topicSuffix,
+        @DefaultValue("false") boolean topicFromHeader,
         Map<String, String> producer) {
 
     /** Guarantee a non-null producer map, so an application that sets no {@code tandem.kafka.producer.*}

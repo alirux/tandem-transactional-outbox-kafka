@@ -101,7 +101,7 @@ The relay's `ERROR` line for the row (`Outbox row dispatch failed permanently`) 
 |---|---|---|
 | A record too large error | The event is bigger than the broker accepts. | Raise the broker and topic limit, or shrink the payload; then replay. |
 | An authorization or authentication error | The Kafka credentials or ACLs do not allow this topic. | Fix them; then replay. |
-| An invalid topic error | The router produced a name Kafka rejects. | Fix the router or the suffix; then replay. |
+| An invalid topic error | The router produced a name Kafka rejects, or the code that wrote the event named one (**Since 1.1**, the `tandem-destination` header). | Fix the router or the suffix; then replay. A name stored on the row stays wrong on every replay: discard the row and write the event again. |
 | A failure to encode the message | The event cannot be built into the envelope. | Fix the row's data or the encoder. It fails the same way every time. |
 | A timeout, repeated until the attempts ran out | Kafka was unavailable for longer than the retry ladder covers (about ten minutes with the defaults). | Once Kafka is back, replay every failed row in one go (below). |
 
@@ -203,7 +203,7 @@ Trace it from the outbox outward. `tandem-cli outbox search --aggregate-id <id>`
 | `PENDING` or `IN_FLIGHT` | Not delivered yet: see [§2](#2-events-are-not-reaching-kafka). |
 | `FAILED` | Blocked: see [§3](#3-a-row-is-failed-or-an-aggregate-is-stuck). |
 | `DISCARDED` | An operator gave up on it on purpose. |
-| `DONE` | Kafka acknowledged it. Look at the consumer side: the topic name (the aggregate type is kebab-cased and suffixed), the consumer group's offsets, and the topic's retention. |
+| `DONE` | Kafka acknowledged it. Look at the consumer side: the topic name (the aggregate type is kebab-cased and suffixed, unless the row [names its own topic](advanced-integration.md#22-a-topic-chosen-by-the-writer)), the consumer group's offsets, and the topic's retention. |
 
 ### 6.4 The payload is not byte for byte what was written
 

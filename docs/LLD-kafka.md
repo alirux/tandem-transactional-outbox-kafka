@@ -165,7 +165,7 @@ Event **versioning** lives in the `type` (`.v{n}` suffix), not in the topic — 
 ### 3.3 Header combination
 The Kafka record headers in binary mode = the `ce_*` attribute headers + `content-type` + the stored
 `headers` (e.g. `correlation-id`), except `content-type` and `dataschema`, which the envelope carries
-as attributes. **A stored header named like an attribute the envelope owns never reaches the wire**,
+as attributes, and `tandem-destination`, which is addressed to the relay (HLD-row-destination §4). **A stored header named like an attribute the envelope owns never reaches the wire**,
 whether or not this event carries that attribute: the spec's attributes (`ce_id`, `ce_type`, `ce_time`,
 …) and Tandem's extensions (`ce_seq`, `ce_partitionkey`). An application that copies a received `ce_id`
 onto its row cannot give the new event a second identity, and a forwarded `ce_seq` cannot number an event
@@ -225,7 +225,9 @@ configurable (`tandem.kafka.topic-suffix`, default `-topic`), no pluralization:
 | `Order` | `order-topic` |
 | `OrderLine` | `order-line-topic` |
 
-Override via a custom `TopicRouter` bean, or a static `aggregateType → topic` map in config.
+Override via a custom `TopicRouter` bean, or a static `aggregateType → topic` map in config. On Spring,
+`tandem.kafka.topic-from-header=true` publishes a row that names its destination in the `tandem-destination`
+header to that topic, as written, and keeps the rule above for every other row (HLD-row-destination).
 (HLD §5.2/§12 examples corrected to `order-topic`; no pluralization.)
 
 ---

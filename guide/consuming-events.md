@@ -290,7 +290,7 @@ aggregate's events **one after another**.
   committed, which is a duplicate, and your idempotency covers it.
 - **Do not assume an order across aggregates,** and do not build logic that needs one.
 - If you add partitions to a topic, keys map to new partitions and an aggregate's older and newer events
-  can sit on different ones. See [Advanced Integration](advanced-integration.md#22-the-key-and-what-it-means-for-partitions).
+  can sit on different ones. See [Advanced Integration](advanced-integration.md#23-the-key-and-what-it-means-for-partitions).
 
 ---
 

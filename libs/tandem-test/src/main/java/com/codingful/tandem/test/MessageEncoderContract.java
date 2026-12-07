@@ -31,7 +31,8 @@ import java.util.function.Function;
  *   <li>the ordering key is the aggregate id, unless the encoder
  *       {@linkplain #declaresOwnOrderingKey(String) declares its own};</li>
  *   <li>every row header reaches the wire with its value as UTF-8 bytes, unless the encoder
- *       {@linkplain #consumesHeaders(String...) consumes it} as an attribute of its envelope.</li>
+ *       {@linkplain #consumesHeaders(String...) consumes it} as an attribute of its envelope;
+ *       {@link TandemHeaders#DESTINATION} is exempt, since it is addressed to the relay.</li>
  * </ol>
  *
  * <pre>{@code
@@ -192,7 +193,8 @@ public final class MessageEncoderContract {
             Set<String> missing = new TreeSet<>();
             Set<String> altered = new TreeSet<>();
             record.headers().forEach((name, value) -> {
-                if (consumedHeaders.contains(name)) {
+                // Addressed to the relay, so a correct envelope leaves it out (HLD-row-destination §4).
+                if (consumedHeaders.contains(name) || name.equals(TandemHeaders.DESTINATION)) {
                     return;
                 }
                 byte[] published = first.headers().get(name);

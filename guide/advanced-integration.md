@@ -105,10 +105,56 @@ that throws makes the row fail permanently.
 An event that belongs to no aggregate still needs an aggregate type, since the column is required and
 the topic comes from it. Name the stream the event belongs to: `Notification`, `ScheduledReport`,
 `AuditEntry`. Events of one such type share a topic, as `Order` events do, whatever id each one carries
-(§2.3). If those events should land on a topic that already exists, route that type there with a
+(§2.4). If those events should land on a topic that already exists, route that type there with a
 `TopicRouter`.
 
-### 2.2 The key, and what it means for partitions
+### 2.2 A topic chosen by the writer
+
+**Since 1.1.** The code that writes the event can name its topic, for the one event that belongs
+elsewhere or when it already knows the name:
+
+```java
+OutboxMessage.builder()
+        .aggregateType("Invoice")
+        .aggregateId(invoice.id())
+        .header(TandemHeaders.DESTINATION, "billing.invoices")   // the topic, exactly as written
+        ...
+```
+
+The relay follows it only when told to. Events that name no topic keep the rule of §2.1, so both kinds
+share one outbox.
+
+=== "Spring Boot"
+
+    ```yaml
+    tandem.kafka.topic-from-header: true
+    ```
+
+=== "Plain Java"
+
+    ```java
+    TopicRouter router = TopicRouter.fromHeaderOr(TopicRouter.kebabWithSuffix("-topic"));
+    ```
+
+- **Configure the relay first**, then the code that names topics. Without the setting, the Spring Boot
+  relay uses the rule of §2.1 and logs one warning. A plain Java relay without `fromHeaderOr`, or a
+  `TopicRouter` of your own that does not use it, ignores the name silently; so does a 1.0 relay, which
+  also passes the header on to the consumer.
+- **Create the topic, and turn off your cluster's auto-creation** (`auto.create.topics.enable=false`).
+  With it on, a misspelled name becomes a new topic nobody reads, and the event counts as delivered.
+  With it off, the event is retried and then marked `FAILED`, where you can see it. Until then each
+  attempt holds up its worker for up to `max.block.ms`, as any missing topic does.
+- **Take the name from your code or configuration**, never from user input.
+- **Keep one aggregate on one topic if its order matters.** The key is still the aggregate id, but a
+  consumer sees the order only within each topic.
+
+The header itself does not reach the consumer, with the default envelope or the raw one. An
+[encoder of your own](message-format.md) names its destination itself: to follow the writer's choice it
+must ask a `TopicRouter`, and it should leave the header out of the message.
+
+A replayed event goes to the topic it was written with.
+
+### 2.3 The key, and what it means for partitions
 
 The Kafka **key is always the aggregate id**. That is what puts all events of one aggregate on one
 partition, in order, while different aggregates spread over the partitions. Two consequences follow.
@@ -120,7 +166,7 @@ partition, in order, while different aggregates spread over the partitions. Two 
   partition from its old ones, and a consumer reading in parallel may see the two interleaved. Choose
   the partition count with room to grow, or plan the change.
 
-### 2.3 The aggregate id is the ordering key
+### 2.4 The aggregate id is the ordering key
 
 Despite its name, `aggregate_id` is more than the id of a domain aggregate: it is **the ordering key**.
 Everything Tandem orders, it orders by that value and by nothing else. Events sharing it go out one at
@@ -140,7 +186,7 @@ the events with. The
 goes through the three cases in detail, including an event about an aggregate that does not need the
 aggregate's order.
 
-### 2.4 Hot keys and the partition count
+### 2.5 Hot keys and the partition count
 
 One key is one lane, end to end: one bucket in the relay, one partition in Kafka, one consumer thread
 behind it. A key that carries much of the volume caps throughput at that lane however many workers,
@@ -166,7 +212,7 @@ partitions or consumers you add ([Performance and Sizing](performance-and-sizing
     keep up.
 - **The partition count.** Tandem does not choose it. It bounds how many consumers of one group can
   work in parallel, so size it from the consumer parallelism you expect to need, with room to grow,
-  since raising it later moves keys between partitions (§2.2). More partitions do not help a hot key:
+  since raising it later moves keys between partitions (§2.3). More partitions do not help a hot key:
   its events stay on one partition whatever the count.
 
 ---

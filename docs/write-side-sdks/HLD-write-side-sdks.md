@@ -196,6 +196,7 @@ happens to be present.
   | `correlation-id` | passthrough header; also copied to the `correlation_id` column |
   | `traceparent`, `tracestate` | W3C Trace Context, passthrough |
   | `causation_id` | reserved; nothing writes it today |
+  | `tandem-destination` | the topic the writer names for this row, since 1.1; never on the wire ([HLD-row-destination](../HLD-row-destination.md)) |
 
   An SDK offers a typed setter for `content-type`, as Java does; a value set through it overrides
   an entry of the same name in the caller's header map. `dataschema` is set as a header.

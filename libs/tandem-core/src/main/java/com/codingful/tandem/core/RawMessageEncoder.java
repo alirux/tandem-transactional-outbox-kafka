@@ -20,7 +20,8 @@ import java.util.Objects;
  *   <li>{@link RawHeaders#TYPE} carries the event type, or the aggregate type when the row stored
  *       none or a blank one;</li>
  *   <li>every row header follows verbatim and in stored order, except one named like raw's own
- *       headers (see {@link RawHeaders} for the {@code tandem-*} reservation);</li>
+ *       headers (see {@link RawHeaders} for the {@code tandem-*} reservation) and
+ *       {@link TandemHeaders#DESTINATION}, which is addressed to the relay;</li>
  *   <li>{@link TandemHeaders#CONTENT_TYPE} is always present when the record has a content type: the
  *       stored header, or the record's content type when the row stored none;</li>
  *   <li>no sequence number is published, and the ordering key is visible only as the broker key.</li>
@@ -55,7 +56,8 @@ public final class RawMessageEncoder implements MessageEncoder {
         boolean typed = record.type() != null && !record.type().isBlank();
         headers.put(RawHeaders.TYPE, utf8(typed ? record.type() : record.aggregateType()));
         record.headers().forEach((name, value) -> {
-            if (!name.equals(RawHeaders.ID) && !name.equals(RawHeaders.TYPE)) {
+            if (!name.equals(RawHeaders.ID) && !name.equals(RawHeaders.TYPE)
+                    && !name.equals(TandemHeaders.DESTINATION)) {
                 headers.put(name, utf8(value));
             }
         });

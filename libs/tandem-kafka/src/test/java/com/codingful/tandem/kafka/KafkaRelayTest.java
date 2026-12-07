@@ -133,6 +133,24 @@ class KafkaRelayTest {
     }
 
     @Test
+    void GIVEN_a_row_naming_a_blank_destination_WHEN_the_relay_honours_destinations_THEN_it_fails_permanently_without_reaching_the_broker() {
+        MockProducer<String, byte[]> producer = mockProducer(true);
+        KafkaRelay relay = new KafkaRelay(producer,
+                KafkaMessageEncoder.cloudEvents(TopicRouter.fromHeaderOr(TopicRouter.kebabWithSuffix("-topic")),
+                        KafkaRelayConfig.of("/tandem/orders")),
+                new DefaultErrorClassifier(), 30_000);
+        OutboxRecord blank = OutboxRecord.builder().id(3).createdAt(Instant.EPOCH)
+                .message(OutboxMessage.builder().aggregateId("order-3").aggregateType("Order").unsequenced()
+                        .payload("{}".getBytes()).header(TandemHeaders.DESTINATION, " ").build())
+                .build();
+
+        CompletableFuture<Void> ack = relay.dispatch(blank);
+
+        assertThat(catchDispatchException(ack).isRetriable()).isFalse();
+        assertThat(producer.history()).isEmpty();
+    }
+
+    @Test
     void GIVEN_a_producer_out_of_buffer_space_WHEN_it_rejects_the_send_outright_THEN_the_failure_is_retriable() {
         CompletableFuture<Void> ack = relayOver(rejectingProducer(new BufferExhaustedException("buffer full")))
                 .dispatch(RECORD);

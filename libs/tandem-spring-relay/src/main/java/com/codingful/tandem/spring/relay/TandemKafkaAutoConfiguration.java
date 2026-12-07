@@ -68,7 +68,10 @@ public class TandemKafkaAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     TopicRouter tandemTopicRouter(TandemKafkaProperties kafka) {
-        return TopicRouter.kebabWithSuffix(kafka.topicSuffix());
+        TopicRouter byAggregateType = TopicRouter.kebabWithSuffix(kafka.topicSuffix());
+        return kafka.topicFromHeader()
+                ? TopicRouter.fromHeaderOr(byAggregateType)
+                : new IgnoredDestinationRouter(byAggregateType);
     }
 
     /**
