@@ -144,6 +144,15 @@ across several aggregates, a sequence per event and rollback, each pinned by a c
 ./examples/tandem-sample-jpa/run.sh
 ```
 
+On **Spring Modulith**? The [Modulith sample](examples/tandem-sample-modulith/README.md) runs on Spring
+Boot 4 with Tandem behind Spring Modulith's event externalization: the events its modules mark
+`@Externalized` reach the topic Spring Modulith names, in commit order per key, and a transaction that
+rolls back publishes nothing.
+
+```bash
+./examples/tandem-sample-modulith/run.sh
+```
+
 Prefer a CLI over hand-built `curl` calls? [`tandem-cli`](apps/tandem-cli/) wraps the same Admin API
 endpoints in discoverable verbs and typed flags. Build it from source and point it at the sample
 (`--base-url` takes the same `.../tandem/admin/v1` prefix the `curl` commands above use):

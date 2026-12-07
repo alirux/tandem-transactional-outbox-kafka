@@ -31,7 +31,7 @@ val modulesByDirectory = mapOf(
         "tandem-admin",
     ),
     "apps" to listOf("tandem-relay"),
-    "examples" to listOf("tandem-sample", "tandem-sample-spring", "tandem-sample-jpa"),
+    "examples" to listOf("tandem-sample", "tandem-sample-spring", "tandem-sample-jpa", "tandem-sample-modulith"),
     "tools" to listOf("tandem-benchmark", "tandem-coverage"),
 )
 

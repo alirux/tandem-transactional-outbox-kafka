@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: tandem-sample-modulith
+  main:
+    # Suppress Spring Boot's startup banner so it does not precede the sample's own console output.
+    banner-mode: "off"
+  modulith:
+    events:
+      externalization:
+        # The one line that puts Tandem behind Spring Modulith's externalization: every event Spring
+        # Modulith externalizes is written to Tandem's outbox, in the transaction that published it, and
+        # the Tandem relay publishes it. Spring Modulith's own default (module-listener) sends events to
+        # the broker after the commit instead, and needs one of its broker modules.
+        mode: outbox
+      jdbc:
+        # [DEMO-ONLY] Create Spring Modulith's event_publication table, where its Event Publication
+        # Registry tracks deliveries to @ApplicationModuleListener listeners. A real application creates
+        # it with its own migrations.
+        schema-initialization:
+          enabled: true
+  sql:
+    init:
+      # [DEMO-ONLY] Run schema.sql, the order module's table, against the container's PostgreSQL.
+      mode: always
+
+logging:
+  level:
+    # Keep Spring's startup noise out of the console so the sample's narration stays readable, while
+    # still showing Tandem's own log lines.
+    root: WARN
+    com.codingful.tandem: INFO
+    com.codingful.tandem.sample: WARN
+
+# [DEMO-ONLY] The PostgreSQL + Kafka addresses come from DemoContainerInitializer, registered in
+# META-INF/spring.factories. A real application sets spring.datasource / tandem.kafka.producer here.
+
+tandem:
+  kafka:
+    # The CloudEvents source of every event this application publishes.
+    source: /tandem/sample-modulith
+    # The topic Spring Modulith names (the part before "::" in @Externalized) is the topic the relay
+    # publishes to, unchanged. Without it the relay would derive the topic from the aggregate type,
+    # turning "orders" into "orders-topic".
+    topic-routing: aggregate-type

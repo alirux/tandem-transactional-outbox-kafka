@@ -1,0 +1,5 @@
+# [DEMO-ONLY] Starts the Testcontainers PostgreSQL + Kafka and publishes their addresses as properties before
+# the context binds. Registered here because Spring Boot 4 no longer reads context.initializer.classes. A
+# real application deletes this file and configures spring.datasource / tandem.kafka itself.
+org.springframework.context.ApplicationContextInitializer=\
+com.codingful.tandem.sample.modulith.DemoContainerInitializer
