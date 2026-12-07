@@ -235,6 +235,9 @@ public interface TopicRouter {
 
     /** Default router: kebab-case(aggregateType) + suffix (LLD-kafka §5). */
     static TopicRouter kebabWithSuffix(String suffix) { /* … */ }
+
+    /** The destination the row names in `tandem-destination`, else what the fallback says (HLD-row-destination §4). */
+    static TopicRouter fromHeaderOr(TopicRouter fallback) { /* … */ }
 }
 
 public interface MessageEncoder {
@@ -276,7 +279,7 @@ public final class RawMessageEncoder implements MessageEncoder {
 
 It emits the stored payload as body, `aggregate_id` as key, `tandem-id` (the row id) and `tandem-type`
 (`type`, falling back to `aggregate_type`) first, then every row header in stored order except one named
-`tandem-id` or `tandem-type`, then `content-type` from the record's typed field if the row stored no such
+`tandem-id`, `tandem-type` or `tandem-destination` (HLD-row-destination §4), then `content-type` from the record's typed field if the row stored no such
 header. No `seq`. The wire names are declared once in **`RawHeaders`** (`PREFIX = "tandem-"`, `ID`,
 `TYPE`); the prefix is reserved for raw's own headers, so applications must not name row headers
 `tandem-*`, a rule stated in the javadoc and not enforced at insert (LLD-alternative-envelope §2.2). On

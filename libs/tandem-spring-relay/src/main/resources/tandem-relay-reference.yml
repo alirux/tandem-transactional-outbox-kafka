@@ -158,6 +158,12 @@ tandem:
     # so `OrderLine` publishes to `order-line-topic`. Default: -topic.
     # topic-suffix: -topic
 
+    # tandem.kafka.topic-from-header: publish a row whose `tandem-destination` header names a topic
+    # to that topic, as written; every other row keeps the rule above. For writers that know their
+    # topic, as Tandem's Spring Modulith recorder does. A TopicRouter bean replaces both. Since 1.1.
+    # Default: false.
+    # topic-from-header: false
+
     # tandem.kafka.producer.* — raw Kafka producer properties, passed through. Tandem hardens what
     # protects no-loss and ordering (enable.idempotence, acks, max.in.flight.requests.per.connection)
     # and rejects unsafe overrides at startup. Default: empty.

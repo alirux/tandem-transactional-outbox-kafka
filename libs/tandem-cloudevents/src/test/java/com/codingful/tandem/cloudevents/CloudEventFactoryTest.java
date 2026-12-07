@@ -154,6 +154,16 @@ class CloudEventFactoryTest {
     }
 
     @Test
+    void GIVEN_a_row_whose_writer_named_the_destination_WHEN_the_passthrough_set_is_taken_THEN_the_name_stays_out() {
+        OutboxRecord record = recordOf(orderMessage()
+                .header(TandemHeaders.DESTINATION, "invoices")
+                .header(TandemHeaders.CORRELATION_ID, "corr-9")
+                .build());
+
+        assertThat(factory.passthroughHeaders(record)).containsOnlyKeys(TandemHeaders.CORRELATION_ID);
+    }
+
+    @Test
     void GIVEN_a_row_with_no_headers_of_its_own_WHEN_the_passthrough_set_is_taken_THEN_it_is_empty() {
         assertThat(factory.passthroughHeaders(recordOf(orderMessage().build()))).isEmpty();
     }

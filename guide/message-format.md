@@ -83,8 +83,13 @@ public final class OrderEventEncoder implements MessageEncoder {
         // type is optional on the row: fall back to the aggregate type, as the default envelope does
         String type = record.type() != null && !record.type().isBlank() ? record.type() : record.aggregateType();
         headers.put("event-type", type.getBytes(UTF_8));
-        // pass the row headers through: traceparent, correlation-id and your own travel here
-        record.headers().forEach((name, value) -> headers.putIfAbsent(name, value.getBytes(UTF_8)));
+        // pass the row headers through: traceparent, correlation-id and your own travel here;
+        // only the destination stays out, which is addressed to the relay (since 1.1)
+        record.headers().forEach((name, value) -> {
+            if (!name.equals(TandemHeaders.DESTINATION)) {
+                headers.putIfAbsent(name, value.getBytes(UTF_8));
+            }
+        });
 
         return new EncodedMessage(
                 "orders",                            // destination
@@ -189,7 +194,7 @@ On Spring with Kafka, a `@Bean MessageEncoder` returning `new RawMessageEncoder(
 | **Key** | The aggregate id (Kafka only; AMQP has none). The ordering key is **not** repeated as data. |
 | `tandem-id` | The outbox row id, as decimal text: the event id to deduplicate on. A replay republishes the same id. |
 | `tandem-type` | The event type; the aggregate type when the row stored none. |
-| Every row header | Copied verbatim, in stored order: `content-type`, `dataschema`, `traceparent`, `tracestate`, `correlation-id` and your own. |
+| Every row header | Copied verbatim, in stored order: `content-type`, `dataschema`, `traceparent`, `tracestate`, `correlation-id` and your own. Only `tandem-destination`, which tells the relay [where to publish](advanced-integration.md#22-a-topic-chosen-by-the-writer), stays out (**since 1.1**). |
 | `content-type` | Always present when the event has a content type: the stored header, or the content type the event was written with. |
 
 There is no sequence number, even for a row written with one.
@@ -285,7 +290,8 @@ What this costs, and what it does not:
 4. **Run the contract kit in your test suite.** `MessageEncoderContract`, in `tandem-test`, holds your
    encoder to what Tandem's guarantees rest on: every row shape encodes (unsequenced and untyped rows
    included), two encodes of one row are equal, the event id is present, stable and distinct per row,
-   the key is the aggregate id, and row headers reach the wire.
+   the key is the aggregate id, and row headers reach the wire (except `tandem-destination`, which is
+   addressed to the relay).
 
    ```java
    MessageEncoderContract.of(new OrderEventEncoder(), MessageEncoderContract.header("event-id"))
@@ -318,7 +324,7 @@ public final class DebeziumStyleEncoder implements MessageEncoder {
         Map<String, byte[]> headers = new LinkedHashMap<>();
         headers.put(ID_HEADER, String.valueOf(record.id()).getBytes(UTF_8));
         record.headers().forEach((name, value) -> {
-            if (!name.equals(ID_HEADER)) {
+            if (!name.equals(ID_HEADER) && !name.equals(TandemHeaders.DESTINATION)) {
                 headers.put(name, value.getBytes(UTF_8));
             }
         });

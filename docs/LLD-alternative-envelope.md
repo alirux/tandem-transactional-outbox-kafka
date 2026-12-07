@@ -129,7 +129,7 @@ For a record `r`, `encode(r)` returns:
 | `destination` | `router.topicFor(r)` |
 | `key` | `r.aggregateId().value()` |
 | `body` | `r.payload()`, not copied (the ownership rule of `EncodedMessage`) |
-| `headers` | a new `LinkedHashMap`: first `tandem-id`, then `tandem-type`, then every row header in stored order except one named `tandem-id` or `tandem-type`, then `content-type` if the row stored none |
+| `headers` | a new `LinkedHashMap`: first `tandem-id`, then `tandem-type`, then every row header in stored order except one named `tandem-id`, `tandem-type` or `tandem-destination` (HLD-row-destination §4), then `content-type` if the row stored none |
 
 - `tandem-id` is `String.valueOf(r.id())` as UTF-8.
 - `tandem-type` is `r.type()` when non-null, else `r.aggregateType()`, as UTF-8. The fallback is the

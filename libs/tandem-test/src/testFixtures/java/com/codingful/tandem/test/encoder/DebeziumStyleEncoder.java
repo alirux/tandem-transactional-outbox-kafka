@@ -2,6 +2,7 @@ package com.codingful.tandem.test.encoder;
 
 import com.codingful.tandem.core.EncodedMessage;
 import com.codingful.tandem.core.OutboxRecord;
+import com.codingful.tandem.core.TandemHeaders;
 import com.codingful.tandem.core.port.MessageEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -34,7 +35,7 @@ public final class DebeziumStyleEncoder implements MessageEncoder {
         Map<String, byte[]> headers = new LinkedHashMap<>();
         headers.put(ID_HEADER, String.valueOf(record.id()).getBytes(StandardCharsets.UTF_8));
         record.headers().forEach((name, value) -> {
-            if (!name.equals(ID_HEADER)) {
+            if (!name.equals(ID_HEADER) && !name.equals(TandemHeaders.DESTINATION)) {
                 headers.put(name, value.getBytes(StandardCharsets.UTF_8));
             }
         });

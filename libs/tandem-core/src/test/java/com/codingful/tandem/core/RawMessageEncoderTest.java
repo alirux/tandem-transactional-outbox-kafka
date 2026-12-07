@@ -142,6 +142,17 @@ class RawMessageEncoderTest {
     }
 
     @Test
+    void GIVEN_a_row_whose_writer_named_the_destination_WHEN_published_raw_THEN_it_goes_there_and_the_name_stays_out_of_the_message() {
+        OutboxMessage message = order().header(TandemHeaders.DESTINATION, "invoices").build();
+        RawMessageEncoder routed = new RawMessageEncoder(TopicRouter.fromHeaderOr(record -> "unused"));
+
+        EncodedMessage encoded = routed.encode(stored(message));
+
+        assertThat(encoded.destination()).isEqualTo(message.headers().get(TandemHeaders.DESTINATION));
+        assertThat(encoded.headers().keySet()).containsExactly(RawHeaders.ID, RawHeaders.TYPE);
+    }
+
+    @Test
     void GIVEN_an_application_router_WHEN_a_row_is_published_raw_THEN_the_destination_is_what_the_router_names() {
         RawMessageEncoder routed = new RawMessageEncoder(record -> "orders." + record.aggregateType());
 

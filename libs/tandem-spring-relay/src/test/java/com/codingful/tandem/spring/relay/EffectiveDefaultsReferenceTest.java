@@ -156,6 +156,8 @@ class EffectiveDefaultsReferenceTest {
         String kebabAggregateType = TopicRouter.kebabCase(RECORD.aggregateType());
         assertThat(topic).startsWith(kebabAggregateType);
         lines.put("tandem.kafka.topic-suffix", topic.substring(kebabAggregateType.length()));
+        lines.put("tandem.kafka.topic-from-header",
+                ReferenceValues.of(context.getBean(TandemKafkaProperties.class).topicFromHeader()));
     }
 
     private static String headerValue(ProducerRecord<String, byte[]> message, String name) {

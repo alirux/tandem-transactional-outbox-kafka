@@ -82,7 +82,8 @@ public final class CloudEventFactory {
     /**
      * The stored headers a transport adapter passes through verbatim: everything except the ones the
      * envelope already carries as attributes, which would otherwise reach the consumer twice under two
-     * names ({@code content-type} as {@code datacontenttype}, {@code dataschema} as its own attribute).
+     * names ({@code content-type} as {@code datacontenttype}, {@code dataschema} as its own attribute),
+     * and {@link TandemHeaders#DESTINATION}, which is addressed to the relay.
      *
      * @param record the row about to be published
      * @return the headers to copy onto the message, in the order they were stored; never {@code null}
@@ -90,7 +91,8 @@ public final class CloudEventFactory {
     public Map<String, String> passthroughHeaders(OutboxRecord record) {
         Map<String, String> passthrough = new LinkedHashMap<>();
         record.headers().forEach((name, value) -> {
-            if (!name.equals(TandemHeaders.CONTENT_TYPE) && !name.equals(TandemHeaders.DATA_SCHEMA)) {
+            if (!name.equals(TandemHeaders.CONTENT_TYPE) && !name.equals(TandemHeaders.DATA_SCHEMA)
+                    && !name.equals(TandemHeaders.DESTINATION)) {
                 passthrough.put(name, value);
             }
         });

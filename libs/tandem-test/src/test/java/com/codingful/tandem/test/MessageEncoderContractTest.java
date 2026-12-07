@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.codingful.tandem.core.EncodedMessage;
 import com.codingful.tandem.core.OutboxMessage;
 import com.codingful.tandem.core.OutboxRecord;
+import com.codingful.tandem.core.TandemHeaders;
 import com.codingful.tandem.core.port.MessageEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -49,8 +50,17 @@ class MessageEncoderContractTest {
     }
 
     private static OutboxRecord row(long id) {
-        return OutboxRecord.builder().id(id).createdAt(Instant.EPOCH).message(OutboxMessage.builder()
-                .aggregateId("order-1").aggregateType("Order").unsequenced().payload(new byte[] {1}).build()).build();
+        return OutboxRecord.builder().id(id).createdAt(Instant.EPOCH).message(message().build()).build();
+    }
+
+    private static OutboxRecord rowNamingItsDestination(long id) {
+        return OutboxRecord.builder().id(id).createdAt(Instant.EPOCH)
+                .message(message().header(TandemHeaders.DESTINATION, "invoices").build()).build();
+    }
+
+    private static OutboxMessage.Builder message() {
+        return OutboxMessage.builder().aggregateId("order-1").aggregateType("Order").unsequenced()
+                .payload(new byte[] {1});
     }
 
     /** Asserts the run fails, reporting exactly the given checks and no other. */
@@ -121,6 +131,23 @@ class MessageEncoderContractTest {
                 .consumesHeaders(dropped.toArray(String[]::new))
                 .verify())
                 .doesNotThrowAnyException();
+    }
+
+    /** Suites of encoders written before rows could name a destination must keep passing too. */
+    @Test
+    void GIVEN_rows_naming_their_destination_WHEN_an_encoder_drops_or_passes_on_the_name_THEN_both_pass() {
+        MessageEncoder dropping = record -> {
+            EncodedMessage message = compliant(record);
+            Map<String, byte[]> headers = new LinkedHashMap<>(message.headers());
+            headers.remove(TandemHeaders.DESTINATION);
+            return new EncodedMessage(message.destination(), message.key(), message.body(), headers);
+        };
+        List<OutboxRecord> rows = List.of(rowNamingItsDestination(1), rowNamingItsDestination(2));
+
+        for (MessageEncoder encoder : List.<MessageEncoder>of(dropping, MessageEncoderContractTest::compliant)) {
+            assertThatCode(() -> MessageEncoderContract.of(encoder, EVENT_ID).records(rows).verify())
+                    .doesNotThrowAnyException();
+        }
     }
 
     @Test
