@@ -54,6 +54,7 @@ library modules, `apps/` for `tandem-relay` (beside the Go `tandem-cli`, which i
 | `tandem-sample` | *(not published)* | Runnable end-to-end tutorial (plain Java, no Spring) |
 | `tandem-sample-spring` | *(not published)* | Runnable Spring Boot tutorial — the write-side tiers plus the autoconfigured relay |
 | `tandem-sample-jpa` | *(not published)* | Spring Boot 4 JPA locking and event sequence tutorial |
+| `tandem-sample-modulith` | *(not published)* | Spring Boot 4 tutorial: Tandem behind Spring Modulith's event externalization |
 | `tandem-coverage` | *(not published)* | Build-only — the project-wide aggregated JaCoCo report |
 
 ### Dependency graph and vulnerability alerts
@@ -132,6 +133,7 @@ com.codingful.tandem.<module>[.<sub-package>]
 | tandem-benchmark | `com.codingful.tandem.benchmark` |
 | tandem-sample | `com.codingful.tandem.sample` |
 | tandem-sample-spring | `com.codingful.tandem.sample.spring` |
+| tandem-sample-modulith | `com.codingful.tandem.sample.modulith` |
 | tandem-sample-jpa | `com.codingful.tandem.sample.jpa` |
 
 Each published library jar declares its root package as its `Automatic-Module-Name`, the stable name

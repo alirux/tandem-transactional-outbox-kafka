@@ -11,7 +11,7 @@ export default {
     'scope-enum': [2, 'always', [
       // Modules, without their tandem- prefix.
       'core', 'jdbc', 'kafka', 'cloudevents', 'admin', 'micrometer', 'tracing-otel', 'rabbitmq',
-      'spring-producer', 'spring-relay', 'spring-modulith', 'test', 'bom', 'cli', 'relay', 'sample', 'sample-spring',
+      'spring-producer', 'spring-relay', 'spring-modulith', 'test', 'bom', 'cli', 'relay', 'sample', 'sample-spring', 'sample-modulith',
       'sample-jpa', 'benchmark', 'coverage',
       // What lives outside a module.
       'schema', 'site', 'guide', 'deps', 'repo',
