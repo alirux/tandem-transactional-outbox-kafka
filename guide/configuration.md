@@ -117,7 +117,7 @@ Read by the relay, when it publishes to Kafka.
 | `tandem.kafka.default-content-type` | `application/json` | The `datacontenttype` for a row that stored none. | `KafkaRelayConfig` constructor |
 | `tandem.kafka.default-data-schema` | unset | A default `dataschema` URI. Left out of the envelope when unset. | `KafkaRelayConfig` constructor |
 | `tandem.kafka.topic-suffix` | `-topic` | Appended to the kebab-cased aggregate type to name the topic (`OrderLine` becomes `order-line-topic`). | `TopicRouter.kebabWithSuffix(...)` |
-| `tandem.kafka.topic-routing` | `kebab-with-suffix` | How a row's aggregate type becomes its topic: `kebab-with-suffix`, as above, or `aggregate-type`, the aggregate type unchanged. Applies to every row the relay publishes. `aggregate-type` is for a writer that stores the topic there, as Tandem's Spring Modulith recorder does. A `TopicRouter` bean replaces both. | `OutboxRecord::aggregateType` as the `TopicRouter` |
+| `tandem.kafka.topic-routing` | `kebab-with-suffix` | How a row's aggregate type becomes its topic: `kebab-with-suffix`, as above, or `aggregate-type`, the aggregate type unchanged. Applies to every row the relay publishes. `aggregate-type` is for a writer that stores the topic there, as the [Spring Modulith](#8-tandemmodulith) recorder does. A `TopicRouter` bean replaces both. | `OutboxRecord::aggregateType` as the `TopicRouter` |
 | `tandem.kafka.producer.*` | empty | Raw Kafka producer properties, passed through: `bootstrap.servers`, security, compression. Tandem protects the settings that guard delivery and refuses an unsafe override at startup. See [Advanced Integration](advanced-integration.md#1-the-kafka-producer). | The `Map` given to `KafkaRelay` |
 
 ---
@@ -156,7 +156,21 @@ Read by the Admin API, provided by `tandem-admin`. See [Admin API](admin-api.md#
 
 ---
 
-## 8. Settings that depend on each other
+## 8. `tandem.modulith`
+
+Read by `tandem-spring-modulith`, which writes the events Spring Modulith externalizes as outbox rows
+(Spring Boot 4 only). The module is switched on by Spring Modulith's own key,
+`spring.modulith.events.externalization.mode=outbox`; which events are written, their topic and their key
+stay Spring Modulith's configuration. Set `tandem.kafka.topic-routing=aggregate-type` on the relay, so each
+event reaches the topic Spring Modulith names.
+
+| Property | Default | Meaning |
+|---|---|---|
+| `tandem.modulith.locked-write` | `false` | Whether each row takes a transaction-scoped lock on its key before the insert, so concurrent transactions writing events of one key commit in the order they publish them. Turn it on when those writers do not already serialize on a shared row, for example when they only insert children of the aggregate. |
+
+---
+
+## 9. Settings that depend on each other
 
 Three relationships are checked for you at startup, and a violation stops the application with a
 message that says what to change.

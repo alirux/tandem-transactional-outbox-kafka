@@ -42,6 +42,7 @@ library modules, `apps/` for `tandem-relay` (beside the Go `tandem-cli`, which i
 | `tandem-rabbitmq` | `tandem-rabbitmq` | AMQP 0.9.1 publish adapter. **Independently versioned** (`rabbitmq-v*`), so it is outside `tandem-bom` (LLD-rabbitmq §9) |
 | `tandem-spring-producer` | `tandem-spring-producer` | Write-side Spring autoconfig (JDBC, **no Kafka**) — used by the client (§3.2 HLD). Split by role, no aggregator (Q21, LLD-spring-config §1) |
 | `tandem-spring-relay` | `tandem-spring-relay` | Relay Spring autoconfig (JDBC + Kafka) |
+| `tandem-spring-modulith` | `tandem-spring-modulith` | Spring Modulith integration, Boot 4 only: a recorder writing the events Modulith externalizes as outbox rows, over `tandem-spring-producer` (HLD-spring-modulith) |
 | `tandem-relay` | *(not published)* | Prebuilt **standalone runnable** relay (Spring Boot app over `tandem-spring-relay`), the split topology of §3.2 HLD. Shipped as a container image and an executable jar, never as a Maven artifact, and **independently versioned** (`relay-v*`, LLD-relay §7.3) |
 | `tandem-test` | `tandem-test` | |
 | `tandem-kafka-streams` | `tandem-kafka-streams` | Optional — causal-ordering adapter (§9 HLD) |
@@ -120,6 +121,7 @@ com.codingful.tandem.<module>[.<sub-package>]
 | tandem-rabbitmq | `com.codingful.tandem.rabbitmq` |
 | tandem-spring-producer | `com.codingful.tandem.spring.producer` |
 | tandem-spring-relay | `com.codingful.tandem.spring.relay` |
+| tandem-spring-modulith | `com.codingful.tandem.spring.modulith` |
 | tandem-relay | `com.codingful.tandem.relay` |
 | tandem-test | `com.codingful.tandem.test` |
 | tandem-kafka-streams | `com.codingful.tandem.kafkastreams` |

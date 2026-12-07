@@ -288,6 +288,12 @@ on **`@Bean` methods**, never on a nested `@Configuration`, naming the optional 
 (`@ConditionalOnClass(name = …)`, `@ConditionalOnBean(type = …)`): a class literal works, and makes every
 application without that library log a `WARN` at each start.
 
+**`tandem-spring-modulith` is the exception: Boot 4 only**, because Spring Modulith 2.1 is
+(HLD-spring-modulith §9). It compiles against the lowest supported Modulith line and the Boot line that one
+requires, so it has no `bootFourTest`; its **`modulithLatestTest`** re-runs the unit tests against the latest
+Modulith and its Boot line, and is wired into `check` the same way. When you bump either Modulith version in
+`gradle/libs.versions.toml`, move the Boot version paired with it.
+
 **An autoconfiguration conditional on a bean orders itself after whoever contributes that bean.** A bean
 condition (`@ConditionalOnBean`, `@ConditionalOnSingleCandidate`, and `@ConditionalOnMissingBean` against
 another autoconfiguration's bean) is evaluated when the class carrying it is processed, and unordered
@@ -368,7 +374,7 @@ to depend on.
     `ci` (workflows and actions). No `chore`, no others.
   - **scope** is the component the change is about: the module name without `tandem-` (`core`, `jdbc`,
     `kafka`, `cloudevents`, `admin`, `micrometer`, `tracing-otel`, `rabbitmq`, `spring-producer`,
-    `spring-relay`, `test`, `bom`, `cli`, `relay`, `sample`, `sample-spring`, `sample-jpa`, `benchmark`, `coverage`), or,
+    `spring-relay`, `spring-modulith`, `test`, `bom`, `cli`, `relay`, `sample`, `sample-spring`, `sample-jpa`, `benchmark`, `coverage`), or,
     for what lives outside a module, one of `schema`, `site`, `guide`, `deps`, `repo` (README, AGENTS,
     CONTRIBUTING, licensing and other repository-wide files). `relay` is the `apps/tandem-relay` image;
     the relay engine is `jdbc`. A change spanning modules takes the scope of the one that carries it; a

@@ -29,6 +29,7 @@ driver among them — do reach whoever declares it, and are listed below.
 | `tandem-kafka` | `kafka-clients`, `cloudevents-kafka`, `cloudevents-core` (via `tandem-cloudevents`), `slf4j-api` |
 | `tandem-rabbitmq` | `amqp-client` (its Netty dependencies excluded: they serve only an optional transport), `cloudevents-core` (via `tandem-cloudevents`), `slf4j-api` |
 | `tandem-spring-producer` | none beyond `tandem-jdbc` — **Spring and Jackson are `compileOnly`**, so the application's own versions are used and none is dragged in |
+| `tandem-spring-modulith` | none beyond `tandem-spring-producer`: **Spring and Spring Modulith are `compileOnly`**, so the application's own versions are used |
 | `tandem-spring-relay` | none beyond `tandem-jdbc` — Spring is `compileOnly`, as above, and so are `tandem-kafka` and `tandem-micrometer`: the transport is a port, so the application declares the publish adapter it uses and inherits no other one |
 | `tandem-micrometer` | `micrometer-core` |
 | `tandem-tracing-otel` | `opentelemetry-api` |

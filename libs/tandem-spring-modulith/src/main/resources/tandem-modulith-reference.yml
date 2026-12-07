@@ -1,0 +1,19 @@
+# Tandem: reference configuration for tandem-spring-modulith (HLD-spring-modulith).
+#
+# The module is switched on by Spring Modulith's own key, not by a Tandem one:
+#   spring.modulith.events.externalization.mode: outbox
+# Which events are written, their topic and their key are Spring Modulith's configuration
+# (@Externalized, or an EventExternalizationConfiguration bean). The write side's own keys are in
+# tandem-spring-producer's reference file, and the relay's in tandem-spring-relay's, where the
+# aggregate-type topic routing publishes each event to the topic Spring Modulith names.
+#
+# The same text is available as IDE completion and hover help from the generated configuration metadata.
+
+tandem:
+  modulith:
+    # tandem.modulith.locked-write: whether every row the recorder writes takes the
+    # transaction-scoped advisory lock on its key before the insert, so concurrent transactions
+    # writing events of one key commit in the order they are published (HLD-seq §4.2). Default: false.
+    # Turn it on when writers of one key do not already serialize on a shared row, for example when
+    # they only insert children of the aggregate.
+    locked-write: false

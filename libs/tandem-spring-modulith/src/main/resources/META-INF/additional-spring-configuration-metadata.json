@@ -1,0 +1,8 @@
+{
+  "properties": [
+    {
+      "name": "tandem.modulith.locked-write",
+      "description": "Whether every event the Spring Modulith recorder writes takes a transaction-scoped advisory lock on its key before the insert, so concurrent transactions writing events of one key commit in the order they are published. Off by default: it makes those transactions wait for each other. Turn it on when writers of one key do not already serialize on a shared row, for example when they only insert children of the aggregate."
+    }
+  ]
+}
