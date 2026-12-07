@@ -19,7 +19,9 @@ The contenders — mechanisms that get an event from a database transaction onto
 - **Debezium**: log-based Change Data Capture (CDC), run on Kafka Connect, as the standalone
   Debezium Server, or inside your own JVM as the Debezium Engine.
 - **Eventuate Tram**: a transactional-messaging library with its own CDC/polling relay.
-- **Spring Modulith**: application-event publication with an event-publication registry.
+- **Spring Modulith**: application-event publication with an event-publication registry,
+  externalizing events itself or, since 2.1, through an outbox library (Namastack Outbox
+  or JobRunr).
 - **Plain outbox (hand-rolled)**: a bespoke outbox table + polling loop.
 - **Tandem**: this project.
 
@@ -33,22 +35,22 @@ consume from Kafka rather than deliver to it, so they are compared separately in
 
 ## 1. Summary matrix
 
-| | Debezium | Eventuate Tram | Spring Modulith | Hand-rolled outbox | **Tandem** |
-|---|---|---|---|---|---|
-| Write-side ordering | App code | App code | App code | App code | App code **+ in-library contract** (`seq`, `UNIQUE`) |
-| Relay ordering | Strong (CDC log) | Good | Weak | DIY | **Strong (hash routing)** |
-| Monitoring | Connector metrics | Micrometer (CDC service) | Spring Actuator | DIY | **Micrometer native** |
-| Relay failover | One active reader per slot: Connect rebalance, or your own election (embedded) | One active reader per pipeline (ZooKeeper, Redis or Kafka election) | Resubmit incomplete events (no ownership split) | DIY | **Opt-in `LEASE`: all instances active, takeover per bucket** |
-| Targeted replay (per aggregate) | No (offset rewind) | Manual | No | DIY | **Yes, first-class** |
-| Operational admin API | Connect REST (on Connect only) | No | No | DIY | **Opt-in REST (API-first)** |
-| Trace / correlation propagation | Headers (CDC) | Partial | No | DIY | **Opt-in (W3C `traceparent`)** |
-| Message envelope | CloudEvents (converter) | Custom | Spring event | DIY | **CloudEvents by default** |
-| Extra infrastructure | A replication slot; Connect or Debezium Server unless embedded | Its CDC service, a leader election store; a slot or binlog access when tailing the log | None | None | **None** |
-| DB coupling | Per-connector (WAL/binlog) | Supported DBs | JPA/relational | Yours | **PostgreSQL** |
-| Spring required | No | Optional (also Micronaut, Quarkus) | **Yes** | No | Optional |
-| Ordering granularity | Per-table/partition | Per-aggregate | Weak | DIY | **Per-aggregate** |
-| Operational burden | Medium (embedded) to high (Connect) | Medium | Low | Medium | **Low** |
-| License | Apache 2.0 | Apache 2.0 | Apache 2.0 | — | Apache 2.0 |
+| | Debezium | Eventuate Tram | Spring Modulith (native) | Spring Modulith + Namastack Outbox | Hand-rolled outbox | **Tandem** |
+|---|---|---|---|---|---|---|
+| Write-side ordering | App code | App code | App code | App code | App code | App code **+ in-library contract** (`seq`, `UNIQUE`) |
+| Relay ordering | Strong (CDC log) | Good | None (async, no key by default) | Per key (by the writer's timestamp) | DIY | **Strong (hash routing)** |
+| Monitoring | Connector metrics | Micrometer (CDC service) | Event counters and spans (observability module) | Micrometer | DIY | **Micrometer native** |
+| Relay failover | One active reader per slot: Connect rebalance, or your own election (embedded) | One active reader per pipeline (ZooKeeper, Redis or Kafka election) | No claim: stale publications marked failed, then resubmitted | All instances active: 256 partitions, heartbeat rebalance | DIY | **Opt-in `LEASE`: all instances active, takeover per bucket** |
+| Targeted replay (per aggregate) | No (offset rewind) | Manual | Resubmit failed, by filter | No | DIY | **Yes, first-class** |
+| Operational admin API | Connect REST (on Connect only) | No | No | Actuator (delete records by key or status) | DIY | **Opt-in REST (API-first)** |
+| Trace / correlation propagation | Headers (CDC) | Partial | Spans for module interactions | Micrometer observations | DIY | **Opt-in (W3C `traceparent`)** |
+| Message envelope | CloudEvents (converter) | Custom | Serialized event | Serialized event | DIY | **CloudEvents by default** |
+| Extra infrastructure | A replication slot; Connect or Debezium Server unless embedded | Its CDC service, a leader election store; a slot or binlog access when tailing the log | None | None | None | **None** |
+| DB coupling | Per-connector (WAL/binlog) | Supported DBs | JPA, JDBC, MongoDB, Neo4j | Any JDBC database, MongoDB | Yours | **PostgreSQL** |
+| Spring required | No | Optional (also Micronaut, Quarkus) | **Yes** | **Yes** (Boot 4) | No | Optional |
+| Ordering granularity | Per-table/partition | Per-aggregate | None | Per key (routing key required) | DIY | **Per-aggregate** |
+| Operational burden | Medium (embedded) to high (Connect) | Medium | Low | Low | Medium | **Low** |
+| License | Apache 2.0 | Apache 2.0 | Apache 2.0 | Apache 2.0 | — | Apache 2.0 |
 
 The rest of this note explains each column. Kafka Streams and Flink are deliberately
 **not** columns here — this matrix scores database-to-Kafka delivery, which is not what a
@@ -205,35 +207,67 @@ need for a version field, not the need to serialize concurrent writers.
 
 ## 4. Spring Modulith
 
-**What it is.** Spring Modulith's event-publication registry persists application events
-in a registry table and republishes those not yet marked complete, giving at-least-once
-delivery of Spring `ApplicationEvent`s — optionally externalized to a broker.
+**What it is.** Spring Modulith's event publication registry writes an entry for each
+transactional event listener of an application event, in the publishing transaction, to
+JPA, JDBC, MongoDB or Neo4j. Since 2.0 each entry has a lifecycle (`PUBLISHED`,
+`PROCESSING`, `COMPLETED`, `FAILED`, `RESUBMITTED`, and since 2.2 `ABANDONED`) with an
+attempt count. Events selected with `@Externalized` reach a broker (Kafka, AMQP, JMS,
+Spring Messaging) in one of two modes, chosen by `spring.modulith.events.externalization.mode`.
 
-**Strengths.**
-- **Zero extra infrastructure** — uses the application's own datasource.
-- **Idiomatic Spring** — integrates naturally with `@TransactionalEventListener` and the
-  Spring application-event model.
-- **Low operational burden** for simple in-process module decoupling.
+**Native externalization.** An asynchronous listener runs after the commit and sends each
+event on its own thread; the entry is completed only once the broker's send future
+completes, so delivery is at-least-once. Spring Modulith's own documentation calls this a
+pragmatic, simple solution lacking features expected from an actual outbox.
+- **Strengths.** Zero extra infrastructure (the application's own datastore); idiomatic
+  Spring (`@TransactionalEventListener`, `@ApplicationModuleListener`); a per-entry state
+  with attempts, a Staleness Monitor that marks stuck entries failed, resubmission of failed
+  entries by filter, and an `AbandonPolicy` to give up on permanent failures.
+- **Costs.** **No publication order**, not even without failures: each event is sent
+  asynchronously, and the message has no key unless one is declared (`target::key`).
+  **No coordination between instances**: each sends the events of its own transactions;
+  after a crash its entries stay pending until the Staleness Monitor (off by default) marks
+  them failed and something resubmits them, and republishing on restart is discouraged with
+  several instances. **Spring-only.** No replay of completed events. Metrics count
+  publications per module; nothing reports the registry's backlog or failures.
 
-**Costs.**
-- **Weak publication ordering.** The registry republishes incomplete events but does not
-  provide strong per-aggregate ordering to the broker — events can be reordered on
-  failure/retry. This is the critical weakness for an ordered-delivery requirement.
-- **Spring-only.** Tightly coupled to the Spring programming model; not usable from plain
-  Java or other frameworks.
-- **No targeted replay** of a specific aggregate's history.
-- Primarily designed for **intra-application module decoupling**, with broker
-  externalization as a secondary capability.
+**Outbox mode (since 2.1).** Externalization is delegated to an outbox library listed in
+Spring Modulith's reference documentation: **Namastack Outbox** (relational databases) or
+**JobRunr**.
+- **With Namastack Outbox**, each event becomes an outbox record keyed by the routing key,
+  in the publishing transaction. Namastack is a Spring Boot 4 library (also usable without
+  Spring Modulith) whose design is close to Tandem's: 256 fixed partitions assigned by
+  hashing the key, distributed across all live instances by heartbeat and rebalancing;
+  records of one key processed in sequence, keys in parallel; a failing record blocks its
+  key by default, with configurable retry and backoff; Micrometer metrics and
+  observations; Kafka, RabbitMQ and SNS; any JDBC database and MongoDB. Per-key order
+  needs a routing key declared on the event (without one, records carry no shared key),
+  and follows a timestamp taken from the writing instance's clock, which its own design
+  notes state is not commit order. Its actuator endpoint deletes records by key or status;
+  there is no replay.
+- **With JobRunr**, each event becomes a background job enqueued in the publishing
+  transaction and run by JobRunr's job servers with its retries; the integration passes no
+  key, so it gives no per-key order.
 
 **Choose Spring Modulith when:** you are decoupling modules *within* a Spring monolith and
-ordering guarantees to an external broker are not a hard requirement.
+want the same events published to a broker; natively when order to the broker is not a
+requirement, in outbox mode with Namastack when it is per key and you are on Spring Boot 4.
 
-**How Tandem differs.** Tandem's **Spring-events tier** (HLD §3.1) offers the same
-`ApplicationEventPublisher` ergonomics — publish a Spring event, Tandem persists it — but
-its listener writes to the outbox *in the same transaction* and the relay preserves strong
-per-aggregate ordering. So you get the idiomatic-Spring feel of Modulith without its weak
-publication ordering, and remain framework-agnostic underneath (the Spring tier is
-optional sugar over a Spring-free core).
+**How Tandem differs.** Against the native mode, ordering and coordination: Tandem's
+**Spring-events tier** (HLD §3.1) offers the same `ApplicationEventPublisher` ergonomics,
+but its listener writes to the outbox *in the same transaction* and the relay publishes
+each aggregate's events in order, keyed by aggregate, with lease-based failover. Against
+the outbox mode with Namastack, the two designs converge on partitioned, per-key ordered
+delivery, and the differences are elsewhere:
+- **Framework-agnostic**: a Spring-free core, and one Spring jar serving Boot 3 and 4.
+- **Split topology**: the client can carry the write side only, with no broker client,
+  and the relay runs standalone (a prebuilt image).
+- **Order kept by the database**: rows are ordered by their database-assigned `id`, and a
+  row waits while an earlier row of its aggregate is not yet delivered, so no writer's clock decides
+  the order; ordering violations caused by unserialized writers are counted (HLD §7).
+- **Operations**: per-aggregate replay and an API-first admin API; a CloudEvents envelope
+  by default.
+- **In Namastack's favour**: any JDBC database and MongoDB where Tandem ships PostgreSQL
+  only, SNS, and a place in Spring Modulith's own documentation.
 
 ---
 
@@ -349,8 +383,8 @@ is down, and on Kafka Connect a cluster to operate):
   trace/correlation propagation (§7.1). Each is off by default (Pareto), so they add nothing
   to the common case but are there when ops needs them — a depth none of the alternatives
   offer as first-class, outbox-specific tools.
-- **Framework-agnostic** — `tandem-core` has zero runtime dependencies; Spring is
-  optional, unlike Spring Modulith.
+- **Framework-agnostic**: `tandem-core` has zero runtime dependencies; Spring is
+  optional, unlike Spring Modulith and its outbox providers.
 
 ---
 
@@ -365,7 +399,9 @@ Honesty about the boundaries:
 - **You need saga orchestration**, not just outbox publishing → **Eventuate Tram**'s
   ecosystem is purpose-built; Tandem deliberately omits sagas.
 - **You only need to decouple modules inside a Spring monolith** with no strict ordering
-  to an external broker → **Spring Modulith** is lighter and more idiomatic.
+  to an external broker → **Spring Modulith** is lighter and more idiomatic. If you need
+  per-key order too, are on Spring Boot 4, and need a database Tandem does not ship yet,
+  its outbox mode with **Namastack Outbox** covers you.
 - **Your target is not PostgreSQL** (e.g. MySQL, Oracle, SQL Server, a non-relational
   store) → the shipped schema and claim SQL are PostgreSQL-only, so Tandem does not cover
   you; Debezium's connector breadth might.
