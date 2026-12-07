@@ -130,7 +130,7 @@ The outbox is essential for one specific class of service: those whose emitted e
 - **"Idempotent consumers" are mistaken for the guarantee.** Deduplication handles *duplicates*; it does nothing about *lost events / divergence*, which is the actual double-write failure.
 - **It looks trivial but is full of traps.** "Write a row and poll it" hides `SKIP LOCKED` contention, per-aggregate ordering under concurrent writers, mark-DONE-only-after-ack, producer reordering, poison messages, and lease failover. Naive versions appear to work; the bugs surface rarely and are hard to attribute.
 
-**Where Tandem fits:** a team that already has a relational database and Kafka, wants no separate CDC or Connect cluster to operate, and needs the traps above handled rather than rediscovered. Tandem's answer is a library whose guarantees are stated and tested: per-aggregate order kept under failover and multiple relay instances (§4.3, §6.1), order violations reported rather than silent (§7), a poison message that blocks its aggregate and nothing else (§4.6), and a write-side that adds no dependency to the client (§1.3).
+**Where Tandem fits:** a team that already has a relational database and Kafka, wants neither a Connect cluster to operate nor the database's replication log to read (a replication privilege, and a slot that retains log on the primary while its reader is down), and needs the traps above handled rather than rediscovered. Tandem's answer is a library whose guarantees are stated and tested: per-aggregate order kept under failover and multiple relay instances (§4.3, §6.1), order violations reported rather than silent (§7), a poison message that blocks its aggregate and nothing else (§4.6), and a write-side that adds no dependency to the client (§1.3).
 
 ---
 
@@ -492,7 +492,7 @@ All throughput/latency targets are stated against the **reference baseline** (si
 
 ## 11. Comparison with Alternatives
 
-Tandem is positioned between a hand-rolled outbox (you build and maintain every trap of §2.4) and log-based CDC (powerful, but a separate distributed system to operate). The per-alternative analysis, the stream processors as complements rather than alternatives, the trade-offs and a "when *not* to choose Tandem" section are in the companion note: [comparison.md](comparison.md).
+Tandem is positioned between a hand-rolled outbox (you build and maintain every trap of §2.4) and log-based CDC (powerful, but it reads the replication log: a replication privilege, a single active reader per slot, log retained on the primary while that reader is down, and on Kafka Connect a cluster to operate, while embedded it needs none). The per-alternative analysis, the stream processors as complements rather than alternatives, the trade-offs and a "when *not* to choose Tandem" section are in the companion note: [comparison.md](comparison.md).
 
 ---
 

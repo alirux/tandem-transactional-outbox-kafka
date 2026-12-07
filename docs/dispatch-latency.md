@@ -391,8 +391,12 @@ seriously, violates C1 and C2 the moment the signal is emitted outside the datab
 signal sent before a commit that then rolls back, or a commit whose signal is lost, reproduces the
 dual-write problem in miniature. On the write side it would also breach C4.
 
-**CDC / logical replication as the wakeup trigger.** Contradicts the project's premise: if a CDC
-pipeline is available and operable, the outbox relay is largely redundant (comparison.md §2).
+**CDC / logical replication as the wakeup trigger.** Even embedded in the relay's JVM, where it adds
+no process, it breaks the spirit of C3: it needs logical decoding enabled, a replication privilege, and
+a slot that retains log on the primary while its reader is down. It fails C6: a slot admits one active
+reader, while in `LEASE` mode every relay process would need the signal. And a team that can operate a
+log reader can deliver from the log itself, making the outbox relay largely redundant
+(comparison.md §2).
 
 **A dedicated signal table polled at a tight interval.** Relocates the polling to a smaller table
 without eliminating it. Against a partial index on `status = 0` over a drained outbox, the saving is

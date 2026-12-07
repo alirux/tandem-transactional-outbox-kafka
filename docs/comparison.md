@@ -1,6 +1,6 @@
 # Tandem — Comparison with Alternatives
 
-**Version:** 1.1  
+**Version:** 1.2  
 **Status:** Draft  
 **Companion to:** HLD (High-Level Design)
 
@@ -16,11 +16,12 @@ choose Tandem.
 
 The contenders — mechanisms that get an event from a database transaction onto Kafka:
 
-- **Debezium** — log-based Change Data Capture (CDC) via Kafka Connect.
-- **Eventuate Tram** — a transactional-messaging library with its own CDC/polling relay.
-- **Spring Modulith** — application-event publication with an event-publication registry.
-- **Plain outbox (hand-rolled)** — a bespoke outbox table + polling loop.
-- **Tandem** — this project.
+- **Debezium**: log-based Change Data Capture (CDC), run on Kafka Connect, as the standalone
+  Debezium Server, or inside your own JVM as the Debezium Engine.
+- **Eventuate Tram**: a transactional-messaging library with its own CDC/polling relay.
+- **Spring Modulith**: application-event publication with an event-publication registry.
+- **Plain outbox (hand-rolled)**: a bespoke outbox table + polling loop.
+- **Tandem**: this project.
 
 And two **stream processors** that this note also names, in a different category — they
 consume from Kafka rather than deliver to it, so they are compared separately in §6:
@@ -38,14 +39,14 @@ consume from Kafka rather than deliver to it, so they are compared separately in
 | Relay ordering | Strong (CDC log) | Good | Weak | DIY | **Strong (hash routing)** |
 | Monitoring | Connector metrics | Minimal | Spring Actuator | DIY | **Micrometer native** |
 | Targeted replay (per aggregate) | No (offset rewind) | Manual | No | DIY | **Yes, first-class** |
-| Operational admin API | Connect REST (connector-level) | No | No | DIY | **Opt-in REST (API-first)** |
+| Operational admin API | Connect REST (on Connect only) | No | No | DIY | **Opt-in REST (API-first)** |
 | Trace / correlation propagation | Headers (CDC) | Partial | No | DIY | **Opt-in (W3C `traceparent`)** |
 | Message envelope | CloudEvents (converter) | Custom | Spring event | DIY | **CloudEvents by default** |
-| Extra infrastructure | Kafka Connect + CDC | CDC/polling service | None | None | **None** |
+| Extra infrastructure | A replication slot; Connect or Debezium Server unless embedded | CDC/polling service | None | None | **None** |
 | DB coupling | Per-connector (WAL/binlog) | Supported DBs | JPA/relational | Yours | **PostgreSQL** |
 | Spring required | No | Optional | **Yes** | No | Optional |
 | Ordering granularity | Per-table/partition | Per-aggregate | Weak | DIY | **Per-aggregate** |
-| Operational burden | High | Medium | Low | Medium | **Low** |
+| Operational burden | Medium (embedded) to high (Connect) | Medium | Low | Medium | **Low** |
 | License | Apache 2.0 | Apache 2.0 | Apache 2.0 | — | Apache 2.0 |
 
 The rest of this note explains each column. Kafka Streams and Flink are deliberately
@@ -57,35 +58,61 @@ stream processor does; §6 compares them on their own axes.
 ## 2. Debezium (log-based CDC)
 
 **What it is.** Debezium tails the database transaction log (PostgreSQL WAL, MySQL
-binlog) through Kafka Connect and emits a change event per row mutation. Combined with
-the outbox pattern (the "Outbox Event Router" SMT), it can publish domain events rather
-than raw row diffs.
+binlog) and emits a change event per row mutation. Combined with the outbox pattern (the
+"Outbox Event Router" transformation), it can publish domain events rather than raw row
+diffs. It runs in three shapes: as a connector on a **Kafka Connect** cluster, as the
+standalone **Debezium Server**, or as the **Debezium Engine**, a library embedded in your
+own application's JVM. The Engine needs no extra process: it keeps its read position in a
+file, a Kafka topic or a database table, and the Outbox Event Router runs inside it.
 
 **Strengths.**
 - **Strongest relay ordering.** The transaction log is the database's own total order,
-  so Debezium never has to reconstruct ordering — it reads it.
-- **No polling.** Log tailing imposes negligible load on the database compared to a
+  so Debezium never has to reconstruct ordering; it reads it.
+- **No polling.** Log tailing imposes negligible read load on the database compared to a
   polling relay.
 - **Mature, broad DB support.** Battle-tested across Postgres, MySQL, SQL Server, Oracle,
   MongoDB, and more.
+- **A plain write side.** The application only inserts the outbox row; nothing of
+  Debezium is on the write path.
 
-**Costs.**
-- **Heavy infrastructure.** Requires running and operating **Kafka Connect** plus the
-  Debezium connector — a separate distributed system with its own scaling, failure, and
-  upgrade story. This is the single biggest reason teams avoid it for a "just publish my
-  events" need.
-- **Log access privileges.** Needs replication-slot / binlog permissions, which many
-  managed-database and security postures restrict.
+**Costs.** The first five hold in every shape, the Engine included, because they come from
+reading the log, not from Kafka Connect.
+- **Log access privileges and configuration.** Needs logical decoding enabled
+  (`wal_level=logical` on PostgreSQL, row-based binlog on MySQL) and a replication
+  privilege, which many managed-database and security postures restrict or make a
+  separate request.
+- **One active reader per replication slot.** A second reader on the same PostgreSQL slot
+  is refused while the first is connected. High availability therefore means one active
+  instance and a standby: Kafka Connect provides that through its rebalancing, while an
+  embedded Engine leaves the leader election to the application.
+- **A stopped reader retains log on the primary.** The slot keeps every WAL segment the
+  reader has not confirmed, for the whole database's traffic, not only the outbox table's.
+  A reader that stays down fills the primary's disk; capping it (`max_slot_wal_keep_size`)
+  invalidates the slot, so the reader loses its position. With the Engine the reader stops
+  whenever the application does (deploys, crashes, scaling to zero).
+- **Slots and primary failover.** Before PostgreSQL 17, logical slots are not carried
+  to a promoted standby; recreating one can start past the last event the reader
+  delivered.
 - **Replay is offset-based, not aggregate-targeted.** Re-emitting events for a *single*
-  aggregate means rewinding a connector offset and re-reading a window, then filtering
-  downstream — there is no native "replay aggregate X" operation.
+  aggregate means rewinding the read position and re-reading a window, then filtering
+  downstream; there is no native "replay aggregate X" operation.
 - **Per-aggregate ordering is not intrinsic.** The log gives a global order; mapping that
   onto per-aggregate Kafka partitions still requires the message key to be set correctly
   (write-side concern).
+- **On Kafka Connect: heavy infrastructure.** Running and operating a Connect cluster is a
+  separate distributed system with its own scaling, failure, and upgrade story. Debezium
+  Server is one service to run; the Engine is none.
+- **With the Engine: the delivery code is yours.** The Engine hands each change to your
+  handler: publishing to Kafka, confirming the read position only after the broker's ack,
+  and deciding what a record that keeps failing does (it stops the whole stream, not one
+  aggregate) are the application's to write. It also brings the Kafka Connect runtime
+  libraries onto the application's classpath.
 
-**Choose Debezium when:** you already operate Kafka Connect, want minimal DB load at high
-volume, and need CDC for purposes beyond domain events (e.g. data replication, analytics
-sink).
+**Choose Debezium when:** you can enable logical decoding and grant the replication
+privilege, one active reader at a time is acceptable, and you want minimal read load on the
+database at high volume, or need CDC for purposes beyond domain events (e.g. data
+replication, analytics sink). If you already operate Kafka Connect, its connector is the
+natural shape; otherwise the Engine avoids a cluster.
 
 ---
 
@@ -103,8 +130,8 @@ The direct conceptual ancestor of Tandem.
   orchestration story Tandem does not attempt.
 
 **Costs.**
-- **Relay is a separate service** in the CDC configuration, reintroducing operational
-  weight similar to Debezium.
+- **Relay is a separate service** in the CDC configuration, adding a process to operate
+  on top of the log-reading costs Debezium has (§2).
 - **Monitoring is modest** — limited out-of-the-box operational metrics; lag/age
   visibility must be assembled.
 - **Replay must be built** — no first-class per-aggregate replay API.
@@ -224,11 +251,11 @@ straight answer, but the answer is *different category*, not *better* or *worse*
   something must already have put the event in Kafka atomically with the database
   transaction. Using it *as* the delivery mechanism means running Connect/Debezium in
   front of it — you have not replaced the relay, you have added a stage after it.
-- Flink can solve it, but its CDC connectors embed the Debezium engine, so you inherit
-  every Debezium cost (§2: replication-slot/binlog privileges, offset-based rather than
-  aggregate-targeted replay) **and** add a cluster to operate. If CDC is the answer for
-  you, plain Debezium is the cheaper way to get it; Flink earns its weight when you also
-  need its processing, not just its delivery.
+- Flink can solve it, but its CDC connectors embed the Debezium Engine, so you inherit
+  every log-reading cost of §2 (replication privileges, one reader per slot, retained log,
+  offset-based rather than aggregate-targeted replay) **and** add a cluster to operate. If
+  CDC is the answer for you, Debezium itself (embedded or on Connect) is the cheaper way to
+  get it; Flink earns its weight when you also need its processing, not just its delivery.
 - Neither offers what the matrix in §1 scores: an outbox contract in the write path, an
   aggregate-targeted replay API, or outbox-specific operational metrics and admin.
 
@@ -259,11 +286,15 @@ partitions. That is orthogonal to Tandem, which still handles the producer side.
 ## 7. Where Tandem is positioned
 
 Tandem targets the gap between **"hand-rolled outbox"** (correct but you build and
-maintain everything) and **"Debezium/CDC"** (powerful but a separate distributed system
-to operate):
+maintain everything) and **"Debezium/CDC"** (powerful, but it reads the database's
+replication log: a replication privilege, a slot that retains log while its single reader
+is down, and on Kafka Connect a cluster to operate):
 
-- **No extra infrastructure** — just your relational database and Kafka, like a
-  hand-rolled outbox, unlike Debezium/Connect.
+- **No extra infrastructure** (just your relational database and Kafka, like a
+  hand-rolled outbox) **and no replication log**: plain queries on the outbox table, so a
+  stopped relay means delayed delivery, never retained log on the primary.
+- **Every relay instance active**: work is split by bucket and taken over by lease
+  expiry, where a log reader has one active instance per slot.
 - **Correctness built in** — the ordering, failover, idempotence, poison-message, and
   ack-before-DONE traps are handled, unlike a hand-rolled outbox.
 - **First-class targeted replay** — per-aggregate replay as an API, which none of the
@@ -283,8 +314,9 @@ to operate):
 
 Honesty about the boundaries:
 
-- **You already run Kafka Connect at scale** and want minimal DB load plus general CDC →
-  **Debezium** is the better fit; Tandem's polling relay adds DB read load that log
+- **You can enable logical decoding, one active reader is enough, and you want minimal
+  DB load or general CDC** → **Debezium** is the better fit, on Kafka Connect if you
+  already run it, embedded otherwise; Tandem's polling relay adds DB read load that log
   tailing avoids.
 - **You need saga orchestration**, not just outbox publishing → **Eventuate Tram**'s
   ecosystem is purpose-built; Tandem deliberately omits sagas.

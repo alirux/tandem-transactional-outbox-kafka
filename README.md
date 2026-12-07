@@ -35,9 +35,10 @@ available at [tandem.codingful.com/how-it-works](https://tandem.codingful.com/ho
 <img src="docs/tandem-architecture.png" alt="Tandem architecture: your application writes the domain change and the outbox row in one transaction to PostgreSQL; the Tandem relay polls tandem_outbox, publishes to Apache Kafka keyed by aggregate_id, and marks the row done — no CDC, no Kafka Connect, no extra infrastructure" width="100%" />
 
 It targets the gap between a **hand-rolled outbox** (correct, but every subtle trap is yours to
-get right) and **Debezium/CDC** (powerful, but a separate distributed system to operate):
-no extra infrastructure — just your relational database and Kafka — with the correctness traps
-already handled.
+get right) and **Debezium/CDC** (powerful, but it reads the database's replication log: a
+replication privilege, a slot that retains log while its single reader is down, and on Kafka
+Connect a cluster to operate). Tandem needs no extra infrastructure and no replication log, just
+your relational database and Kafka, with the correctness traps already handled.
 
 ## Why Tandem?
 
