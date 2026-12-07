@@ -15,6 +15,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param defaultContentType {@code datacontenttype} when a row stored none; default {@code application/json}
  * @param defaultDataSchema  optional default {@code dataschema} URI; unset → omitted from the envelope
  * @param topicSuffix        appended to the kebab-cased aggregate type for the topic; default {@code -topic}
+ * @param topicRouting       how a row's aggregate type becomes its topic; default {@code kebab-with-suffix}
  * @param producer           raw Kafka producer properties (e.g. {@code bootstrap.servers}); default empty
  */
 @ConfigurationProperties("tandem.kafka")
@@ -23,11 +24,23 @@ record TandemKafkaProperties(
         @DefaultValue("application/json") String defaultContentType,
         URI defaultDataSchema,
         @DefaultValue("-topic") String topicSuffix,
+        @DefaultValue("kebab-with-suffix") TopicRouting topicRouting,
         Map<String, String> producer) {
 
     /** Guarantee a non-null producer map, so an application that sets no {@code tandem.kafka.producer.*}
      *  keys yields an empty map rather than {@code null}. */
     TandemKafkaProperties {
         producer = producer == null ? Map.of() : producer;
+    }
+
+    /**
+     * How the default {@code TopicRouter} names a row's topic (HLD-spring-modulith §6). An application
+     * {@code TopicRouter} bean replaces both.
+     */
+    enum TopicRouting {
+        /** {@code kebab-case(aggregateType) + topic-suffix}: {@code OrderLine} publishes to {@code order-line-topic}. */
+        KEBAB_WITH_SUFFIX,
+        /** The aggregate type unchanged, for writers that store the topic there, as Spring Modulith's does. */
+        AGGREGATE_TYPE
     }
 }

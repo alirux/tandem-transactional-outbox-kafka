@@ -385,6 +385,7 @@ dedicated relay process, selected by configuration.
 | `tandem.kafka.default-content-type` | String | `application/json` |
 | `tandem.kafka.default-data-schema` | URI | unset (omitted from the envelope) |
 | `tandem.kafka.topic-suffix` | String | `-topic` |
+| `tandem.kafka.topic-routing` | enum `kebab-with-suffix` / `aggregate-type` | `kebab-with-suffix` |
 | `tandem.kafka.producer.*` | Map<String,String> | empty |
 
 `tandem.kafka.producer.*` is a **raw passthrough** to the Kafka producer, handed to the existing
@@ -689,7 +690,8 @@ the parent loader, so a Kafka type left in a `@Bean` signature would still resol
 source set** runs the module on a classpath that genuinely lacks the adapter, and is wired into
 `check` (same role `jacksonThreeTest` plays in `tandem-admin`, §1.3).
 
-1. `TopicRouter` = `TopicRouter.kebabWithSuffix(tandem.kafka.topic-suffix)`;
+1. `TopicRouter` = `TopicRouter.kebabWithSuffix(tandem.kafka.topic-suffix)`, or, with
+   `tandem.kafka.topic-routing=aggregate-type`, the aggregate type unchanged (HLD-spring-modulith §6);
 2. `KafkaMessageEncoder` = the published wire format (LLD-kafka §3), resolved in three steps.
    A **`MessageEncoder` bean**, if the application contributes one, is lifted with
    `KafkaMessageEncoder.from`; a **`KafkaMessageEncoder` bean** takes precedence over both; otherwise

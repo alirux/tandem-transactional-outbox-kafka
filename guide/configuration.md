@@ -117,6 +117,7 @@ Read by the relay, when it publishes to Kafka.
 | `tandem.kafka.default-content-type` | `application/json` | The `datacontenttype` for a row that stored none. | `KafkaRelayConfig` constructor |
 | `tandem.kafka.default-data-schema` | unset | A default `dataschema` URI. Left out of the envelope when unset. | `KafkaRelayConfig` constructor |
 | `tandem.kafka.topic-suffix` | `-topic` | Appended to the kebab-cased aggregate type to name the topic (`OrderLine` becomes `order-line-topic`). | `TopicRouter.kebabWithSuffix(...)` |
+| `tandem.kafka.topic-routing` | `kebab-with-suffix` | How a row's aggregate type becomes its topic: `kebab-with-suffix`, as above, or `aggregate-type`, the aggregate type unchanged. Applies to every row the relay publishes. `aggregate-type` is for a writer that stores the topic there, as Tandem's Spring Modulith recorder does. A `TopicRouter` bean replaces both. | `OutboxRecord::aggregateType` as the `TopicRouter` |
 | `tandem.kafka.producer.*` | empty | Raw Kafka producer properties, passed through: `bootstrap.servers`, security, compression. Tandem protects the settings that guard delivery and refuses an unsafe override at startup. See [Advanced Integration](advanced-integration.md#1-the-kafka-producer). | The `Map` given to `KafkaRelay` |
 
 ---

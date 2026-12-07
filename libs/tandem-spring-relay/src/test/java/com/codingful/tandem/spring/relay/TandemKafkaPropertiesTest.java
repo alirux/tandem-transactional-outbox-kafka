@@ -21,7 +21,8 @@ class TandemKafkaPropertiesTest {
     @Test
     void GIVEN_no_producer_properties_WHEN_bound_THEN_the_producer_map_is_empty_not_null() {
         TandemKafkaProperties properties =
-                new TandemKafkaProperties(URI.create("/tandem/test"), "application/json", null, "-topic", null);
+                new TandemKafkaProperties(URI.create("/tandem/test"), "application/json", null, "-topic",
+                        TandemKafkaProperties.TopicRouting.KEBAB_WITH_SUFFIX, null);
 
         assertThat(properties.producer()).isEmpty();
     }

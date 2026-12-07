@@ -1,5 +1,6 @@
 package com.codingful.tandem.spring.relay;
 
+import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.exception.TandemConfigurationException;
 import com.codingful.tandem.core.port.MessageEncoder;
 import com.codingful.tandem.core.port.OutboxDispatcher;
@@ -68,7 +69,10 @@ public class TandemKafkaAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     TopicRouter tandemTopicRouter(TandemKafkaProperties kafka) {
-        return TopicRouter.kebabWithSuffix(kafka.topicSuffix());
+        return switch (kafka.topicRouting()) {
+            case KEBAB_WITH_SUFFIX -> TopicRouter.kebabWithSuffix(kafka.topicSuffix());
+            case AGGREGATE_TYPE -> OutboxRecord::aggregateType;
+        };
     }
 
     /**

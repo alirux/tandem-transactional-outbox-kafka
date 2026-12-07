@@ -62,6 +62,14 @@ class TandemRelayAutoConfigurationTest {
             .createdAt(Instant.parse("2024-01-01T00:00:00Z"))
             .build();
 
+    /** A camel-case aggregate type, which the default routing would rename. */
+    private static final OutboxRecord ORDER_LINE_RECORD = OutboxRecord.builder()
+            .id(2)
+            .message(OutboxMessage.builder().aggregateId("order-1").aggregateType("OrderLine").unsequenced()
+                    .payload("{}".getBytes(StandardCharsets.UTF_8)).build())
+            .createdAt(Instant.parse("2024-01-01T00:00:00Z"))
+            .build();
+
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(
                     TandemKafkaAutoConfiguration.class, TandemRelayAutoConfiguration.class));
@@ -168,6 +176,23 @@ class TandemRelayAutoConfigurationTest {
     private static Propagator w3cPropagator() {
         return new OtelPropagator(ContextPropagators.create(W3CTraceContextPropagator.getInstance()),
                 SdkTracerProvider.builder().build().get("tandem-relay"));
+    }
+
+    /** The routing a Spring Modulith application selects, whose rows carry the topic as their aggregate type. */
+    @Test
+    void GIVEN_routing_by_aggregate_type_WHEN_a_row_is_routed_THEN_its_topic_is_the_aggregate_type_unchanged() {
+        wiredRelay().withPropertyValues("tandem.kafka.topic-routing=aggregate-type")
+                .run(context -> assertThat(context.getBean(TopicRouter.class).topicFor(ORDER_LINE_RECORD))
+                        .isEqualTo(ORDER_LINE_RECORD.aggregateType()));
+    }
+
+    @Test
+    void GIVEN_routing_by_aggregate_type_and_a_custom_topic_router_WHEN_the_context_starts_THEN_the_custom_one_wins() {
+        TopicRouter custom = record -> "fixed-topic";
+
+        wiredRelay().withPropertyValues("tandem.kafka.topic-routing=aggregate-type")
+                .withBean(TopicRouter.class, () -> custom)
+                .run(context -> assertThat(context.getBean(TopicRouter.class)).isSameAs(custom));
     }
 
     @Test

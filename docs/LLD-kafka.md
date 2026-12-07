@@ -224,7 +224,9 @@ configurable (`tandem.kafka.topic-suffix`, default `-topic`), no pluralization:
 | `Order` | `order-topic` |
 | `OrderLine` | `order-line-topic` |
 
-Override via a custom `TopicRouter` bean, or a static `aggregateType → topic` map in config.
+Override via a custom `TopicRouter` bean, or a static `aggregateType → topic` map in config. On Spring,
+`tandem.kafka.topic-routing=aggregate-type` uses the aggregate type as the topic unchanged, for writers
+that store the topic there (HLD-spring-modulith §6).
 (HLD §5.2/§12 examples corrected to `order-topic`; no pluralization.)
 
 ---

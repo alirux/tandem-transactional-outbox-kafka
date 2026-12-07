@@ -158,6 +158,12 @@ tandem:
     # so `OrderLine` publishes to `order-line-topic`. Default: -topic.
     # topic-suffix: -topic
 
+    # tandem.kafka.topic-routing: how a row's aggregate type becomes its topic: kebab-with-suffix
+    # (above), or aggregate-type, the aggregate type unchanged, for a writer that stores the topic
+    # there, as Tandem's Spring Modulith recorder does. Applies to every row the relay publishes; a
+    # TopicRouter bean replaces both. Default: kebab-with-suffix.
+    # topic-routing: kebab-with-suffix
+
     # tandem.kafka.producer.* — raw Kafka producer properties, passed through. Tandem hardens what
     # protects no-loss and ordering (enable.idempotence, acks, max.in.flight.requests.per.connection)
     # and rejects unsafe overrides at startup. Default: empty.
