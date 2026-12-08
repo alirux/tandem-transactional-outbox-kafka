@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="894" height="530" viewBox="0 0 894 530">
+  <title>Tandem for Spring Modulith</title>
+  <!-- Five interlocking modules forming a 1:1 square monolith whose inner seams subtly hide an M, feeding Tandem's =>> lanes. -->
+  <rect x="3" y="3" width="888" height="524" rx="69" fill="#030520" stroke="#DFE0E2" stroke-width="6"/>
+
+  <!-- Scaled to match docs/tandem-logo.svg vertical extent (y=85..445) and stroke weights. -->
+  <g transform="translate(447 265) scale(1.091) translate(-432.5 -265)">
+    <!-- Square monolith: x=79..331 (252px), y=139..391 (252px), center x=205, uniform 16px seams -->
+    <!-- Left-and-bottom L-module (slate-blue): down the left + hooks right under the left leg of the hidden M -->
+    <path d="M97 139 H115 A18 18 0 0 1 133 157 V327 A14 14 0 0 0 147 341 H183 A14 14 0 0 1 197 355 V377 A14 14 0 0 1 183 391 H99 A20 20 0 0 1 79 371 V157 A18 18 0 0 1 97 139 Z"
+          fill="#2A3C6B"/>
+
+    <!-- Top-center interlocking wedge module -->
+    <path d="M161 139 H249 Q260 139 253 149 L211 204 Q205 212 199 204 L157 149 Q150 139 161 139 Z"
+          fill="#3C528A"/>
+
+    <!-- Center V-cradle module: enclosed above the bottom L-arms -->
+    <path d="M149 198 Q149 182 160 194 L199 236 Q205 243 211 236 L250 194 Q261 182 261 198 V309 A16 16 0 0 1 245 325 H165 A16 16 0 0 1 149 309 Z"
+          fill="#1A284C"/>
+
+    <!-- Upper-right active module (blue) -->
+    <rect x="277" y="139" width="54" height="118" rx="16" fill="#0F7CF2"/>
+
+    <!-- Lower-right active L-module (green, hooks left under the right leg of the hidden M) -->
+    <path d="M293 273 H315 A16 16 0 0 1 331 289 V371 A20 20 0 0 1 311 391 H227 A14 14 0 0 1 213 377 V355 A14 14 0 0 1 227 341 H263 A14 14 0 0 0 277 327 V289 A16 16 0 0 1 293 273 Z"
+          fill="#5BD24A"/>
+
+    <!-- Tandem ordered lanes (=) + advancing chevrons (>>) -->
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <g stroke-width="52">
+        <path d="M371 205 H517" stroke="#0F7CF2"/>
+        <path d="M371 325 H517" stroke="#5BD24A"/>
+      </g>
+      <!-- Lower arm first, so the upper arm lies on top at the tip. -->
+      <g stroke-width="58">
+        <path d="M593 265 L457 401" stroke="#0FD4C2"/>
+        <path d="M457 129 L593 265" stroke="#1A96FF"/>
+        <path d="M757 265 L621 401" stroke="#FF3D7F"/>
+        <path d="M621 129 L757 265" stroke="#FF9E16"/>
+      </g>
+    </g>
+  </g>
+</svg>

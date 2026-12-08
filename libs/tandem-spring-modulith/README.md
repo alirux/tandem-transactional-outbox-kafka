@@ -1,4 +1,10 @@
+<div align="center">
+
+<img src="docs/tandem-spring-modulith-logo.png" alt="Tandem for Spring Modulith logo" width="200" />
+
 # tandem-spring-modulith
+
+</div>
 
 An outbox provider for Spring Modulith's event externalization in `outbox` mode
 (`spring.modulith.events.externalization.mode=outbox`, Spring Modulith 2.1 or later, Spring Boot 4.1
@@ -161,3 +167,8 @@ back:
 The relay's settings, `topic-routing` included, are in the
 [configuration guide](../../guide/configuration.md); what consumers receive is in
 [Consuming events](../../guide/consuming-events.md).
+
+---
+
+*Spring and Spring Modulith are trademarks of Broadcom Inc. and/or its subsidiaries. Tandem is an
+independent project and is not affiliated with or endorsed by Broadcom.*
