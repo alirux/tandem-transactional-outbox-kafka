@@ -60,11 +60,16 @@ jobs:
 
       # --latest=false: "Latest" is a single repo-wide badge, and the connector's release line must
       # not bury the library's newest release on the repository front page (same as cli-release.yml).
+      # A version with a pre-release suffix (x.y.z-rc.N) is published as a pre-release.
       - name: Create GitHub Release
         run: |
+          prerelease=()
+          if [[ "$RABBITMQ_VERSION" == *-* ]]; then prerelease=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" \
             --title "${{ steps.tag_message.outputs.title }}" \
             --notes-file RELEASE_BODY.md \
-            --latest=false
+            --latest=false \
+            "${prerelease[@]}"
         env:
+          RABBITMQ_VERSION: ${{ steps.version.outputs.VERSION }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

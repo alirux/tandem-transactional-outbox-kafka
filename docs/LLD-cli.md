@@ -474,7 +474,7 @@ just captured to a browsable file instead of a terminal.
   `validate` is skipped because the semver it is told about is deliberately not a tag that
   exists here. The release is created with `--latest=false`: "Latest" is one repo-wide badge and
   belongs to the library's own newest release, not to a CLI release that happens to be more
-  recent.
+  recent. A version with a pre-release suffix is created as a pre-release.
 - **No package-manager distribution in v1** (no Homebrew tap, no `apt`/`scoop` recipe) — a raw
   binary download plus `go install` (when a Go toolchain is already present) covers the common
   case; revisit if adoption asks for it (§11).

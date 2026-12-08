@@ -733,7 +733,8 @@ is irreversible the way a Maven Central publication is:
    **only when the version has no pre-release suffix**. Version tags are never moved: a rebuild is
    a new patch, and when the version tag already exists on GHCR the step pushes nothing.
 4. Create the GitHub Release from the annotated tag, with the jar attached and `--latest=false`,
-   so the repository's "Latest" badge stays the library's (same as the CLI and the connector).
+   so the repository's "Latest" badge stays the library's (same as the CLI and the connector), and
+   marked as a pre-release when the version has a pre-release suffix.
 
 A failed run is simply run again; there is no staging to repeat. Because an existing version tag is
 left alone, a run repeated after step 4 failed publishes the release without moving the image.

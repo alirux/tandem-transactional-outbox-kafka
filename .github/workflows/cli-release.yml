@@ -63,12 +63,17 @@ jobs:
       # line (LLD-cli.md §9.1), and "Latest" is a single repo-wide badge - letting a
       # cli-v* release claim it would bury the library's own newest release on the repo
       # front page, which is what most visitors are actually looking for.
+      # A version with a pre-release suffix (x.y.z-rc.N) is published as a pre-release.
       - name: Publish the GitHub Release
         run: |
+          prerelease=()
+          if [[ "$CLI_VERSION" == *-* ]]; then prerelease=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" \
             --title "${{ steps.tag_message.outputs.title }}" \
             --notes-file RELEASE_BODY.md \
             --latest=false \
+            "${prerelease[@]}" \
             dist/*.tar.gz dist/*.zip dist/checksums.txt
         env:
+          CLI_VERSION: ${{ steps.tag_message.outputs.semver }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

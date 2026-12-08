@@ -310,7 +310,8 @@ transitively; only the `floorTestRuntimeClasspath` configuration is exempt. The 
 **The release path.** `rabbitmq-release.yml` on `rabbitmq-v*` runs `floorTest`, then publishes this
 module alone as a staged deployment, versioned from `RABBITMQ_VERSION`. The build refuses to publish the
 module while that variable is unset, so neither a manual run nor the library's `release.yml` (which
-excludes the module explicitly) can put it on Central under another version.
+excludes the module explicitly) can put it on Central under another version. The GitHub Release it
+creates is a pre-release when the version has a pre-release suffix.
 
 **It is not in `tandem-bom`.** The BOM promises one aligned version for every module it lists;
 pinning an independently versioned module there would force a BOM release on every connector release

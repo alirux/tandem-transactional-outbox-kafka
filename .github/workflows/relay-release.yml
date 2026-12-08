@@ -101,10 +101,13 @@ jobs:
       # the library's newest release on the repository front page (same as the CLI and the connector).
       - name: Create GitHub Release
         run: |
+          prerelease=()
+          if [[ "$RELAY_VERSION" == *-* ]]; then prerelease=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" \
             --title "${TITLE:-$GITHUB_REF_NAME}" \
             --notes-file RELEASE_BODY.md \
             --latest=false \
+            "${prerelease[@]}" \
             "apps/tandem-relay/build/libs/tandem-relay-$RELAY_VERSION.jar"
         env:
           TITLE: ${{ steps.tag_message.outputs.title }}
