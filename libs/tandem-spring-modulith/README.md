@@ -172,5 +172,5 @@ The relay's settings, `topic-from-header` included, are in the
 
 ---
 
-*Spring and Spring Modulith are trademarks of Broadcom Inc. and/or its subsidiaries. Tandem is an
-independent project and is not affiliated with or endorsed by Broadcom.*
+*Spring is a trademark of Broadcom Inc. and/or its subsidiaries. Tandem is an independent project and
+is not affiliated with or endorsed by Broadcom.*
