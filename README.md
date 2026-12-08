@@ -147,7 +147,8 @@ across several aggregates, a sequence per event and rollback, each pinned by a c
 On **Spring Modulith**? The [Modulith sample](examples/tandem-sample-modulith/README.md) runs on Spring
 Boot 4 with Tandem behind Spring Modulith's event externalization: the events its modules mark
 `@Externalized` reach the topic Spring Modulith names, in commit order per key, and a transaction that
-rolls back publishes nothing.
+rolls back publishes nothing. Setup, ordering and what fails are in the
+[module's README](libs/tandem-spring-modulith/README.md).
 
 ```bash
 ./examples/tandem-sample-modulith/run.sh

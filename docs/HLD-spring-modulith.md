@@ -284,8 +284,8 @@ would publish each event twice, through two outboxes. The module refuses to star
 another provider, and names it.
 
 **The detection is best effort, and documented as such.** It looks for the providers Modulith ships
-today by the names of their recorder classes, among every bean of the context whatever way it listens, which are internal to Modulith and may change in any
-release. The floor and latest test runs (§9) catch a rename in the lines they cover; a provider they
+today by the names of their recorder classes, which are internal to Modulith and may change in any
+release. It checks every bean of the context, however it listens for events. The floor and latest test runs (§9) catch a rename in the lines they cover; a provider they
 do not cover, or one added later, goes undetected. The documentation therefore states the rule, one
 outbox provider per application, rather than presenting the check as a guarantee.
 
