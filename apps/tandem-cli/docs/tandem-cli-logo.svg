@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="894" height="530" viewBox="0 0 894 530">
+  <title>Tandem CLI</title>
+  <!-- Terminal window with Tandem's advancing chevrons as shell prompt and an underscore cursor. -->
+  <defs>
+    <clipPath id="window-clip">
+      <rect x="6" y="6" width="882" height="518" rx="66"/>
+    </clipPath>
+  </defs>
+  <rect x="3" y="3" width="888" height="524" rx="69" fill="#030520" stroke="#DFE0E2" stroke-width="6"/>
+  <g clip-path="url(#window-clip)">
+    <rect x="0" y="0" width="894" height="104" fill="#0A1030"/>
+    <line x1="0" y1="104" x2="894" y2="104" stroke="#222B4D" stroke-width="4"/>
+  </g>
+  <circle cx="80" cy="56" r="15" fill="#FF3D7F"/>
+  <circle cx="128" cy="56" r="15" fill="#FF9E16"/>
+  <circle cx="176" cy="56" r="15" fill="#5BD24A"/>
+  <!-- Lower arm first, so the upper arm lies on top at the tip. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="54">
+    <path d="M326 314 L204 436" stroke="#0FD4C2"/>
+    <path d="M204 192 L326 314" stroke="#1A96FF"/>
+    <path d="M476 314 L354 436" stroke="#FF3D7F"/>
+    <path d="M354 192 L476 314" stroke="#FF9E16"/>
+    <path d="M546 436 H690" stroke="#5BD24A"/>
+  </g>
+</svg>
