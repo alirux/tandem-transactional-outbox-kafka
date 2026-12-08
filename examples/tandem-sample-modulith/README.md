@@ -2,6 +2,8 @@
 
 A runnable example of Tandem as the outbox behind Spring Modulith's event externalization
 ([HLD-spring-modulith](../../docs/HLD-spring-modulith.md)), on Spring Boot 4, PostgreSQL and Kafka.
+How to set the module up in an application of your own is in its
+[README](../../libs/tandem-spring-modulith/README.md).
 
 With Docker running, use `./examples/tandem-sample-modulith/run.sh` (or `run.cmd` on Windows).
 Alternatively, from the repository root:
