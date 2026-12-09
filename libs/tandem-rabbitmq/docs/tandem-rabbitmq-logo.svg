@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="894" height="530" viewBox="0 0 894 530">
+  <title>Tandem for RabbitMQ</title>
+  <!-- Tandem ordered lanes and chevrons (=>>) paired with a 45-degree open-stroke carrot. -->
+  <rect x="3" y="3" width="888" height="524" rx="69" fill="#030520" stroke="#DFE0E2" stroke-width="6"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Ordered lanes (original Tandem colors) -->
+    <g stroke-width="46">
+      <path d="M92 228 H284" stroke="#0F7CF2"/>
+      <path d="M92 302 H284" stroke="#5BD24A"/>
+    </g>
+    <!-- Two advancing chevrons (>>), lower arm first -->
+    <g stroke-width="50">
+      <path d="M330 265 L218 377" stroke="#0FD4C2"/>
+      <path d="M218 153 L330 265" stroke="#1A96FF"/>
+      <path d="M472 265 L360 377" stroke="#FF3D7F"/>
+      <path d="M360 153 L472 265" stroke="#FF9E16"/>
+    </g>
+    <!-- Carrot leaves anchored along the upper-right edge, fanning outward (drawn beneath the carrot stroke) -->
+    <g stroke-width="32" stroke="#5BD24A">
+      <path d="M662 216 L694 124"/>
+      <path d="M687 241 L768 160"/>
+      <path d="M712 266 L804 232"/>
+    </g>
+    <!-- 45-degree open-stroke carrot body; #E84B10 accent is specific to this module -->
+    <path d="M636 190 L738 292 L528 400 Z" stroke="#E84B10" stroke-width="42"/>
+  </g>
+</svg>

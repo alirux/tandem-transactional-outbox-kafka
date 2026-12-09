@@ -1,4 +1,10 @@
+<div align="center">
+
+<img src="docs/tandem-rabbitmq-logo.png" alt="Tandem for RabbitMQ logo" width="200" />
+
 # tandem-rabbitmq
+
+</div>
 
 A relay transport that publishes Tandem's outbox rows to a RabbitMQ exchange (AMQP 0.9.1), in place of
 `tandem-kafka`. The write side, the schema and the relay engine are unchanged; only the last hop is
