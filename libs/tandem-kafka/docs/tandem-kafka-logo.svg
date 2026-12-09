@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="894" height="530" viewBox="0 0 894 530">
+  <title>Tandem for Apache Kafka</title>
+  <!-- Tandem ordered lanes and chevrons (=>>) feeding a partitioned log: nine partitions of records of varied length, the records of a K picked out in green. -->
+  <rect x="3" y="3" width="888" height="524" rx="69" fill="#030520" stroke="#DFE0E2" stroke-width="6"/>
+  <g transform="translate(-12 0)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke-width="46">
+      <path d="M92 228 H284" stroke="#0F7CF2"/>
+      <path d="M92 302 H284" stroke="#5BD24A"/>
+    </g>
+    <g stroke-width="50">
+      <path d="M330 265 L218 377" stroke="#0FD4C2"/>
+      <path d="M218 153 L330 265" stroke="#1A96FF"/>
+      <path d="M472 265 L360 377" stroke="#FF3D7F"/>
+      <path d="M360 153 L472 265" stroke="#FF9E16"/>
+    </g>
+    <!-- Partitions: background records #2A3C6B, the K #5BD24A (a stem column and a 45-degree arm stepping one record per row) -->
+    <g stroke-width="22">
+      <path d="M551 129 H560" stroke="#2A3C6B"/>
+      <path d="M650 129 H668" stroke="#2A3C6B"/>
+      <path d="M699 129 H709" stroke="#2A3C6B"/>
+      <path d="M740 129 H756" stroke="#2A3C6B"/>
+      <path d="M591 129 H619" stroke="#5BD24A"/>
+      <path d="M787 129 H815" stroke="#5BD24A"/>
+      <path d="M551 163 H560" stroke="#2A3C6B"/>
+      <path d="M650 163 H654" stroke="#2A3C6B"/>
+      <path d="M685 163 H722" stroke="#2A3C6B"/>
+      <path d="M812 163 H835" stroke="#2A3C6B"/>
+      <path d="M591 163 H619" stroke="#5BD24A"/>
+      <path d="M753 163 H781" stroke="#5BD24A"/>
+      <path d="M551 197 H560" stroke="#2A3C6B"/>
+      <path d="M650 197 H688" stroke="#2A3C6B"/>
+      <path d="M778 197 H782" stroke="#2A3C6B"/>
+      <path d="M591 197 H619" stroke="#5BD24A"/>
+      <path d="M719 197 H747" stroke="#5BD24A"/>
+      <path d="M551 231 H560" stroke="#2A3C6B"/>
+      <path d="M650 231 H654" stroke="#2A3C6B"/>
+      <path d="M744 231 H754" stroke="#2A3C6B"/>
+      <path d="M785 231 H789" stroke="#2A3C6B"/>
+      <path d="M820 231 H835" stroke="#2A3C6B"/>
+      <path d="M591 231 H619" stroke="#5BD24A"/>
+      <path d="M685 231 H713" stroke="#5BD24A"/>
+      <path d="M551 265 H560" stroke="#2A3C6B"/>
+      <path d="M710 265 H714" stroke="#2A3C6B"/>
+      <path d="M591 265 H619" stroke="#5BD24A"/>
+      <path d="M651 265 H679" stroke="#5BD24A"/>
+      <path d="M551 299 H560" stroke="#2A3C6B"/>
+      <path d="M650 299 H654" stroke="#2A3C6B"/>
+      <path d="M591 299 H619" stroke="#5BD24A"/>
+      <path d="M685 299 H713" stroke="#5BD24A"/>
+      <path d="M744 299 H762" stroke="#2A3C6B"/>
+      <path d="M793 299 H819" stroke="#2A3C6B"/>
+      <path d="M551 333 H560" stroke="#2A3C6B"/>
+      <path d="M650 333 H688" stroke="#2A3C6B"/>
+      <path d="M591 333 H619" stroke="#5BD24A"/>
+      <path d="M719 333 H747" stroke="#5BD24A"/>
+      <path d="M778 333 H806" stroke="#2A3C6B"/>
+      <path d="M551 367 H560" stroke="#2A3C6B"/>
+      <path d="M650 367 H722" stroke="#2A3C6B"/>
+      <path d="M591 367 H619" stroke="#5BD24A"/>
+      <path d="M753 367 H781" stroke="#5BD24A"/>
+      <path d="M551 401 H560" stroke="#2A3C6B"/>
+      <path d="M650 401 H690" stroke="#2A3C6B"/>
+      <path d="M721 401 H756" stroke="#2A3C6B"/>
+      <path d="M591 401 H619" stroke="#5BD24A"/>
+      <path d="M787 401 H815" stroke="#5BD24A"/>
+    </g>
+  </g>
+</svg>
