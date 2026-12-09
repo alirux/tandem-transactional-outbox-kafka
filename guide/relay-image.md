@@ -448,6 +448,7 @@ The startup log states both too, in its line `Tandem relay application starting`
 |---|---|---|
 | `0.1.0` | `0.11.1` | Released 2026-10-03 |
 | `0.1.1` | `0.11.1` | Released 2026-10-16 |
+| `0.2.0-rc.1` | `1.0.0-rc.4` | Release candidate, released 2026-12-09 |
 
 A new library release reaches the image only once it is on Maven Central, so an image release always
 follows a library release, sometimes after a while. Running the write side, the relay image and the
