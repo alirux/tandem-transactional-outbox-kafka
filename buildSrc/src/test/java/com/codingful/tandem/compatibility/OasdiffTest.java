@@ -23,7 +23,8 @@ class OasdiffTest {
 
     @Test
     void GIVEN_a_file_outside_both_mounted_directories_WHEN_handed_to_the_container_THEN_it_is_refused() {
-        assertThatThrownBy(() -> OASDIFF.inContainer(Path.of("/tmp/elsewhere.yaml")))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("/tmp/elsewhere.yaml");
+        Path outside = Path.of("/tmp/elsewhere.yaml");
+        assertThatThrownBy(() -> OASDIFF.inContainer(outside))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(outside.toString());
     }
 }
