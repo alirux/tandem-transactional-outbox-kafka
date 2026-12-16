@@ -138,6 +138,16 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
     public void insertAll(Collection<OutboxMessage> messages) {
         messages.forEach(InMemoryOutbox::requirePublishable);   // all of them, before any row is stored
         synchronized (lock) {
+            Set<String> batchKeys = new HashSet<>();
+            for (OutboxMessage message : messages) {
+                if (message.hasSeq()) {
+                    String key = uniqueKey(message.aggregateId().value(), message.seq());
+                    if (uniqueKeys.contains(key) || !batchKeys.add(key)) {
+                        throw duplicateSeqException(message);
+                    }
+                }
+            }
+
             for (OutboxMessage message : messages) {
                 doInsert(message);
             }
@@ -161,16 +171,22 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
         }
     }
 
+    private static String uniqueKey(String aggregateId, long seq) {
+        return aggregateId + '\0' + seq;
+    }
+
+    private static DuplicateSeqException duplicateSeqException(OutboxMessage message) {
+        return new DuplicateSeqException(
+                "duplicate (aggregate_id, seq) = (" + message.aggregateId() + ", " + message.seq() + ')');
+    }
+
     private void doInsert(OutboxMessage message) {
         OutboxMessage stored = asPersisted(message);
         // An unsequenced row stays out of the uniqueness check, mirroring PostgreSQL's NULLS DISTINCT:
         // UNIQUE (aggregate_id, seq) rejects a duplicate number, and such a row has none.
-        if (stored.hasSeq()) {
-            String uniqueKey = stored.aggregateId().value() + '\0' + stored.seq();
-            if (!uniqueKeys.add(uniqueKey)) {
-                throw new DuplicateSeqException(
-                        "duplicate (aggregate_id, seq) = (" + stored.aggregateId() + ", " + stored.seq() + ')');
-            }
+        if (stored.hasSeq()
+                && !uniqueKeys.add(uniqueKey(stored.aggregateId().value(), stored.seq()))) {
+            throw duplicateSeqException(stored);
         }
         long id = idSeq.incrementAndGet();
         int bucket = BucketHash.bucketFor(stored.aggregateId().value(), bucketCount);
@@ -357,8 +373,8 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
                 Entry removed = rows.remove(id);
                 // An unsequenced row never entered uniqueKeys, so there is nothing to release for it.
                 if (removed != null && removed.record.hasSeq()) {
-                    String key = removed.record.aggregateId().value() + '\0' + removed.record.seq();
-                    uniqueKeys.remove(key);
+                    uniqueKeys.remove(uniqueKey(
+                            removed.record.aggregateId().value(), removed.record.seq()));
                 }
             }
         }

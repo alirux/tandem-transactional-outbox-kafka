@@ -118,6 +118,32 @@ class InMemoryOutboxTest {
     }
 
     @Test
+    void GIVEN_a_batch_whose_last_event_repeats_a_stored_number_WHEN_inserted_together_THEN_it_is_refused_and_nothing_is_stored() {
+        outbox.insert(message("order-1", 1));
+
+        assertThatThrownBy(() -> outbox.insertAll(
+                List.of(message("order-2", 1), message("order-1", 1))))
+                .isInstanceOf(DuplicateSeqException.class);
+
+        assertThat(outbox.all())
+                .extracting(r -> r.aggregateId().value())
+                .containsExactly("order-1");
+
+        outbox.insertAll(List.of(message("order-2", 1)));
+
+        assertThat(outbox.size()).isEqualTo(2);
+    }
+
+    @Test
+    void GIVEN_a_batch_with_duplicate_events_WHEN_inserted_together_THEN_it_is_refused_and_nothing_is_stored() {
+        assertThatThrownBy(() -> outbox.insertAll(
+                List.of(message("order-1", 1), message("order-1", 1))))
+                .isInstanceOf(DuplicateSeqException.class);
+
+        assertThat(outbox.all()).isEmpty();
+    }
+
+    @Test
     void GIVEN_a_content_type_WHEN_inserted_THEN_it_is_folded_into_the_headers() {
         outbox.insert(OutboxMessage.builder()
                 .aggregateId("order-1").aggregateType("Order").seq(1)
