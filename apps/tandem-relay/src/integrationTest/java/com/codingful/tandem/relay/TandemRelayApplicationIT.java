@@ -214,8 +214,9 @@ class TandemRelayApplicationIT {
         try (RelayProcess relay = RelayProcess.start(relayEnvironment()).awaitReady()) {
             relay.requestStop();
 
-            // 143 is how a JVM reports having ended on SIGTERM; a kill for overrunning would be 137.
-            assertThat(relay.awaitExit(GRACE_PERIOD)).isEqualTo(143);
+            // Unix reports SIGTERM as 143; Windows reports 1 when Process.destroy() terminates the process.
+            int expectedExitCode = System.getProperty("os.name").startsWith("Windows") ? 1 : 143;
+            assertThat(relay.awaitExit(GRACE_PERIOD)).isEqualTo(expectedExitCode);
         }
     }
 
