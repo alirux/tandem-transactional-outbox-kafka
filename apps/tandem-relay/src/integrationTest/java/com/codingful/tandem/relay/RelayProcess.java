@@ -46,7 +46,9 @@ final class RelayProcess implements AutoCloseable {
         int managementPort = freePort();
         try {
             Path output = Files.createTempFile("tandem-relay-it", ".log");
-            ProcessBuilder builder = new ProcessBuilder(List.of(JAVA, "-jar", JAR));
+            // The environment is cleared below; Windows otherwise falls back to C:\WINDOWS for java.io.tmpdir.
+            ProcessBuilder builder = new ProcessBuilder(
+                    List.of(JAVA, "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"), "-jar", JAR));
             // Nothing inherited: whatever the test does not set, the application must not need.
             builder.environment().clear();
             builder.environment().putAll(environment);
