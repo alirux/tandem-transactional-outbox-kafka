@@ -220,7 +220,7 @@ class TandemRelayApplicationIT {
         try (RelayProcess relay = RelayProcess.start(relayEnvironment()).awaitReady()) {
             relay.requestStop();
 
-            // Unix reports SIGTERM as 143.
+            // 143 is how a JVM reports having ended on SIGTERM; a kill for overrunning would be 137.
             assertThat(relay.awaitExit(GRACE_PERIOD)).isEqualTo(143);
         }
     }
