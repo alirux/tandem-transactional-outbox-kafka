@@ -22,6 +22,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 /**
  * The application as it ships (LLD-relay §8.2): the built jar started as a process and configured
@@ -209,14 +211,17 @@ class TandemRelayApplicationIT {
         }
     }
 
+    @DisabledOnOs(
+            value = OS.WINDOWS,
+            disabledReason = "Process.destroy() terminates the process on Windows: no SIGTERM, no graceful shutdown to observe"
+    )
     @Test
     void GIVEN_a_running_relay_WHEN_it_is_asked_to_stop_THEN_it_exits_by_itself_within_the_grace_period() {
         try (RelayProcess relay = RelayProcess.start(relayEnvironment()).awaitReady()) {
             relay.requestStop();
 
-            // Unix reports SIGTERM as 143; Windows reports 1 when Process.destroy() terminates the process.
-            int expectedExitCode = System.getProperty("os.name").startsWith("Windows") ? 1 : 143;
-            assertThat(relay.awaitExit(GRACE_PERIOD)).isEqualTo(expectedExitCode);
+            // Unix reports SIGTERM as 143.
+            assertThat(relay.awaitExit(GRACE_PERIOD)).isEqualTo(143);
         }
     }
 
