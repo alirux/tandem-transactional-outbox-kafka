@@ -304,8 +304,8 @@ local projects back during development so the repository still builds as one uni
 re-runs the module's tests with the substitution off, against the declared floor, so the floor is a
 verified claim rather than a comment.
 
-**The floor declared is Tandem 0.10.0**, the first release carrying
-`CloudEventsHeaders.AMQP_BINARY_PREFIX`. The substitution lives in the root build and applies to every
+**The floor declared is Tandem 1.0.0**, the first release whose API is stable (HLD-api-stability): a
+stable connector cannot rest on a library that may still change under it. The substitution lives in the root build and applies to every
 project, because a module depending on the connector (`tandem-benchmark`) inherits its coordinates
 transitively; only the `floorTestRuntimeClasspath` configuration is exempt. The test fixtures of
 `tandem-test` are never published, so `floorTest` takes their jar alone and relies on the floor for the

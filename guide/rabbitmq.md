@@ -37,7 +37,7 @@ guarantee that needs your help on the consumer side.
 always takes an explicit version. Use the current one from
 [Maven Central](https://central.sonatype.com/artifact/com.codingful/tandem-rabbitmq) in place of
 `a.b.c` below (`x.y.z` is the BOM's, as in
-[Getting Started](getting-started.md#3-step-1-add-the-dependencies)). It requires Tandem **0.10.0 or
+[Getting Started](getting-started.md#3-step-1-add-the-dependencies)). It requires Tandem **1.0.0 or
 later**: keep `tandem-bom` at that version or above. With Maven this matters, because the BOM's
 version overrides the one the connector asks for, even when the BOM's is older.
 

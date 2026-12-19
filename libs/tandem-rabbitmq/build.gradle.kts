@@ -6,11 +6,11 @@ description = "Tandem RabbitMQ connector — OutboxDispatcher over AMQP 0.9.1 (C
 val rabbitmqVersion: String? = System.getenv("RABBITMQ_VERSION")
 version = rabbitmqVersion ?: "0.1.0-SNAPSHOT"
 
-// The oldest library release this connector is verified against: the first carrying
-// CloudEventsHeaders.AMQP_BINARY_PREFIX. Declared as published coordinates so the POM states it; the
+// The oldest library release this connector is verified against: the first whose API is stable
+// (HLD-api-stability), which a stable connector needs under it. Declared as published coordinates so the POM states it; the
 // root build substitutes the working tree back during development, and floorTest below checks the
 // claim against the artifacts actually on Maven Central.
-val tandemFloor = "0.10.0"
+val tandemFloor = "1.0.0"
 
 dependencies {
     api("com.codingful:tandem-core:$tandemFloor")
