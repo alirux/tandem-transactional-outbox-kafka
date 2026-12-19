@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Tandem is pre-1.0. Security fixes target the latest published release on Maven Central
+Security fixes target the latest published release on Maven Central
 (`com.codingful:tandem-*`). Older versions are not backported.
 
 ## Reporting a vulnerability
