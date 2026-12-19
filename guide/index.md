@@ -1,5 +1,10 @@
 # Tandem User Guide
 
+!!! warning "This is the guide of Tandem 1.1, which is not released yet"
+
+    What is marked **Since 1.1** is not on Maven Central. For the current release, read the
+    [guide of Tandem 1.0](https://tandem-codingful.readthedocs.io/1.0.x/).
+
 ## Overview
 
 Tandem is a Java library that implements the **Transactional Outbox Pattern**. You insert an event

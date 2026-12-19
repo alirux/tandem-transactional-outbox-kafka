@@ -1,4 +1,4 @@
-site_name: Tandem User Guide
+site_name: Tandem User Guide (1.1, in development)
 site_description: "Adopting and operating Tandem: task-oriented guides, separate from the HLD/LLD design documents"
 docs_dir: guide
 # NOT the default 'site/': that directory holds the hand-written tandem.codingful.com site, and a

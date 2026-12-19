@@ -19,6 +19,11 @@
 
 </div>
 
+> **This branch is the next release, 1.1.** What is marked **Since 1.1** is not on Maven Central yet.
+> For the current release, 1.0, see the
+> [`1.0.x` branch](https://github.com/alirux/tandem-transactional-outbox-kafka/tree/1.0.x) and
+> [its guide](https://tandem-codingful.readthedocs.io/1.0.x/).
+
 ## What is Tandem?
 
 Tandem is a Java library that implements the **Transactional Outbox Pattern**. You insert an

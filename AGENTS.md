@@ -423,6 +423,22 @@ to depend on.
 
 ## Releases
 
+### Release lines
+
+The model, its reasons and the steps after a library minor are in
+[docs/HLD-release-lines.md](docs/HLD-release-lines.md). What every change must respect:
+
+- **`main` is the development line of every component**, always green, and holds code not released yet.
+  Minors are tagged on it; a released line is patched on its maintenance branch (`1.0.x`).
+- **A fix lands on `main` first**, then goes to the maintenance branch with `git cherry-pick -x`. A patch
+  never changes the schema.
+- **Mark what the next minor adds**: **Since 1.1** in the guide and the READMEs, `@since 1.1` in the
+  Javadoc of a new public type or member. A changed default states the new value and since when.
+- **The guide of a maintenance branch is frozen**, except for corrections and for what a component
+  release changes for its users while that line is the latest.
+
+### Library releases
+
 Tags follow `v<semver>` and pushing one publishes all library modules to Maven Central
 (every published module except the independently versioned `tandem-rabbitmq`, below).
 Before creating a release tag:

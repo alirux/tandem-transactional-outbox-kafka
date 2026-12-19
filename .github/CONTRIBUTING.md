@@ -245,6 +245,7 @@ adapter modules depend on `tandem-core`, never the reverse. See
 | [LLD-write-side-vectors.md](../docs/write-side-sdks/LLD-write-side-vectors.md) | The write contract's test vectors: the files under `schema/write-side/`, their JSON format, how the Java build generates and verifies them, and how an SDK reads them. Draft, not implemented |
 | [HLD-quarkus.md](../docs/HLD-quarkus.md) | The write-side Quarkus extension on Quarkiverse: the transactional guarantee and its scope, startup ordering, the tiers on CDI and JTA and the order they ship in, the shared `tandem.*` keys, native mode, independent versioning with a floor, and the supported Quarkus lines. Designed and prototyped, not released |
 | [LLD-quarkus.md](../docs/LLD-quarkus.md) | The Quarkus extension's first release in detail: modules and POMs, the repository adapter, template and collector, build steps and startup sequence, configuration roots, serializer and tracing, exceptions and log lines, the test plan, CI, and releasing on Quarkiverse. Designed, not released |
+| [HLD-release-lines.md](../docs/HLD-release-lines.md) | How the components are versioned, what `main` and the maintenance branches are for, and how the user guide follows the versions |
 | [HLD-adoption-skill.md](../docs/HLD-adoption-skill.md) | An agent skill that integrates Tandem into a new or existing application: discovery, the adoption decisions, what it never does, and references generated from the user guide. Proposed, not implemented |
 | [dispatch-latency.md](../docs/dispatch-latency.md) | Commit-to-publish latency: where it comes from, the adaptive idle backoff, and the opt-in post-commit wakeup |
 | [comparison.md](../docs/comparison.md) | Comparison with Debezium, Eventuate Tram, Spring Modulith, a hand-rolled outbox, and the stream processors (Kafka Streams, Flink) |
@@ -255,7 +256,9 @@ adapter modules depend on `tandem-core`, never the reverse. See
 
 ## Making a change
 
-1. Fork the repository and create a branch from `main`.
+1. Fork the repository and create a branch from `main`, the development line of every component. A
+   fix for an already released line also starts there: the maintainer carries it to the maintenance
+   branch (`1.0.x`) when that line needs it.
 2. Make your change, keeping it scoped — unrelated cleanup makes a PR harder to review.
 3. Add or update tests. New behavior needs test coverage; bug fixes should include a test that
    would have caught the bug.
@@ -266,6 +269,8 @@ adapter modules depend on `tandem-core`, never the reverse. See
    never in `schema/postgres/tandem-baseline.sql` — that file is generated
    (`./gradlew generateBaselineSql`) and `check` fails if it drifts. A changeset that has shipped
    is immutable, so append a new one rather than editing it.
+   Mark what a minor release adds with **Since 1.1** in the guide and `@since 1.1` in the Javadoc of
+   a new public type or member, with the version it will ship in.
 5. Run `./gradlew check` locally before opening the PR.
 6. Open a pull request against `main` with a clear description of the change and why it's
    needed.
