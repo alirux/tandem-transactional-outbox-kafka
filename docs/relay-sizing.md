@@ -44,7 +44,7 @@ only to keep short pauses cheaper in latency, at the price of more queries in th
 idle query load  =  instances × workersPerInstance / pollInterval
 ```
 
-Every quiet worker issues one claim per interval. At the defaults (8 workers, 100 ms) that is 80
+Every quiet worker issues one claim per interval. At the defaults (4 workers, 100 ms) that is 40
 queries per second per instance to discover nothing — negligible on one relay, and 8 000/s across 10
 instances of 16 workers at 20 ms. **While a stream is running the rate is set by the traffic
 instead**, since each row resets its worker to the floor: it rises with the arrival rate up to
@@ -89,6 +89,24 @@ which is to say, at the moment something is already wrong.
 ---
 
 ## 2. What the measurements show
+
+### Four workers against eight
+
+The default is 4 because more of them cost more and deliver later, until one relay runs out of capacity.
+Two runs each in the order 4, 8, 8, 4, the relay in its own process, developer Mac (6 cores), Docker in a VM;
+CPU as a percentage of one core:
+
+| S2, events/s | workers | p50 | p99 | PostgreSQL CPU | relay CPU |
+|---:|---:|---:|---:|---:|---:|
+| 400 | **4** | **9.2 / 9.2 ms** | **31 / 29 ms** | 113 / 115% | 40 / 39% |
+| 400 | 8 | 11.7 / 13.0 ms | 50 / 55 ms | 152 / 177% | 45 / 52% |
+| 1 000 | **4** | **18.5 / 18.9 ms** | **49 / 60 ms** | 335 / 338% | 50 / 45% |
+| 1 000 | 8 | 25.3 / 23.8 ms | 71 / 66 ms | 456 / 424% | 64 / 60% |
+
+With one aggregate taking 80% of 400 events/s, the other aggregates' p99 was 100 ms at 4 workers and 118 / 112
+at 8. The relay's memory was the same, 170 to 187 MB. Nothing was lost, duplicated or reordered. These runs do
+not measure the throughput ceiling, which is what a higher count is for. Details:
+[benchmark-results/2026-12-19-worker-count/](benchmark-results/2026-12-19-worker-count/).
 
 ### The floor against a fixed interval
 
@@ -228,10 +246,11 @@ search budget. Developer Mac, Docker in a VM: read the ratios, not the rates.
 ## 3. The procedure
 
 **Step 1 — size the workers for throughput, and leave headroom.** Start at the default
-(`availableProcessors() × 2`, minimum 1) and raise it only if the relay cannot keep up with the
+(4, whatever the CPU count) and raise it only if the relay cannot keep up with the
 offered rate. Aim to sit at roughly half the rate the relay can sustain: the slack is what drains the
 backlog after a burst, a restart, or a Kafka hiccup, and it costs nothing while unused. Do not tune
-this knob for latency in either direction — §2 shows it does not move the median.
+this knob for latency: raising it makes latency worse (§2), and lowering it widens the slice each claim
+scans (§1).
 
 **Step 2 — start from the defaults, and move the floor before the ceiling.** The default pair (10 ms
 floor, 100 ms ceiling) already puts the median of a live stream in the low tens of milliseconds at the
@@ -249,7 +268,7 @@ says so:
 **Step 3 — price what you just bought.** Compute `instances × workers / pollInterval` for the quiet
 state, and `instances × workers / pollIntervalFloor` for the ceiling it can reach while a stream runs.
 Then price it at roughly a third of a core per thousand queries/s, or a full core per thousand if the outbox carries
-stuck rows (§1). At the default sizing that is ~4% of one core and not worth a thought; at 800
+stuck rows (§1). At the default sizing that is 1 to 2% of one core and not worth a thought; at 800
 queries/s it is a quarter of a core on a clean outbox and two thirds on a blocked one. The load scales
 with instance count, so a figure that is fine on one relay is 10× that at ten — that multiplication,
 not the single-relay number, is usually what makes this matter.
@@ -262,17 +281,17 @@ not the single-relay number, is usually what makes this matter.
 
 | Profile | `workersPerInstance` | floor → ceiling | Idle load |
 |---|---|---|---|
-| Single embedded relay, ordinary integration events | default (`cores × 2`) | 10 ms → 100 ms (defaults) | ~80/s |
-| Single relay, latency-sensitive consumer | default | 10 ms → 20 ms | ~400/s |
-| Mostly-idle outbox, occasional events that matter when they come | default | 10 ms → 20 ms | ~400/s |
-| Mostly-idle outbox, latency matters only under load | default | 10 ms → 1 s | ~8/s |
-| `LEASE`, several instances, ordinary events | default | defaults | 80/s × instances |
-| `LEASE`, many instances, mostly idle | default | 10 ms → 500 ms | 16/s × instances |
-| High sustained throughput, latency secondary | default or higher | defaults | ~80/s |
+| Single embedded relay, ordinary integration events | default (4) | 10 ms → 100 ms (defaults) | ~40/s |
+| Single relay, latency-sensitive consumer | default | 10 ms → 20 ms | ~200/s |
+| Mostly-idle outbox, occasional events that matter when they come | default | 10 ms → 20 ms | ~200/s |
+| Mostly-idle outbox, latency matters only under load | default | 10 ms → 1 s | ~4/s |
+| `LEASE`, several instances, ordinary events | default | defaults | 40/s × instances |
+| `LEASE`, many instances, mostly idle | default | 10 ms → 500 ms | 8/s × instances |
+| High sustained throughput, latency secondary | default or higher | defaults | ~40/s at 4 workers |
 
 The two mostly-idle rows are the choice the ceiling now makes explicit: **a bucket that goes quiet is
 either cheap or fast on its first row back, and you pick which.** Under the defaults an idle fleet
-pays 80 queries/s per instance for a ~100 ms cold row; at a 1 s ceiling it pays 8 for a cold row of up
+pays 40 queries/s per instance for a ~100 ms cold row; at a 1 s ceiling it pays 4 for a cold row of up
 to a second, and nothing changes for any row that arrives while the stream is already flowing. That
 choice is what the opt-in post-commit wakeup removes on PostgreSQL: with
 `tandem.outbox.wakeup: pg-notify` the cold row is signalled rather than waited for, so a long ceiling

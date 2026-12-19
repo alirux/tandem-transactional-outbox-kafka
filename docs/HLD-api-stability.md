@@ -1,6 +1,6 @@
 # Tandem: Public API and Stability Rules
 
-**Version:** 0.4  
+**Version:** 0.5  
 **Status:** Accepted. §6 is applied, and the gates of §5 are built as
 [LLD-api-stability.md](LLD-api-stability.md) specifies.  
 **Companion to:** [HLD.md](HLD.md) §1.1, §1.4; [HLD-admin-api.md](HLD-admin-api.md);
@@ -39,9 +39,25 @@ version, and how the build checks it.
 | Spring properties | Every `tandem.*` key, its type and its default | LLD-spring-config |
 | Names | The class names of the Spring autoconfigurations (other autoconfigurations order against them with `afterName`, applications exclude them by name); logger names at package level (`com.codingful.tandem.jdbc`, `com.codingful.tandem.kafka`, …); the module name each published jar declares (`Automatic-Module-Name`, for example `com.codingful.tandem.core`); metric names with their types, base units and tag keys; span names with their kind and attribute keys | this note |
 
-**Defaults are part of the contract.** A value Tandem applies when the application sets nothing (a
-`RelayConfig` default, the default of a `tandem.*` property, a Kafka producer setting Tandem fills in)
-changes only in a major version.
+**A default is part of the contract when it decides behaviour.** This covers every value Tandem applies
+when the application sets nothing: a `RelayConfig` default, the default of a `tandem.*` property, a Kafka
+producer setting Tandem fills in.
+
+- **Behaviour**: what Tandem guarantees, stores or publishes, and what an application must configure, such
+  as the coordination mode, the retention, the number of attempts or the topic suffix. Such a default
+  changes only in a major version.
+- **Tuning**: only speed and resource use, such as the number of workers, the poll timings or the batch
+  sizes. Such a default may change in a minor version, never in a patch, when a measurement supports the new
+  value and the setting stays available, so an application can keep the old one. The release notes give the
+  old value, the new one and how to keep the old.
+- **A default that breaks a documented guarantee** is a defect, and a minor version may correct it, with the
+  same release notes.
+
+A default that fits both of the first two is behaviour.
+
+**Rejected:** *freezing every default until a major version.* It would keep a relay slower and more expensive
+than the measurements say it can be, for every application that never touched the setting, to protect
+a number those applications do not depend on.
 
 **Supported versions are floors, and moving one is a decision.** Tandem supports Java 17, Spring Boot
 3.x and 4.x, and PostgreSQL 14 and later ([guide/getting-started.md](../guide/getting-started.md),
@@ -192,7 +208,8 @@ metadata diff therefore guards keys and types, and the effective defaults have a
 
 **A reference file** is committed next to its test, which renders what the code actually produces and
 fails on any difference, so a change reaches the file only through an edit the review sees. A line
-added is a minor version; a line changed or removed is breaking. A reference file writes wire names as
+added is a minor version; a line changed or removed is breaking, except a default §2 lets a minor version
+change. A reference file writes wire names as
 literals on purpose: built from the constants, it could not notice a constant whose value changed.
 That makes reference files the one exception to the rule of AGENTS.md (Testing §4) that test code
 names a header through its constant.

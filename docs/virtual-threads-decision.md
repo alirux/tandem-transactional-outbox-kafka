@@ -30,8 +30,8 @@ case no adopter has raised and no measurement supports.
 
 ## 2. What the relay does with threads today
 
-- `WorkerPool` starts `workersPerInstance` daemon platform threads, defaulting to
-  `availableProcessors() * 2`, plus one scheduler thread for the periodic jobs and, when the
+- `WorkerPool` starts `workersPerInstance` daemon platform threads (default 4),
+  plus one scheduler thread for the periodic jobs and, when the
   `pg-notify` wakeup is wired, one thread holding the `LISTEN` connection.
 - A worker's loop blocks in exactly three places, all of them JDBC: the claim, the flush of
   acknowledged rows, the flush of failures. Then it waits out its idle backoff.

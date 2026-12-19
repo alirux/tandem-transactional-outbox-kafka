@@ -279,7 +279,7 @@ public final class RelayConfig {
         private Coordination coordination = Coordination.SINGLE;
         private String instanceId = null;   // derived at build() when unset
         private Duration bucketLease = Duration.ofSeconds(30);
-        private int workersPerInstance = Math.max(1, Runtime.getRuntime().availableProcessors() * 2);
+        private int workersPerInstance = 4;
         private Duration pollInterval = Duration.ofMillis(100);
         private Duration pollIntervalFloor = Duration.ofMillis(10);
         private double pollBackoffFactor = 2.0;
@@ -348,7 +348,7 @@ public final class RelayConfig {
             return this;
         }
 
-        /** Worker threads in this instance's pool. Default {@code availableProcessors() * 2}. */
+        /** Worker threads in this instance's pool. Default 4, whatever the host's CPU count. */
         public Builder workersPerInstance(int workersPerInstance) {
             this.workersPerInstance = positive(workersPerInstance, "workersPerInstance");
             return this;

@@ -247,7 +247,9 @@ operator copies in full from the inbound request still finds its rows.
 
 ### 3.1 Worker model & lifecycle
 
-- A **WorkerPool** of `workersPerInstance` threads (default `cores × 2`), **platform threads and
+- A **WorkerPool** of `workersPerInstance` threads (default 4, independent of the host's CPU
+  count: a worker spends its cycle waiting on the database, and more workers mean more claims for the same rows,
+  [relay-sizing.md](relay-sizing.md) §2), **platform threads and
   deliberately so** ([virtual-threads-decision.md](virtual-threads-decision.md)): the dispatch port is
   asynchronous, so no thread is held per in-flight message, and a measured comparison found nothing
   to win. Each worker owns a subset of buckets and runs the poll loop. The loop **claims and
@@ -1239,7 +1241,7 @@ The defaults the basic round needs (the full property reference is the `tandem.*
 | `coordination` | `SINGLE` | `SINGLE` (one relay instance owns all buckets, no table) or `LEASE` (lease-partitioned, any number of instances); statically declared (§3.2) |
 | `instanceId` | derived `host-pid-<rand>` | `LEASE` only: unique lease owner (≤ 64 chars); operator may override for stability across restarts |
 | `bucketLease` | 30 s | `LEASE` only: bucket-ownership lease, renewed each `reclaimInterval`, so it **must be longer** than that (refused at build otherwise: a shorter lease expires before it is renewed and leaves buckets uncovered); **independent** of `rowLease` (§3.2/§3.5) |
-| `workersPerInstance` | `cores × 2` | per-process worker threads |
+| `workersPerInstance` | 4 | per-process worker threads |
 | `pollInterval` | 100 ms | **ceiling** of the idle backoff when claims keep returning empty, ±20% jitter; not a per-batch sleep (§3.1). Bounds discovery latency for a quiet bucket and the idle query load. A cycle that *throws* backs off from here exponentially, capped at `reclaimInterval` |
 | `pollIntervalFloor` | 10 ms | where that backoff restarts after a claim that returned rows, so what a row of a live stream waits (§3.1). Capped to `pollInterval`; equal to it means a fixed interval |
 | `pollBackoffFactor` | 2.0 | growth per consecutive empty claim, from the floor to the ceiling (§3.1). Must be `> 1` |

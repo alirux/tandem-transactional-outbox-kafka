@@ -249,7 +249,8 @@ package's `package-info` says so once (HLD-api-stability §3).
    contract on the wire, so they write header and other wire names as literals and their test compares
    against the file, never against the constants: built from the constants, the file could not notice a
    constant whose value changed. Regenerate one with `./gradlew test -PupdateReferenceFiles` and review its
-   diff; a line changed or removed is a breaking change.
+   diff; a line changed or removed is a breaking change, except a default that only tunes performance or that
+   broke a documented guarantee (HLD-api-stability §2).
 
 ### Integration tests and Docker
 
@@ -448,7 +449,9 @@ Before creating a release tag:
    the previous release, means every break they see is declared. The breaks of the release are:
    - the entries of `gradle/accepted-breaks.txt`;
    - every line changed or removed in a reference file since the baseline tag
-     (`git diff v<baseline> -- '*/src/test/resources/reference/*'`);
+     (`git diff v<baseline> -- '*/src/test/resources/reference/*'`), except a default HLD-api-stability §2
+     lets a minor version change: that one goes under **New**, with the old value, the new one and how to
+     keep the old;
    - every released interface whose `<b>SPI:</b>` paragraph was removed since then
      (`git diff v<baseline> -- '*.java' | grep '^-.*<b>SPI:</b>'`);
    - any change to the names review guards (HLD-api-stability §2), such as the

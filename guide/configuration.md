@@ -98,7 +98,7 @@ How the relay looks for work and how much it takes at a time. The defaults suit 
 
 | Property | Default | Meaning | Plain Java |
 |---|---|---|---|
-| `tandem.relay.workers-per-instance` | twice the number of available processors | Worker threads in this instance. The buckets the instance owns are split across them. | `.workersPerInstance(...)` |
+| `tandem.relay.workers-per-instance` | `4` | Worker threads in this instance (**Since 1.1** a fixed number; twice the available processors in 1.0). The buckets the instance owns are split across them. | `.workersPerInstance(...)` |
 | `tandem.relay.poll-interval` | `100ms` | The ceiling of the wait between polls while the outbox is idle. Must be positive. The relay polls quickly while rows are flowing and backs off toward this value when a claim finds nothing, so it is both what the first row after a quiet stretch can wait and what bounds the idle query rate. | `.pollInterval(...)` |
 | `tandem.relay.poll-interval-floor` | `10ms` | Where that wait restarts after a poll that found rows, so what a row of a live stream waits. Set it equal to `poll-interval` for a fixed interval. | `.pollIntervalFloor(...)` |
 | `tandem.relay.poll-backoff-factor` | `2.0` | How fast the wait climbs from the floor to `poll-interval`, one step per empty poll. Must be greater than 1. | `.pollBackoffFactor(...)` |

@@ -25,5 +25,5 @@ tandem.relay.poll-interval-floor=10ms
 tandem.relay.reclaim-interval=5s
 tandem.relay.retention=14d
 tandem.relay.row-lease=1m
-tandem.relay.workers-per-instance=<derived: availableProcessors() * 2>
+tandem.relay.workers-per-instance=4
 tandem.tracing.publish-span=false

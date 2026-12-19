@@ -20,4 +20,4 @@ RelayConfig.pollIntervalFloor=10ms
 RelayConfig.reclaimInterval=5s
 RelayConfig.retention=14d
 RelayConfig.rowLease=1m
-RelayConfig.workersPerInstance=<derived: availableProcessors() * 2>
+RelayConfig.workersPerInstance=4

@@ -36,7 +36,7 @@ Tandem optimises for the **80%**: a service backed by a relational database (Pos
 The hard **20%** (extreme scale, cross-aggregate causal ordering, exotic datastores, massive analytical fan-out) is served **without taxing the 80%**:
 
 - **Complexity is opt-in, never imposed.** Spring is optional; tracing, the Admin API and lease coordination are off until configured; the RabbitMQ connector and the benchmark harness are separate modules; cross-aggregate causal ordering is designed as opt-in. The simple path stays simple.
-- **Sensible defaults over configuration.** The common case should need almost no tuning: workers = cores × 2, a 60 s row lease, exponential backoff with jitter on retries, a single relay instance owning every bucket, and, in the Spring tiers, a payload serializer on the application's own Jackson.
+- **Sensible defaults over configuration.** The common case should need almost no tuning: 4 relay workers, a 60 s row lease, exponential backoff with jitter on retries, a single relay instance owning every bucket, and, in the Spring tiers, a payload serializer on the application's own Jackson.
 - **Provide the key, don't reinvent the engine.** For the 20% that needs a stream processor or exotic ordering, Tandem integrates rather than re-implementing those systems: the §9 design feeds its Lamport key to Kafka Streams and Flink through adapters.
 - **Scope discipline.** A feature that would complicate the 80% path to serve a fraction of the 20% is pushed out of scope or into an optional module, not folded into the core.
 

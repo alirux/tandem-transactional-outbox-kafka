@@ -130,7 +130,6 @@ class EffectiveDefaultsReferenceTest {
             String setting = camelCase(key.substring("tandem.relay.".length()));
             String value = switch (setting) {
                 case "enabled" -> ReferenceValues.of(!context.getBeansOfType(WorkerPool.class).isEmpty());
-                case "workersPerInstance" -> workersPerInstance(config.workersPerInstance());
                 case "instanceId" -> instanceId(config.instanceId());
                 default -> ReferenceValues.of(RelayConfig.class.getMethod(setting).invoke(config));
             };
@@ -162,11 +161,6 @@ class EffectiveDefaultsReferenceTest {
     private static String headerValue(ProducerRecord<String, byte[]> message, String name) {
         Header header = message.headers().lastHeader(name);
         return header == null ? ReferenceValues.NONE : new String(header.value(), StandardCharsets.UTF_8);
-    }
-
-    private static String workersPerInstance(int workers) {
-        assertThat(workers).isEqualTo(Runtime.getRuntime().availableProcessors() * 2);
-        return ReferenceValues.derived("availableProcessors() * 2");
     }
 
     private static String instanceId(String instanceId) {

@@ -46,8 +46,8 @@ tandem:
     # tandem.relay.bucket-lease — how long a LEASE bucket claim is held. Default: 30s.
     # bucket-lease: 30s
 
-    # tandem.relay.workers-per-instance — worker threads. Default: availableProcessors() * 2.
-    # workers-per-instance: 8
+    # tandem.relay.workers-per-instance — worker threads. Default: 4.
+    # workers-per-instance: 4
 
     # tandem.relay.poll-interval — ceiling of the idle backoff between empty claims, so what the
     # first row after a quiet stretch waits, and what bounds the idle query load. Must be positive.

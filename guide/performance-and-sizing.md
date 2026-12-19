@@ -98,15 +98,16 @@ traffic ([§7.1](#71-one-aggregate-taking-most-of-the-traffic)).
 
 | Setting | Default | What it really controls |
 |---|---|---|
-| `tandem.relay.workers-per-instance` | twice the CPU count | **Throughput and blast radius, not latency.** Each worker owns a share of the buckets and runs its own claim and publish pipeline. More workers means more in parallel, and a smaller part of the outbox stuck behind any one wedged worker. |
+| `tandem.relay.workers-per-instance` | `4` (**Since 1.1**; twice the CPU count in 1.0) | **Throughput and blast radius, not latency.** Each worker owns a share of the buckets and runs its own claim and publish pipeline. More workers means more in parallel, and a smaller part of the outbox stuck behind any one wedged worker. |
 | `tandem.relay.poll-interval-floor` | `10ms` | What a row of a **live stream** waits. |
 | `tandem.relay.poll-interval` | `100ms` | The **ceiling**: what the first row after silence waits, and what a quiet relay costs. |
 | `tandem.relay.poll-backoff-factor` | `2.0` | How fast the wait climbs from the floor to the ceiling. At 2.0 it goes 10, 20, 40, 80, 100 ms. |
 
 Two consequences are worth stating plainly:
 
-- **The worker count does not move the median.** Cutting workers by four times moved it by about
-  3% in the measurements. Do not tune it for latency, in either direction.
+- **More workers do not mean lower latency.** At 400 and 1 000 events/s, 8 workers had a higher
+  median than 4 (12 ms against 9 at 400) and cost the database 30 to 45% more CPU. Raise the count
+  for throughput only.
 - **The poll interval does.** With a fixed interval, 100, 50, 20 and 10 ms gave medians of 60, 31,
   16 and 9 ms. The adaptive default gets a live stream close to the 10 ms result while paying the idle
   cost of a 100 ms interval.
@@ -161,8 +162,8 @@ A relay with nothing to deliver still asks the database for work. The load is ea
 idle queries per second  =  instances × workers-per-instance / poll-interval
 ```
 
-At the defaults (8 workers, 100 ms) that is about **80 queries a second per instance**, and it costs
-about 4% of one core of the database. It scales with the number of instances, so the figure that is
+At the defaults (4 workers, 100 ms) that is about **40 queries a second per instance**, a few percent
+of one core of the database at most. It scales with the number of instances, so the figure that is
 negligible for one relay is ten times that for ten.
 
 **Budget** roughly **a third of a core per thousand idle queries a second** on a healthy outbox.
@@ -172,7 +173,7 @@ So the short floor is paid for only while there is something to find.
 
 | Relay | Queries/s | PostgreSQL CPU, empty outbox |
 |---|---:|---:|
-| 8 workers, 100 ms ceiling (default) | about 78 | 3.5% of a core |
+| 8 workers, 100 ms ceiling | about 78 | 3.5% of a core |
 | 8 workers, 20 ms ceiling | about 333 | 12.1% |
 | 8 workers, 10 ms ceiling | about 652 | 20.2% |
 
@@ -185,11 +186,11 @@ Change a setting only when a budget tells you to. These are the usual answers:
 
 | Your situation | Suggested settings | Idle load |
 |---|---|---|
-| An ordinary service (most of you) | the defaults | about 80/s per instance |
-| A latency-sensitive consumer | `poll-interval: 20ms` | about 400/s per instance |
-| Mostly idle, latency matters only under load | `poll-interval: 1s` | about 8/s per instance |
-| Many `LEASE` instances, mostly idle | `poll-interval: 500ms` | about 16/s per instance |
-| High sustained throughput, latency secondary | the defaults, or more workers | about 80/s per instance |
+| An ordinary service (most of you) | the defaults | about 40/s per instance |
+| A latency-sensitive consumer | `poll-interval: 20ms` | about 200/s per instance |
+| Mostly idle, latency matters only under load | `poll-interval: 1s` | about 4/s per instance |
+| Many `LEASE` instances, mostly idle | `poll-interval: 500ms` | about 8/s per instance |
+| High sustained throughput, latency secondary | the defaults, or more workers | about 40/s per instance at 4 workers |
 
 A mostly idle outbox forces a choice: a bucket that goes quiet is either **cheap or fast** on its
 first row back. The first row after silence waits up to the ceiling, so a longer ceiling saves

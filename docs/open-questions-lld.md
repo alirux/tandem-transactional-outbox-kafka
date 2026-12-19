@@ -86,7 +86,7 @@ resolved (or consciously deferred) to write correct per-module LLDs.
   > retention cutoff (Q12, §3.7) recorded as the single deliberate exception — relay-computed and
   > benign over a window of days. *Lesson: this doc records decisions, not what the code does; a
   > resolved question is not evidence the code still matches it.*
-- [x] **Q14 (P2)** — **WorkerPool lifecycle.** ✅ §3.1: thread pool (`cores×2`), poll loop, graceful
+- [x] **Q14 (P2)** — **WorkerPool lifecycle.** ✅ §3.1: thread pool (4 workers by default), poll loop, graceful
   shutdown (in-flight recovered by lease). *(tandem-jdbc)*
 - [x] **Q15 (P2)** — **Lease reclaim.** ✅ §3.5: periodic (~5s) `UPDATE … WHERE status=1 AND locked_until<now()`.
   *(tandem-jdbc)*
