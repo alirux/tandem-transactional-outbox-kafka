@@ -137,7 +137,7 @@ On RabbitMQ there is no autoconfiguration: build the `RabbitRelay` yourself, as 
 
     `key` is the ordering key, and it is what makes published order observable. On Kafka it is the
     partition key. On AMQP there are no partitions: see [§7 of the RabbitMQ
-    design](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/LLD-rabbitmq.md)
+    design](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/docs/LLD-rabbitmq.md)
     for the two arrangements that preserve consumer-side order. Use `aggregateId` unless you know
     exactly why you are not.
 
@@ -303,7 +303,7 @@ What this costs, and what it does not:
 ## 6. A worked example
 
 Tandem's repository carries one complete custom envelope, exercised end to end on Kafka and on
-RabbitMQ: [`DebeziumStyleEncoder`](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/libs/tandem-test/src/testFixtures/java/com/codingful/tandem/test/encoder/DebeziumStyleEncoder.java).
+RabbitMQ: [`DebeziumStyleEncoder`](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/libs/tandem-test/src/testFixtures/java/com/codingful/tandem/test/encoder/DebeziumStyleEncoder.java).
 It produces the shape Debezium's outbox event router produces: the topic
 `outbox.event.<aggregate type>`, the aggregate id as key, the payload as body, an `id` header with the
 event id, and every row header passed through.

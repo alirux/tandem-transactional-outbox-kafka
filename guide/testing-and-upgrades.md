@@ -252,7 +252,7 @@ down-migrations, so a migration itself is not reverted; with an additive schema 
 `tandem-spring-producer` and `tandem-spring-relay` are one artifact for Spring Boot 3.x and 4.x. Moving
 your application from Boot 3 to Boot 4 does not require a different Tandem artifact. The versions
 Tandem is built and tested against are in the
-[README](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#spring-boot-compatibility).
+[README](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/README.md#spring-boot-compatibility).
 One thing does change between the generations, and it is not Tandem's: Boot 4 ships Jackson 3 by
 default. The Admin API renders through whichever binding your application has, but the object-payload
 serializer needs Jackson 2 (see [Advanced Integration](advanced-integration.md#5-object-payloads-and-the-serializer)).

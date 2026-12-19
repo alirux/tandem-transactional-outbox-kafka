@@ -15,7 +15,7 @@ they are not.
 
 It builds on [Getting Started](getting-started.md). The reasoning and the raw measurements behind
 every figure are in the
-[relay sizing note](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/relay-sizing.md);
+[relay sizing note](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/docs/relay-sizing.md);
 the published results are on [tandem.codingful.com/performance](https://tandem.codingful.com/performance/).
 
 ---

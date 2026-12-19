@@ -4,7 +4,7 @@
 
 ## 0. Who this guide is for
 
-The [README](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#try-it) answers *"does Tandem
+The [README](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/README.md#try-it) answers *"does Tandem
 work?"*: five minutes, a fresh database, a toy aggregate.
 
 !!! question "The question this guide answers"
@@ -74,7 +74,7 @@ Everything else in this guide is additive, opt-in, or has a documented workaroun
     head-of-chain check both stay silent on a reorder that happened only in commit timing.
 
     On Spring Boot and JPA, the
-    [JPA sample](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/examples/tandem-sample-jpa/README.md)
+    [JPA sample](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/examples/tandem-sample-jpa/README.md)
     has that test written out (`WriteOrderingIT`): root locks taken in a stable order, the
     `@Version` read after a flush, case 3 fixed with `lockedWrite()`, and cases 2 and 3 as failing
     counterexamples, against a real PostgreSQL.
@@ -151,7 +151,7 @@ later without breaking them:
 
 One question settles it: do consumers need a number your aggregate assigns to each event? If yes,
 `seq(long)`; otherwise `unsequenced()`. Tandem never assigns one for you
-([HLD-seq §4.5](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD-seq.md)).
+([HLD-seq §4.5](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/docs/HLD-seq.md)).
 
 **Decision two: whether Tandem serializes your writers.** `lockedWrite()` is a separate per-message
 flag that combines freely with either mode above. Reach for it when writers to one
@@ -181,7 +181,7 @@ every other table in your schema.
   checksums work exactly as they do for your own changelogs; each Tandem release only ever
   *appends* a new versioned changeset.
 - **On Flyway, or a hand-rolled migration runner, or applying SQL by hand?** Use the generated
-  flat file, [`schema/postgres/tandem-baseline.sql`](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/schema/postgres/tandem-baseline.sql),
+  flat file, [`schema/postgres/tandem-baseline.sql`](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/schema/postgres/tandem-baseline.sql),
   as one ordinary migration (a `V<n>__tandem_baseline.sql` for Flyway, or whatever your tool's
   convention is). It's a single all-or-nothing script: `tandem_outbox` and `tandem_meta` (used by
   every deployment) plus `tandem_bucket_lease` and `tandem_relay_member` (only populated if you
@@ -318,7 +318,7 @@ flowchart TD
 
 - **`bucketCount` (default 256) is fine unless you're running a genuinely large fleet of relay
   workers.** It's fixed for the life of the deployment
-  ([Known issues](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#known-issues--limitations)),
+  ([Known issues](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/README.md#known-issues--limitations)),
   so pick it once deliberately, but the default serves almost every adopter.
 - **Count relay instances, not application replicas.** With the relay embedded (the default),
   every replica of your application hosts one, so an application running several replicas needs
@@ -329,12 +329,12 @@ flowchart TD
 - **You don't need `tandem-kafka` at all on the write side.** `tandem-jdbc` alone (the write-side
   insert) has no broker dependency; only wherever the relay runs needs a transport adapter,
   `tandem-kafka` or, for RabbitMQ, `tandem-rabbitmq`
-  ([README: Add the dependency](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#add-the-dependency)).
+  ([README: Add the dependency](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/README.md#add-the-dependency)).
 - **You don't need to turn off virtual threads.** If your application runs on them, the outbox
   insert runs on a virtual thread and never pins a carrier: Tandem's write path contains no
   `synchronized` at all. The relay is unaffected either way, since it creates its own platform
   threads regardless of what the application is configured to use
-  ([virtual-threads-decision.md](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/virtual-threads-decision.md)).
+  ([virtual-threads-decision.md](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/docs/virtual-threads-decision.md)).
 - **You don't need to migrate every aggregate type at once.** Tiers, `seq` source, and
   `lockedWrite()` are all chosen per aggregate type (and per message, for the flags): adopt one
   aggregate, verify it in production, then move to the next.
@@ -349,7 +349,7 @@ flowchart TD
 3. Pick a tier (§3.1) and add the insert to the transaction that already mutates this aggregate.
    Nothing publishes yet, because the relay isn't running.
 4. Wire the relay (`tandem-spring-relay`, or the manual `WorkerPool` wiring in
-   [README: Usage](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#usage)) against staging,
+   [README: Usage](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/README.md#usage)) against staging,
    pointed at a scratch topic.
 5. Run the two-writer ordering test from §1 against staging, not just a single-writer smoke test.
 6. Deliberately fail one message (a malformed payload, a topic the producer can't reach) and
@@ -392,7 +392,7 @@ stuck row is a visible, fixable problem; a silently reordered aggregate is not.
 
 - [Database compatibility](compatibility.md) to confirm the engine you run, managed or
   self-hosted, is one Tandem supports, and what the operational caveats are.
-- [README: Usage](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#usage) for the exact code
+- [README: Usage](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/README.md#usage) for the exact code
   shape of each tier.
-- [README: Known issues & limitations](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#known-issues--limitations)
+- [README: Known issues & limitations](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/README.md#known-issues--limitations)
   for what's true of every deployment, brownfield or not.

@@ -1,5 +1,9 @@
 # Tandem User Guide
 
+!!! info "This is the guide of Tandem 1.0.x"
+
+    It is updated only with corrections for that line. The version menu leads to the other guides.
+
 ## Overview
 
 Tandem is a Java library that implements the **Transactional Outbox Pattern**. You insert an event
@@ -19,9 +23,9 @@ no two-phase commit, and no process to operate beyond your own application.
 
 These pages cover what you have to **do**. For what the library *is*, with the code shape of each
 API tier, start from the
-[README](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md); for
+[README](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/README.md); for
 *why* it is built this way, read the
-[design documents](https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/docs).
+[design documents](https://github.com/alirux/tandem-transactional-outbox-kafka/tree/1.0.x/docs).
 The project site, [tandem.codingful.com](https://tandem.codingful.com), has an interactive
 walkthrough of the message flow.
 
@@ -95,7 +99,7 @@ cited without the rest of the guide.
 
 ## License
 
-Tandem is released under the [Apache License 2.0](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/LICENSE).
+Tandem is released under the [Apache License 2.0](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/LICENSE).
 
 This documentation is licensed separately, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): you may share and adapt it,
 including commercially, as long as you give attribution.

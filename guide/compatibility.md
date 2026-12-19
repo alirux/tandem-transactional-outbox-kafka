@@ -34,7 +34,7 @@ has them or does not.
    recovers that.
 3. **`id` assigned in insert order, from a sequence that hands out numbers one at a time.**
    Per-aggregate ordering is established at write time and the relay dispatches in `id` order
-   ([HLD §4.2](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD.md)). An engine whose identity
+   ([HLD §4.2](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/docs/HLD.md)). An engine whose identity
    values are node-local, cached per session or deliberately non-monotonic breaks the ordering
    guarantee silently, which is the one failure mode worse than an outright error.
 4. **No aborts the application is expected to retry.** Tandem runs at `READ COMMITTED` and handles
@@ -77,7 +77,7 @@ A matrix that blurs these is worse than no matrix, so a row never carries a leve
 
 **Supported: PostgreSQL 14 and later.** A major leaving upstream support does not move the floor by
 itself: the floor rises only by decision, in a minor release whose notes say so
-([stability rules](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD-api-stability.md)
+([stability rules](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/docs/HLD-api-stability.md)
 §2). PostgreSQL 13 and earlier are outside the range, which means no promise: a defect that appears
 only there is not fixed. They still work as far back as PostgreSQL 10, the oldest major with every
 construct Tandem's schema uses (identity columns and `CREATE SEQUENCE … AS`): the full integration
@@ -96,7 +96,7 @@ holds rows.
 | PostgreSQL 9.6 and earlier | Not supported: the schema needs PostgreSQL 10 |
 
 The matrix lives in
-[`.github/workflows/postgres-majors.yml`](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/.github/workflows/postgres-majors.yml).
+[`.github/workflows/postgres-majors.yml`](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/.github/workflows/postgres-majors.yml).
 It runs the same suites the default build runs, on a change to `schema/`, `libs/tandem-jdbc/` or
 `libs/tandem-test/`, weekly on a schedule, and on demand. A commit that cannot affect the SQL does not
 re-run it, which is why the schedule is there: it keeps the claim from ageing quietly during a month
@@ -224,7 +224,7 @@ claim's `ORDER BY id` and its locking no longer mean across shards what the rela
 These usually come up as *"can I test without a database?"*. That has a direct answer, and it is
 not an embedded SQL engine: `InMemoryOutbox` in `tandem-test` is a real implementation of the
 outbox port, so unit tests run with no Docker and no database at all
-([LLD-test §2](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/LLD-test.md)). For the paths that
+([LLD-test §2](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/docs/LLD-test.md)). For the paths that
 must touch SQL, `TandemTestContainer` starts the real thing.
 
 ---

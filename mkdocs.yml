@@ -1,4 +1,4 @@
-site_name: Tandem User Guide
+site_name: Tandem User Guide 1.0
 site_description: "Adopting and operating Tandem: task-oriented guides, separate from the HLD/LLD design documents"
 docs_dir: guide
 # NOT the default 'site/': that directory holds the hand-written tandem.codingful.com site, and a
@@ -9,11 +9,11 @@ site_dir: .mkdocs-site
 repo_url: https://github.com/alirux/tandem-transactional-outbox-kafka
 repo_name: alirux/tandem-transactional-outbox-kafka
 # docs_dir is guide/, not docs/, so the "edit this page" target has to be spelled out.
-edit_uri: edit/main/guide/
+edit_uri: edit/1.0.x/guide/
 
 copyright: >
   Maintained by <a href="https://www.linkedin.com/in/alberto-lirussi/">Alberto Lirussi</a> ·
-  Tandem under the <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/LICENSE">Apache License 2.0</a> ·
+  Tandem under the <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/LICENSE">Apache License 2.0</a> ·
   this documentation under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
 
 extra:

@@ -502,4 +502,4 @@ output, because that is the Admin API's own and follows the API's contract
 A CLI release is compatible with any application whose Admin API is `/v1`, whatever the library
 version behind it. The full command reference, generated from the tool itself, is in the repository
 under
-[`apps/tandem-cli/docs/cli`](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/apps/tandem-cli/docs/cli/tandem-cli.md).
+[`apps/tandem-cli/docs/cli`](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/apps/tandem-cli/docs/cli/tandem-cli.md).

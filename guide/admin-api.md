@@ -894,7 +894,7 @@ row, with a reason, as in §3.3.
 ## 6. Compatibility
 
 The contract is committed in the repository as
-[`admin-api.openapi.yaml`](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/admin-api.openapi.yaml)
+[`admin-api.openapi.yaml`](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/docs/admin-api.openapi.yaml)
 and is the source of truth for everything above. Within `/v1` it only grows: new optional fields, new
 endpoints, new optional parameters. A field is never removed, renamed or retyped, and a problem slug
 never changes. In return, a client has to read tolerantly (§1.7). If you generate a client from the

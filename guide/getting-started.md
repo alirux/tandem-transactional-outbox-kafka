@@ -13,7 +13,7 @@ publishes by default**. On RabbitMQ, follow this page for the schema and the wri
 [Publishing to RabbitMQ](rabbitmq.md) for the dependency and the relay; other message formats are in
 [Publishing Your Own Message Format](message-format.md). It
 explains what to do, not how Tandem works inside; for that, read the
-[design documents](https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/docs).
+[design documents](https://github.com/alirux/tandem-transactional-outbox-kafka/tree/1.0.x/docs).
 
 !!! question "The question this page answers"
     **What do I add to my service, in what order, so that an event written in a transaction ends up
@@ -173,7 +173,7 @@ already use, like any other table of yours.
 
 === "Flyway or plain SQL"
 
-    Use [`schema/postgres/tandem-baseline.sql`](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/schema/postgres/tandem-baseline.sql)
+    Use [`schema/postgres/tandem-baseline.sql`](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/schema/postgres/tandem-baseline.sql)
     as one ordinary migration, for example `V<n>__tandem_baseline.sql`.
 
 Both routes create the same tables. The schema only ever grows by appending, so upgrading Tandem
@@ -435,7 +435,7 @@ LIMIT 10;
 
 If the row stays `PENDING`, the relay is not running or cannot reach Kafka, and its log says why.
 How to route Tandem's logs to your backend is in the
-[README](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#logging).
+[README](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/README.md#logging).
 
 ---
 
@@ -498,7 +498,7 @@ against a real outbox. It prints the exact commands, with that row's id.
 Writing with JPA/Hibernate on Spring Boot 4? `./examples/tandem-sample-jpa/run.sh` shows how
 concurrent writers to one aggregate keep their events in order: root locks taken in a stable
 order, a sequence per event, and rollback. Its
-[README](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/examples/tandem-sample-jpa/README.md)
+[README](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/examples/tandem-sample-jpa/README.md)
 explains each rule.
 
 ---
