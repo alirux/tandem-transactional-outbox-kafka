@@ -6,6 +6,7 @@
 
 **Reliable, strictly-ordered event delivery from your database to Apache Kafka — no CDC, no Kafka Connect, no two-phase commit.**
 
+[![Status](https://img.shields.io/badge/status-stable-brightgreen.svg)](https://github.com/alirux/tandem-transactional-outbox-kafka/releases/latest)
 [![CI](https://github.com/alirux/tandem-transactional-outbox-kafka/actions/workflows/ci.yml/badge.svg)](https://github.com/alirux/tandem-transactional-outbox-kafka/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/github/alirux/tandem-transactional-outbox-kafka/graph/badge.svg?token=YKA7T7YCFD)](https://codecov.io/github/alirux/tandem-transactional-outbox-kafka)
 [![Docs](https://img.shields.io/readthedocs/tandem-codingful)](https://tandem-codingful.readthedocs.io/)
@@ -13,7 +14,6 @@
 [![Java](https://img.shields.io/badge/Java-17%2B-orange.svg)](#)
 [![Maven Central](https://img.shields.io/maven-central/v/com.codingful/tandem-core.svg?label=maven)](https://central.sonatype.com/artifact/com.codingful/tandem-core)
 [![javadoc](https://javadoc.io/badge2/com.codingful/tandem-core/javadoc.svg)](https://javadoc.io/doc/com.codingful/tandem-core)
-[![Status](https://img.shields.io/badge/status-stable-brightgreen.svg)](https://github.com/alirux/tandem-transactional-outbox-kafka/releases/latest)
 
 **[tandem.codingful.com](https://tandem.codingful.com)**
 
