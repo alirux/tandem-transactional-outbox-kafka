@@ -879,4 +879,25 @@ class RunClaimIT extends AbstractPostgresIT {
         assertThat(broker.dispatchedIds()).containsExactlyElementsOf(chain);
         assertThat(chain).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.DONE.code()));
     }
+
+    @Test
+    void GIVEN_a_batch_whose_first_send_dies_of_a_fatal_error_WHEN_the_worker_goes_on_THEN_the_other_aggregates_are_released_unsent() {
+        JdbcOutboxStore store = store();
+        insertChain(HOT, 1);
+        List<Long> cold = insertChain(COLD, 2);
+        LinkageError fatal = new LinkageError("a class of the broker's client failed to load");
+        OutboxDispatcher broken = record -> {
+            throw fatal;
+        };
+        RelayWorker worker = runWorker(store, broken, WORKER, Runnable::run);
+
+        assertThatThrownBy(() -> worker.cycle(true)).isSameAs(fatal);
+        worker.flushFailures();
+
+        assertThat(worker.inFlight()).isZero();
+        assertThat(cold).allSatisfy(id -> {
+            assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
+            assertThat(attempts(id)).isZero();
+        });
+    }
 }

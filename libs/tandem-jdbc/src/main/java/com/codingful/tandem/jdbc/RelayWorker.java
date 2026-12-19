@@ -280,19 +280,34 @@ final class RelayWorker {
     private void dispatch(List<OutboxRecord> batch, long claimStartNanos) {
         // The database stamped the lease at or after claimStartNanos, so the lease ends no earlier than this.
         long sendDeadline = claimStartNanos + sendBudgetNanos;
-        boolean first = true;
-        for (List<OutboxRecord> rows : runsOf(batch)) {
-            inFlight.addAndGet(rows.size());
-            Run run = new Run(rows, sendDeadline);
+        List<List<OutboxRecord>> runs = runsOf(batch);
+        for (int i = 0; i < runs.size(); i++) {
+            Run run = new Run(runs.get(i), sendDeadline);
+            inFlight.addAndGet(run.rows.size());
             // A send may hold this thread (a producer waiting for metadata), and every later run of the batch waits
             // behind it. The batch's first row always goes out, so a budget shorter than the claim itself cannot
             // leave a worker claiming and releasing the same rows for ever.
-            if (first || maySend(run)) {
-                send(run);
+            if (i == 0 || maySend(run)) {
+                try {
+                    send(run);
+                } catch (Error fatal) {
+                    releaseAfterFatal(runs.subList(i + 1, runs.size()));
+                    throw fatal;
+                }
             } else {
                 endRun(run, null);
             }
-            first = false;
+        }
+    }
+
+    /**
+     * Hands back the runs behind a send that died of an {@link Error}: they were claimed and never sent, and left to
+     * their lease each of their rows would wait it out and have an attempt counted, for a fault of another row. The
+     * worker's next loop, on its restarted thread, releases them. Any other store leaves them to their lease.
+     */
+    private void releaseAfterFatal(List<List<OutboxRecord>> runs) {
+        if (store instanceof JdbcOutboxStore) {
+            runs.forEach(unsent::addAll);
         }
     }
 

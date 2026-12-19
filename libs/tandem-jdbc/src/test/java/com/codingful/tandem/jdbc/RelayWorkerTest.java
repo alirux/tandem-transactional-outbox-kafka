@@ -278,6 +278,23 @@ class RelayWorkerTest {
     }
 
     @Test
+    void GIVEN_a_store_that_cannot_take_rows_back_WHEN_a_send_dies_of_an_error_THEN_the_rows_behind_it_are_left_to_their_lease() {
+        insert("order-1", 1);
+        insert("order-2", 1);
+        OutboxDispatcher broken = record -> {
+            throw new LinkageError("broker client class failed to load");
+        };
+        RelayWorker worker = new RelayWorker(outbox, broken, cfg, attempts -> Duration.ofSeconds(10),
+                TandemMetrics.NOOP, clock, "worker-1", outbox::allBuckets);
+
+        assertThatThrownBy(() -> worker.cycle(true)).isInstanceOf(LinkageError.class);
+        worker.flushFailures();
+
+        assertThat(worker.inFlight()).isZero();
+        assertThat(outbox.byId(2).status()).isEqualTo(OutboxStatus.IN_FLIGHT);
+    }
+
+    @Test
     void GIVEN_a_permanent_failure_reported_through_a_dependent_stage_WHEN_the_relay_handles_it_THEN_the_row_fails_without_a_retry() {
         // A dependent stage of a failed future completes with the failure wrapped in a
         // CompletionException: the verdict must still be read from the dispatcher's own exception.

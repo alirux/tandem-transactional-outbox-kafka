@@ -334,7 +334,8 @@ operator copies in full from the inbound request still finds its rows.
   worker thread** so its buckets are not abandoned. The restart reuses the same `RelayWorker`, so a
   publish the failure interrupted must not keep its in-flight slot: a dispatcher that throws an `Error`,
   or returns no future, has the row handed to the failure path first, retried like any other failed
-  publish, and its run ended, the rows it never sent returned to `PENDING`; only then does the `Error` end
+  publish, and its run ended, the rows it never sent returned to `PENDING` with those of the batch's runs behind it
+  (with a `JdbcOutboxStore`; any other store leaves these to their lease); only then does the `Error` end
   the thread (the worker's, or the run sender's for a run's later row, which its executor replaces). This matters most under the **`SINGLE`** coordination
   mode (§3.2), which has no `tandem_bucket_lease` table to self-heal — a worker thread that died without
   restart would leave its buckets permanently uncovered, visible only as rising `lag.age_seconds`. (Under
