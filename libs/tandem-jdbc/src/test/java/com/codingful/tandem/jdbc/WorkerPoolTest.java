@@ -249,13 +249,22 @@ class WorkerPoolTest {
 
     /** Starts and stops the relay, returning what it logged at WARNING through the JDK's own logging. */
     private static List<LogRecord> warningsWhileStarting(WorkerPool pool) {
-        List<LogRecord> warnings = new CopyOnWriteArrayList<>();
+        return loggedWhile(() -> {
+            try {
+                pool.start();
+            } finally {
+                pool.stop();
+            }
+        }).stream().filter(record -> record.getLevel() == Level.WARNING).toList();
+    }
+
+    /** What the relay logs while {@code action} runs, through the JDK's own logging. */
+    private static List<LogRecord> loggedWhile(Runnable action) {
+        List<LogRecord> logged = new CopyOnWriteArrayList<>();
         Handler collector = new Handler() {
             @Override
             public void publish(LogRecord record) {
-                if (record.getLevel() == Level.WARNING) {
-                    warnings.add(record);
-                }
+                logged.add(record);
             }
 
             @Override
@@ -269,12 +278,11 @@ class WorkerPoolTest {
         Logger relayLogger = Logger.getLogger(WorkerPool.class.getName());
         relayLogger.addHandler(collector);
         try {
-            pool.start();
+            action.run();
         } finally {
-            pool.stop();
             relayLogger.removeHandler(collector);
         }
-        return warnings;
+        return logged;
     }
 
     @Test
@@ -747,6 +755,54 @@ class WorkerPoolTest {
 
         assertThat(outbox.statusCounts()).containsEntry(OutboxStatus.IN_FLIGHT, 1L)
                 .containsEntry(OutboxStatus.PENDING, 1L);
+    }
+
+    @Test
+    void GIVEN_a_failed_publish_the_database_refuses_to_record_WHEN_the_relay_stops_THEN_it_stops_cleanly_and_the_row_is_left_to_its_lease() {
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        outbox.insert(OutboxMessage.builder()
+                .aggregateId("order-1").aggregateType("Order").seq(1).payload("p".getBytes()).build());
+        HeldDispatcher dispatcher = new HeldDispatcher();
+        RetryUnwritable store = new RetryUnwritable(outbox, Integer.MAX_VALUE);
+        WorkerPool pool = WorkerPool.builder(store, dispatcher,
+                RelayConfig.builder().bucketCount(BUCKETS).workersPerInstance(1).build()).build();
+
+        List<LogRecord> logged = loggedWhile(() -> {
+            pool.start();
+            try {
+                awaitUpTo(Duration.ofSeconds(5), () -> "the row dispatched", () -> dispatcher.held.size() == 1);
+                dispatcher.held.get(0).completeExceptionally(new OutboxDispatchException("broker unavailable", true));
+            } finally {
+                pool.stop();
+            }
+        });
+
+        assertThat(outbox.statusCounts()).containsEntry(OutboxStatus.IN_FLIGHT, 1L);
+        assertThat(logged).filteredOn(record -> record.getLevel() == Level.WARNING).singleElement()
+                .satisfies(warning -> assertThat(warning.getThrown()).hasMessage(RetryUnwritable.REFUSED));
+        assertThat(logged).extracting(LogRecord::getMessage).as("The worker ended, it did not crash")
+                .noneMatch(message -> message.contains("worker died"));
+    }
+
+    @Test
+    void GIVEN_a_failed_publish_the_database_refuses_to_record_WHEN_the_database_accepts_writes_again_THEN_the_running_relay_records_it() {
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        outbox.insert(OutboxMessage.builder()
+                .aggregateId("order-1").aggregateType("Order").seq(1).payload("p".getBytes()).build());
+        RetryUnwritable store = new RetryUnwritable(outbox, 2);
+        HeldDispatcher dispatcher = new HeldDispatcher();
+        WorkerPool pool = WorkerPool.builder(store, dispatcher, RelayConfig.builder()
+                .bucketCount(BUCKETS).workersPerInstance(1).pollInterval(Duration.ofMillis(10)).build()).build();
+
+        pool.start();
+        try {
+            awaitUpTo(Duration.ofSeconds(5), () -> "the row dispatched", () -> dispatcher.held.size() == 1);
+            dispatcher.held.get(0).completeExceptionally(new OutboxDispatchException("broker unavailable", true));
+            awaitUpTo(Duration.ofSeconds(10), () -> "the failure recorded, got " + outbox.byId(1),
+                    () -> outbox.byId(1).attempts() == 1);
+        } finally {
+            pool.stop();
+        }
     }
 
     @Test
@@ -1765,6 +1821,25 @@ class WorkerPoolTest {
         @Override
         public OptionalLong failedCount() {
             return delegate.failedCount();
+        }
+    }
+
+    /** A database that refuses the first {@code refusals} attempts to record a failed publish. */
+    private static final class RetryUnwritable extends DelegatingStore {
+        static final String REFUSED = "simulated failure recording a failed publish";
+        private final AtomicInteger refusalsLeft;
+
+        RetryUnwritable(InMemoryOutbox delegate, int refusals) {
+            super(delegate);
+            this.refusalsLeft = new AtomicInteger(refusals);
+        }
+
+        @Override
+        public void markForRetry(OutboxRecord claimed, String error, Duration delay) {
+            if (refusalsLeft.getAndDecrement() > 0) {
+                throw new RuntimeException(REFUSED);
+            }
+            super.markForRetry(claimed, error, delay);
         }
     }
 
