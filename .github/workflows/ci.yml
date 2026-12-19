@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, '[0-9]+.[0-9]+.x', '*-[0-9]+.[0-9]+.x' ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, '[0-9]+.[0-9]+.x', '*-[0-9]+.[0-9]+.x' ]
 
 permissions:
   contents: write
@@ -47,8 +47,8 @@ jobs:
 
       - name: Submit dependency graph
         # Only on push to main: fork PRs don't get a token with contents:write, and the
-        # dependency graph only needs to track the default branch anyway.
-        if: github.event_name == 'push'
+        # dependency graph only needs to track the default branch, not a maintenance branch.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: gradle/actions/dependency-submission@v5
         with:
           # Scope the graph to what is redistributed: the runtime classpath of the published

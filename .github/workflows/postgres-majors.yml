@@ -20,7 +20,7 @@ name: PostgreSQL majors
 # `&name`/`*name` pair here would be taken literally and the filter would never match.
 on:
   push:
-    branches: [ main ]
+    branches: [ main, '[0-9]+.[0-9]+.x', '*-[0-9]+.[0-9]+.x' ]
     paths:
       - 'schema/**'
       - 'libs/tandem-jdbc/**'
@@ -29,7 +29,7 @@ on:
       - 'build.gradle.kts'
       - '.github/workflows/postgres-majors.yml'
   pull_request:
-    branches: [ main ]
+    branches: [ main, '[0-9]+.[0-9]+.x', '*-[0-9]+.[0-9]+.x' ]
     paths:
       - 'schema/**'
       - 'libs/tandem-jdbc/**'

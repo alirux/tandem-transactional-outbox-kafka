@@ -60,13 +60,21 @@ jobs:
           git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > RELEASE_BODY.md
           echo "title=$(git tag -l --format='%(contents:subject)' "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
 
-      # A version with a suffix (v1.0.0-rc.1) is a pre-release: marked as such, and never "Latest",
-      # the badge that the final release of the library line carries.
+      # "Latest" is the highest final version of the library, not the last one tagged: a patch of an
+      # older line (v1.0.1 after v1.1.0) must not take the badge back.
+      - name: Decide whether this release is the latest
+        id: latest
+        run: |
+          highest=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          if [ "$GITHUB_REF_NAME" = "$highest" ]; then latest=true; else latest=false; fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+
+      # A version with a suffix (v1.0.0-rc.1) is a pre-release: marked as such, and never "Latest".
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           name: ${{ steps.tag_message.outputs.title || github.ref_name }}
           prerelease: ${{ contains(github.ref_name, '-') }}
-          make_latest: ${{ !contains(github.ref_name, '-') }}
+          make_latest: ${{ steps.latest.outputs.latest }}
           body_path: RELEASE_BODY.md
           generate_release_notes: true   # appended below the tag message
