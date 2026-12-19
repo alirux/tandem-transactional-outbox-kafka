@@ -16,6 +16,11 @@ schema/**/databasechangelog.csv
 .vscode/
 *.ipr
 *.iws
+# Classes compiled by the Java extension of VS Code and by Eclipse
+/apps/*/bin/
+/examples/*/bin/
+/libs/*/bin/
+/tools/*/bin/
 
 # OS
 .DS_Store
