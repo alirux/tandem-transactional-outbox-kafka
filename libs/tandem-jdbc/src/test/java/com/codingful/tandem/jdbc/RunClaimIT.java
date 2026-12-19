@@ -28,6 +28,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -451,6 +452,79 @@ class RunClaimIT extends AbstractPostgresIT {
 
         assertThat(broker.dispatchedIds()).as("Every row once, in the chain's order").containsExactlyElementsOf(chain);
         assertThat(chain).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.DONE.code()));
+    }
+
+    @Test
+    void GIVEN_a_relay_sending_a_run_WHEN_it_stops_THEN_the_send_in_flight_is_recorded_and_the_rows_never_sent_are_ready_for_the_next_relay()
+            throws InterruptedException {
+        List<Long> chain = insertChain(HOT, 4);
+        RecordingDispatcher broker = new RecordingDispatcher().manualCompletion();
+        String instance = "stops-mid-run";
+        WorkerPool pool = new WorkerPool(store(), broker, RelayConfig.builder().bucketCount(BUCKETS)
+                .workersPerInstance(1).instanceId(instance).build());
+        pool.start();
+        Thread stop = new Thread(pool::stop);
+        try {
+            awaitSend(broker, 1);
+            broker.completeNext();
+            awaitSend(broker, 2);   // sent by the run's own thread
+
+            stop.start();
+            awaitNoThread("tandem-relay-" + instance + "-w0-runs");   // the worker has stopped sending
+            broker.completeNext();
+            stop.join(Duration.ofSeconds(10).toMillis());
+        } finally {
+            pool.stop();
+        }
+
+        assertThat(stop.isAlive()).isFalse();
+        assertThat(broker.dispatchedIds()).containsExactlyElementsOf(chain.subList(0, 2));
+        assertThat(chain.subList(0, 2)).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.DONE.code()));
+        assertThat(chain.subList(2, 4)).allSatisfy(id -> {
+            assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
+            assertThat(attempts(id)).isZero();
+        });
+    }
+
+    @Test
+    void GIVEN_a_relay_sending_a_run_WHEN_a_send_dies_of_a_fatal_error_THEN_the_relay_retries_that_row_and_delivers_the_chain_in_order()
+            throws InterruptedException {
+        List<Long> chain = insertChain(HOT, 4);
+        RecordingDispatcher broker = new RecordingDispatcher();
+        AtomicBoolean failed = new AtomicBoolean();
+        // The second row, so that it is the run's own thread that dies and not the worker's.
+        OutboxDispatcher producer = record -> {
+            if (record.id() == chain.get(1) && failed.compareAndSet(false, true)) {
+                throw new LinkageError("a class of the broker's client failed to load");
+            }
+            return broker.dispatch(record);
+        };
+        WorkerPool pool = new WorkerPool(store(), producer,
+                RelayConfig.builder().bucketCount(BUCKETS).workersPerInstance(1).build());
+        pool.start();
+        try {
+            long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            while (queryLong("SELECT count(*) FROM tandem_outbox WHERE status = 2") < chain.size()
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+        } finally {
+            pool.stop();
+        }
+
+        assertThat(failed).isTrue();
+        assertThat(broker.dispatchedIds()).as("Every row once, in the chain's order").containsExactlyElementsOf(chain);
+        assertThat(chain).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.DONE.code()));
+        assertThat(chain).extracting(RunClaimIT::attempts).containsExactly(0, 1, 0, 0);
+    }
+
+    private static void awaitNoThread(String name) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(4).toNanos();   // under the wait for the send in flight
+        while (Thread.getAllStackTraces().keySet().stream().anyMatch(t -> t.getName().equals(name))
+                && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+        assertThat(Thread.getAllStackTraces().keySet()).extracting(Thread::getName).doesNotContain(name);
     }
 
     /** Waits until the broker has been handed {@code sends} rows in all, the last of them not yet answered. */
