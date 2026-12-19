@@ -74,6 +74,11 @@ timeout and then a backoff, add up to **on the order of ten minutes**. If Kafka 
 attempts and become `FAILED`, and their aggregates block even though the cause was not the events at
 all.
 
+A send can also fail before that window starts: without the topic's metadata (the topic does not exist,
+or Kafka was already unreachable when the relay started) it waits for the producer's `max.block.ms`
+alone. That is 10 seconds by default **since 1.1**, against 60 in 1.0, so such a row can use up its
+attempts sooner: ten attempts add up to about six minutes with the defaults.
+
 That is deliberate: a relay that retried forever would hide a real poison message. The right response
 is to plan for it:
 
@@ -121,14 +126,21 @@ run if it is violated, and the error tells you the values and a recommended mini
 timeout). It reads the timeout the producer will actually use, including one Tandem raised itself to
 satisfy Kafka's own floor, so a client upgrade cannot silently break it.
 
+A send may also wait **before** that timeout starts, up to the producer's `max.block.ms`, when the
+producer has no metadata for the topic or its buffer is full. **Since 1.1** Tandem sets `max.block.ms`
+to 10 seconds unless you set it, and a worker sends a claimed event only while its lease leaves room for
+the two together; the events it cannot send in time go back in the queue with no attempt counted. A lease that is too short for
+both is reported with a warning at startup, not refused. In 1.0 a missing topic could hold a batch past
+its lease, and the events behind it could be delivered twice.
+
 **Recovering faster after a crash.** The events of an aggregate that a crashed relay was sending stay
 held until their row lease expires, and the aggregate's later events wait behind them. With the default
 60 second lease that is about a minute. A shorter lease frees them sooner: with
-`tandem.relay.row-lease: 35s` (`.rowLease(Duration.ofSeconds(35))`) and the producer's
-`delivery.timeout.ms` at its default of 30 seconds, the aggregates a killed relay held were free again
-after about 37 seconds, against 60 to 62 seconds with the default lease (measured with the benchmark's
-crash scenario, S5: 1 000 events/s, the relay process killed with `SIGKILL`, two runs each). The lease must still be longer than the delivery timeout,
-and the startup check enforces it.
+`tandem.relay.row-lease: 45s` (`.rowLease(Duration.ofSeconds(45))`) and the producer's timeouts at their
+defaults (10 seconds of `max.block.ms`, 30 of `delivery.timeout.ms`), the aggregates a killed relay held were free again
+after 47 to 48 seconds, against 60 to 62 seconds with the default lease (measured with the benchmark's
+crash scenario, S5: 1 000 events/s, the relay process killed with `SIGKILL`, two runs each). Keep the lease
+longer than the two timeouts together.
 
 The price is paid when a relay is not dead but paused (a long garbage collection, a frozen VM) for longer
 than the lease. Its rows are reclaimed and sent again by another relay; when the paused one resumes it

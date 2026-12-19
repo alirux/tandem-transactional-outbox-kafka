@@ -44,6 +44,8 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class WorkerPoolTest {
 
@@ -203,8 +205,36 @@ class WorkerPoolTest {
                 .satisfies(warning -> assertThat(warning.getMessage()).contains(Long.toString(reported)));
     }
 
+    @ParameterizedTest
+    @CsvSource({"40, 10, true", "41, 10, false", "60, 60, true"})
+    void GIVEN_a_dispatcher_whose_sends_may_block_WHEN_the_relay_starts_THEN_it_runs_and_warns_only_if_the_lease_does_not_cover_a_whole_send(
+            long rowLeaseSeconds, long maxBlockSeconds, boolean warned) {
+        long maxBlockMs = Duration.ofSeconds(maxBlockSeconds).toMillis();
+        RelayConfig cfg = RelayConfig.builder().bucketCount(BUCKETS)
+                .rowLease(Duration.ofSeconds(rowLeaseSeconds)).build();
+        WorkerPool pool = new WorkerPool(new InMemoryOutbox(), reporting(30_000, maxBlockMs), cfg);
+
+        List<LogRecord> warnings = warningsWhileStarting(pool);
+
+        if (warned) {
+            assertThat(warnings).singleElement()
+                    .satisfies(warning -> assertThat(warning.getMessage()).contains("maxBlockMs:" + maxBlockMs));
+        } else {
+            assertThat(warnings).isEmpty();
+        }
+    }
+
     private static OutboxDispatcher reporting(long deliveryTimeoutMillis) {
+        return reporting(deliveryTimeoutMillis, 0);
+    }
+
+    private static OutboxDispatcher reporting(long deliveryTimeoutMillis, long maxBlockMillis) {
         return new OutboxDispatcher() {
+            @Override
+            public OptionalLong maxBlockMillis() {
+                return OptionalLong.of(maxBlockMillis);
+            }
+
             @Override
             public CompletableFuture<Void> dispatch(OutboxRecord record) {
                 return CompletableFuture.completedFuture(null);

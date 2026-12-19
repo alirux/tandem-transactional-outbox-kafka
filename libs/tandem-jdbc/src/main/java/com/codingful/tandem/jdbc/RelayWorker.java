@@ -89,7 +89,9 @@ final class RelayWorker {
     private Runnable settledSignal;
     private int maxRun = 1;
     private Executor runSender;
-    private long sendBudgetNanos;
+
+    // How long after its claim a row may still be sent: the lease then leaves room for the whole send.
+    private final long sendBudgetNanos;
 
     private volatile boolean stopping;
 
@@ -111,6 +113,19 @@ final class RelayWorker {
         this.workerId = workerId;
         this.ownedBuckets = ownedBuckets;
         this.watermarks = cfg.orderViolationDetection() ? new PublishOrderWatermarks() : null;
+        this.sendBudgetNanos = sendBudget(cfg.rowLease(),
+                Duration.ofMillis(dispatcher.deliveryTimeoutMillis().orElse(cfg.deliveryTimeoutMs())),
+                Duration.ofMillis(dispatcher.maxBlockMillis().orElse(0))).toNanos();
+    }
+
+    /**
+     * How long after its claim a row may still be sent: what the lease leaves once the longest send is set aside,
+     * the time the call may block plus the delivery timeout that starts after it (§3.5). A lease with no room for
+     * the blocking time ({@link WorkerPool} warns about it at start) leaves out that part alone, so rows still go out.
+     */
+    static Duration sendBudget(Duration rowLease, Duration deliveryTimeout, Duration maxBlock) {
+        Duration afterDelivery = rowLease.minus(deliveryTimeout);
+        return afterDelivery.compareTo(maxBlock) > 0 ? afterDelivery.minus(maxBlock) : afterDelivery;
     }
 
     /**
@@ -132,11 +147,6 @@ final class RelayWorker {
     void claimRun(int maxRun, Executor sender) {
         this.maxRun = maxRun;
         this.runSender = sender;
-        long deliveryTimeoutMs = dispatcher.deliveryTimeoutMillis().orElse(cfg.deliveryTimeoutMs());
-        // A row of a run is sent only while the lease leaves room for its whole delivery timeout, so every send of
-        // the run settles before its lease can expire, and no row of a run is sent once the lease may have been
-        // reclaimed and the run claimed again by another worker.
-        this.sendBudgetNanos = cfg.rowLease().toNanos() - Duration.ofMillis(deliveryTimeoutMs).toNanos();
     }
 
     /** What one cycle did: rows claimed, the capacity they were claimed with (0 if it did not claim), acks written. */
@@ -270,21 +280,43 @@ final class RelayWorker {
     private void dispatch(List<OutboxRecord> batch, long claimStartNanos) {
         // The database stamped the lease at or after claimStartNanos, so the lease ends no earlier than this.
         long sendDeadline = claimStartNanos + sendBudgetNanos;
+        boolean first = true;
         for (List<OutboxRecord> rows : runsOf(batch)) {
             inFlight.addAndGet(rows.size());
-            sendNext(new Run(rows, sendDeadline));
+            Run run = new Run(rows, sendDeadline);
+            // A send may hold this thread (a producer waiting for metadata), and every later run of the batch waits
+            // behind it. The batch's first row always goes out, so a budget shorter than the claim itself cannot
+            // leave a worker claiming and releasing the same rows for ever.
+            if (first || maySend(run)) {
+                send(run);
+            } else {
+                endRun(run, null);
+            }
+            first = false;
         }
     }
 
     /**
-     * Sends the run's next row, on the worker's thread for the first and on {@link #runSender} after each ack. The
-     * run ends without sending when the worker is stopping or the lease no longer covers a whole delivery timeout.
+     * Whether the run's next row may go out: not once the worker is stopping, nor once the lease no longer covers a
+     * whole send, since the row may be reclaimed and claimed again by another worker before this send settles (§3.5).
+     * Only a {@link JdbcOutboxStore} can take a row back unsent; with any other store every claimed row is sent.
      */
+    private boolean maySend(Run run) {
+        return !(store instanceof JdbcOutboxStore)
+                || !stopping && System.nanoTime() - run.sendDeadlineNanos < 0;
+    }
+
+    /** Sends the run's next row after an ack, on {@link #runSender}, or ends the run if it may not go out any more. */
     private void sendNext(Run run) {
-        if (run.next > 0 && (stopping || System.nanoTime() - run.sendDeadlineNanos >= 0)) {
+        if (maySend(run)) {
+            send(run);
+        } else {
             endRun(run, null);
-            return;
         }
+    }
+
+    /** Sends the run's next row: on the worker's thread for the first, on {@link #runSender} after that. */
+    private void send(Run run) {
         OutboxRecord record = run.rows.get(run.next++);
         CompletableFuture<Void> ack;
         try {
@@ -504,7 +536,7 @@ final class RelayWorker {
         if (unreleased.isEmpty()) {
             return 0;
         }
-        // Only a run of more than one row leaves rows unsent, and only a JdbcOutboxStore claims such runs.
+        // Only a JdbcOutboxStore claims runs of more than one row, and only with one is a first row held back (maySend).
         int released = ((JdbcOutboxStore) store).releaseUnsent(unreleased);
         if (LOG.isLoggable(Level.DEBUG)) {
             LOG.log(Level.DEBUG, "Released the unsent rows of a run workerId:" + workerId + ", rows:" + unreleased.size()

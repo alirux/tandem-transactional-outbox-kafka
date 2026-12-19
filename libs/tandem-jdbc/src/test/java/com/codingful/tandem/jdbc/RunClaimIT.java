@@ -699,4 +699,110 @@ class RunClaimIT extends AbstractPostgresIT {
         assertThat(inFlightAtSignal).containsExactly(0);
         assertThat(worker.flushDone()).isEqualTo(3);
     }
+
+    // --- a send that holds the worker up, as a producer waiting for the broker's metadata does ---
+
+    /**
+     * Hands every row to {@code broker}, after running {@code whileBlocked} on the caller's thread during the first
+     * send: the other aggregates of the batch wait behind it.
+     */
+    private record FirstSendBlocks(RecordingDispatcher broker, Runnable whileBlocked) implements OutboxDispatcher {
+        @Override
+        public CompletableFuture<Void> dispatch(OutboxRecord record) {
+            if (broker.dispatchCount() == 0) {
+                whileBlocked.run();
+            }
+            return broker.dispatch(record);
+        }
+    }
+
+    /** A worker whose lease leaves 300 ms for sends once a delivery timeout is set aside. */
+    private RelayWorker shortLeaseWorker(JdbcOutboxStore store, OutboxDispatcher dispatcher, int maxRun) {
+        RelayConfig shortLease = RelayConfig.builder().bucketCount(BUCKETS).batchSize(100).maxRowsPerAggregate(maxRun)
+                .rowLease(Duration.ofMillis(1300)).deliveryTimeoutMs(1000).build();
+        RelayWorker worker = new RelayWorker(store, dispatcher, shortLease, attempts -> Duration.ofHours(1),
+                TandemMetrics.NOOP, Clock.systemUTC(), WORKER, RunClaimIT::allBuckets);
+        if (maxRun > 1) {   // as WorkerPool does
+            worker.claimRun(maxRun, Runnable::run);
+        }
+        return worker;
+    }
+
+    private static void pause(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, MAX_RUN})
+    void GIVEN_a_batch_held_up_by_its_first_send_WHEN_the_lease_no_longer_covers_a_delivery_THEN_the_other_aggregates_are_released_unsent(
+            int maxRun) {
+        JdbcOutboxStore store = store();
+        List<Long> hot = insertChain(HOT, 1);
+        List<Long> cold = insertChain(COLD, 3);
+        RecordingDispatcher broker = new RecordingDispatcher();
+        RelayWorker worker = shortLeaseWorker(store, new FirstSendBlocks(broker, () -> pause(400)), maxRun);
+
+        worker.cycle(true);
+        worker.flushDone();
+        worker.flushFailures();
+
+        assertThat(broker.dispatchedIds()).as("Only the send already under way").containsExactlyElementsOf(hot);
+        assertThat(worker.inFlight()).isZero();
+        assertThat(cold).allSatisfy(id -> {
+            assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
+            assertThat(attempts(id)).as("No attempt for a row never sent").isZero();
+            assertThat(dueLater(id)).isFalse();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, MAX_RUN})
+    void GIVEN_a_batch_held_up_past_its_lease_WHEN_another_worker_delivered_its_rows_meanwhile_THEN_they_are_not_sent_again_after_newer_events(
+            int maxRun) {
+        JdbcOutboxStore store = store();
+        insertChain(HOT, 1);
+        List<Long> cold = insertChain(COLD, 3);
+        RecordingDispatcher broker = new RecordingDispatcher();
+        RecordingDispatcher successorBroker = new RecordingDispatcher();
+        RelayWorker successor = runWorker(store, successorBroker, config(), OTHER_WORKER);
+        RelayWorker stalled = shortLeaseWorker(store, new FirstSendBlocks(broker, () -> {
+            pause(400);
+            execute("UPDATE tandem_outbox SET locked_until = now() - interval '1 second' WHERE status = 1");
+            store.reclaimExpiredLeases();
+            successor.cycle(true);
+            successor.flushDone();
+        }), maxRun);
+
+        stalled.cycle(true);
+
+        assertThat(successorBroker.dispatchedIds()).containsAll(cold);
+        assertThat(broker.dispatchedIds()).as("An old event after newer ones of its aggregate")
+                .doesNotContainAnyElementsOf(cold);
+    }
+
+    @Test
+    void GIVEN_a_lease_that_leaves_no_time_to_send_WHEN_the_worker_keeps_cycling_THEN_the_chain_is_still_delivered_in_order() {
+        JdbcOutboxStore store = store();
+        List<Long> chain = insertChain(HOT, 3);
+        RecordingDispatcher broker = new RecordingDispatcher();
+        RelayConfig noRoom = RelayConfig.builder().bucketCount(BUCKETS)
+                .rowLease(Duration.ofMillis(1001)).deliveryTimeoutMs(1000).build();
+        RelayWorker worker = new RelayWorker(store, broker, noRoom, attempts -> Duration.ZERO, TandemMetrics.NOOP,
+                Clock.systemUTC(), WORKER, RunClaimIT::allBuckets);
+        worker.claimRun(MAX_RUN, Runnable::run);
+
+        for (int cycle = 0; cycle < chain.size(); cycle++) {
+            worker.cycle(true);
+            worker.flushDone();
+            worker.flushFailures();
+        }
+
+        assertThat(broker.dispatchedIds()).containsExactlyElementsOf(chain);
+        assertThat(chain).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.DONE.code()));
+    }
 }

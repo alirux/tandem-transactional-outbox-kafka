@@ -168,7 +168,8 @@ the harness correlates on. It owns every client it hands out and closes them all
   `delivery.timeout.ms` (the smoke variant, §10), that value too. Kafka's producer validates
   `delivery.timeout.ms ≥ linger.ms + request.timeout.ms` at construction (`request.timeout.ms`
   defaults to 30 s), so a smaller delivery timeout also requires `request.timeout.ms =
-  min(30_000, deliveryTimeoutMs)` alongside it, or the producer refuses to construct.
+  min(30_000, deliveryTimeoutMs)` alongside it, or the producer refuses to construct. It also sets `max.block.ms =
+  min(10_000, deliveryTimeoutMs)`, so a shortened row lease still covers a whole send (LLD-jdbc §3.5).
 - **`RabbitBrokerHarness`** starts the RabbitMQ container and declares **one durable topic exchange,
   one durable queue bound to `#`, read by one consumer**. Two consequences, both deliberate. That
   topology is what makes per-aggregate ordering observable: the relay already serialises an

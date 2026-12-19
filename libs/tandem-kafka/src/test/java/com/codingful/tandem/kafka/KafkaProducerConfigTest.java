@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.codingful.tandem.core.exception.TandemConfigurationException;
+import java.util.List;
 import java.util.Map;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -129,5 +130,30 @@ class KafkaProducerConfigTest {
                 ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 120_000));
 
         assertThat(KafkaProducerConfig.deliveryTimeoutMs(hardened)).isEqualTo(120_000);
+    }
+
+    @Test
+    void GIVEN_no_blocking_time_WHEN_hardened_THEN_a_send_at_the_defaults_fits_in_the_default_row_lease() {
+        Map<String, Object> hardened = KafkaProducerConfig.harden(Map.of());
+
+        assertThat(KafkaProducerConfig.maxBlockMs(hardened) + KafkaProducerConfig.deliveryTimeoutMs(hardened))
+                .isLessThan(60_000);   // RelayConfig's default rowLease; this module does not depend on tandem-jdbc
+    }
+
+    @Test
+    void GIVEN_an_explicit_blocking_time_WHEN_hardened_THEN_the_users_value_stands_and_is_the_one_reported() {
+        long pastTheIntRange = 3_000_000_000L;   // Kafka declares this setting as a long
+        for (Object value : List.of(pastTheIntRange, " " + pastTheIntRange + " ")) {
+            Map<String, Object> hardened = KafkaProducerConfig.harden(Map.of(ProducerConfig.MAX_BLOCK_MS_CONFIG, value));
+
+            assertThat(hardened).containsEntry(ProducerConfig.MAX_BLOCK_MS_CONFIG, value);
+            assertThat(KafkaProducerConfig.maxBlockMs(hardened)).isEqualTo(pastTheIntRange);
+        }
+    }
+
+    @Test
+    void GIVEN_a_blocking_time_that_is_not_a_number_WHEN_read_THEN_it_fails_with_the_value_it_could_not_read() {
+        assertThatThrownBy(() -> KafkaProducerConfig.maxBlockMs(Map.of(ProducerConfig.MAX_BLOCK_MS_CONFIG, "10s")))
+                .isInstanceOf(TandemConfigurationException.class).hasMessageContaining("10s");
     }
 }

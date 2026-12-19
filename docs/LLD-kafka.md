@@ -28,6 +28,7 @@ them to unsafe values — they protect the no-loss + ordering guarantees:
 | `max.in.flight.requests.per.connection` | ≤ 5 | required for idempotent ordering; >5 rejected |
 | `retries` | high (default `Integer.MAX_VALUE`) | transient errors are retried by the producer, bounded by ↓ |
 | `delivery.timeout.ms` | **30s** (Tandem's default, below Kafka's own 2 min) | caps the producer's retry window before a send fails; **must stay below `rowLease`** so a row's lease cannot expire mid-send — relay fail-fasts if `rowLease ≤ delivery.timeout.ms` (LLD-jdbc §3.5) |
+| `max.block.ms` | **10s** (Tandem's default since 1.1, below Kafka's own 60 s) | how long a send may wait on the worker's thread for metadata or buffer room, **before** `delivery.timeout.ms` starts; with it, it must fit in `rowLease`. `KafkaRelay` reports the effective value (`maxBlockMillis()`) and the relay sets it aside in its send budget (LLD-jdbc §3.5). 10 s leaves room for a broker restart or a leader election |
 
 Everything else (bootstrap servers, security, compression, batching) is user-supplied and passed
 through.

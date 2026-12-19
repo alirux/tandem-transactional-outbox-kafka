@@ -140,6 +140,8 @@ final class KafkaBrokerHarness implements BrokerHarness {
         // Kafka requires delivery.timeout.ms >= linger.ms + request.timeout.ms; request.timeout.ms
         // defaults to 30s, so a smaller deliveryTimeoutMs (the smoke config) must shrink it too.
         producerConfig.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, (int) Math.min(30_000, config.deliveryTimeoutMs()));
+        // Shrinks with the delivery timeout as the row lease does, so a short lease still covers a whole send.
+        producerConfig.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, Math.min(10_000, config.deliveryTimeoutMs()));
         return producerConfig;
     }
 
