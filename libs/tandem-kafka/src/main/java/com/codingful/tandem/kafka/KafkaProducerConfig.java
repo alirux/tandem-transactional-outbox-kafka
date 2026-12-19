@@ -26,6 +26,12 @@ final class KafkaProducerConfig {
      */
     static final long DEFAULT_DELIVERY_TIMEOUT_MS = 30_000;
 
+    /**
+     * Tandem's default {@code max.block.ms}, below Kafka's own 60 s. A send waits that long for metadata or buffer
+     * room <b>before</b> its delivery timeout starts, so the two together must stay under the 60 s default
+     * {@code rowLease} (LLD-jdbc §3.5).
+     */
+    static final long DEFAULT_MAX_BLOCK_MS = 10_000;
 
     private static final Set<String> SAFE_ACKS = Set.of("all", "-1");
 
@@ -55,6 +61,7 @@ final class KafkaProducerConfig {
         config.putIfAbsent(ProducerConfig.ACKS_CONFIG, "all");
         config.putIfAbsent(ProducerConfig.RETRIES_CONFIG, Integer.MAX_VALUE);
         config.putIfAbsent(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, (int) fillInDeliveryTimeoutMs(config));
+        config.putIfAbsent(ProducerConfig.MAX_BLOCK_MS_CONFIG, DEFAULT_MAX_BLOCK_MS);
 
         // The CloudEvents binary binding produces String keys and byte[] values — fixed, not user-tunable.
         config.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
@@ -94,6 +101,11 @@ final class KafkaProducerConfig {
         return value == null ? DEFAULT_DELIVERY_TIMEOUT_MS : parseInt(value);
     }
 
+    /** The {@code max.block.ms} of a hardened config: how long one send may hold the relay's worker. */
+    static long maxBlockMs(Map<String, ?> hardened) {
+        return parseLong(hardened.get(ProducerConfig.MAX_BLOCK_MS_CONFIG));
+    }
+
     private static boolean isFalse(Object value) {
         return value != null && "false".equalsIgnoreCase(value.toString().trim());
     }
@@ -104,6 +116,18 @@ final class KafkaProducerConfig {
         }
         try {
             return Integer.parseInt(value.toString().trim());
+        } catch (NumberFormatException e) {
+            throw new TandemConfigurationException("Unsafe Kafka producer config: expected an integer but got '" + value + "'");
+        }
+    }
+
+    /** For the settings Kafka declares as a {@code long}: an application may set one past the {@code int} range. */
+    private static long parseLong(Object value) {
+        if (value instanceof Number n) {
+            return n.longValue();
+        }
+        try {
+            return Long.parseLong(value.toString().trim());
         } catch (NumberFormatException e) {
             throw new TandemConfigurationException("Unsafe Kafka producer config: expected an integer but got '" + value + "'");
         }

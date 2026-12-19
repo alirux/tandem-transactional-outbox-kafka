@@ -9,12 +9,15 @@ import com.codingful.tandem.core.exception.OutboxDispatchException;
 import com.codingful.tandem.core.port.TandemSpanRecorder;
 import com.codingful.tandem.core.port.TopicRouter;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Future;
 import org.apache.kafka.clients.producer.Callback;
 import org.apache.kafka.clients.producer.MockProducer;
+import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.errors.RecordTooLargeException;
@@ -242,5 +245,25 @@ class KafkaRelayTest {
         relayOver(mockProducer(true), spanRecorder).dispatch(RECORD);
 
         assertThat(spanRecorder.started).isEmpty();
+    }
+
+    @Test
+    void GIVEN_an_unreachable_broker_WHEN_a_row_is_published_THEN_its_outcome_comes_within_the_time_the_relay_sets_aside_for_a_send() {
+        // Nothing listens on port 1: the send waits for metadata on the caller's thread, for max.block.ms.
+        Map<String, Object> unreachable = Map.of(
+                ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:1",
+                ProducerConfig.MAX_BLOCK_MS_CONFIG, 1_500,
+                ProducerConfig.LINGER_MS_CONFIG, 0,
+                ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 500,
+                ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 500);
+        try (KafkaRelay relay = new KafkaRelay(unreachable, TopicRouter.kebabWithSuffix("-topic"),
+                KafkaRelayConfig.of("/tandem/orders"))) {
+            long start = System.nanoTime();
+            assertThat(catchDispatchException(relay.dispatch(RECORD)).isRetriable()).isTrue();
+            Duration settledAfter = Duration.ofNanos(System.nanoTime() - start);
+
+            assertThat(settledAfter).isLessThanOrEqualTo(Duration.ofMillis(
+                    relay.maxBlockMillis().orElseThrow() + relay.deliveryTimeoutMillis().orElseThrow()));
+        }
     }
 }

@@ -44,4 +44,19 @@ public interface OutboxDispatcher {
     default OptionalLong deliveryTimeoutMillis() {
         return OptionalLong.empty();
     }
+
+    /**
+     * How long one {@link #dispatch} call may hold the calling thread before the delivery timeout starts, if it can:
+     * a Kafka producer waits there for a topic's metadata or for room in its buffer, up to its {@code max.block.ms}.
+     *
+     * <p>The relay sets this time aside, with {@link #deliveryTimeoutMillis()}, when it decides whether a claimed
+     * row's lease still leaves room to send it (LLD-jdbc §3.5). A dispatcher whose call returns at once needs no
+     * override.
+     *
+     * @return the longest time a call may block in milliseconds, or empty when it does not block
+     * @since 1.1
+     */
+    default OptionalLong maxBlockMillis() {
+        return OptionalLong.empty();
+    }
 }

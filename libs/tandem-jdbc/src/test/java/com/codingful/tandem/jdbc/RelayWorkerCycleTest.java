@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.codingful.tandem.core.OutboxMessage;
 import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.OutboxStatus;
+import com.codingful.tandem.core.port.OutboxDispatcher;
 import com.codingful.tandem.core.port.OutboxStore;
 import com.codingful.tandem.core.port.TandemMetrics;
 import com.codingful.tandem.test.ControllableClock;
@@ -220,5 +221,28 @@ class RelayWorkerCycleTest {
         public int cleanup(Instant doneBefore, int batchSize) {
             return delegate.cleanup(doneBefore, batchSize);
         }
+    }
+
+    @Test
+    void GIVEN_a_store_that_cannot_take_rows_back_WHEN_the_first_send_holds_up_the_batch_THEN_every_claimed_row_is_still_sent() {
+        cfg = RelayConfig.builder().bucketCount(BUCKETS).rowLease(Duration.ofMillis(1001)).deliveryTimeoutMs(1000).build();
+        insert(HOT, 1);
+        insert("order-cold", 1);
+        OutboxDispatcher blocking = record -> {
+            if (dispatcher.dispatchCount() == 0) {
+                try {
+                    Thread.sleep(20);
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+            return dispatcher.dispatch(record);
+        };
+        RelayWorker worker = new RelayWorker(outbox, blocking, cfg, attempts -> Duration.ofSeconds(10),
+                TandemMetrics.NOOP, clock, "worker-1", outbox::allBuckets);
+
+        assertThat(worker.cycle(true).claimed()).isEqualTo(2);
+
+        assertThat(dispatcher.dispatchCount()).isEqualTo(2);
     }
 }

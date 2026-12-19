@@ -3,6 +3,7 @@ KafkaRelay.producer.acks=all
 KafkaRelay.producer.delivery.timeout.ms=<derived: max(30000, linger.ms + request.timeout.ms)>
 KafkaRelay.producer.enable.idempotence=true
 KafkaRelay.producer.key.serializer=<always: org.apache.kafka.common.serialization.StringSerializer>
+KafkaRelay.producer.max.block.ms=10000
 KafkaRelay.producer.retries=2147483647
 KafkaRelay.producer.value.serializer=<always: org.apache.kafka.common.serialization.ByteArraySerializer>
 KafkaRelayConfig.defaultContentType=application/json

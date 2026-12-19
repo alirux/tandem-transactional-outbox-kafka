@@ -154,7 +154,9 @@ public final class WorkerPool {
                     + " not the configured value dispatcherDeliveryTimeoutMs:" + dispatcherTimeout.getAsLong()
                     + ", configuredDeliveryTimeoutMs:" + cfg.deliveryTimeoutMs());
         }
-        cfg.checkRowLeaseSafe(dispatcherTimeout.orElse(cfg.deliveryTimeoutMs()), metrics, LOG);
+        long deliveryTimeoutMs = dispatcherTimeout.orElse(cfg.deliveryTimeoutMs());
+        cfg.checkRowLeaseSafe(deliveryTimeoutMs, metrics, LOG);
+        warnIfLeaseMayExpireDuringASend(deliveryTimeoutMs);
         requireLeaseBucketSource();
         // Checked here, before any thread starts: the scheduler rejects a non-positive period only when
         // the job is scheduled, by which time the workers would already be running.
@@ -255,6 +257,21 @@ public final class WorkerPool {
                     r -> daemon(r, "tandem-relay-" + instanceId + "-metrics"));
             long metricsMs = cfg.metricsInterval().toMillis();
             metricsScheduler.scheduleWithFixedDelay(this::metricsTick, 0, metricsMs, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    /**
+     * A warning and not a refusal, unlike the lease against the delivery timeout alone: the relay ran with such a
+     * lease before it knew how long a send may block, and it is unsafe only while the broker makes a send wait (§3.5).
+     */
+    private void warnIfLeaseMayExpireDuringASend(long deliveryTimeoutMs) {
+        long maxBlockMs = dispatcher.maxBlockMillis().orElse(0);
+        long rowLeaseMs = cfg.rowLease().toMillis();
+        if (maxBlockMs > 0 && rowLeaseMs - deliveryTimeoutMs <= maxBlockMs) {
+            LOG.log(Level.WARNING, "The row lease may expire while a send waits for the broker, and the event would be"
+                    + " delivered twice; raise tandem.relay.row-lease above the sum of the two timeouts, or lower the"
+                    + " producer's max.block.ms rowLeaseMs:" + rowLeaseMs + ", maxBlockMs:" + maxBlockMs
+                    + ", deliveryTimeoutMs:" + deliveryTimeoutMs);
         }
     }
 

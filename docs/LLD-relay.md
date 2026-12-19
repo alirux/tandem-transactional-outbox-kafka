@@ -374,8 +374,9 @@ One knob, not four: a threshold per condition would be configuration surface nob
 liveness failure restarts the container, and a restart cures exactly one of the three causes of a
 stall listed in §5.1: a worker blocked in a call that never returns. For the other two it is noise
 at best. A liveness threshold would have to stay above the longest stall a restart does *not* cure,
-and that one is long: with broker metadata unavailable a single cycle lasts up to `batch-size`
-times the producer's `max.block.ms`, 100 minutes at the defaults. Below that the orchestrator
+and that one is long: with broker metadata unavailable each send of a cycle waits for the producer's
+`max.block.ms`, up to `batch-size` times it with library 1.0 (100 minutes at its defaults), and until the
+row lease no longer covers a send from 1.1 (about 30 seconds). Below that the orchestrator
 would restart a healthy process in a loop for as long as a broker, or one topic, is missing.
 
 The blocked call is handled at its cause instead, with a socket timeout on the image's datasource
@@ -987,9 +988,9 @@ file describes.
 
 ### 11.2 Open
 
-- **Sends that block the worker.** `producer.send` waits for metadata on the worker thread, once
-  per row of the batch, so one missing topic stalls a worker's whole slice and not only the rows
-  routed to it. This is engine behaviour, tracked in the backlog on its own, and nothing in this
+- **Sends that block the worker.** `producer.send` waits for metadata on the worker thread, so one
+  missing topic holds up a worker's whole slice and not only the rows routed to it. From library 1.1 the
+  wait of a cycle is bounded by the send budget (LLD-jdbc §3.5). This is engine behaviour, tracked in the backlog on its own, and nothing in this
   module depends on its outcome: until it changes, readiness reports such a relay as not
   delivering, which is accurate.
 - **Supply-chain extras for the image**: the base pinned by digest and who moves it, an SBOM and

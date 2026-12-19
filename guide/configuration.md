@@ -73,7 +73,7 @@ Read by the relay only. Every property is optional.
 | Property | Default | Meaning | Plain Java |
 |---|---|---|---|
 | `tandem.relay.max-attempts` | `10` | Delivery attempts before a row becomes `FAILED`. Each failed attempt waits out a backoff before the next. See [Reliability](reliability.md#21-one-delivery-step-by-step). | `.maxAttempts(...)` |
-| `tandem.relay.row-lease` | `60s` | How long a row being sent stays claimed. **Must be longer than the Kafka producer's `delivery.timeout.ms`**, checked at startup (twice as long is recommended). | `.rowLease(...)` |
+| `tandem.relay.row-lease` | `60s` | How long a row being sent stays claimed. **Must be longer than the Kafka producer's `delivery.timeout.ms`**, checked at startup (twice as long is recommended). **Since 1.1** it should also leave room for the producer's `max.block.ms`: a lease not longer than the two together gets a warning. | `.rowLease(...)` |
 | `tandem.relay.reclaim-interval` | `5s` | How often rows whose lease expired are taken back, and how often each instance re-reads the pause state. An Admin API pause takes effect within about this long. | `.reclaimInterval(...)` |
 
 ### 3.3 Housekeeping

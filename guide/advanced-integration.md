@@ -51,6 +51,7 @@ start** (with a `TandemConfigurationException` naming the setting) if you weaken
 | `max.in.flight.requests.per.connection` | At most `5`. A higher value is refused. | Idempotent ordering needs it. |
 | `retries` | A very large number by default. | Transient errors are retried by the producer, within the time limit below. |
 | `delivery.timeout.ms` | `30s` unless you set it. | Caps how long the producer keeps retrying one send. It must stay **below** the relay's `row-lease` (see [Reliability](reliability.md#25-a-relay-that-crashes-mid-send)). |
+| `max.block.ms` | `10s` unless you set it (**Since 1.1**; Kafka's own 60 seconds in 1.0). | How long one send may wait for the topic's metadata, or for room in the producer's buffer, before `delivery.timeout.ms` starts. The worker waits with it. The relay's `row-lease` should be longer than the two together: a shorter one is reported with a warning at startup. |
 
 Two more details. The key and value serializers are fixed (a string key and a byte array value, which
 is what the CloudEvents binding produces) and are not yours to set. And when you do not set

@@ -846,7 +846,7 @@ from its own package, so a package-private class is reachable:
   `BackoffStrategy.fullJitter()` returns;
 - `tandem-kafka` renders `KafkaRelayConfig.of(source)` (default content type, default data schema),
   and the producer settings `KafkaRelay` applies to an empty producer configuration: those Tandem fills
-  in when absent (`acks`, `enable.idempotence`, `retries`, `delivery.timeout.ms`) and those it always
+  in when absent (`acks`, `enable.idempotence`, `retries`, `delivery.timeout.ms`, `max.block.ms`) and those it always
   sets (`key.serializer`, `value.serializer`). In `tandem-spring-relay`'s file,
   `tandem.kafka.producer` itself has no default;
 - `tandem-micrometer` renders the ceiling `MicrometerTandemMetrics(registry)` gives the

@@ -33,6 +33,7 @@ public final class KafkaRelay implements OutboxDispatcher, AutoCloseable {
     private final KafkaMessageEncoder encoder;
     private final ErrorClassifier classifier;
     private final long deliveryTimeoutMs;
+    private final long maxBlockMs;
     private final TandemSpanRecorder spanRecorder;
 
     /**
@@ -53,10 +54,12 @@ public final class KafkaRelay implements OutboxDispatcher, AutoCloseable {
 
     private KafkaRelay(Builder builder) {
         Map<String, Object> hardened = KafkaProducerConfig.harden(builder.producerConfig);
+        // Read before the producer exists: a value that cannot be parsed must not leave one open behind it.
+        this.deliveryTimeoutMs = KafkaProducerConfig.deliveryTimeoutMs(hardened);
+        this.maxBlockMs = KafkaProducerConfig.maxBlockMs(hardened);
         this.producer = new KafkaProducer<>(hardened);
         this.encoder = builder.encoder;
         this.classifier = new DefaultErrorClassifier();
-        this.deliveryTimeoutMs = KafkaProducerConfig.deliveryTimeoutMs(hardened);
         this.spanRecorder = builder.spanRecorder;
     }
 
@@ -89,6 +92,7 @@ public final class KafkaRelay implements OutboxDispatcher, AutoCloseable {
         this.encoder = Objects.requireNonNull(encoder, "encoder");
         this.classifier = Objects.requireNonNull(classifier, "classifier");
         this.deliveryTimeoutMs = deliveryTimeoutMs;
+        this.maxBlockMs = 0;   // an injected producer is a test double, which never waits for a broker
         this.spanRecorder = Objects.requireNonNull(spanRecorder, "spanRecorder");
     }
 
@@ -158,6 +162,17 @@ public final class KafkaRelay implements OutboxDispatcher, AutoCloseable {
     @Override
     public OptionalLong deliveryTimeoutMillis() {
         return OptionalLong.of(deliveryTimeoutMs);
+    }
+
+    /**
+     * Reports the producer's effective {@code max.block.ms}: how long a send may wait for metadata or buffer room
+     * before {@code delivery.timeout.ms} starts (LLD-jdbc §3.5).
+     *
+     * @since 1.1
+     */
+    @Override
+    public OptionalLong maxBlockMillis() {
+        return OptionalLong.of(maxBlockMs);
     }
 
     @Override

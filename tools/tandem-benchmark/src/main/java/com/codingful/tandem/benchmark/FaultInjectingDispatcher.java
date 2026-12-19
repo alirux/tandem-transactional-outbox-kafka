@@ -4,6 +4,7 @@ import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.exception.OutboxDispatchException;
 import com.codingful.tandem.core.port.OutboxDispatcher;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -33,5 +34,10 @@ final class FaultInjectingDispatcher implements OutboxDispatcher {
             // expires, which is the state the reclaim path needs to see.
             case STALL -> new CompletableFuture<>();
         };
+    }
+
+    @Override
+    public OptionalLong maxBlockMillis() {
+        return delegate.maxBlockMillis();
     }
 }

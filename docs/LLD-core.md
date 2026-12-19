@@ -209,10 +209,15 @@ public interface OutboxDispatcher {
         so the relay can keep many records of **distinct aggregates** in flight on a single
         producer — the per-shard concurrency window (LLD-jdbc §3.4). */
     CompletableFuture<Void> dispatch(OutboxRecord record);
+
+    default OptionalLong deliveryTimeoutMillis() { return OptionalLong.empty(); }   // LLD-jdbc §3.5
+    /** How long one dispatch call may hold the caller before the delivery timeout starts (since 1.1). */
+    default OptionalLong maxBlockMillis() { return OptionalLong.empty(); }          // LLD-jdbc §3.5
 }
 ```
 
-`dispatch` is non-blocking by contract: per-aggregate ordering is enforced *upstream* (the relay
+`dispatch` never waits for the ack (a client may still block briefly before sending, which it reports with
+`maxBlockMillis`): per-aggregate ordering is enforced *upstream* (the relay
 ever has only one row per aggregate in flight, the next sent after the previous one's ack; LLD-jdbc
 §3.3/§3.4), not by blocking
 here. `CompletableFuture` is `java.util.concurrent` (JDK), so the zero-dependency rule holds.

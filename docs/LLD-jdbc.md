@@ -758,9 +758,8 @@ worker, not a healthy in-flight publish.
 **Lease vs producer timeout — a hard invariant.** A row stays `IN_FLIGHT` for the whole publish, so its
 lease must outlast the producer's own retry window; otherwise the reclaim resets a row whose send is
 still in progress and another worker re-publishes it (duplicates). With the async model an aggregate has
-exactly **one row in flight**, so its max publish time is the producer's `delivery.timeout.ms`. A run's
-rows share their claim's lease, so a run sends its next row only while the lease leaves room for a whole
-delivery timeout; the rows it cannot send in time go back to `PENDING` unsent. Hence:
+exactly **one row in flight**, so its max publish time is the producer's `delivery.timeout.ms`, plus the
+time the send may block before that timeout starts (the send budget, below). Hence:
 
 ```
 rowLease > delivery.timeout.ms        (defaults 60 s > 30 s; recommended rowLease ≥ 2 × delivery.timeout.ms)
@@ -787,6 +786,27 @@ message string is reused verbatim by the exception and the log:
   throw. It is best-effort because startup aborts (push registries capture it; a scrape registry may miss
   it) — the exception and log are authoritative; the metric's documented meaning is the same
   `rowLease > delivery.timeout.ms` rule ([HLD-monitoring.md](HLD-monitoring.md) §1).
+
+**The send budget.** A batch's rows share their claim's lease, and they do not all go out at once: a run
+sends each row after the previous ack, and a `dispatch` call may hold the worker thread, with every other
+run of the batch behind it (a Kafka producer waits for metadata or buffer room up to `max.block.ms`,
+before `delivery.timeout.ms` starts). So the worker sends a row only within
+
+```
+sendBudget = rowLease − maxBlock − deliveryTimeout        (defaults 60 s − 10 s − 30 s = 20 s from the claim)
+```
+
+with `maxBlock` reported by the dispatcher (`OutboxDispatcher.maxBlockMillis()`, LLD-kafka §1; none for a
+dispatcher that does not block). Rows past the budget go back to `PENDING` unsent, with no attempt
+counted, instead of going out under a lease that may have expired: sent then, they would be duplicates,
+and could land after newer events of their aggregate if another worker took the bucket over meanwhile.
+
+- **The batch's first row always goes out.** Otherwise a budget shorter than the claim itself would leave
+  the worker claiming and releasing the same rows for ever.
+- **Only a `JdbcOutboxStore` can take a row back unsent**, so with any other store every claimed row is sent.
+- **A lease with no room for `maxBlock`** (`rowLease ≤ maxBlock + deliveryTimeout`) is a `WARN` at start,
+  not a refusal: 1.0 accepted it, and it is unsafe only while the broker makes a send wait. The budget is
+  then `rowLease − deliveryTimeout`, which keeps the relay delivering.
 
 ### 3.6 Backoff (`BackoffStrategy`) — Q13
 
@@ -1224,7 +1244,7 @@ The defaults the basic round needs (the full property reference is the `tandem.*
 | `pollBackoffFactor` | 2.0 | growth per consecutive empty claim, from the floor to the ceiling (§3.1). Must be `> 1` |
 | `batchSize` | 100 | claim batch = **per-shard in-flight concurrency window** (§3.4) |
 | `maxRowsPerAggregate` | 16 | consecutive rows of one aggregate a claim takes, head included, within `batchSize`; also the crash duplicate bound (§3.3) |
-| `rowLease` | 60 s | row IN_FLIGHT lease; **hard invariant `rowLease > delivery.timeout.ms`** (default = 2×); relay fail-fasts otherwise (§3.5) |
+| `rowLease` | 60 s | row IN_FLIGHT lease; **hard invariant `rowLease > delivery.timeout.ms`** (default = 2×); relay fail-fasts otherwise; should also exceed `max.block.ms` + `delivery.timeout.ms`, `WARN` otherwise (§3.5) |
 | backoff | base 1 s, ×2, cap ~5 min, max 10 attempts | full jitter (§3.6) |
 | `retention` | 14 days | cleanup of DONE/DISCARDED (§3.7) |
 | `metricsInterval` | 10 s | how often the lag gauges are read, on a thread of its own; the job is **only scheduled when a metrics adapter is wired** (§4) |
