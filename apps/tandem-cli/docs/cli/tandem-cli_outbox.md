@@ -2,6 +2,10 @@
 
 Inspect and act on outbox messages
 
+```
+tandem-cli outbox
+```
+
 ### Options
 
 ```

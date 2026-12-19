@@ -26,7 +26,7 @@ func newOutboxCmd() *cobra.Command {
 		newOutboxDiscardCmd(),
 		newOutboxReplayBulkCmd(),
 	)
-	return outbox
+	return refuseUnknownSubcommands(outbox)
 }
 
 func newOutboxSummaryCmd() *cobra.Command {

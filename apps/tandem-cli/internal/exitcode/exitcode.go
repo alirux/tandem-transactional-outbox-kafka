@@ -22,9 +22,10 @@ const (
 	Success Code = 0
 	// UnexpectedError is internal-error (500), or any response the client can't otherwise classify.
 	UnexpectedError Code = 1
-	// UsageError is bad flags/args - cobra's own usage-error path, a missing base URL,
-	// discard without --reason, or --uncovered-only alongside a bucket argument. Never a
-	// missing credential: none is required.
+	// UsageError is bad flags/args - cobra's own usage-error path, an unknown command or
+	// subcommand, a missing base URL, discard without --reason, or
+	// --uncovered-only alongside a bucket argument. Never a missing credential: none is
+	// required.
 	UsageError Code = 2
 	// Unauthorized is unauthorized (401).
 	Unauthorized Code = 3

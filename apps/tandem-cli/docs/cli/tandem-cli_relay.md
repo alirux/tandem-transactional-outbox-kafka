@@ -2,6 +2,10 @@
 
 Inspect and control the relay
 
+```
+tandem-cli relay
+```
+
 ### Options
 
 ```

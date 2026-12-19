@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -31,7 +32,7 @@ func execute(t *testing.T, baseURL string, args ...string) (stdout, stderr strin
 	root.SetErr(&errOut)
 	root.SetArgs(append([]string{"--base-url", baseURL}, args...))
 
-	err := root.Execute()
+	err := Execute(context.Background(), root)
 	return out.String(), errOut.String(), exitcode.CodeOf(err)
 }
 
@@ -52,6 +53,6 @@ func executeNoServer(t *testing.T, args ...string) (stdout, stderr string, code 
 	root.SetErr(&errOut)
 	root.SetArgs(args)
 
-	err := root.Execute()
+	err := Execute(context.Background(), root)
 	return out.String(), errOut.String(), exitcode.CodeOf(err)
 }

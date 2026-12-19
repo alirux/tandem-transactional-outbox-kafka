@@ -26,7 +26,7 @@ func newRelayCmd() *cobra.Command {
 		newRelayReleaseBucketCmd(),
 		newRelayWorkersCmd(),
 	)
-	return relay
+	return refuseUnknownSubcommands(relay)
 }
 
 // relayStatusPairs colors the state with the traffic-light severity palette shared with

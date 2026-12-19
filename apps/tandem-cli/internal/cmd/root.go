@@ -4,6 +4,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -117,6 +118,28 @@ func NewRootCmd() *cobra.Command {
 	return root
 }
 
+// Execute runs root, once its output streams are set. The completion command has to exist before
+// cobra parses the arguments, so that it refuses an unknown shell like any other command group.
+func Execute(ctx context.Context, root *cobra.Command) error {
+	root.InitDefaultCompletionCmd()
+	for _, c := range root.Commands() {
+		if c.Name() == "completion" {
+			refuseUnknownSubcommands(c)
+		}
+	}
+	return root.ExecuteContext(ctx)
+}
+
+// refuseUnknownSubcommands makes a command group fail with a usage error on a name it does not
+// know. Cobra does so for the root only: below it, a mistyped subcommand prints the group's help
+// and succeeds, which tells a script that the action was carried out.
+func refuseUnknownSubcommands(group *cobra.Command) *cobra.Command {
+	group.Args = cobra.NoArgs
+	group.DisableFlagsInUseLine = true
+	group.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
+	return group
+}
+
 // PrepareForDocGeneration finalizes root's command tree for tooling that walks
 // root.Commands() directly - cobra/doc's GenMarkdownTree (cmd/gendocs, LLD-cli.md §8) -
 // rather than going through cobra's own lazy help/usage rendering path used at runtime.
@@ -160,10 +183,14 @@ func prepareCompletionCmd(root *cobra.Command) {
 	}
 }
 
-// needsApp reports whether cmd (or an ancestor) needs an Admin API connection. Help,
+// needsApp reports whether cmd (or an ancestor) needs an Admin API connection. Help, a command
+// group (which only shows its own help),
 // completion script generation, and cobra's hidden shell-completion request commands
 // never talk to the server, so setupApp must not require --base-url for them.
 func needsApp(cmd *cobra.Command) bool {
+	if cmd.HasSubCommands() {
+		return false
+	}
 	for c := cmd; c != nil; c = c.Parent() {
 		switch c.Name() {
 		case "help", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
