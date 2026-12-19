@@ -8,6 +8,10 @@ import java.util.Objects;
  * Maps a record to its {@link AmqpRoute} (LLD-rabbitmq §6). The routing source field is
  * {@code aggregate_type}, not the finer CloudEvents {@code type}, for the same reason as on Kafka
  * (LLD-kafka §5): the granularity a consumer binds to is the aggregate.
+ *
+ * <p><b>SPI:</b> the application implements this interface and Tandem calls it. A method added in a
+ * minor version is always {@code default}, so an existing implementation keeps working
+ * (HLD-api-stability §4.1).
  */
 @FunctionalInterface
 public interface RabbitRouter {

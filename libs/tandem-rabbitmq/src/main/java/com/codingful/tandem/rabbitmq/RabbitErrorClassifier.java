@@ -5,8 +5,8 @@ import com.codingful.tandem.core.exception.OutboxDispatchException;
 /**
  * Classifies an AMQP publish failure into an {@link OutboxDispatchException} carrying the
  * retriable/permanent verdict (LLD-rabbitmq §4), so {@code tandem-jdbc} routes it to
- * {@code markForRetry} or {@code markFailed} without knowing any AMQP type. Pluggable SPI; the default
- * is {@link DefaultRabbitErrorClassifier}.
+ * {@code markForRetry} or {@code markFailed} without knowing any AMQP type. Internal, like the
+ * Kafka adapter's: the one implementation in use is {@link DefaultRabbitErrorClassifier}.
  *
  * <p>It judges a publish the client refused by throwing, with two exceptions decided without asking it: a
  * throw caused by a channel or connection already closed is retried, because that close happened over an
@@ -14,7 +14,7 @@ import com.codingful.tandem.core.exception.OutboxDispatchException;
  * cannot serialise that message and never will.
  */
 @FunctionalInterface
-public interface RabbitErrorClassifier {
+interface RabbitErrorClassifier {
 
     /**
      * @param cause the failure the broker or the client reported

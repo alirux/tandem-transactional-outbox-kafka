@@ -168,8 +168,9 @@ class RabbitRelayIT {
 
         try (Connection connection = connectionFactory().newConnection();
              Channel consumer = connection.createChannel();
-             RabbitRelay relay = new RabbitRelay(connectionFactory(), cfg,
-                     RabbitMessageEncoder.from(new DebeziumStyleEncoder(), EXCHANGE), TandemSpanRecorder.NOOP)) {
+             RabbitRelay relay = RabbitRelay.builder(connectionFactory(), cfg)
+                     .encoder(RabbitMessageEncoder.from(new DebeziumStyleEncoder(), EXCHANGE))
+                     .build()) {
 
             for (OutboxRecord row : rows) {
                 relay.dispatch(row).get(10, TimeUnit.SECONDS);
@@ -504,6 +505,24 @@ class RabbitRelayIT {
     }
 
     @Test
+    void GIVEN_tracing_enabled_and_no_format_chosen_WHEN_a_row_is_published_THEN_the_default_envelope_gets_a_publish_span()
+            throws Exception {
+        OutboxRecord record = order(98, "order-8", 1);
+        RabbitRelayTest.RecordingSpanRecorder spans = new RabbitRelayTest.RecordingSpanRecorder();
+
+        try (Connection connection = connectionFactory().newConnection();
+             Channel consumer = connection.createChannel();
+             RabbitRelay relay = RabbitRelay.builder(connectionFactory(), RabbitRelayConfig.of(SOURCE, EXCHANGE))
+                     .spanRecorder(spans)
+                     .build()) {
+            relay.dispatch(record).get(10, TimeUnit.SECONDS);
+
+            assertThat(headerText(consumeOne(consumer), PREFIX + "id")).isEqualTo(String.valueOf(record.id()));
+        }
+        assertThat(spans.started).singleElement().satisfies(span -> assertThat(span.rowId()).isEqualTo(record.id()));
+    }
+
+    @Test
     void GIVEN_an_exchange_nobody_created_WHEN_the_relay_starts_THEN_it_refuses_to_start_instead_of_failing_row_by_row() {
         assertThatThrownBy(() -> new RabbitRelay(connectionFactory(), RabbitRelayConfig.of(SOURCE, "no-such-exchange")))
                 .isInstanceOf(TandemConfigurationException.class)
@@ -512,15 +531,14 @@ class RabbitRelayIT {
 
     @Test
     void GIVEN_a_missing_encoder_or_span_recorder_WHEN_the_relay_is_built_THEN_it_refuses_without_leaving_a_connection_open() {
-        RecordingConnectionFactory missingEncoder = new RecordingConnectionFactory();
-        assertThatThrownBy(() -> new RabbitRelay(missingEncoder, RabbitRelayConfig.of(SOURCE, EXCHANGE), null,
-                TandemSpanRecorder.NOOP)).isInstanceOf(NullPointerException.class);
-        RecordingConnectionFactory missingRecorder = new RecordingConnectionFactory();
-        assertThatThrownBy(() -> new RabbitRelay(missingRecorder, RabbitRelayConfig.of(SOURCE, EXCHANGE), null))
+        RecordingConnectionFactory broker = new RecordingConnectionFactory();
+        RabbitRelayConfig cfg = RabbitRelayConfig.of(SOURCE, EXCHANGE);
+        assertThatThrownBy(() -> RabbitRelay.builder(broker, cfg).encoder(null).build())
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> RabbitRelay.builder(broker, cfg).spanRecorder(null).build())
                 .isInstanceOf(NullPointerException.class);
 
-        assertThat(missingEncoder.opened).noneMatch(Connection::isOpen);
-        assertThat(missingRecorder.opened).noneMatch(Connection::isOpen);
+        assertThat(broker.opened).noneMatch(Connection::isOpen);
     }
 
     /** The broker's connection settings, keeping every connection it opened for the test to inspect. */

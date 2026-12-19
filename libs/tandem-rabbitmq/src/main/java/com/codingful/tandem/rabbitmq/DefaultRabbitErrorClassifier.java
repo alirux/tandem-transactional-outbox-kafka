@@ -12,10 +12,9 @@ import com.codingful.tandem.core.exception.OutboxDispatchException;
  * later as a channel close, which {@code RabbitRelay} retries whatever the reply code, and never hands to
  * a classifier: the close cannot say which message caused it. What remains is an I/O failure or an error
  * nobody anticipated, and failing a row permanently is the unrecoverable direction, so the default leans
- * the other way, exactly as the Kafka classifier does. An application with a failure it knows to be
- * permanent plugs its own {@link RabbitErrorClassifier}.
+ * the other way, exactly as the Kafka classifier does.
  */
-public final class DefaultRabbitErrorClassifier implements RabbitErrorClassifier {
+final class DefaultRabbitErrorClassifier implements RabbitErrorClassifier {
 
     @Override
     public OutboxDispatchException classify(Throwable cause) {

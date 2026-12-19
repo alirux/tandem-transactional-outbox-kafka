@@ -478,7 +478,7 @@ class RabbitRelayTest {
     }
 
     /** A real, non-NOOP {@link TandemSpanRecorder} standing in for tandem-spring-relay/tandem-tracing-otel. */
-    private static final class RecordingSpanRecorder implements TandemSpanRecorder {
+    static final class RecordingSpanRecorder implements TandemSpanRecorder {
 
         record StartedSpan(long rowId, String aggregateType, String aggregateId, int attempts,
                 String destination, String traceparent, String tracestate, String correlationId) {

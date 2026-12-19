@@ -9,8 +9,7 @@
  *
  * <p>The channel is hardened to safe values (confirms on, persistent delivery, {@code mandatory}),
  * the route comes from a {@link com.codingful.tandem.rabbitmq.RabbitRouter}, and AMQP failures are
- * mapped to the retriable/permanent verdict by a
- * {@link com.codingful.tandem.rabbitmq.RabbitErrorClassifier}. This module is relay-side only, never
+ * mapped to a retriable or permanent verdict (LLD-rabbitmq §4). This module is relay-side only, never
  * on the client write-side (§1.3), and carries its own version (LLD-rabbitmq §9).
  */
 package com.codingful.tandem.rabbitmq;

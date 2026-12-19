@@ -110,9 +110,9 @@ var relay = KafkaRelay.builder(producerConfig,
 and onto RabbitMQ, **unchanged**:
 
 ```java
-var relay = new RabbitRelay(connectionFactory, config,
-        RabbitMessageEncoder.from(new OrderEventEncoder(), "tandem-events"),
-        TandemSpanRecorder.NOOP);
+var relay = RabbitRelay.builder(connectionFactory, config)
+        .encoder(RabbitMessageEncoder.from(new OrderEventEncoder(), "tandem-events"))
+        .build();
 ```
 
 On Spring with Kafka, there is no wiring to write at all. Contribute the bean and the relay
@@ -166,9 +166,10 @@ var relay = KafkaRelay.builder(producerConfig,
         KafkaMessageEncoder.from(new RawMessageEncoder(TopicRouter.kebabWithSuffix("-topic")))).build();
 
 // RabbitMQ, ordered topology: route by aggregate id
-var relay = new RabbitRelay(connectionFactory, config,
-        RabbitMessageEncoder.from(new RawMessageEncoder(r -> r.aggregateId().value()), config.exchange()),
-        TandemSpanRecorder.NOOP);
+var relay = RabbitRelay.builder(connectionFactory, config)
+        .encoder(RabbitMessageEncoder.from(
+                new RawMessageEncoder(r -> r.aggregateId().value()), config.exchange()))
+        .build();
 ```
 
 On Spring with Kafka, a `@Bean MessageEncoder` returning `new RawMessageEncoder(topicRouter)`, with the

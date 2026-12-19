@@ -70,7 +70,7 @@ final class RabbitBrokerHarness implements BrokerHarness {
 
     @Override
     public OutboxDispatcher newDispatcher(TandemSpanRecorder spanRecorder) {
-        RabbitRelay relay = new RabbitRelay(connectionFactory(), relayConfig(), spanRecorder);
+        RabbitRelay relay = RabbitRelay.builder(connectionFactory(), relayConfig()).spanRecorder(spanRecorder).build();
         producers.add(relay);
         return relay;
     }

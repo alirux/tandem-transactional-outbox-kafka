@@ -148,9 +148,9 @@ class RelayConfiguration {
         factory.setUsername("guest");
         factory.setPassword("guest");
 
-        return new RabbitRelay(factory,
-                RabbitRelayConfig.of("/orders/service", "tandem-events"),
-                spans.getIfAvailable(() -> TandemSpanRecorder.NOOP));
+        return RabbitRelay.builder(factory, RabbitRelayConfig.of("/orders/service", "tandem-events"))
+                .spanRecorder(spans.getIfAvailable(() -> TandemSpanRecorder.NOOP))
+                .build();
     }
 }
 ```
@@ -260,9 +260,9 @@ your help. Pick one of these:
     ```java
     RabbitRelayConfig config = RabbitRelayConfig.of("/orders/service", "tandem-events-hash");
 
-    var relay = new RabbitRelay(factory, config,
-            new CloudEventAmqpEncoder(RabbitRouter.byAggregateId(config.exchange()), config),
-            TandemSpanRecorder.NOOP);
+    var relay = RabbitRelay.builder(factory, config)
+            .encoder(new CloudEventAmqpEncoder(RabbitRouter.byAggregateId(config.exchange()), config))
+            .build();
     ```
 
 If the events of an aggregate can be applied in any order, you need neither.

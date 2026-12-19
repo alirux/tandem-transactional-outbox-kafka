@@ -63,62 +63,37 @@ public final class RabbitRelay implements OutboxDispatcher, AutoCloseable {
 
     /**
      * Opens a connection and a confirm-mode channel, verifies the exchange exists, and publishes
-     * Tandem's default CloudEvents envelope routed by {@link RabbitRouter#kebabWithSuffix}. Delegates
-     * to the 3-arg constructor with {@link TandemSpanRecorder#NOOP}, that is instrumented mode
-     * disabled (HLD-tracing §7).
+     * Tandem's default CloudEvents envelope routed by {@link RabbitRouter#kebabWithSuffix}, with no
+     * publish span. {@link #builder} takes another format or a span recorder.
      *
      * @param factory the AMQP connection settings; automatic recovery is switched on
      * @param cfg     the exchange, the routing-key suffix, the confirm timeout and the CloudEvents settings
      * @throws com.codingful.tandem.core.exception.TandemConfigurationException if the broker is
      *         unreachable or the exchange does not exist
+     * @throws NullPointerException if either argument is {@code null}
      */
     public RabbitRelay(ConnectionFactory factory, RabbitRelayConfig cfg) {
-        this(factory, cfg, TandemSpanRecorder.NOOP);
+        this(builder(factory, cfg));
+    }
+
+    private RabbitRelay(Builder builder) {
+        // The builder has checked every argument, so nothing can be refused after the connection opens.
+        this(AmqpPublishChannel.open(builder.factory, builder.cfg.exchange()), builder.encoder,
+                new DefaultRabbitErrorClassifier(), builder.cfg.confirmTimeout().toMillis(),
+                builder.spanRecorder, defaultTimeoutScheduler());
     }
 
     /**
-     * @param factory      the AMQP connection settings; automatic recovery is switched on
-     * @param cfg          the exchange, the routing-key suffix, the confirm timeout and the CloudEvents settings
-     * @param spanRecorder emits the {@code tandem.relay.publish} span per record when
-     *                     {@link TandemSpanRecorder#isEnabled()} (HLD-tracing §6)
-     * @throws com.codingful.tandem.core.exception.TandemConfigurationException if the broker is
-     *         unreachable or the exchange does not exist
-     * @throws NullPointerException if any argument is {@code null}
-     */
-    public RabbitRelay(ConnectionFactory factory, RabbitRelayConfig cfg, TandemSpanRecorder spanRecorder) {
-        this(factory, cfg,
-                new CloudEventAmqpEncoder(RabbitRouter.kebabWithSuffix(cfg.exchange(), cfg.routingKeySuffix()), cfg),
-                spanRecorder);
-    }
-
-    /**
-     * Publishes in a format of the caller's choosing rather than Tandem's default CloudEvents envelope
-     * (§5): routing and the CloudEvents settings are the encoder's concern. A transport-neutral
-     * {@link com.codingful.tandem.core.port.MessageEncoder} reaches here through
-     * {@link RabbitMessageEncoder#from}.
+     * A relay with optional collaborators: another message format, a span recorder.
      *
-     * @param factory      the AMQP connection settings; automatic recovery is switched on
-     * @param cfg          read here only for the exchange to verify and the confirm timeout to enforce
-     * @param encoder      turns each record into the message to publish
-     * @param spanRecorder emits the {@code tandem.relay.publish} span per record when enabled
-     * @throws com.codingful.tandem.core.exception.TandemConfigurationException if the broker is
-     *         unreachable or the exchange does not exist
-     * @throws NullPointerException if any argument is {@code null}
+     * @param factory the AMQP connection settings; automatic recovery is switched on
+     * @param cfg     the exchange to verify and the confirm timeout to enforce; the default envelope
+     *                also takes its routing-key suffix and CloudEvents settings from here
+     * @return a builder publishing the default CloudEvents envelope, with no publish span
+     * @throws NullPointerException if either argument is {@code null}
      */
-    public RabbitRelay(ConnectionFactory factory, RabbitRelayConfig cfg, RabbitMessageEncoder encoder,
-            TandemSpanRecorder spanRecorder) {
-        // Every argument is checked before the connection opens: a refusal after it would leave it open.
-        this(AmqpPublishChannel.open(Objects.requireNonNull(factory, "factory"),
-                        requireAll(cfg, encoder, spanRecorder).exchange()),
-                encoder, new DefaultRabbitErrorClassifier(), cfg.confirmTimeout().toMillis(), spanRecorder,
-                defaultTimeoutScheduler());
-    }
-
-    private static RabbitRelayConfig requireAll(RabbitRelayConfig cfg, RabbitMessageEncoder encoder,
-            TandemSpanRecorder spanRecorder) {
-        Objects.requireNonNull(encoder, "encoder");
-        Objects.requireNonNull(spanRecorder, "spanRecorder");
-        return Objects.requireNonNull(cfg, "cfg");
+    public static Builder builder(ConnectionFactory factory, RabbitRelayConfig cfg) {
+        return new Builder(factory, cfg);
     }
 
     /** For tests: inject the channel, the classifier and the timeout scheduler directly. */
@@ -445,6 +420,50 @@ public final class RabbitRelay implements OutboxDispatcher, AutoCloseable {
             this.messageId = messageId;
             this.ack = ack;
             this.span = span;
+        }
+    }
+
+    /**
+     * Builds a {@link RabbitRelay} with optional collaborators (LLD-rabbitmq §9). The connection is opened by
+     * {@link #build()}, which throws
+     * {@link com.codingful.tandem.core.exception.TandemConfigurationException} if the broker is
+     * unreachable or the exchange does not exist.
+     */
+    public static final class Builder {
+        private final ConnectionFactory factory;
+        private final RabbitRelayConfig cfg;
+        private RabbitMessageEncoder encoder;
+        private TandemSpanRecorder spanRecorder = TandemSpanRecorder.NOOP;
+
+        private Builder(ConnectionFactory factory, RabbitRelayConfig cfg) {
+            this.factory = Objects.requireNonNull(factory, "factory");
+            this.cfg = Objects.requireNonNull(cfg, "cfg");
+            this.encoder = new CloudEventAmqpEncoder(
+                    RabbitRouter.kebabWithSuffix(cfg.exchange(), cfg.routingKeySuffix()), cfg);
+        }
+
+        /**
+         * Publishes in another format or by another route (§5): both are the encoder's concern. A
+         * transport-neutral {@link com.codingful.tandem.core.port.MessageEncoder} reaches here through
+         * {@link RabbitMessageEncoder#from}. Default: {@link CloudEventAmqpEncoder} routed by
+         * {@link RabbitRouter#kebabWithSuffix}.
+         */
+        public Builder encoder(RabbitMessageEncoder encoder) {
+            this.encoder = Objects.requireNonNull(encoder, "encoder");
+            return this;
+        }
+
+        /**
+         * Emits the {@code tandem.relay.publish} span per record when {@link TandemSpanRecorder#isEnabled()}
+         * (HLD-tracing §6). Default {@link TandemSpanRecorder#NOOP}.
+         */
+        public Builder spanRecorder(TandemSpanRecorder spanRecorder) {
+            this.spanRecorder = Objects.requireNonNull(spanRecorder, "spanRecorder");
+            return this;
+        }
+
+        public RabbitRelay build() {
+            return new RabbitRelay(this);
         }
     }
 }

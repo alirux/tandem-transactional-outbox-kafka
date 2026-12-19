@@ -20,6 +20,10 @@ import java.util.Objects;
  * {@link CloudEventAmqpEncoder} does exactly that. A format with nothing AMQP-specific about it
  * implements {@link MessageEncoder} once and reaches this adapter through {@link #from}, and any
  * other transport adapter unchanged.
+ *
+ * <p><b>SPI:</b> the application implements this interface and Tandem calls it. A method added in a
+ * minor version is always {@code default}, so an existing implementation keeps working
+ * (HLD-api-stability §4.1).
  */
 public interface RabbitMessageEncoder {
 

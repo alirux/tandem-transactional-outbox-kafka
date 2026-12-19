@@ -162,12 +162,11 @@ asserts after an interruption (LLD-benchmark §3.1, §8).
 | Anything else | Retriable | Same default as the Kafka classifier: an unrecognised failure is assumed transient, because failing a row permanently is the unrecoverable direction |
 
 Only the last row goes through `RabbitErrorClassifier`, which mirrors `ErrorClassifier` in
-`tandem-kafka` and is pluggable; it judges a publish that itself fails (the client throws), unless the
+`tandem-kafka` and, like it, is internal; it judges a publish that itself fails (the client throws), unless the
 throw comes from a channel or connection already closed, which is the shutdown row, or is the client
 refusing to serialise the message, which is the second row. The default judges
 every failure it is handed retriable: a refusal of this very message by the broker can only arrive as a
-later channel close, so no throw that reaches the classifier is evidence of a permanent fault, and an
-application that knows one plugs its own classifier. The other rows are decided by the adapter itself:
+later channel close, so no throw that reaches the classifier is evidence of a permanent fault. The other rows are decided by the adapter itself:
 an encode failure and a serialisation refusal fail the same way for the same row on every attempt, while
 a return, a nack, a shutdown and a confirm timeout are protocol facts rather than thrown exceptions. Their
 verdict is part of the adapter's contract rather than a mapping an implementation may reinterpret.
@@ -288,10 +287,15 @@ exist.
 
 | Surface | In the contract? |
 |---|---|
-| `RabbitRelay`, `RabbitRelayConfig`, the encoder and router interfaces | **Yes** |
+| `RabbitRelay` and its builder, `RabbitRelayConfig`, `AmqpMessage`, `AmqpRoute`, `CloudEventAmqpEncoder`, the encoder and router interfaces | **Yes** |
 | The default route, and the headers and properties put on the wire | **Yes**, it is what a consumer reads |
 | The declared floor on `tandem-core` / `tandem-cloudevents` | **Yes**; raising it is a minor bump, never a patch |
 | The AMQP client version and the broker versions verified | No; they belong to the compatibility matrix |
+
+**Its Java API grows by the library's rules** (HLD-api-stability §4): both interfaces are SPI, so a new
+method on them is always `default`; a record gains a component only together with the previous
+constructor; `RabbitRelay` keeps one constructor for the common case, and every optional collaborator is
+a method of its builder.
 
 **Consequences for the build**, because the two are easy to get wrong in opposite directions: the
 module depends on **published coordinates with a floor**, never on sibling projects (a project

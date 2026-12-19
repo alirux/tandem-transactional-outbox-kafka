@@ -162,8 +162,8 @@ No property selects raw: it is a class the application wires, exactly like any c
 
 - **Plain Java, Kafka:** `KafkaRelay.builder(producerConfig, KafkaMessageEncoder.from(new
   RawMessageEncoder(router))).spanRecorder(spanRecorder).build()`.
-- **Plain Java, RabbitMQ:** `new RabbitRelay(factory, cfg, RabbitMessageEncoder.from(new
-  RawMessageEncoder(r -> r.aggregateId().value()), cfg.exchange()), spanRecorder)` for the ordered
+- **Plain Java, RabbitMQ:** `RabbitRelay.builder(factory, cfg).encoder(RabbitMessageEncoder.from(new
+  RawMessageEncoder(r -> r.aggregateId().value()), cfg.exchange())).build()` for the ordered
   topology; any other router is a choice to give up per-aggregate order on the consumer side (§2.2).
 - **Spring, Kafka:** a `@Bean MessageEncoder` returning `new RawMessageEncoder(topicRouter)`, with
   the `TopicRouter` bean the Kafka autoconfiguration already contributes injected into it.

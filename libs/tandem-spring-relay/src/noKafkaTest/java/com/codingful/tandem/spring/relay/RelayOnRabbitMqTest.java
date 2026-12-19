@@ -142,9 +142,9 @@ class RelayOnRabbitMqTest {
 
         @Bean
         RabbitRelay outboxDispatcher(ObjectProvider<TandemSpanRecorder> spans) {
-            return new RabbitRelay(connectionFactory(),
-                    RabbitRelayConfig.of(SOURCE, EXCHANGE),
-                    spans.getIfAvailable(() -> TandemSpanRecorder.NOOP));
+            return RabbitRelay.builder(connectionFactory(), RabbitRelayConfig.of(SOURCE, EXCHANGE))
+                    .spanRecorder(spans.getIfAvailable(() -> TandemSpanRecorder.NOOP))
+                    .build();
         }
     }
 }
