@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,6 +39,39 @@ func TestResolve_missingBaseURLIsAUsageError(t *testing.T) {
 	}
 	if got := exitcode.CodeOf(err); got != exitcode.UsageError {
 		t.Errorf("CodeOf(err) = %d, want UsageError (%d)", got, exitcode.UsageError)
+	}
+}
+
+func TestResolve_baseURLThatIsNotAnHTTPURLIsAUsageError(t *testing.T) {
+	for _, baseURL := range []string{"nohost", "localhost:8080/tandem/admin/v1", "ftp://host", "http://", "http:///tandem", "/tandem/admin/v1", "http://bad host"} {
+		t.Run(baseURL, func(t *testing.T) {
+			_, err := Resolve(Options{BaseURL: baseURL}, nil)
+			if err == nil {
+				t.Fatalf("Resolve(%q) = nil error, want a usage error", baseURL)
+			}
+			if got := exitcode.CodeOf(err); got != exitcode.UsageError {
+				t.Errorf("CodeOf(err) = %d, want UsageError (%d)", got, exitcode.UsageError)
+			}
+		})
+	}
+}
+
+func TestResolve_aRefusedBaseURLNeverEchoesItsPassword(t *testing.T) {
+	const password = "s3cret"
+	_, err := Resolve(Options{BaseURL: "ftp://operator:" + password + "@host"}, nil)
+	if err == nil {
+		t.Fatal("Resolve(ftp URL) = nil error, want a usage error")
+	}
+	if strings.Contains(err.Error(), password) {
+		t.Errorf("error = %q, must not carry the password", err)
+	}
+}
+
+func TestResolve_httpAndHTTPSBaseURLsAreAcceptedWhateverTheSchemesCase(t *testing.T) {
+	for _, baseURL := range []string{"http://localhost:8080/tandem/admin/v1", "https://host", "HTTPS://host/v1/", "http://[::1]:8080"} {
+		if _, err := Resolve(Options{BaseURL: baseURL}, nil); err != nil {
+			t.Errorf("Resolve(%q) error = %v", baseURL, err)
+		}
 	}
 }
 

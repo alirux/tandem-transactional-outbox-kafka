@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -67,6 +68,13 @@ func Resolve(o Options, warn func(string)) (*Resolved, error) {
 	if baseURL == "" {
 		return nil, exitcode.New(exitcode.UsageError,
 			"missing base URL: pass --base-url or set %s", envBaseURL)
+	}
+	// A value no request could be sent to is a mistake in the invocation, not an unreachable server:
+	// a script that retries on ConnectionFailure would retry it forever. The value itself stays out
+	// of the message, since it can carry a password.
+	if u, err := url.Parse(baseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, exitcode.New(exitcode.UsageError,
+			"invalid base URL: --base-url or %s must be an http:// or https:// URL with a host", envBaseURL)
 	}
 
 	token := envOrFlag(o.Token, envToken)
