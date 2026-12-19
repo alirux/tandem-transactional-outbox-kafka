@@ -15,7 +15,7 @@ import java.time.Duration;
  * @param coordination       {@code SINGLE} (default) or {@code LEASE} — how concurrent relay instances share buckets
  * @param instanceId         unique instance id; unset → a derived {@code tandem-<host>-<pid>-<rand>}
  * @param bucketLease        LEASE bucket-lease duration; default {@code 30s}
- * @param workersPerInstance worker threads; default {@code availableProcessors() * 2}
+ * @param workersPerInstance worker threads; default {@code 4}, whatever the host's CPU count
  * @param pollInterval       ceiling of the idle backoff between empty claims (±20% jitter), so what the
  *                           first row after a quiet stretch waits; default {@code 100ms}
  * @param pollIntervalFloor  where that backoff restarts after a claim that returned rows, so what a row

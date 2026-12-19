@@ -14,12 +14,11 @@ import org.junit.jupiter.api.Test;
 /**
  * Pins the defaults of the relay engine as an application wiring it without Spring gets them
  * (LLD-api-stability §8.3): every public accessor of {@code RelayConfig.defaults()}, read by reflection so
- * an accessor added without its line fails here, and the bounds of the default retry backoff. The two
- * defaults computed at run time are recorded as their rule, once the test has checked the value follows it.
+ * an accessor added without its line fails here, and the bounds of the default retry backoff. The
+ * default computed at run time is recorded as its rule, once the test has checked the value follows it.
  */
 class RelayDefaultsReferenceTest {
 
-    private static final String WORKERS_RULE = "availableProcessors() * 2";
     private static final String INSTANCE_ID_RULE = "tandem-{host}-{pid}-{random hex}";
 
     @Test
@@ -30,7 +29,6 @@ class RelayDefaultsReferenceTest {
         for (Method accessor : publicAccessors()) {
             Object value = accessor.invoke(defaults);
             String rendered = switch (accessor.getName()) {
-                case "workersPerInstance" -> workersPerInstance((int) value);
                 case "instanceId" -> instanceId((String) value);
                 default -> ReferenceValues.of(value);
             };
@@ -51,11 +49,6 @@ class RelayDefaultsReferenceTest {
                 .filter(method -> method.getParameterCount() == 0 && method.getReturnType() != void.class)
                 .filter(method -> !method.isSynthetic())
                 .toList();
-    }
-
-    private static String workersPerInstance(int workers) {
-        assertThat(workers).isEqualTo(Runtime.getRuntime().availableProcessors() * 2);
-        return ReferenceValues.derived(WORKERS_RULE);
     }
 
     private static String instanceId(String instanceId) {

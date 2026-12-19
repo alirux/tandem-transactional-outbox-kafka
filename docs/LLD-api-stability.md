@@ -768,7 +768,7 @@ gate guards keys and types, and the effective defaults have the reference files 
 - **Format.** UTF-8, LF, one fact per line, a final newline, and a first comment line naming the test
   that renders the file and the regeneration command. Nothing that depends on the time or the machine.
 - **Reading a change.** A line added is a minor version; a line changed or removed is breaking
-  (HLD-api-stability §5). A reference file has no baseline and no entry in the declared breaks: the
+  (HLD-api-stability §5), except a default HLD-api-stability §2 lets a minor version change. A reference file has no baseline and no entry in the declared breaks: the
   edit to the file is the declaration, and the release checklist collects it (§11).
 - **Literals.** A reference file writes wire names as literals, and its test compares against the
   file rather than against the constants: built from the constants, it could not notice a constant
@@ -861,7 +861,7 @@ wakeup) are stated in the javadoc of each builder, not in a file.
 - an enum constant by its name;
 - `<none>` for a key without a default, `<required>` for one startup fails without;
 - `<derived: rule>` for a default computed at run time, after the test checks that the value follows
-  the rule: `tandem.relay.workers-per-instance=<derived: availableProcessors() * 2>`;
+  the rule: `tandem.relay.instance-id=<derived: tandem-{host}-{pid}-{random hex}>`;
 - in `tandem-kafka`'s `defaults.txt`, `<always: value>` for a producer setting Tandem overrides even
   when the application sets it.
 
@@ -1055,7 +1055,8 @@ These land with the gates:
 - **AGENTS.md, Releases**: the library's breaking-change check becomes the gates. Before tagging,
   `check` is green with the previous release as baseline. The **Breaking** section of the notes is
   the entries of `gradle/accepted-breaks.txt`, plus every line changed or removed in a reference file
-  since the baseline tag (`git diff v<baseline> -- '*/src/test/resources/reference/*'`), plus every
+  (except a default HLD-api-stability §2 lets a minor version change, which goes under **New**) since the
+  baseline tag (`git diff v<baseline> -- '*/src/test/resources/reference/*'`), plus every
   released interface whose `<b>SPI:</b>` paragraph was removed since then (§4.3), plus any change to the
   names review guards (HLD-api-stability §2). After the release reaches Maven Central,
   one commit moves `tandemBaseline` to it and empties the declared breaks, setting their `baseline`

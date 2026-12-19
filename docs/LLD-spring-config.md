@@ -340,7 +340,7 @@ programmatic builder never drift:
 | `tandem.relay.coordination` | `SINGLE` \| `LEASE` | `SINGLE` |
 | `tandem.relay.instance-id` | String (≤ 64 chars) | derived `tandem-<host>-<pid>-<rand>` |
 | `tandem.relay.bucket-lease` | Duration | `30s` |
-| `tandem.relay.workers-per-instance` | int | `availableProcessors() * 2` |
+| `tandem.relay.workers-per-instance` | int | `4` |
 | `tandem.relay.poll-interval` | Duration | `100ms` |
 | `tandem.relay.poll-interval-floor` | Duration | `10ms` |
 | `tandem.relay.poll-backoff-factor` | double | `2.0` |
@@ -444,7 +444,7 @@ hand-written file, merged into the generated one at build time, covers the proce
 - **deprecations** — when a property is renamed under the compatibility rule (§6), its old name stays
   bound with a `deprecation` entry (level + replacement), so the IDE flags it and points at the new name.
 
-A computed default (`workers-per-instance` = `availableProcessors() * 2`) has no metadata expression:
+A computed default (`instance-id` = `tandem-<host>-<pid>-<rand>`) has no metadata expression:
 JSON holds literals only, so the Javadoc description carries it in prose and the reference file below
 repeats it.
 

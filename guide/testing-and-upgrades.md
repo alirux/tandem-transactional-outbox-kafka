@@ -201,7 +201,9 @@ first time Tandem adds one.
 1. **Read the release notes** on the
    [Releases](https://github.com/alirux/tandem-transactional-outbox-kafka/releases) page for every
    version you are skipping. A release that breaks something lists it under **Breaking**, with
-   what you must do. The library breaks something only in a new major version. `tandem-rabbitmq`, the
+   what you must do. The library breaks something only in a new major version. A minor version may change
+   a default that only tunes performance, such as the number of relay workers: the notes then give the
+   old value, so you can keep it. `tandem-rabbitmq`, the
    relay image and the CLI have versions of their own: while one of them is `0.x`, a minor version of
    it can carry a breaking change, so read its notes even for a minor bump.
 2. **Update the versions.** Change the BOM version once; every Tandem module in it follows. The
@@ -218,6 +220,12 @@ first time Tandem adds one.
         earlier release, apply the schema, then start the new ones. An event written with the
         removed `managedSeq()` keeps no number, so its `ce_seq` disappears from that stream (one
         written before schema v4 keeps its number).
+
+    !!! warning "Upgrading to 1.1"
+        The relay runs **4 workers** by default, where 1.0 ran twice the number of available processors.
+        Most relays deliver earlier and load the database less. If yours runs near its throughput limit,
+        set `tandem.relay.workers-per-instance` to the number it runs today, then lower it while you
+        watch `lag.age_seconds` ([Performance and sizing](performance-and-sizing.md#4-when-you-need-more-throughput)).
 
     - With **Liquibase**, `update` applies the changesets you do not have yet. Each release only
       appends a new one; a changeset that has shipped is never edited.
