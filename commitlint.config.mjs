@@ -17,6 +17,9 @@ export default {
       'schema', 'site', 'guide', 'deps', 'repo',
     ]],
     'header-max-length': [2, 'always', 100],
+    // The rules are about the subject: config-conventional's limit on the other lines does not apply.
+    'body-max-line-length': [0],
+    'footer-max-line-length': [0],
   },
   // A squash merge adds " (#NN)" to the pull request title, which the workflow has already checked
   // as a title; checking it again here would count the suffix against the length limit. The subjects
