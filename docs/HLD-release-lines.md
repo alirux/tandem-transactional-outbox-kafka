@@ -6,7 +6,7 @@
 [AGENTS.md](../AGENTS.md#releases) (how each group is released)
 
 This note decides how the components of this repository are versioned, what `main` is, when a
-maintenance branch exists, and how the user guide follows the versions.
+maintenance branch exists, and how the user guide and the site follow the versions.
 
 ---
 
@@ -66,7 +66,24 @@ guide of the current release.
   the latest, what a release of another group changes for its users (`relay-image.md`, `rabbitmq.md`,
   `cli.md`).
 
-## 6. After a library minor is tagged
+## 6. The site
+
+`tandem.codingful.com` has no versions: it always describes the last released minor and links to the
+guide for the rest. It is deployed from `main`, so a correction goes online as soon as it is merged.
+
+- What a minor adds to the site waits in a pull request of its own, merged once that minor is on Maven
+  Central. The site carries no **Since 1.1** marks.
+- The same holds for the images the site copies from `docs/` (`site/build.sh`): a chart redrawn with the
+  results of the next minor is part of that pull request, because changing it on `main` publishes it.
+- A problem-type page is the exception: it goes online with the contract change that adds the type, so
+  its URL already resolves when the minor is released.
+- The quickstart's `git clone` and the link to the README name the maintenance branch of the last
+  released minor, since `main` holds code not released yet.
+
+Deploying from the maintenance branch was rejected: every correction and every problem-type page would
+need a cherry-pick, and the branch to deploy from would change at each minor.
+
+## 7. After a library minor is tagged
 
 1. Create the maintenance branch from the tag. On it, point the guide's links to the repository at the
    branch (`/blob/main/` and `/tree/main/` in `guide/` and `mkdocs.yml`, and `edit_uri`), name the line
@@ -74,8 +91,11 @@ guide of the current release.
 2. On Read the Docs, activate the branch and wait for its build. Then make it the default version and
    point the redirect (`/*` to `/1.0.x/:splat`, type Exact) at it.
 3. On `main`, move `site_name` and the notices of `README.md` and `guide/index.md` to the next minor.
+4. Once the release is on Maven Central, update the site (§6): point the quickstart's `git clone` and the
+   README link of `site/index.html` at the new maintenance branch, and merge what was waiting for the
+   minor.
 
-## 7. Adding a release group
+## 8. Adding a release group
 
 A new group has its own tag prefix, version variable, release workflow and compatibility baseline, and
 depends on the others only as released. Its tags must not match another group's workflow trigger, and no

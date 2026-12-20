@@ -38,6 +38,13 @@ what makes the clean URLs — `/problems/not-found/` — resolve the way GitHub 
 `.github/workflows/pages.yml` runs `build.sh` and deploys to GitHub Pages on every push to `main`
 that touches `site/**` or one of the copied images, and on manual dispatch.
 
+## Which version it describes
+
+The site has no versions: it describes the last released minor, although it is deployed from `main`,
+which holds the next one. Content about the next minor, redrawn images included, waits for its release;
+a problem-type page does not. The rule and the steps at each minor are in
+[docs/HLD-release-lines.md](../docs/HLD-release-lines.md) §6 and §7.
+
 ## The rule that keeps this from rotting
 
 **The site cites, it does not re-document.** Feature prose, the module list, usage guides and the

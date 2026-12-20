@@ -435,6 +435,9 @@ The model, its reasons and the steps after a library minor are in
   never changes the schema.
 - **Mark what the next minor adds**: **Since 1.1** in the guide and the READMEs, `@since 1.1` in the
   Javadoc of a new public type or member. A changed default states the new value and since when.
+- **The site describes the last released minor**, although it is deployed from `main`: content about the
+  next one, including the images it copies from `docs/`, waits in a pull request until that minor is on
+  Maven Central. Problem-type pages are the exception (HLD-release-lines §6).
 - **The guide of a maintenance branch is frozen**, except for corrections and for what a component
   release changes for its users while that line is the latest.
 
