@@ -75,14 +75,14 @@ Two of the things you end up looking at — both reproduced by a command below, 
 
 ```bash
 # macOS / Linux
-git clone https://github.com/alirux/tandem-transactional-outbox-kafka.git tandem
+git clone -b 1.0.x https://github.com/alirux/tandem-transactional-outbox-kafka.git tandem
 cd tandem
 ./examples/tandem-sample/run.sh
 ```
 
 ```cmd
 :: Windows
-git clone https://github.com/alirux/tandem-transactional-outbox-kafka.git tandem
+git clone -b 1.0.x https://github.com/alirux/tandem-transactional-outbox-kafka.git tandem
 cd tandem
 examples\tandem-sample\run.cmd
 ```
