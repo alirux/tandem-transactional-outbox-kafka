@@ -6,7 +6,8 @@
 # usage: run-diag6.sh <label>
 set -u
 D="$(cd "$(dirname "$0")" && pwd)"; R="$D/runs"
-CDC=/Users/alberto/Workspaces/cdc-outbox
+HARNESS=${HARNESS:?directory of the external benchmark harness}
+ROOT=$(git -C "$D" rev-parse --show-toplevel)
 LABEL=$1
 PROPS="-Dtandem.spike.wakeOnCompletion=true -Dtandem.spike.doneAndClaim=true -Dtandem.spike.noReclaimAfterPartial=true -Dtandem.spike.ackKeepsPollFloor=true -Dtandem.spike.claimStayBackoff=true -Dtandem.spike.claimRun=16"
 export BENCH_PG_EXTRA="shared_preload_libraries=pg_stat_statements,auto_explain pg_stat_statements.track=all auto_explain.log_min_duration=1000 auto_explain.log_analyze=on auto_explain.log_timing=off auto_explain.log_buffers=on auto_explain.log_nested_statements=on"
@@ -22,7 +23,7 @@ p=$!
   [ -n "$cid" ] && docker logs -f "$cid" > "$R/${LABEL}_pg.log" 2>&1
 ) &
 l=$!
-(cd "$CDC" && TANDEM_HOME=/Users/alberto/Workspaces/tandem ./benchmark/run-arm.sh tandem "$R" "$LABEL" --workers=8 --poll-floor-ms=10 --duration=60 --warmup=20 --rate=400 S3)
+(cd "$HARNESS" && TANDEM_HOME=$ROOT ./benchmark/run-arm.sh tandem "$R" "$LABEL" --workers=8 --poll-floor-ms=10 --duration=60 --warmup=20 --rate=400 S3)
 rc=$?
 kill "$p" "$l" 2>/dev/null; wait "$p" "$l" 2>/dev/null
 echo "$(date +%T) end $LABEL rc:$rc" | tee -a "$R/progress.txt"

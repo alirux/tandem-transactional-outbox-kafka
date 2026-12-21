@@ -16,7 +16,8 @@
 #   H6  S2 with the held snapshot: R24 R16 R32 (S2sR24a6 S2sR16a6 S2sR32a6), not monotone in N
 #   X <label> <arm> <phase letter>  one more run
 # Before each run, knowledgeconstructiond is stopped above 20 percent of a core (plain killall); XprotectService,
-# mediaanalysisd, spotlightknowledged, syspolicyd and com.microsoft.autoupdate.helper (the last two since step 16) are
+# mediaanalysisd, spotlightknowledged, syspolicyd and the processes named in EXTRA_WAIT (an application updater; the
+# last two since step 16) are
 # waited for up to 60 s in all while above 20 percent, then the run starts
 # anyway; the host's busiest processes are noted in runs/progress.txt.
 # usage: run-step15.sh A | P | S | H | A6 | P6 | S6 | H6 | X <label> <arm> <phase> [...]   (phases run in the order given)
@@ -46,7 +47,7 @@ quiet() {
   done
   for _ in $(seq 1 12); do
     busy=""
-    for d in XprotectService mediaanalysisd spotlightknowledged syspolicyd com.microsoft.autoupdate.helper; do
+    for d in XprotectService mediaanalysisd spotlightknowledged syspolicyd ${EXTRA_WAIT:-}; do
       x=$(busiest "$d"); [ "${x:-0}" -gt 20 ] && busy="$busy $d:${x}"
     done
     [ -z "$busy" ] && break

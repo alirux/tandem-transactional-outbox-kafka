@@ -1,6 +1,8 @@
 import re,sys
-src=open('/Users/alberto/Workspaces/tandem/libs/tandem-jdbc/src/main/java/com/codingful/tandem/jdbc/JdbcOutboxStore.java').read()
-cols=open('/Users/alberto/Workspaces/tandem/libs/tandem-jdbc/src/main/java/com/codingful/tandem/jdbc/OutboxRowMapper.java').read()
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[4]
+src=open(ROOT / 'libs/tandem-jdbc/src/main/java/com/codingful/tandem/jdbc/JdbcOutboxStore.java').read()
+cols=open(ROOT / 'libs/tandem-jdbc/src/main/java/com/codingful/tandem/jdbc/OutboxRowMapper.java').read()
 def const(text,name):
     m=re.search(r'static final String '+name+r'\s*=(.*?);\n',text,re.S)
     body=m.group(1)
