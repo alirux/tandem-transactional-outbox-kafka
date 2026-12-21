@@ -146,7 +146,7 @@ A restore of the producer's database from a backup, a failover of it to a replic
 replication that lost the last transactions, or a recreated outbox table or identity sequence, makes
 new events reuse ids below the consumer's marks: they are discarded. Most are reported as ordering
 violations; a reused id that is among the last N ids of the same aggregate is classified as a
-republish, a silent loss. It needs an operator's action on the consumer, which also brings back the
+republish, a loss counted as a duplicate. It needs an operator's action on the consumer, which also brings back the
 new events discarded before it ([HLD-recovery §4](HLD-recovery.md#4-a-regression-of-the-producers-ids)).
 ([Why](background.md#45-a-regression-of-the-producers-ids))
 

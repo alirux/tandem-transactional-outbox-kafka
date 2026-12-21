@@ -64,12 +64,16 @@ The new events are discarded.
   only the aggregates written in the lost transactions: a few isolated violations, with no such
   signature.
 - **Limit**: a new event whose reused id is among the last N ids of the same aggregate is classified as
-  a republish: discarded and not reported, a silent loss.
+  a republish: discarded and counted as a duplicate, not reported as a violation.
 - **Ways out**: a bulk reset of the marks of that `(consumer, ce_source)` to just below the first
   reused id; or a new `ce_source` value on the producer, acting as an epoch, so that its events start
   with no marks.
 - **The new events discarded between the regression and the reset** are then replayed from the
   producer's outbox, before any later event of the same aggregates reaches the consumer.
+- **Limit**: the new events applied in the same interval, above the marks, are applied again by the replay,
+  since the reset lowers every mark of the source and a new `ce_source` has none. Stopping the consumer
+  before the producer writes again avoids it; otherwise the handler must set state, or its effects be undone
+  first.
   ([Why](background.md#45-a-regression-of-the-producers-ids))
 - The guide's runbook states all of it, and the producer's own runbook for a restore or a failover
   should name the consumers to warn.

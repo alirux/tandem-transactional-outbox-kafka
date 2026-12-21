@@ -167,7 +167,7 @@ event is on the topic.
 | Cause | How to tell | Fix |
 |---|---|---|
 | A framework skipped a failed record | `tandem.inbox.unrecorded_skip.count` rose, or a `WARN` names the skipped record, when the next record of its partition arrived. | Fix the error handler: [Getting Started with Spring](getting-started-spring.md#8-the-default-error-handler). Replay the lost event from the producer's outbox. |
-| A republish classified as such | The reused id was among the last ids kept for the aggregate; it is in no metric. It follows a producer whose ids went back. | [Runbook](recovery.md#7-runbook-the-producers-ids-went-back), step 4. |
+| A republish classified as such | The reused id was among the last ids kept for the aggregate; it counts in `tandem.inbox.duplicates`, not as a violation. It follows a producer whose ids went back. | [Runbook](recovery.md#7-runbook-the-producers-ids-went-back), step 4. |
 | The process restarted after the skip | The detection memory is per partition and in the process: a skip before the restart is never reported ([limits](errors.md#6-unrecorded-skips)). | Compare the producer's outbox with the marks of the aggregate. |
 | The event was never produced for this consumer | The consumer reads another topic or stream than you think. | Check the `stream` of the marks against the topic. |
 | An operator skipped it | A row in `tandem_inbox_operation` of kind `SKIP`. | [The record of the operations](recovery.md#9-the-record-of-the-operations). |

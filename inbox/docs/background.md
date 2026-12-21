@@ -343,6 +343,13 @@ the consumer before any later event of the same aggregates: otherwise the later 
 again and the replayed ones fall below it. On Kafka, moving the offsets back to the first record with
 a reused id, with the consumer stopped (§4.3), reads them again in order without a replay; the records
 before that point are the old events, which must not be applied again.
+
+Both ways of reading them again also hand over the new events that were above the old marks, already applied
+in that interval: the reset lowered every mark of the source, and a new `ce_source` has none. They are applied
+twice, after later effects of the same aggregate. Replaying only the discarded ones would not help, since they
+would then be applied after the later events instead of before. So the consumer is stopped before the restored
+producer writes, or the handler sets state, or the effects are undone first.
+
 - **A new `ce_source`**, acting as an epoch: the producer is configured with a new source value
   (`/orders/service/2`), its events start with no marks, and the old marks stay as a record. It needs
   a change on the producer, and every consumer sees a new producer.

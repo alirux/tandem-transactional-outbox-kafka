@@ -36,12 +36,14 @@ New events must always carry ids above the marks you hold. Four causes break tha
 New events then reuse ids below your marks and are discarded. Most show up as ordering violations,
 across many aggregates of one `ce_source` at once after a restore or a recreated table. A reused id
 that is among the last ids kept for the same aggregate is classified as a republish and is lost
-**silently**.
+**without an alert**: it counts in `tandem.inbox.duplicates`, among the harmless ones.
 
 What to do:
 
 - Make the producer's restore and failover runbooks name its consumers, so you are warned before it
   happens.
+- Stop your consumers before the restored producer writes again: events applied after the restore are applied
+  a second time by the recovery.
 - With your consumers stopped, reset the marks of the affected `ce_source` with `InboxAdmin` and replay
   the discarded events from the producer's outbox: the
   [runbook](https://tandem-inbox.readthedocs.io/en/latest/recovery/#7-runbook-the-producers-ids-went-back) has the steps.

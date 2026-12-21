@@ -214,9 +214,11 @@ table or identity sequence: new events reuse ids below your marks and are discar
 
 1. **Recognize it.** After a restore or a recreated table, `tandem.inbox.order_violation.count` rises
    across many aggregates of one `ce_source` at once. A failover shows only a few isolated violations.
-2. **Stop the consumer.**
+2. **Stop the consumer**, if you can before the restored producer writes again: nothing is then discarded or
+   applied in between, step 4 has nothing to bring back, and the warning below does not concern you.
 3. **Choose a way out.**
-    - Reset the marks of that source to just below the first reused id:
+    - Reset the marks of that source. `firstReusedId` is the first id the producer handed out again, and the
+      first one to apply: each mark above it drops to just below it.
 
         ```java
         MarkSelector selector = MarkSelector.source("billing", "orders-service");
@@ -224,10 +226,22 @@ table or identity sequence: new events reuse ids below your marks and are discar
         ```
 
     - Or give the producer a new `ce_source` value, as an epoch: its events then start with no marks.
-4. **Replay the discarded events** from the producer's outbox, before any later event of the same
-   aggregates reaches the consumer. A new event whose reused id was among the last ids of its aggregate
-   was classified as a republish and is in no metric: the replay is what brings it back.
+4. **Replay the producer's events** from the first reused id on, from its outbox, before any later event of
+   the same aggregates reaches the consumer. The replay needs the producer's relay running, and its Admin API
+   or `tandem-cli` to ask for it. A new event whose reused id was among the last ids of its aggregate was
+   classified as a republish: it counts in `tandem.inbox.duplicates` with the harmless ones, never as a
+   violation, and the replay is what brings it back.
 5. **Start the consumer.**
+
+!!! warning "If the consumer ran after the restore, the replay applies some events twice"
+    Between the restore and step 2 the consumer discarded the new events below its marks and **applied**
+    those above them. The reset lowers every mark of the source, so the replay hands over both kinds: the
+    second is applied again, after effects that came later in the same aggregate.
+
+    This is safe only if the handler sets state, so that applying the whole sequence again ends in the right
+    one (see the [handler contract](handler-contract.md)). If it adds up or sends something, undo the effects
+    of the events from the first reused id on before step 5, as in [section 5](#5-runbook-reprocess-after-a-handler-bug).
+    A new `ce_source` does not avoid it: its replayed events meet no mark at all.
 
 ## 8. Runbook: a rebuild under a new name
 

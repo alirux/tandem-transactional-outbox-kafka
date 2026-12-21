@@ -20,7 +20,7 @@ the aggregate id.
 | `tandem.inbox.handler.failures` | Counter | Attempts that failed, each counted once, tagged with the exception class: the handler threw, or the transaction did not commit after the handler returned ([HLD §5.2](HLD.md#52-what-apply-does)). | High |
 | `tandem.inbox.stuck.age_seconds` | Gauge | Inline mode: per partition, seconds since the record it is retrying first failed; 0 when not stuck. | **Critical** |
 | `tandem.inbox.unrecorded_skip.count` | Counter | Records whose last attempt failed (the handler threw, or the transaction did not commit) and that the framework then passed over without the recorded skip (§1.1). | **Critical** |
-| `tandem.inbox.skipped` | Counter | Events skipped by an operator ([HLD-recovery §2](HLD-recovery.md#2-operations)). | High |
+| `tandem.inbox.skipped` | Counter | Events skipped by an operator, counted by the process that performs the skip ([HLD-recovery §2](HLD-recovery.md#2-operations)). | High |
 | `tandem.inbox.handle.latency` | Timer (histogram) | The transaction of one event: mark, handler, commit. | High |
 | `tandem.inbox.end_to_end.latency` | Timer (histogram) | From the event's `ce_time`, when present, to the commit. An approximation across two clocks. | Medium |
 
