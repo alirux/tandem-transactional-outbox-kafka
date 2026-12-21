@@ -42,7 +42,7 @@ dependencies {
     implementation(libs.spring.jdbc)
     implementation(libs.spring.kafka)
 
-    // The producer side: a released Tandem from Maven Central, never ../tandem. Only the package
+    // The producer side: a released Tandem from Maven Central, never the outbox's working tree. Only the package
     // `producer` uses it.
     implementation(platform(libs.tandem.bom))
     implementation(libs.tandem.jdbc)

@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/exitcode"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/exitcode"
 )
 
 // do reads an Admin API call's result, the (*http.Response, error) pair every generated

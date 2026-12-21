@@ -8,7 +8,7 @@ tier of Tandem Inbox. The same story as the [plain example](../tandem-inbox-samp
   conventions.
 - **Dependencies**: `tandem-inbox-spring-kafka` as a project dependency; Spring Boot and Spring Kafka as
   real dependencies; Tandem's `tandem-spring-producer`, `tandem-spring-relay` and `tandem-kafka` (the
-  `tandem` version of the catalog, from Maven Central, never `../tandem`); Testcontainers and the
+  `tandem` version of the catalog, from Maven Central, never the outbox's working tree); Testcontainers and the
   PostgreSQL driver for the demo infrastructure.
 - **Design**: [HLD-examples](../../docs/HLD-examples.md) §6. The story, the steps and the tags of the
   output are in the [guide chapter](../../guide/with-tandem.md).

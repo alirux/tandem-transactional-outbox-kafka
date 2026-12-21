@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/client"
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/exitcode"
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/output"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/client"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/exitcode"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/output"
 )
 
 // recentWrite is how recent a write to the selected marks must be for the CLI to warn that

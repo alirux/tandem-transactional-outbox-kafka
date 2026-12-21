@@ -249,14 +249,14 @@ Under `apps/`, not on Maven Central, out of the BOM and of the javadoc conventio
   schema at version 2 or later it does not start ([LLD-spring §8.1](LLD-spring.md#81-the-inboxadmin-bean)).
 - The executable jar (`bootJar`) and an image built from it (`apps/tandem-inbox-admin-server/Dockerfile`):
   layered, non root user 10001, `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75`, the licence in `/licenses`.
-- Version: the library's (`VERSION`); released by `release.yml` on the library's tag, image
+- Version: the library's (`VERSION`); released by `inbox-release.yml` on the library's tag, image
   `ghcr.io/alirux/tandem-inbox-admin-server:<version>`, jar attached to the GitHub release.
 - Security: none of its own, as the module. The guide shows the two common setups: an internal network, or
   Spring Security added in a derived image.
 
 ## 5. The contract's gate
 
-Tandem's OpenAPI gate, ported into `buildSrc` (`../tandem/docs/LLD-api-stability.md` §6):
+Tandem's OpenAPI gate, ported into `buildSrc` (`../docs/LLD-api-stability.md` §6):
 
 - `checkOpenApi`, part of `check` of `tandem-inbox-admin`: `oasdiff validate` on the document, then
   `oasdiff breaking` against the document of the baseline tag, with Tandem's severity policy

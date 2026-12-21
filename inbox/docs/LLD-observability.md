@@ -10,7 +10,7 @@ increment 4 in `tandem-inbox-core`, `tandem-inbox-kafka` and `tandem-inbox-sprin
 **Implements:** [HLD-observability](HLD-observability.md), [HLD-spring §4](HLD-spring.md#4-configuration-and-observability)
 
 Decisions only; the reasoning is in [background.md §24](background.md#24-the-low-level-design-of-increment-4).
-Modelled on Tandem's `tandem-micrometer` and `tandem-tracing-otel` (`../tandem/docs/LLD-micrometer.md`).
+Modelled on Tandem's `tandem-micrometer` and `tandem-tracing-otel` (`../docs/LLD-micrometer.md`).
 
 ## 1. Build
 

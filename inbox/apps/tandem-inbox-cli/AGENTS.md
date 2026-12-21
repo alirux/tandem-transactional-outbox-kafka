@@ -1,7 +1,7 @@
 # AGENTS.md: tandem-inbox-cli
 
-Read the root `AGENTS.md` first. Design: `docs/LLD-cli.md`; reference implementation: `../tandem/apps/tandem-cli`
-and `../tandem/docs/LLD-cli.md` (read only, never modified). This file is the record of the mistakes made on
+Read the root `AGENTS.md` first. Design: `docs/LLD-cli.md`; reference implementation: `../apps/tandem-cli`
+and `../docs/LLD-cli.md`. This file is the record of the mistakes made on
 this CLI and on tandem-cli, each with the rule that keeps it from coming back. Add an entry whenever the user
 finds a defect the tests did not.
 
@@ -40,7 +40,7 @@ finds a defect the tests did not.
 
 6. **Alignment with tandem-cli taken as a reason.** Alignment is the default, not a constraint: when
    tandem-cli's behaviour is a flaw (3 above), fix it here, record it in `docs/decisions.md` (section LLD-cli) and
-   note that tandem-cli could take the same change. Never edit `../tandem`.
+   note that tandem-cli could take the same change. A change to tandem-cli is a commit of its own.
 
 7. **Completion tested where the shell does not call it.** A test proved that `completion bash` needs no
    `--base-url`, but on TAB the shell runs cobra's hidden `__complete` (or `__completeNoDesc`), which the

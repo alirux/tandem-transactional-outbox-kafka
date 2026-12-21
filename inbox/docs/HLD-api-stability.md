@@ -2,7 +2,7 @@
 
 Status: draft. Part of the [HLD](HLD.md); decisions only, the reasoning is in
 [background.md](background.md#13-api-stability). Modelled on Tandem's
-`../tandem/docs/HLD-api-stability.md`.
+`../docs/HLD-api-stability.md`.
 
 ## 1. What 1.0.0 freezes
 

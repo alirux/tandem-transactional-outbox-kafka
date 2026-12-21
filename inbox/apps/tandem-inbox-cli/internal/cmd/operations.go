@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/client"
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/output"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/client"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/output"
 )
 
 func newOperationsCmd() *cobra.Command {

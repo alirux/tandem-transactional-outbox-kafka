@@ -5,10 +5,10 @@
 **Depends on:** [admin-api.openapi.yaml](admin-api.openapi.yaml), the only interface it talks to  
 **Increment:** 12 ([HLD §6.1](HLD.md#61-roadmap-after-the-first-release))  
 **Implements:** [HLD-admin §5](HLD-admin.md#5-the-cli)  
-**Published:** binaries on the GitHub release, tagged `cli-v<semver>`; not a JVM artifact
+**Published:** binaries on the GitHub release, tagged `inbox-cli-v<semver>`; not a JVM artifact
 
 Decisions only; the reasoning is in [background.md §26](background.md#26-the-admin-api-and-the-cli). The
-CLI follows Tandem's `tandem-cli` (`../tandem/docs/LLD-cli.md`, cited below as *tandem-cli §n*) in
+CLI follows Tandem's `tandem-cli` (`../docs/LLD-cli.md`, cited below as *tandem-cli §n*) in
 everything this document does not state otherwise; where it says "as tandem-cli", the rule there applies
 unchanged, with its reasons.
 
@@ -16,7 +16,7 @@ unchanged, with its reasons.
 
 Go (the `go` directive of `go.mod` as tandem-cli's, 1.25), `cobra`, `oapi-codegen` from a separate
 `tools/` module, `cobra/doc` for the manual, `golangci-lint` pinned in the Makefile, `goreleaser`.
-Module path `github.com/alirux/tandem-inbox/apps/tandem-inbox-cli`.
+Module path `github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli`.
 
 ```
 apps/tandem-inbox-cli/
@@ -206,7 +206,7 @@ responses under `testdata/`, asserting stdout, stderr and the exit code; no mock
 ## 9. Distribution and versioning
 
 As tandem-cli §9 and §9.1: `goreleaser` builds `darwin/arm64`, `linux/amd64`, `windows/amd64` with checksums,
-`gh release create --latest=false` publishes them, from `cli-release.yml` on tags `cli-v*`. The CLI is versioned
+`gh release create --latest=false` publishes them, from `inbox-cli-release.yml` on tags `inbox-cli-v*`. The CLI is versioned
 independently of the library: its contract is the Admin API's major version. Its semver covers command and flag
 names, environment variables and exit codes, not the json output (the API's) nor the human rendering.
 

@@ -10,7 +10,7 @@ the production database.
     **How do I expose the operations on the marks over HTTP, safely, and call them?**
 
 The contract is an OpenAPI document,
-[`admin-api.openapi.yaml`](https://github.com/alirux/tandem-inbox/blob/main/docs/admin-api.openapi.yaml): the
+[`admin-api.openapi.yaml`](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/inbox/docs/admin-api.openapi.yaml): the
 reference for every field, bound and error. The [command line](cli.md) is a frontend over it.
 
 ## 1. Two ways to run it

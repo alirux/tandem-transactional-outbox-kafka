@@ -6,9 +6,9 @@ build:
     python: "3.13"
 
 mkdocs:
-  configuration: mkdocs.yml
+  configuration: inbox/mkdocs.yml
   fail_on_warning: true
 
 python:
   install:
-    - requirements: guide/requirements.txt
+    - requirements: inbox/guide/requirements.txt

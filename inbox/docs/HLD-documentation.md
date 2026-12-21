@@ -10,7 +10,7 @@ window, the skill for integrating. None of them repeats another; each links to t
 
 - Published with every module, as Tandem does: the javadoc jar comes back as soon as a module has a
   public type, and a javadoc error fails `check`.
-- Tandem's Javadoc rules apply unchanged (`../tandem/AGENTS.md`, section Javadoc): every public type
+- Tandem's Javadoc rules apply unchanged (`../AGENTS.md`, section Javadoc): every public type
   documented, no javadoc on self explanatory members, public constructors always documented, the
   kind of every public interface stated (SPI or provided), a pointer to the HLD or LLD section it
   implements.

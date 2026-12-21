@@ -1,12 +1,12 @@
 {
-  "name": "tandem-inbox",
+  "name": "tandem",
   "owner": {
     "name": "Alberto Lirussi"
   },
   "plugins": [
     {
       "name": "tandem-inbox",
-      "source": "./plugins/tandem-inbox",
+      "source": "./inbox/plugins/tandem-inbox",
       "description": "Adopt Tandem Inbox in a Kafka consumer: exactly-once effects with one high-water mark per aggregate.",
       "version": "1.0.0-rc.1"
     }

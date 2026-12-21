@@ -180,7 +180,7 @@ public abstract class CheckOpenApi extends DefaultTask implements BaselineGate {
 
     /** The git object of the contract at the baseline tag; empty when the clone has no such object. */
     private static String documentId(File repository, String baseline) {
-        Git id = git(repository, "rev-parse", "--verify", "--quiet", "refs/tags/v" + baseline + ":" + DOCUMENT);
+        Git id = git(repository, "rev-parse", "--verify", "--quiet", "refs/tags/inbox-v" + baseline + ":./" + DOCUMENT);
         return id.exitCode() == 0 ? id.text().strip() : "";
     }
 

@@ -1,6 +1,6 @@
-# goreleaser config for tandem-inbox-cli, run by ../../.github/workflows/cli-release.yml on a
-# cli-v* tag (docs/LLD-cli.md section 9), independently of the library's own release.yml, which
-# triggers on v* and never fires for this tag shape.
+# goreleaser config for tandem-inbox-cli, run by ../../../.github/workflows/inbox-cli-release.yml on a
+# inbox-cli-v* tag (docs/LLD-cli.md section 9), independently of the library's own inbox-release.yml,
+# which triggers on inbox-v* and never fires for this tag shape.
 version: 2
 
 before:
@@ -31,7 +31,7 @@ builds:
       - goos: windows
         goarch: arm64
     ldflags:
-      - -s -w -X github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/cmd.Version={{ .Version }}
+      - -s -w -X github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/cmd.Version={{ .Version }}
 
 archives:
   - id: tandem-inbox-cli

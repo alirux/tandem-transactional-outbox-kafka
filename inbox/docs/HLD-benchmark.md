@@ -4,7 +4,7 @@ Status: draft. Part of the [HLD](HLD.md); decisions only, the reasoning is in
 [background.md](background.md#11-benchmarks).
 
 Two harnesses: the inbox alone, and the whole chain with Tandem. Both follow the measurement rules of
-Tandem's load testing plan (`../tandem/docs/HLD-load-testing.md`): the production configuration of
+Tandem's load testing plan (`../docs/HLD-load-testing.md`): the production configuration of
 every client, warm up excluded, latencies recorded in HdrHistogram without coordinated omission, real
 containers, a stated reference host.
 

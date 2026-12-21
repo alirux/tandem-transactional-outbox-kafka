@@ -108,7 +108,7 @@ Increment 5, [LLD-release §10](LLD-release.md).
 | # | Status | Decision |
 |---|---|---|
 | 1 | Open | The first version, `1.0.0-rc.1`. |
-| 2 | Open | The repository URL in the POM, `https://github.com/alirux/tandem-inbox`: the repository does not exist yet. |
+| 2 | Confirmed | The repository URL in the POM is Tandem's repository, `https://github.com/alirux/tandem-transactional-outbox-kafka`, where the inbox lives under `inbox/`. |
 | 3 | Open | A reduced port of Tandem's gates: binary compatibility only for the Java API, no schema compatibility test against the baseline's adapter; the OpenAPI gate with the Admin API ([LLD-admin §5](LLD-admin.md#5-the-contracts-gate)). |
 | 4 | Open | The Read the Docs project name, `tandem-inbox` (open question of [HLD-documentation §5](HLD-documentation.md#5-open-questions)). |
 | 5 | Open | One marketplace for the skill, this repository; joining Tandem's stays a proposal (LLD-release §8). |

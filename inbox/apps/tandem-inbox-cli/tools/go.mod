@@ -1,4 +1,4 @@
-module github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/tools
+module github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/tools
 
 go 1.25.0
 

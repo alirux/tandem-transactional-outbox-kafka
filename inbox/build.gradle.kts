@@ -65,7 +65,7 @@ subprojects {
             pom {
                 name.set(project.name)
                 description.set(project.description ?: project.name)
-                url.set("https://github.com/alirux/tandem-inbox")
+                url.set("https://github.com/alirux/tandem-transactional-outbox-kafka")
                 licenses {
                     license {
                         name.set("The Apache License, Version 2.0")
@@ -79,9 +79,9 @@ subprojects {
                     }
                 }
                 scm {
-                    url.set("https://github.com/alirux/tandem-inbox")
-                    connection.set("scm:git:https://github.com/alirux/tandem-inbox.git")
-                    developerConnection.set("scm:git:ssh://git@github.com/alirux/tandem-inbox.git")
+                    url.set("https://github.com/alirux/tandem-transactional-outbox-kafka")
+                    connection.set("scm:git:https://github.com/alirux/tandem-transactional-outbox-kafka.git")
+                    developerConnection.set("scm:git:ssh://git@github.com/alirux/tandem-transactional-outbox-kafka.git")
                 }
             }
         }

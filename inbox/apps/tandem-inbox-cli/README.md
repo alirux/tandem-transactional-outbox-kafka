@@ -4,7 +4,7 @@ The command line of Tandem Inbox: a frontend over the [Admin API](../../guide/ad
 control path. It holds no database access. Aligned with Tandem's `tandem-cli`: the same flags, output modes and
 exit codes for the same failures, and the root help opens with the logo drawn in.
 
-- **Module**: Go (`go.mod`), outside the Gradle build. Path `github.com/alirux/tandem-inbox/apps/tandem-inbox-cli`.
+- **Module**: Go (`go.mod`), outside the Gradle build. Path `github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli`.
 - **Dependencies**: `cobra`, and the client generated from [admin-api.openapi.yaml](../../docs/admin-api.openapi.yaml)
   by `oapi-codegen` (pinned in `tools/`, a module of its own).
 - **Released**: binaries on the GitHub release of a `cli-v*` tag, versioned on its own: it follows the Admin API's

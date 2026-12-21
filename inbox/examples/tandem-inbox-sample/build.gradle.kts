@@ -14,7 +14,7 @@ dependencies {
     implementation(project(":tandem-inbox-jdbc"))
     implementation(project(":tandem-inbox-kafka"))
 
-    // The producer side: a released Tandem from Maven Central, never ../tandem.
+    // The producer side: a released Tandem from Maven Central, never the outbox's working tree.
     implementation(platform(libs.tandem.bom))
     implementation(libs.tandem.jdbc)
     implementation(libs.tandem.kafka)

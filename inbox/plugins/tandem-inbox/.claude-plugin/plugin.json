@@ -6,6 +6,6 @@
     "name": "Alberto Lirussi"
   },
   "homepage": "https://tandem-inbox.readthedocs.io",
-  "repository": "https://github.com/alirux/tandem-inbox",
+  "repository": "https://github.com/alirux/tandem-transactional-outbox-kafka",
   "license": "Apache-2.0"
 }
