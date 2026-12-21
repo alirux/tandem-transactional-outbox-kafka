@@ -207,6 +207,12 @@ directory.
 | [`site`](../site/) | **Not a Gradle module** — the source of [tandem.codingful.com](https://tandem.codingful.com): the landing page and the dereferenceable RFC 9457 problem-type pages the Admin API's error `type` URLs resolve to. Plain HTML/CSS, assembled by `site/build.sh` and deployed by `.github/workflows/pages.yml`; see [site/README.md](../site/README.md). |
 | [`tandem-cli`](../apps/tandem-cli/) | **Go**, not a Gradle module — a command-line frontend over the Admin API. Its own `go.mod`, own tests (`go test ./...`), own release cadence (`cli-v<semver>`, not the library's `v<semver>`); see [LLD-cli.md](../docs/LLD-cli.md). |
 
+[`inbox/`](../inbox/) holds Tandem Inbox, the consumer side: a complete Gradle build of its own, with its
+modules, its Go command line `tandem-inbox-cli`, its design documents and its guide. Run `./gradlew` from
+`inbox/`; it depends on the outbox only as released on Maven Central, and is released with its own tags
+(`inbox-v*`, `inbox-cli-v*`). See [HLD-monorepo.md](../docs/HLD-monorepo.md) and
+[inbox/AGENTS.md](../inbox/AGENTS.md).
+
 The Spring modules are compiled against Spring Boot 3.x with Spring `compileOnly`, and one artifact
 serves both Boot 3.x and 4.x; `./gradlew check` runs their tests against both lines. If you change them,
 read the dual-generation rules in [AGENTS.md](../AGENTS.md) first — breaking them fails silently.
@@ -247,6 +253,7 @@ adapter modules depend on `tandem-core`, never the reverse. See
 | [LLD-write-side-vectors.md](../docs/write-side-sdks/LLD-write-side-vectors.md) | The write contract's test vectors: the files under `schema/write-side/`, their JSON format, how the Java build generates and verifies them, and how an SDK reads them. Draft, not implemented |
 | [HLD-quarkus.md](../docs/HLD-quarkus.md) | The write-side Quarkus extension on Quarkiverse: the transactional guarantee and its scope, startup ordering, the tiers on CDI and JTA and the order they ship in, the shared `tandem.*` keys, native mode, independent versioning with a floor, and the supported Quarkus lines. Designed and prototyped, not released |
 | [LLD-quarkus.md](../docs/LLD-quarkus.md) | The Quarkus extension's first release in detail: modules and POMs, the repository adapter, template and collector, build steps and startup sequence, configuration roots, serializer and tracing, exceptions and log lines, the test plan, CI, and releasing on Quarkiverse. Designed, not released |
+| [HLD-monorepo.md](../docs/HLD-monorepo.md) | Where Tandem Inbox lives in this repository: a build of its own under `inbox/`, how its history entered, and its releases, CI, documentation and site |
 | [HLD-release-lines.md](../docs/HLD-release-lines.md) | How the components are versioned, what `main` and the maintenance branches are for, and how the user guide follows the versions |
 | [HLD-row-destination.md](../docs/HLD-row-destination.md) | A topic chosen per row by the writer: the `tandem-destination` header, how the relay is told to honour it, and what a wrong name does |
 | [HLD-spring-modulith.md](../docs/HLD-spring-modulith.md) | Tandem as the outbox behind Spring Modulith's event externalization (`mode=outbox`): a recorder that writes the selected events as outbox rows, the target as the topic and the key as the aggregate, ordering with and without a key, coexistence with Modulith's registry and the application events tier, and the Boot 4 only module. Implemented, not released |

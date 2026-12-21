@@ -23,6 +23,8 @@ independent of each other.
 | `tandem-rabbitmq` | `rabbitmq-v1.0.0` | `rabbitmq-1.0.x` |
 | `tandem-relay` | `relay-v0.2.0` | `relay-0.2.x` |
 | `tandem-cli` | `cli-v1.0.0` | `cli-1.0.x` |
+| Inbox (the modules of `tandem-inbox-bom`, and the `tandem-inbox-admin-server` image) | `inbox-v1.0.0` | `inbox-1.0.x` |
+| `tandem-inbox-cli` | `inbox-cli-v1.0.0` | `inbox-cli-1.0.x` |
 
 One version for the whole repository would release everything for a fix to one component; one version
 per module would leave users to find which versions of `tandem-core` and `tandem-jdbc` work together.

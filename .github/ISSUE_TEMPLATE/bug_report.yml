@@ -39,7 +39,7 @@ body:
     id: modules
     attributes:
       label: Modules in use
-      placeholder: tandem-core, tandem-jdbc, tandem-kafka
+      placeholder: tandem-core, tandem-jdbc, tandem-kafka, tandem-inbox-kafka
 
   - type: input
     id: database

@@ -239,4 +239,4 @@ copies under `inbox/` stay, because that build must stand alone.
 Links to files need `inbox/` in the path as well as the new repository. The address
 `tandem-inbox.readthedocs.io` (121 lines in 17 files, all but 18 of them under `plugins/`) stays valid with a
 project of that name. The image name `ghcr.io/alirux/tandem-inbox-admin-server` does not change.
-`tandem-proposals.md` ends with the import: what is still wanted becomes a change here, and the file is removed.
+`tandem-proposals.md` stays as a historical record, marked as such: each proposal still wanted becomes a change here.

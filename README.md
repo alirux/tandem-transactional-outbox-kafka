@@ -618,6 +618,9 @@ integration test exercising a `tandem-core` class) to the class that owns it, ru
 It lands in `tools/tandem-coverage/build/reports/jacoco/aggregated/` (HTML + XML) and is the report CI
 uploads to Codecov.
 
+Tandem Inbox, the consumer side, lives under [`inbox/`](inbox/) as a build of its own: run `./gradlew` from
+that directory ([inbox/README.md](inbox/README.md)).
+
 ## Build & license
 
 - **Build:** Gradle · **Java:** 17+ · **Published to:** Maven Central (`com.codingful`)
