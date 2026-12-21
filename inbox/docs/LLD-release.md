@@ -79,7 +79,9 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 | `cli-e2e` | Increment 12: the standalone server's image built from its jar, then the CLI's end to end test against it. |
 
 - The two `-Ptandem.inbox.test.*` properties are new and change only test tasks.
-- No Docker Hub mirror, no coverage upload: Tandem's are for its quotas and its badge.
+- Jobs that start containers run the repository's Docker Hub mirror action first. No coverage upload.
+- `.github/workflows/inbox-early-warning.yml` runs the unit tests on the outbox's working tree when the outbox
+  changes ([HLD-monorepo §7](../../docs/HLD-monorepo.md#7-continuous-integration)).
 
 ## 5. Guide
 
@@ -100,7 +102,8 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 ## 6. Adoption skill
 
 - Layout, the repository being its own marketplace:
-  - `.claude-plugin/marketplace.json` at the root, listing `tandem-inbox`;
+  - `.claude-plugin/marketplace.json` at the root, listing `tandem-inbox` without a version, which only the
+    plugin's own manifest states;
   - `plugins/tandem-inbox/.claude-plugin/plugin.json`, version equal to the release;
   - `plugins/tandem-inbox/skills/tandem-inbox-adoption/SKILL.md`, by hand;
   - `plugins/tandem-inbox/skills/tandem-inbox-adoption/references/*.md`, generated.

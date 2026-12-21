@@ -87,7 +87,7 @@ so its writes leave the same audit trail as any HTTP call.
   consumer name (the writes of the last minute per stream as bars, each partition's offset and how fast it
   moves), `marks get --watch` the mark of one aggregate, how a reprocessing is followed.
 - **Distribution**: binaries for macOS (arm64), Linux and Windows (amd64) on the GitHub release, tagged
-  `cli-v*`, versioned independently of the library: the CLI follows the API's major version.
+  `inbox-cli-v*`, versioned independently of the library: the CLI follows the API's major version.
 - Commands inside Tandem's `tandem-cli`, once the projects share a repository, stay a proposal
   ([tandem-proposals.md](tandem-proposals.md)).
 
