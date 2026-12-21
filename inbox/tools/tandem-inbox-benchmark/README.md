@@ -6,7 +6,7 @@ chain with Tandem. Not published.
 
 - **Artifact**: none. It is a tool, outside the BOM and the libraries' publishing and javadoc conventions.
 - **Dependencies**: every `tandem-inbox-*` module as a project dependency; a released Tandem (the `tandem`
-  version of the catalog, from Maven Central, never `../tandem`) for the producer side of the end to end
+  version of the catalog, from Maven Central, never the outbox's working tree) for the producer side of the end to end
   scenarios; Spring Boot 4 for `I2`; HdrHistogram, HikariCP, Testcontainers and the OpenTelemetry SDK.
   JDK 25 toolchain, for this module only.
 - **Design**: [HLD-benchmark](../../docs/HLD-benchmark.md), [LLD-benchmark](../../docs/LLD-benchmark.md).

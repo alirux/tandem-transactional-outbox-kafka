@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/exitcode"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/exitcode"
 )
 
 func TestMain(m *testing.M) {

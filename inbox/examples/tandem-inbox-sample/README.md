@@ -6,7 +6,7 @@ events with Tandem, and a billing service that applies them once with Tandem Inb
 - **Artifact**: none. It is an application, outside the BOM and the libraries' publishing and javadoc
   conventions.
 - **Dependencies**: `tandem-inbox-core`, `tandem-inbox-jdbc` and `tandem-inbox-kafka` as project
-  dependencies; Tandem (the `tandem` version of the catalog, from Maven Central, never `../tandem`);
+  dependencies; Tandem (the `tandem` version of the catalog, from Maven Central, never the outbox's working tree);
   Testcontainers and the PostgreSQL driver for the demo infrastructure.
 - **Design**: [HLD-examples](../../docs/HLD-examples.md). The story, the five steps and the tags of the
   output are in the [guide chapter](../../guide/with-tandem.md).

@@ -7,8 +7,8 @@ import (
 	"context"
 	"os"
 
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/cmd"
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/exitcode"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/cmd"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/exitcode"
 )
 
 func main() {

@@ -14,7 +14,7 @@ Status: draft. Part of the [HLD](HLD.md); decisions only, the reasoning is in
 
 ## 2. The projection inbox of Tandem's design
 
-Tandem's causal ordering design (`../tandem/docs/HLD-causal-ordering.md`, designed, not
+Tandem's causal ordering design (`../docs/HLD-causal-ordering.md`, designed, not
 implemented) describes a future `tandem-projection` module: a durable inbox table that stores events
 on receipt, deduplicates on `(aggregate_id, seq)`, and drains them in Lamport order into a projection
 in the same database.

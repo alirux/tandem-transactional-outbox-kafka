@@ -13,10 +13,10 @@ same failures. Every command and flag is in the [command reference](cli-referenc
 ## 1. Install
 
 Download the binary for your platform (macOS arm64, Linux amd64, Windows amd64) from a `cli-v*` release of
-[the repository](https://github.com/alirux/tandem-inbox/releases), or build it with Go:
+[the repository](https://github.com/alirux/tandem-transactional-outbox-kafka/releases), or build it with Go:
 
 ```bash
-go install github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/cmd/tandem-inbox-cli@latest
+go install github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/cmd/tandem-inbox-cli@latest
 ```
 
 The CLI has its own version: it follows the Admin API's major version, not the library's.

@@ -19,8 +19,8 @@ producer side, adding Tandem to the service that writes the events, stays with T
 The repository is its own plugin marketplace. In Claude Code:
 
 ```text
-/plugin marketplace add alirux/tandem-inbox
-/plugin install tandem-inbox@tandem-inbox
+/plugin marketplace add alirux/tandem-transactional-outbox-kafka
+/plugin install tandem-inbox@tandem
 ```
 
 The plugin has the version of the library release it was tagged with. Install the one that matches the

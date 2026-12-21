@@ -13,7 +13,7 @@ The steps a person runs for a release, in order. The design behind them is in
    benchmark's README), its raw archive is committed, and the numbers of the guide's `performance.md`
    quote that archive. A number from another host says so on the page.
 3. **The reference file diff is read.** With a baseline, run
-   `git diff v<baseline> -- '*/reference/*'`: a changed or removed line of `meters.txt` or `spans.txt` is a
+   `git diff inbox-v<baseline> -- '*/reference/*'`: a changed or removed line of `meters.txt` or `spans.txt` is a
    break (declare it in step 4); an added line is a minor change and goes in the release notes. Without a
    baseline (the first release), read both files once as the contract being frozen.
 4. **`gradle/accepted-breaks.txt` becomes the release notes.** Each entry's last field is a line under
@@ -23,9 +23,9 @@ The steps a person runs for a release, in order. The design behind them is in
    `<version>`, and the first lines of the adoption skill name the version it targets. The release workflow
    fails when the manifest differs from the tag. Regenerate the references
    (`./gradlew generateSkillReferences`) and commit them.
-6. **The annotated tag**: `git tag -a v<version>`. The first line of the message is the release title, the
+6. **The annotated tag**: `git tag -a inbox-v<version>`. The first line of the message is the release title, the
    rest the release notes (Breaking, Added, Fixed). A lightweight tag gives the GitHub release neither.
-   Push the tag: `git push origin v<version>`.
+   Push the tag: `git push origin inbox-v<version>`.
 
 ## After the tag
 
@@ -49,6 +49,6 @@ The steps a person runs for a release, in order. The design behind them is in
 `tandem-inbox-cli` is released apart from the library ([LLD-cli §9](LLD-cli.md#9-distribution-and-versioning)):
 
 1. The `cli` and `cli-e2e` jobs of CI are green on the commit to tag.
-2. `git tag -a cli-v<semver>`: the first line of the message is the title, the rest the notes. Push it.
-3. The `CLI Release` workflow attaches the binaries and `checksums.txt` to a release that is never "Latest".
+2. `git tag -a inbox-cli-v<semver>`: the first line of the message is the title, the rest the notes. Push it.
+3. The `Inbox CLI Release` workflow attaches the binaries and `checksums.txt` to a release that is never "Latest".
    Download one, run `--version`: it prints the version and the Admin API major version it speaks.

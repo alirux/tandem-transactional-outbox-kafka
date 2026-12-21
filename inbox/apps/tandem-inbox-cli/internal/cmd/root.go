@@ -9,10 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/auth"
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/client"
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/exitcode"
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/output"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/auth"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/client"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/exitcode"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/output"
 )
 
 // Command help follows insertion order rather than cobra's default alphabetical sort.

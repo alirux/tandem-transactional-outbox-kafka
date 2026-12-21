@@ -103,8 +103,8 @@ A Claude Code skill adds Tandem Inbox to a consumer: it inspects the application
 only you can take, and writes the integration and a test. This repository is its marketplace:
 
 ```text
-/plugin marketplace add alirux/tandem-inbox
-/plugin install tandem-inbox@tandem-inbox
+/plugin marketplace add alirux/tandem-transactional-outbox-kafka
+/plugin install tandem-inbox@tandem
 ```
 
 What it does and never does is in the [guide](guide/adoption.md).

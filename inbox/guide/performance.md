@@ -9,7 +9,7 @@ messages, and how long an event takes from the producer's commit to the consumer
 The harness is `tools/tandem-inbox-benchmark` (not published): real PostgreSQL and Kafka containers, the
 warm up excluded, latencies recorded in a histogram without coordinated omission, every effect counted
 at the end. Every figure on this page comes from the archive of
-[the first release's runs](https://github.com/alirux/tandem-inbox/tree/main/docs/benchmark-results/2026-11-21-first-release),
+[the first release's runs](https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/inbox/docs/benchmark-results/2026-11-21-first-release),
 which holds the logs, the raw CSV and the command.
 
 ## 1. The host
@@ -133,7 +133,7 @@ databases live in one PostgreSQL, as in the examples, so the producer and the co
 | A relay failover, a consumer crash after its commit, a broker paused 10 s | 35 thousand events, 35 thousand effects, 1 duplicate discarded. |
 | Two consumers in one group, crashed nine times under load | 30 thousand events, 30 thousand effects, 288 duplicates discarded: what a crashed consumer had applied and not yet committed to Kafka, read again by the one that took its partitions. |
 | 20 reorders injected on purpose (a producer without `lockedWrite()`) | `tandem.inbox.order_violation.count` = 20: every reorder seen, none hidden. |
-| Tracing on | One trace per event, from the producer's write to the consumer's span: [the example trace](https://github.com/alirux/tandem-inbox/blob/main/docs/benchmark-results/2026-11-21-first-release/run8-e/a/trace-example.json). |
+| Tracing on | One trace per event, from the producer's write to the consumer's span: [the example trace](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/inbox/docs/benchmark-results/2026-11-21-first-release/run8-e/a/trace-example.json). |
 
 ![Latency of the steady load at 500 events per second, end to end and from the relay's publish, p50, p99 and p99.9 on a log scale](assets/benchmark/latency.svg)
 
@@ -173,7 +173,7 @@ Throughput says how fast; CPU says what it costs. The drains of §2 to §4 also 
 harness JVM (the consumer, since the topic was filled before the window) and of the PostgreSQL and Kafka
 containers (from the Docker API), over the measured window of each variant. Figures are milliseconds of
 CPU per thousand events, from the first of the three runs
-([run7-durable/a](https://github.com/alirux/tandem-inbox/tree/main/docs/benchmark-results/2026-11-21-first-release/run7-durable/a));
+([run7-durable/a](https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/inbox/docs/benchmark-results/2026-11-21-first-release/run7-durable/a));
 the total of the other two is within 11% of it for every variant.
 
 | Variant | Consumer | PostgreSQL | Kafka | Total |
@@ -222,6 +222,6 @@ quoted: that run had two consumers, too few for durable commits (§5).
   larger than it is.
 - The overhead depends on your handler: what the inbox adds is one statement in a transaction you
   already have. Measure with your own handler with
-  [the harness](https://github.com/alirux/tandem-inbox/tree/main/tools/tandem-inbox-benchmark) when it matters.
+  [the harness](https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/inbox/tools/tandem-inbox-benchmark) when it matters.
 - Consumer lag and `tandem.inbox.stuck.age_seconds` ([Observability](observability.md#1-the-metrics))
   tell you in production whether the consumer keeps up.

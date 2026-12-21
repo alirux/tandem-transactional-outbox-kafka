@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/client"
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/exitcode"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/client"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/exitcode"
 )
 
 const consumerFlags = "--consumer=billing --source=/orders --stream=orders --aggregate-id=order-7"

@@ -18,7 +18,7 @@ FROM eclipse-temurin:25-jre
 ARG VERSION=unknown
 LABEL org.opencontainers.image.title="tandem-inbox-admin-server" \
       org.opencontainers.image.description="The Tandem Inbox Admin API with no consumer: the operations on the marks of a PostgreSQL database" \
-      org.opencontainers.image.source="https://github.com/alirux/tandem-inbox" \
+      org.opencontainers.image.source="https://github.com/alirux/tandem-transactional-outbox-kafka" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}"
 

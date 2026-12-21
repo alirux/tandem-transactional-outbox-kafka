@@ -11,7 +11,7 @@ Spring Boot (the latest line of the catalog), the OpenTelemetry SDK
 **Implements:** [HLD-benchmark](HLD-benchmark.md)
 
 Decisions only; the reasoning is in [background.md §25](background.md#25-the-low-level-design-of-increment-5).
-Modelled on Tandem's `tools/tandem-benchmark` (`../tandem/docs/LLD-benchmark.md`), with the lessons of
+Modelled on Tandem's `tools/tandem-benchmark` (`../docs/LLD-benchmark.md`), with the lessons of
 its results kept as rules (§7). The other half of increment 5: [LLD-release](LLD-release.md).
 
 ## 1. Build
@@ -23,7 +23,7 @@ its results kept as rules (§7). The other half of increment 5: [LLD-release](LL
   (JEP 491). The libraries stay on 17; nothing here is published.
 - Catalog additions: `hdrhistogram` 2.2.2, `hikaricp` 5.1.0 (Tandem's versions), the Spring Boot
   dependencies of the `spring-boot-v4` line for the Spring scenarios.
-- Tandem is the released artifact of the catalog, never `../tandem`. The package of the scenarios that
+- Tandem is the released artifact of the catalog, never the outbox's working tree. The package of the scenarios that
   stand for the consumer imports no `com.codingful.tandem.*` class outside `com.codingful.tandem.inbox`,
   as the examples (a test checks it).
 - **The guarded form** of the conditional write is reached through a class of the benchmark placed in

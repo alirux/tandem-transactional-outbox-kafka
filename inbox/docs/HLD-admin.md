@@ -3,7 +3,7 @@
 Status: draft. Part of the [HLD](HLD.md); decisions only, the reasoning is in
 [background.md §26](background.md#26-the-admin-api-and-the-cli). Increment 12: layers 2 and 3 of
 [HLD-recovery §3](HLD-recovery.md#3-layers), over the Java API of increment 3. Modelled on Tandem's Admin API
-and `tandem-cli` (`../tandem/docs/HLD-admin-api.md`, `../tandem/docs/LLD-cli.md`), with the corrections
+and `tandem-cli` (`../docs/HLD-admin-api.md`, `../docs/LLD-cli.md`), with the corrections
 Tandem made after shipping them applied from the start ([background.md §26.1](background.md#261-what-tandem-corrected-after-shipping)).
 
 ## 1. Contract first

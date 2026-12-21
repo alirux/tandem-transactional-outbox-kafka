@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/output"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/output"
 )
 
 // The logo's colors, from the 256-color palette rather than 24-bit: every terminal that

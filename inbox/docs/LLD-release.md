@@ -8,7 +8,7 @@ Docs and its new chapters, the adoption skill, the site section, the changes pro
 [HLD-tandem §3](HLD-tandem.md#3-changes-to-propose-to-tandem)
 
 Decisions only; the reasoning is in [background.md §25](background.md#25-the-low-level-design-of-increment-5).
-Modelled on Tandem's release (`../tandem/docs/LLD-api-stability.md`, `.github/workflows/release.yml`),
+Modelled on Tandem's release (`../docs/LLD-api-stability.md`, `.github/workflows/release.yml`),
 smaller where Tandem's covers contracts this project does not have yet (the Admin API, an independently
 versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchmark.md).
 
@@ -27,7 +27,7 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
   as Tandem's (Apache 2.0, developer `codingful`, the repository's URL).
 - **`tandem-inbox-bom`** (`libs/`, `java-platform`): a constraint on every published library module,
   `tandem-inbox-test` included. The examples and the benchmark are absent.
-- `.github/workflows/release.yml` on a `v*` tag: `./gradlew publishToMavenCentral` (a staged deployment,
+- `.github/workflows/inbox-release.yml`, at the repository's root, on an `inbox-v*` tag: `./gradlew publishToMavenCentral` (a staged deployment,
   released by hand from the portal after inspection, as Tandem's), then a GitHub release with the tag
   message as notes, a pre-release when the version has a suffix. Before publishing it checks that the
   version of the skill (§6) equals the tag's.
@@ -60,13 +60,13 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
   key. A test builds the lines from the code (a `SimpleMeterRegistry` after one of each signal, the
   constants of `InboxSpanAttributes`) and compares. `-Ptandem.inbox.updateReference=true` rewrites them, the
   property that already rewrites `guide/configuration.md`. An added line is a minor change; the release
-  checklist reads `git diff v<baseline> -- '*/reference/*'`.
+  checklist reads `git diff inbox-v<baseline> -- '*/reference/*'`.
 - The SPI interfaces are held to binary compatibility only by the gate; a new abstract method on an SPI is
   binary compatible and is caught in review, by the rule of [HLD-api-stability §2](HLD-api-stability.md#2-interfaces-and-evolution).
 
 ## 4. CI
 
-`.github/workflows/ci.yml`, on pushes and pull requests:
+`.github/workflows/inbox-ci.yml`, on pushes and pull requests under `inbox/`:
 
 | Job | Runs |
 |---|---|
@@ -123,7 +123,7 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 
 ## 7. Site section
 
-- `site-section/` at the root: the section prepared for Tandem's site, in the format of `../tandem/site`
+- `site-section/` at the root: the section prepared for Tandem's site, in the format of `../site`
   (static HTML on its `assets/style.css`, its top bar), to be copied into Tandem's `site/inbox/` once it
   leaves its release candidate:
   - `site-section/inbox/index.html`: the shop window (the problem, one number per aggregate, the price,

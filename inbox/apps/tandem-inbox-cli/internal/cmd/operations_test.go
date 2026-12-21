@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alirux/tandem-inbox/apps/tandem-inbox-cli/internal/exitcode"
+	"github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/internal/exitcode"
 )
 
 func TestOperationsList_humanTableWithTheNextCursorHint(t *testing.T) {

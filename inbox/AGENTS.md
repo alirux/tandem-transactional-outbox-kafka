@@ -5,12 +5,12 @@ mark on `ce_id`. Design: [docs/HLD.md](docs/HLD.md).
 
 ## Relationship with Tandem
 
-- The Tandem repository (`../tandem`) is in its release-candidate phase: **never modify it**. Read it
-  for reference only.
+- The outbox lives in the parent directory (`..`), a build of its own with its own rules (`../AGENTS.md`).
+  Never change both sides of the message in one commit that assumes they deploy together.
 - Tandem Inbox depends on Tandem's **published message format** (CloudEvents headers), not on its
   classes. Integration tests may use a released Tandem from Maven Central (`tandem` in
   `gradle/libs.versions.toml`) to produce real events.
-- Follow Tandem's conventions (`../tandem/AGENTS.md`): Pareto's law, Ports & Adapters with a
+- Follow Tandem's conventions (`../AGENTS.md`): Pareto's law, Ports & Adapters with a
   dependency-free core, design docs before code, additive-only evolution of every contract (DB schema
   included), tolerant readers, and its Javadoc rules (section "Javadoc" there).
 - An increment is done only with its LLD, tests, Javadoc, user guide chapter and, when it touches the
@@ -61,7 +61,7 @@ move it to an `AGENTS.md` in that module's folder.
   `./gradlew :tandem-inbox-jdbc:generateBaselineSql` and commit the baseline (`check` fails on drift).
   The JDBC driver is never a compile or runtime dependency.
 - `tandem-inbox-kafka`: production code never uses Tandem's classes. Its tests produce events with a
-  released Tandem from Maven Central, never with `../tandem` as a project or a local snapshot.
+  released Tandem from Maven Central, never with the outbox's working tree as a project or a local snapshot.
 - `tandem-inbox-spring`, `tandem-inbox-spring-kafka`: one artifact for Boot 3 and 4, Spring always
   `compileOnly`; other-generation autoconfigurations named by `afterName`/`beforeName` with both
   coordinates; optional types named as strings on `@Bean` conditions. `check` reruns the unit tests on
@@ -79,16 +79,16 @@ move it to an `AGENTS.md` in that module's folder.
   Served only for `tandem.inbox.admin.enabled=true`, read by `AdminEnabled` alone.
 - `apps/tandem-inbox-admin-server`: Java 25, Spring Boot 4, the library of the same commit; applies no schema.
   Its image is the server of the CLI's end to end test.
-- `apps/tandem-inbox-cli`: Go, outside Gradle, aligned with `../tandem/apps/tandem-cli` (docs/LLD-cli.md). After a
+- `apps/tandem-inbox-cli`: Go, outside Gradle, aligned with `../apps/tandem-cli` (docs/LLD-cli.md). After a
   change of the contract `make generate`, after a change of a command `make docs` (writes `guide/cli-reference/`);
-  CI fails on drift. Tags `cli-v*`, versioned on its own. Mistakes already made and their rules:
+  CI fails on drift. Tags `inbox-cli-v*`, versioned on its own. Mistakes already made and their rules:
   `apps/tandem-inbox-cli/AGENTS.md`, read before any change there.
 - `tandem-inbox-bom`: java-platform, a constraint per library module of `libs/`; a new module joins it in
   the same change (`checkBomModules` fails otherwise).
 - `tandem-inbox-test`: test support only. No production module depends on it outside test scope.
 - `examples/*` (`tandem-inbox-sample*`): not published, out of the BOM and of the libraries' publishing
   and javadoc conventions. The only place where Tandem's classes are used outside tests, always a
-  released Tandem from Maven Central (catalog `tandem`), never `../tandem`. The consumer side package
+  released Tandem from Maven Central (catalog `tandem`), never the outbox's working tree. The consumer side package
   (`...sample.billing`) imports no `com.codingful.tandem.*` class outside `com.codingful.tandem.inbox`;
   a test of the module checks it. Every example keeps the story of docs/HLD-examples.md §3.
 - `tools/tandem-inbox-benchmark`: not published, JDK 25 toolchain, a released Tandem only; its smoke run is

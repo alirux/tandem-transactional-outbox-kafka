@@ -22,7 +22,7 @@ dependencies {
     testImplementation(libs.slf4j.api)
     testImplementation(project(":tandem-inbox-jdbc"))
     testImplementation(project(":tandem-inbox-test"))
-    // Real Tandem events, produced by a released Tandem from Maven Central (never ../tandem).
+    // Real Tandem events, produced by a released Tandem from Maven Central (never the outbox's working tree).
     testImplementation(platform(libs.tandem.bom))
     testImplementation(libs.tandem.jdbc)
     testImplementation(libs.tandem.kafka)

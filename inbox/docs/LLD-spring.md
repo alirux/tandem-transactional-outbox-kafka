@@ -17,7 +17,7 @@ in [HLD-examples](HLD-examples.md).
 ## 1. Build
 
 - **One artifact for Spring Boot 3 and 4**, as Tandem's Spring modules
-  (`../tandem/docs/LLD-spring-config.md` §1.1): compiled once against the lowest supported line, Spring
+  (`../docs/LLD-spring-config.md` §1.1): compiled once against the lowest supported line, Spring
   `compileOnly` so that no Spring version reaches the published POM, the application's Boot bound at
   runtime. Tandem's two rules hold: autoconfigurations of the other generation are named by
   `afterName`/`beforeName` with both coordinates, never by class literal; optional types are named as

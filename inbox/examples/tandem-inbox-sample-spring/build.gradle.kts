@@ -22,7 +22,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation(libs.spring.kafka)
 
-    // The producer side: Tandem's Spring modules from Maven Central, never ../tandem. The relay module
+    // The producer side: Tandem's Spring modules from Maven Central, never the outbox's working tree. The relay module
     // wires whichever transport is on the classpath, so the application names Kafka.
     implementation(platform(libs.tandem.bom))
     implementation(libs.tandem.spring.producer)

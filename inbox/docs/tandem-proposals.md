@@ -1,5 +1,8 @@
 # Changes proposed to Tandem
 
+**Historical.** Written while the inbox lived in a repository of its own, beside Tandem's. Now that both
+live in one repository, each proposal still wanted is a change here.
+
 Status: 5 applied in Tandem (ships with `1.0.0-rc.4`); the others ready to apply once Tandem leaves its release
 candidate. Tandem's repository
 (`../tandem`) is not modified from here: this file holds, for each row of
