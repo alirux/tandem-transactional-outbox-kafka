@@ -478,6 +478,10 @@ Kafka-to-Kafka exactly-once (so it needs idempotent upserts on `(aggregate_id, s
 anyway). For a SQL-queryable materialized view, the inbox is the simpler, single-store
 option — and it mirrors the producer-side outbox exactly.
 
+Tandem Inbox, under `inbox/`, is a different consumer side: one high-water mark per aggregate and no
+reordering, in its own tables (`tandem_inbox_mark`, `tandem_inbox_meta`, `tandem_inbox_operation`). The
+name `tandem_inbox` stays reserved for the reorderer described here.
+
 The naive version (an in-memory buffer) is fragile — lost on crash, may re-apply. The
 durable version uses an `inbox` table, the symmetric counterpart of the outbox:
 

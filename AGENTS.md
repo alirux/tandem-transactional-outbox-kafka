@@ -366,6 +366,26 @@ Unpublished leaf apps (`tandem-sample*`, `tandem-benchmark`) stay out of the BOM
 aggregation on purpose: no meaningful coverage, and no `integrationTest` phase for the aggregated report
 to depend on.
 
+## The inbox (`inbox/`)
+
+Tandem Inbox, the consumer side, lives under `inbox/` as a **complete Gradle build of its own** (settings,
+wrapper, `buildSrc`, catalog, docs, guide): run `./gradlew` from `inbox/`, and read `inbox/AGENTS.md` before
+changing anything there. Everything in this file applies to it too, except where `inbox/AGENTS.md` is more
+specific. See docs/HLD-monorepo.md.
+
+- **The only contract between the two sides is the published message.** The inbox depends on the outbox
+  **as released** on Maven Central (the `tandem` version of its catalog), never on the working tree; the
+  `outbox-working-tree` job of `inbox-ci.yml` tries the working tree as a non-blocking early warning.
+- **Never change both sides of the message in one commit that assumes they deploy together**: producers and
+  consumers upgrade at different times.
+- **Separate releases**: `inbox-v*` (libraries, `tandem-inbox-bom`, the admin server image) and
+  `inbox-cli-v*`, each with its own workflow and checklist (`inbox/docs/release-checklist.md`). No library
+  `v*` tag publishes anything of the inbox, and an inbox release never takes the "Latest" badge.
+- **None of the registration lists above applies to an inbox module**: the inbox has its own
+  `settings.gradle.kts`, BOM and gates.
+- Design documents stay in `inbox/docs/`; ten of their names exist in `docs/` too, so a citation across the
+  two sides names the side ("inbox LLD-cli §9").
+
 ## Commit messages
 
 - **The subject follows Conventional Commits, with a mandatory scope:**

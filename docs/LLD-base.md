@@ -98,7 +98,7 @@ from the client's own tables:
 | Lamport clock store (reserved, HLD-causal-ordering §3.1) | `tandem_aggregate_clock` |
 | Bucket ownership (standalone, §4.3) | `tandem_bucket_lease` |
 | Relay control flag (§4.1 admin) | `tandem_relay_control` |
-| Inbox reorderer (future, HLD-causal-ordering §7) | `tandem_inbox` |
+| Inbox reorderer (future, HLD-causal-ordering §7) | `tandem_inbox` (Tandem Inbox, under `inbox/`, uses `tandem_inbox_mark`, `tandem_inbox_meta` and `tandem_inbox_operation`) |
 | Indexes | `idx_tandem_…` |
 
 Column names are **not** prefixed (they are already scoped by their table). The prefix is

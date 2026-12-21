@@ -29,4 +29,4 @@ control, against a database and Kafka cluster you operate. Securing that databas
 network is the deploying application's responsibility. In scope for reports here: bugs in
 Tandem's own code that could cause data corruption, event loss/duplication beyond the documented
 at-least-once/ordering guarantees, SQL injection, or unsafe deserialization within the library
-itself.
+itself. Tandem Inbox, under `inbox/`, is in scope on the same terms.
