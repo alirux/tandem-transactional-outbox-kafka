@@ -214,7 +214,8 @@ on a laptop misleads. The rules below hold each of them.
   the comparison's figures by more than the differences it measured. Before a session: close what is not
   needed, `sudo mdutil -a -i off`, `launchctl disable gui/$(id -u)/com.apple.knowledgeconstructiond` and
   `killall knowledgeconstructiond`, nothing else running. Every run writes `host-state.txt` (swap,
-  indexing, the busiest processes, Docker's VM) at its start and end; a run visibly disturbed by the host is
+  indexing, the busiest processes, Docker's VM) at its start and end, naming only the processes of the system,
+  of Docker and of the harness, since the file is published: the others are a total; a run visibly disturbed by the host is
   left out of the figures and named in the archive.
 - Differences within the spread of the replicates are not findings. On this host about 10 to 15% between
   replicates of the same drain; a smaller difference is reported as the same.

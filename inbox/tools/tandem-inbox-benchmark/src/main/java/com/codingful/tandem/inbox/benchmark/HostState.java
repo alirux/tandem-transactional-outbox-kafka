@@ -7,9 +7,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.testcontainers.DockerClientFactory;
 
 /**
@@ -18,10 +23,22 @@ import org.testcontainers.DockerClientFactory;
  * figure moves with the swap, with Spotlight indexing or with a background daemon on one core, so a run
  * without this record cannot be told apart from a disturbed one. Best effort: a command that is missing or
  * fails is recorded as such, never fails the run.
+ *
+ * <p>The file is committed with the results, so it names only the processes of the system and of the harness:
+ * every other process of the machine counts in a total, without its name.
  */
 public final class HostState {
 
     private static final boolean MAC = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac");
+
+    /** The processes named in the file: the system's known disturbances, Docker, and the harness's own. */
+    private static final Set<String> NAMED = Set.of("knowledgeconstructiond", "spotlightknowledged", "mds",
+            "mds_stores", "mdworker", "mdworker_shared", "mediaanalysisd", "photoanalysisd", "XprotectService",
+            "syspolicyd", "com.apple.Virtualization.VirtualMachine", "com.docker.backend", "dockerd",
+            "containerd", "java", "postgres");
+
+    /** A row of {@code ps}: CPU, memory, then the command, on macOS a path that may contain spaces. */
+    private static final Pattern PROCESS = Pattern.compile("\\s*(\\d+[.,]\\d+)\\s+(\\d+[.,]\\d+)\\s+(.+?)\\s*");
 
     private HostState() {
     }
@@ -48,15 +65,13 @@ public final class HostState {
             text.append("$ mdutil -as\n").append(command(List.of("mdutil", "-as")));
             text.append("$ pgrep -l knowledgeconstructiond|mds_stores|mediaanalysisd\n")
                     .append(command(List.of("pgrep", "-l", "knowledgeconstructiond|mds_stores|mediaanalysisd")));
-            text.append("$ ps -Ao pcpu,pmem,comm -r (top 12)\n")
-                    .append(head(command(List.of("ps", "-Ao", "pcpu,pmem,comm", "-r")), 13));
+            text.append(processes(command(List.of("ps", "-Ao", "pcpu,pmem,comm"))));
         } else {
             swap = head(command(List.of("sh", "-c", "grep -E '^Swap(Total|Free)' /proc/meminfo")), 2)
                     .replace('\n', ' ').strip();
             text.append(command(List.of("cat", "/proc/loadavg")));
             text.append(swap).append('\n');
-            text.append("$ ps -eo pcpu,pmem,comm --sort=-pcpu (top 12)\n")
-                    .append(head(command(List.of("ps", "-eo", "pcpu,pmem,comm", "--sort=-pcpu")), 13));
+            text.append(processes(command(List.of("ps", "-eo", "pcpu,pmem,comm"))));
         }
         try {
             Files.createDirectories(directory);
@@ -66,6 +81,47 @@ public final class HostState {
             throw new UncheckedIOException(e);
         }
         return "host " + moment + ": " + docker + "; " + swap;
+    }
+
+    /**
+     * The processes of the host by CPU, naming only those of {@link #NAMED}: the others are one line with their
+     * number, their total and the busiest of them, enough to tell a disturbed run.
+     */
+    static String processes(String ps) {
+        record Row(double cpu, double memory, String name) {
+        }
+        List<Row> named = new ArrayList<>();
+        int others = 0;
+        double total = 0;
+        double busiest = 0;
+        for (String line : ps.lines().toList()) {
+            Matcher row = PROCESS.matcher(line);
+            if (!row.matches()) {
+                continue;
+            }
+            double cpu = number(row.group(1));
+            String name = row.group(3).substring(row.group(3).lastIndexOf('/') + 1);
+            if (NAMED.contains(name)) {
+                named.add(new Row(cpu, number(row.group(2)), name));
+            } else {
+                others++;
+                total += cpu;
+                busiest = Math.max(busiest, cpu);
+            }
+        }
+        if (named.isEmpty() && others == 0) {
+            return "processes: not available\n";
+        }
+        StringBuilder out = new StringBuilder("processes by CPU (system, Docker and harness by name, idle ones left out, top 12)\n");
+        named.stream().filter(row -> row.cpu() > 0).sorted(Comparator.comparingDouble(Row::cpu).reversed()).limit(12)
+                .forEach(row -> out.append(String.format(Locale.ROOT, "%5.1f%% cpu %5.1f%% mem  %s\n",
+                        row.cpu(), row.memory(), row.name())));
+        return out.append(String.format(Locale.ROOT, "%5.1f%% cpu in %d other processes, the busiest %.1f%%\n",
+                total, others, busiest)).toString();
+    }
+
+    private static double number(String text) {
+        return Double.parseDouble(text.replace(',', '.'));
     }
 
     private static String docker() {
