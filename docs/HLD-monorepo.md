@@ -126,9 +126,10 @@ Two rows join the table of [HLD-release-lines.md](HLD-release-lines.md) §1:
   pay for the other. `main` has no required status check, so a skipped workflow blocks nothing; should one be
   added, path filters must move inside the jobs.
 - The inbox resolves the outbox from Maven Central at the version in its catalog (`tandem`).
-- **Early warning**: a job that does not block runs `./gradlew --include-build .. test` in `inbox/`. Gradle then
-  replaces the released coordinates with the working tree. It says that a change of the outbox would break the
-  inbox, not that the change is wrong.
+- **Early warning**: `inbox-early-warning.yml` runs `./gradlew --include-build .. test` in `inbox/` on changes of
+  the outbox's libraries, schema and build. Gradle then replaces the released coordinates with the working tree.
+  A red run says that a change of the outbox would break the inbox, not that the change is wrong, so it never
+  becomes a required check.
 - Jobs that start containers run the Docker Hub mirror action first, as everywhere in this repository.
 - No new secret or variable: publishing uses the existing Maven Central and signing secrets.
 
@@ -169,7 +170,7 @@ Two rows join the table of [HLD-release-lines.md](HLD-release-lines.md) §1:
 
 | From | To | Changes |
 |---|---|---|
-| `ci.yml` | `inbox-ci.yml` | Name, path and branch filters, `working-directory: inbox`, the `go-version-file` and cache paths, the Docker Hub mirror, the early warning job |
+| `ci.yml` | `inbox-ci.yml` | Name, path and branch filters, `working-directory: inbox`, the `go-version-file` and cache paths, the Docker Hub mirror |
 | `release.yml` | `inbox-release.yml` | Tag `inbox-v*` and its prefix removal, `make_latest: false`, pre-release read from the version (the tag name always contains a hyphen), `inbox/` before the release body and the jar, no generated notes |
 | `cli-release.yml` | `inbox-cli-release.yml` | Tag `inbox-cli-v*` and its prefix removal, paths, the pre-release flag the outbox's has |
 

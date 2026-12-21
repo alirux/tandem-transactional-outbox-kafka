@@ -51,6 +51,6 @@ changelog:
 
 # No `release:` section on purpose: the workflow runs goreleaser with --skip=publish and
 # creates the GitHub Release itself with `gh`. GoReleaser OSS can only parse a plain-semver
-# current tag, and this module's tags carry a cli- prefix (docs/LLD-cli.md section 9); honouring a
+# current tag, and this module's tags carry an inbox-cli- prefix (docs/LLD-cli.md section 9); honouring a
 # prefixed tag is monorepo.tag_prefix, a Pro-only feature. So goreleaser builds and archives
-# here, and cli-release.yml publishes against the real cli-v* tag.
+# here, and inbox-cli-release.yml publishes against the real inbox-cli-v* tag.

@@ -12,7 +12,7 @@ same failures. Every command and flag is in the [command reference](cli-referenc
 
 ## 1. Install
 
-Download the binary for your platform (macOS arm64, Linux amd64, Windows amd64) from a `cli-v*` release of
+Download the binary for your platform (macOS arm64, Linux amd64, Windows amd64) from an `inbox-cli-v*` release of
 [the repository](https://github.com/alirux/tandem-transactional-outbox-kafka/releases), or build it with Go:
 
 ```bash

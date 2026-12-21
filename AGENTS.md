@@ -375,7 +375,7 @@ specific. See docs/HLD-monorepo.md.
 
 - **The only contract between the two sides is the published message.** The inbox depends on the outbox
   **as released** on Maven Central (the `tandem` version of its catalog), never on the working tree; the
-  `outbox-working-tree` job of `inbox-ci.yml` tries the working tree as a non-blocking early warning.
+  `inbox-early-warning.yml` workflow tries the working tree on every change of the outbox, as a warning only.
 - **Never change both sides of the message in one commit that assumes they deploy together**: producers and
   consumers upgrade at different times.
 - **Separate releases**: `inbox-v*` (libraries, `tandem-inbox-bom`, the admin server image) and

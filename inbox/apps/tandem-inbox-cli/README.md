@@ -7,7 +7,7 @@ exit codes for the same failures, and the root help opens with the logo drawn in
 - **Module**: Go (`go.mod`), outside the Gradle build. Path `github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli`.
 - **Dependencies**: `cobra`, and the client generated from [admin-api.openapi.yaml](../../docs/admin-api.openapi.yaml)
   by `oapi-codegen` (pinned in `tools/`, a module of its own).
-- **Released**: binaries on the GitHub release of a `cli-v*` tag, versioned on its own: it follows the Admin API's
+- **Released**: binaries on the GitHub release of an `inbox-cli-v*` tag, versioned on its own: it follows the Admin API's
   major version, not the library's.
 - **Design**: [LLD-cli](../../docs/LLD-cli.md).
 
