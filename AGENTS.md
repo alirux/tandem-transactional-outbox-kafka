@@ -379,7 +379,9 @@ to depend on.
     for what lives outside a module, one of `schema`, `site`, `guide`, `deps`, `repo` (README, AGENTS,
     CONTRIBUTING, licensing and other repository-wide files). `relay` is the `apps/tandem-relay` image;
     the relay engine is `jdbc`. A change spanning modules takes the scope of the one that carries it; a
-    design doc takes the scope of the component it describes (`docs(jdbc): …` for LLD-jdbc).
+    design doc takes the scope of the component it describes (`docs(jdbc): …` for LLD-jdbc). The inbox
+    (`inbox/`) takes `inbox` for the whole and its module names without `tandem-` (`inbox-core`,
+    `inbox-jdbc`, `inbox-cli`, …), so `git log --grep '^[a-z]*(inbox'` finds every commit of that side.
   - **description**: imperative, no trailing period, the resulting behaviour (the rules below), and the
     whole subject **at most 100 characters**. **Case follows commitlint's `config-conventional`**:
     `type-case` and `scope-case` lower-case; `subject-case` never sentence-case, start-case, pascal-case
