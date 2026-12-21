@@ -26,6 +26,12 @@ the payload: metrics, spans and log context carry structural ids only.
 Consumer lag is Kafka's own metric (`records-lag-max`, or your exporter's): Tandem Inbox does not repeat
 it. Lag and `stuck.age_seconds` together tell a slow consumer from a stopped partition.
 
+Each counter grows in the process where the thing happened. For `tandem.inbox.skipped` that is the process
+that performed the skip: the consumer for the `InboxSkipRecoverer` and for an Admin API embedded in it. A skip
+through the [standalone server](admin-api.md#3-standalone) does not show in the consumer's metrics, and that
+server publishes none of its own: the [record of the operations](recovery.md#9-the-record-of-the-operations)
+has every skip, whoever performed it.
+
 The latencies publish histogram buckets, so compute a percentile across instances in your time series
 database (`histogram_quantile` in Prometheus) rather than averaging percentiles.
 
@@ -57,7 +63,7 @@ The three critical signals each mean a lost or stopped effect. In Prometheus, wi
 | Ordering violation | `increase(tandem_inbox_order_violation_count_total[5m]) > 0` | An event arrived after a later one of its aggregate and was discarded. Find the cause ([Prerequisites](prerequisites.md)), then the [runbook](recovery.md#7-runbook-the-producers-ids-went-back) if many aggregates of one source are hit at once. |
 | Unrecorded skip | `increase(tandem_inbox_unrecorded_skip_count_total[5m]) > 0` | A framework passed over a failed record. Its effect is lost: replay it from the producer's outbox and fix the error handler. |
 | Stuck partition | `max by (consumer, stream, partition) (tandem_inbox_stuck_age_seconds) > 600` | A poison event is stopping a partition. Follow the [poison event runbook](recovery.md#3-runbook-a-poison-event). |
-| Skips | `increase(tandem_inbox_skipped_total[1h]) > 0` | Informational: someone, or the recoverer, skipped an event. Check the [record](recovery.md#9-the-record-of-the-operations). |
+| Skips | `increase(tandem_inbox_skipped_total[1h]) > 0` | Informational: someone, or the recoverer, skipped an event in a process you scrape. Check the [record](recovery.md#9-the-record-of-the-operations). |
 
 Pick the stuck threshold above your normal retry time: with the default back off, a transient failure
 recovers in seconds.
