@@ -6,10 +6,11 @@
 # not with the runs of the earlier steps.
 # usage: run-diag8.sh <label> C|R|main "<extra PostgreSQL settings, name=value separated by spaces>" <driver flags...>
 # GEN_PROPS, when set, adds system properties for the harness's generator (step 9: -Dbench.generator.updateReturning=true).
-# TANDEM_TREE, when set, runs another Tandem tree's build (step 10: main, ~/Workspaces/tandem-baseline); default this one.
+# TANDEM_TREE, when set, runs another Tandem tree's build (step 10: a checkout of main); default this one.
 set -u
 D="$(cd "$(dirname "$0")" && pwd)"; R="$D/runs"; mkdir -p "$R"
-CDC=/Users/alberto/Workspaces/cdc-outbox
+HARNESS=${HARNESS:?directory of the external benchmark harness}
+ROOT=$(git -C "$D" rev-parse --show-toplevel)
 LABEL=$1; ARM=$2; PGX=$3; shift 3
 RP="-Dtandem.spike.wakeOnCompletion=true -Dtandem.spike.doneAndClaim=true -Dtandem.spike.noReclaimAfterPartial=true -Dtandem.spike.ackKeepsPollFloor=true -Dtandem.spike.claimStayBackoff=true"
 case "$ARM" in
@@ -33,7 +34,7 @@ s=$!
   [ -n "$cid" ] && docker logs -f "$cid" > "$R/${LABEL}_pg.log" 2>&1
 ) &
 l=$!
-(cd "$CDC" && TANDEM_HOME=${TANDEM_TREE:-/Users/alberto/Workspaces/tandem} ./benchmark/run-arm.sh tandem "$R" "$LABEL" --workers=8 --poll-floor-ms=10 "$@")
+(cd "$HARNESS" && TANDEM_HOME=${TANDEM_TREE:-$ROOT} ./benchmark/run-arm.sh tandem "$R" "$LABEL" --workers=8 --poll-floor-ms=10 "$@")
 rc=$?
 wait "$s" 2>/dev/null
 kill "$p" "$l" 2>/dev/null; wait "$p" "$l" 2>/dev/null

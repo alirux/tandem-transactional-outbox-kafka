@@ -6,7 +6,8 @@
 # usage: run-diag13.sh <label> "<extra -D options>" <driver flags...>
 set -u
 D="$(cd "$(dirname "$0")" && pwd)"; R="$D/runs"; mkdir -p "$R"
-CDC=/Users/alberto/Workspaces/cdc-outbox
+HARNESS=${HARNESS:?directory of the external benchmark harness}
+ROOT=$(git -C "$D" rev-parse --show-toplevel)
 LABEL=$1; PROPS=$2; shift 2
 export BENCH_PG_EXTRA="shared_preload_libraries=pg_stat_statements pg_stat_statements.track=all track_io_timing=on log_autovacuum_min_duration=0 log_checkpoints=on"
 export JAVA_TOOL_OPTIONS="-Dtandem.spike.cycleTiming=true -Dtandem.spike.cycleTiming.aggregate=S3-bench-agg-0 -Dtandem.spike.cycleTiming.dir=$R/${LABEL}-cycle $PROPS"
@@ -23,7 +24,7 @@ s=$!
   [ -n "$cid" ] && docker logs -f "$cid" > "$R/${LABEL}_pg.log" 2>&1
 ) &
 l=$!
-(cd "$CDC" && TANDEM_HOME=${TANDEM_TREE:-/Users/alberto/Workspaces/tandem} ./benchmark/run-arm.sh tandem "$R" "$LABEL" --workers=8 --poll-floor-ms=10 "$@")
+(cd "$HARNESS" && TANDEM_HOME=${TANDEM_TREE:-$ROOT} ./benchmark/run-arm.sh tandem "$R" "$LABEL" --workers=8 --poll-floor-ms=10 "$@")
 rc=$?
 wait "$s" 2>/dev/null
 kill "$p" "$l" 2>/dev/null; wait "$p" "$l" 2>/dev/null

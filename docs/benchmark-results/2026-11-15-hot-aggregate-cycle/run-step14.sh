@@ -6,8 +6,7 @@
 #   V1   the variant, run of 1, tandem.spike.claim=by-id: one statement, no fallback (the candidate)
 #   A1   this tree, defaults: CLAIM_SQL at a run of 1 with the adaptive claim (today's default)
 #   V16  the variant, tandem.spike.claimRun=16 and by-id (the same SQL as step 13's I16)
-# The variant's tree is V_TREE (default: the scratch copy the step ran, which a reboot may clear; recreate it from the
-# diff). Phases (labels are <scenario><series><arm><a|b>):
+# The variant's tree is V_TREE, a copy of this tree with the step's diff applied. Phases (labels are <scenario><series><arm><a|b>):
 #   S  S2 at 400/s, 120 s, 20 s warmup: V1 A1 A1 V1 (S2mV1a S2mA1a S2mA1b S2mV1b)
 #   A  S3 harsh, 400/s for 60 s: V1 A1 A1 V1 (S3mV1a S3mA1a S3mA1b S3mV1b)
 #   P  S3 at 200/s for 90 s, the Kafka broker paused 20 s from 20 s into the window (pause13.sh, hold10.sh reading the
@@ -23,7 +22,7 @@
 # usage: run-step14.sh S | A | P | H | O | R | X <label> <arm> <phase> [...]   (phases run in the order given)
 set -u
 D="$(cd "$(dirname "$0")" && pwd)"; R="$D/runs"; P="$R/progress.txt"; mkdir -p "$R"
-V_TREE=${V_TREE:-/private/tmp/claude-503/-Users-alberto--claude-spares-spare-8FgTNj/8b7d3282-062f-4cc9-803e-6cade31651cd/scratchpad/tandem-v}
+V_TREE=${V_TREE:?directory of the variant's tree}
 NEW="-Dbench.generator.updateReturning=true"
 
 props() {

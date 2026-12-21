@@ -4,7 +4,7 @@
 # measured window after a 20 s warmup, and hold10.sh beside it: a REPEATABLE READ transaction holding its snapshot from
 # 30 s into the window for <hold> seconds (none in a control run), and the queue read every second.
 #   A        arm C, S3 at 300/s: control (S3Ya), held 45 s (S3Yb), held 20 s (S3Yc)
-#   M <rate> S3 at <rate>/s: main (~/Workspaces/tandem-baseline) control (S3Ma), main held 45 s (S3Mb), arm C held
+#   M <rate> S3 at <rate>/s: main (a checkout of main, MAIN_TREE) control (S3Ma), main held 45 s (S3Mb), arm C held
 #            45 s (S3Yd)
 #   P <rate> <label>  one control run of main at S3 <rate>/s, to find the rate main sustains (S3Mp at 100/s)
 #   S        arm C, S2 at 400/s held 45 s (S2Ya), then its control (S2Yb)
@@ -16,7 +16,7 @@
 set -u
 D="$(cd "$(dirname "$0")" && pwd)"; R="$D/runs"; P="$R/progress.txt"
 export GEN_PROPS="-Dbench.generator.updateReturning=true"
-MAIN=/Users/alberto/Workspaces/tandem-baseline
+MAIN=${MAIN_TREE:?directory of a checkout of main at 9bfc92d}
 
 quiet() {
   for _ in $(seq 1 24); do

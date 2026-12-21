@@ -682,8 +682,8 @@ and the same generator.
 **Host noise.** macOS's `knowledgeconstructiond` was stopped before the session and never rose above 5 percent of a
 core during it (`runs/step9-host-noise.txt`, sampled every 10 s, is empty). `XprotectService`, the macOS malware
 scanner, showed 72 percent (`ps`'s decaying average) in the check before S3Oa, likely scanning the rebuilt harness
-classes; it may have run during the first seconds of S3Oa. Every other check shows only Docker's VM and the Claude
-app (`runs/progress.txt`).
+classes; it may have run during the first seconds of S3Oa. Every other check shows only Docker's VM and a desktop
+application (`runs/progress.txt`).
 
 ### The queue
 
@@ -812,7 +812,7 @@ snapshot age climbing to 44.9 s (19.9 s). `run-step10.sh`, 2026-11-16 07:24 to 0
 | S2Ya | arm C, S2 | 400 | 45 s |
 | S2Yc | arm C, S2 | 400 | 20 s |
 
-Main is `~/Workspaces/tandem-baseline` (9bfc92d) run through `run-diag8.sh`'s new `TANDEM_TREE`; its claim
+Main is a checkout of main (9bfc92d) run through `run-diag8.sh`'s new `TANDEM_TREE`; its claim
 (`CLAIM_SQL`, the `NOT EXISTS` head gate, the same text as this tree's) takes one row per aggregate per claim and has
 no adaptive fallback. **Main does not sustain 80 hot events/s in this harness even without a snapshot**: at 100/s
 (S3Mp) it delivers 27 hot events/s over the first 30 s of the window and 9 to 10 per second after that, while the hot
@@ -823,9 +823,9 @@ the rate of the like-for-like comparison.
 Duplicates, loss and ordering violations: 0 in every run (S3Mp's 5772 "lost" are the rows still queued at its drain
 timeout). Every queue emptied within 0.1 s of the load's end except S3Mp's.
 
-**Host noise.** `knowledgeconstructiond` never appeared. The checks before S3Ya (the Claude app at 127 percent of a
-core, `XprotectService` at 67), S3Mp (`XprotectService` 62) and S3Ma (the Claude app at 203) found a busy host; every
-other check found only Docker's VM, Docker and the Claude apps under 45 percent. S3Ya's and S3Ma's figures match the
+**Host noise.** `knowledgeconstructiond` never appeared. The checks before S3Ya (a desktop application at 127 percent of a
+core, `XprotectService` at 67), S3Mp (`XprotectService` 62) and S3Ma (the same application at 203) found a busy host; every
+other check found only Docker's VM, Docker and desktop applications under 45 percent. S3Ya's and S3Ma's figures match the
 held runs' clean spans and S3Mq, so neither was repeated. In every run, held or not, the first 30 s of the window cost
 the JVM and Kafka about twice the CPU of the rest (S3 at 300/s: JVM 49 to 57 percent against 28 to 33, Kafka 59 to 74
 against 32 to 39), so spans are compared with the same span of the control run, not with each other.
@@ -1674,7 +1674,7 @@ parameterisation over the strategy of three tests there, of `MarkDoneAndClaimIT`
 `spotlightknowledged` used a full core before the first run; the script waited 60 s for it, then ran (S2gA1a), and it
 was at 31 to 33 percent of a core before the next three runs (S2gI1a, S2gA16a, S2gI16a), absent from the five busiest
 processes afterwards. `XprotectService` was at 61 percent before the first wait. `knowledgeconstructiond` never
-appeared. Every other check found Docker's VM and Docker's backend (15 to 107 percent) and the Claude apps. The runs
+appeared. Every other check found Docker's VM and Docker's backend (15 to 107 percent) and desktop applications. The runs
 took 2 h 9 min against a budget of 90 minutes.
 
 ### What it implies (inference)
@@ -2016,7 +2016,7 @@ rows not delivered are the rows still queued).
   for R16, whose mean effective run stays at 1.9 to 2.0. The hot drain rate after the load grows with the run length
   (R4 7.5 to 24, R8 26 to 36, R10 66 to 79 rows/s), far below R16's 317 during the load.
 - The writer of the first three runs (S3rR4a, S3rR8a, S3rR10a) ran at 230 to 249 commits/s with a write p99 of 665 to
-  725 ms, on a host busy with `com.microsoft.autoupdate.helper` (see Host noise). The second run of every arm had its
+  725 ms, on a host busy with an application updater (see Host noise). The second run of every arm had its
   writer at 388 to 394 commits/s and falls behind just the same, so the verdict does not rest on the noisy runs; their
   CPU per event does.
 
@@ -2106,7 +2106,7 @@ Per span, from `analyse10.py`, one run each, in the order R16 R10 R8 R4.
 
 ### Host noise
 
-Before the first run `syspolicyd` used a full core and `com.microsoft.autoupdate.helper` 41 to 245 percent (before
+Before the first run `syspolicyd` used a full core and an application updater 41 to 245 percent (before
 S3rR4a and S3rR8a); neither is in the script's wait list, and the writer of the first three S3 harsh runs is slow (see
 above). `XprotectService` was at 84 percent before the first run (waited 6 s). `spotlightknowledged` used a full core
 before S3rR4b, six of the eight backlog runs (all but S3sR8a and S3sR10a), S2rR4a and S2rR8a: the script waited its 60
@@ -2136,7 +2136,7 @@ The question: does a run length above 16 hold the hot aggregate as well or bette
 R24 and R32: the same build and properties as step 15 (`tandem.spike.claim=by-id`, `tandem.spike.claimRun` 16, 24 or
 32, the generator on `UPDATE ... RETURNING`), R16 as the same session's reference. `run-step15.sh` phases A6, P6, S6 and
 H6, 2026-11-18 08:56 to 09:34, one session, Gradle daemons stopped first; since this step the script also waits for
-`syspolicyd` and `com.microsoft.autoupdate.helper`. Scenarios, in the order run (labels end in 6):
+`syspolicyd` and the application updater. Scenarios, in the order run (labels end in 6):
 
 - **S3 harsh**, 400/s for 60 s: R16 R24 R32 R32 R24 R16 (S3rR16a6 to S3rR16b6).
 - **A hot backlog already there** (S3 at 200/s, the broker paused 20 s): R16 R24 R32 R32 R24 R16 (S3sR16a6 to
@@ -2233,7 +2233,7 @@ ms). One run each.
 
 ### Host noise
 
-Every host check found only Docker's VM and Docker's backend, the Claude app and Activity Monitor; nothing was waited
+Every host check found only Docker's VM and Docker's backend and desktop applications; nothing was waited
 for or stopped. S3rR16b6's slow writer has no cause in the checks. The runs took 38 min.
 
 ### What it implies (inference)
@@ -2279,7 +2279,7 @@ row per aggregate.
 
 ## How it was run
 
-cdc-outbox harness (`~/Workspaces/cdc-outbox/benchmark/run-arm.sh tandem`, unchanged) against this working tree's
+An external benchmark harness (its `benchmark/run-arm.sh tandem`, in the directory `HARNESS` names, unchanged) against this working tree's
 `tandem-benchmark` distribution: in-process relay, polling, 8 workers, batch 100, 256 buckets, poll floor 10 ms,
 PostgreSQL 17 with `pg_stat_statements` preloaded, Kafka 7.6.1 single broker. `run-one.sh` runs one scenario with the
 spike's switches in `JAVA_TOOL_OPTIONS` and cycle timing on in every run (both arms carry the same instrumentation;
@@ -2316,7 +2316,7 @@ what was derived from them, so a path under `runs/` named in this document is wh
   it uses more than 20 percent of a core. `writer-phases9.py` follows a write of either generator (optionally over a
   span of the window, `label@from-to`), `slices9.py` cuts a `run-diag8.sh` run into spans.
 - `run-step10.sh`: step 10, a snapshot held open from another session for 45 or 20 s of a 120 s window, arm C and
-  main (`~/Workspaces/tandem-baseline`, through `run-diag8.sh`'s `TANDEM_TREE`), every run a `run-diag8.sh` run with
+  main (a checkout of main, `MAIN_TREE`, through `run-diag8.sh`'s `TANDEM_TREE`), every run a `run-diag8.sh` run with
   the generator on `UPDATE ... RETURNING`: `A` C S3 300/s control, 45 s, 20 s (S3Ya, S3Yb, S3Yc), `P` main's rate
   probes (S3Mp 100/s, S3Mq 50/s), `M 50` main control and held, then C held (S3Ma, S3Mb, S3Yd), `S` C S2 400/s held then
   control (S2Ya, S2Yb), `T` S2 held 20 s (S2Yc), `E` C S3 300/s held with `explain10.sh` (S3Ye, plans in
