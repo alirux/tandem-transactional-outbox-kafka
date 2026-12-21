@@ -17,7 +17,7 @@ chain with Tandem. Not published.
 |---|---|
 | `LoadTestRunner` | The entry point: strict argument parsing (`RunConfig`), one `PASS` or `FAIL` line per scenario, exit code 1 when any failed. |
 | `BenchmarkEnvironment` | PostgreSQL (two databases, `orders` and `billing`, durable: the start fails otherwise) and Kafka in Docker, HikariCP pools, the schemas. |
-| `HostState` | `host-state.txt` at the start and end of a run: swap, Spotlight indexing, the busiest processes, Docker's VM. |
+| `HostState` | `host-state.txt` at the start and end of a run: swap, Spotlight indexing, the busiest processes (applications only as a total, never by name), Docker's VM. |
 | `Drain`, `DrainMeter`, `Processors` | The drain driver of the overhead rows: a filled topic read as fast as possible, service time in an HdrHistogram. |
 | `Pacer`, `PacedWriters`, `ConsumerGroup` | The paced driver, an open model with the intended time as `t0`; consumers in a group that can be crashed. |
 | `Effect`, `Ledger` | The effect of every scenario and the correctness ledger (`bench_effect`, `bench_balance`). |
