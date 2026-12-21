@@ -255,6 +255,11 @@ through `@JsonRawValue` rather than as a parsed tree, and pins its timestamps wi
 `@JsonFormat(shape = STRING)` instead of relying on a mapper it configures. Both annotations were
 verified to behave identically on Jackson 2.17.3 and Jackson 3.1.4, producing byte-identical output.
 
+**The rule holds for what a module reads too: a request type has no primitive component.** Jackson 2
+reads an absent `boolean` as `false`; Jackson 3 refuses it, so a flag the contract declares optional
+would answer `400` on a stock Boot 4 application only. A request record boxes the flag and turns an
+absent one into its default in its constructor.
+
 **Two gates, because neither covers the other:**
 
 - **The footprint gate** (`JacksonFootprintTest`, runs with every `test`) reads the module's compiled
@@ -265,8 +270,8 @@ verified to behave identically on Jackson 2.17.3 and Jackson 3.1.4, producing by
 - **The stock-Boot-4 gate** (`jacksonThreeTest`, a minimal source set of its own) compiles and runs
   against the latest 4.x line with Jackson 2's databind excluded from its classpath — and asserts that
   exclusion, so "this is a stock Boot 4 classpath" is verified rather than claimed. It covers what the
-  footprint gate cannot: that the rendering is actually right, through Spring's own Jackson 3
-  converter. **Its own classpath, not a swap of `bootFourTest`'s or the shared test source set's**,
+  footprint gate cannot: that the rendering is actually right, and that a request leaving an optional
+  field out is read, through Spring's own Jackson 3 converter. **Its own classpath, not a swap of `bootFourTest`'s or the shared test source set's**,
   because those carry `openapi-request-validator-core` — a library needed for other tests, not this
   gate, whose own Jackson-2-internal transitives (`jackson-datatype-jsr310`, `jackson-dataformat-yaml`)
   survive excluding `jackson-databind` and end up *orphaned*: their bytecode still references databind
