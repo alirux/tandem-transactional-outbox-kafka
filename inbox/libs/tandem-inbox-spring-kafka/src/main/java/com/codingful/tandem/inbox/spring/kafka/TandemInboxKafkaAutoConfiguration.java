@@ -15,6 +15,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.kafka.listener.CommonErrorHandler;
+import org.springframework.kafka.listener.ConsumerRecordRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -67,12 +68,9 @@ public final class TandemInboxKafkaAutoConfiguration {
     CommonErrorHandler tandemInboxErrorHandler(TandemInboxProperties properties, ObjectProvider<InboxAdmin> admin,
             ObjectProvider<EnvelopeReader> reader, ObjectProvider<PlatformTransactionManager> transactionManager) {
         TandemInboxProperties.Retry retry = properties.getRetry();
-        DefaultErrorHandler handler;
-        if (retry.getSkipAfterAttempts() == null) {
-            handler = new DefaultErrorHandler(backOff(retry));
-        } else {
-            handler = new DefaultErrorHandler(skipRecoverer(admin, reader, transactionManager), backOff(retry));
-        }
+        ConsumerRecordRecoverer recoverer = retry.getSkipAfterAttempts() == null
+                ? null : skipRecoverer(admin, reader, transactionManager);
+        DefaultErrorHandler handler = new PartitionRetryErrorHandler(recoverer, backOff(retry));
         handler.setClassifications(Map.of(), true);   // every exception is retried: a poison record included
         return handler;
     }

@@ -24,8 +24,10 @@ and commits the offsets of the records before it, as in
 [Getting Started](getting-started.md#6-the-poll-loop). The next poll hands the same record again, and
 the mark, undone, lets the handler run again.
 
-Add a short pause before the retry (sleep, or `consumer.pause` for the partition and resume after a
-delay) so a failing record does not spin. A record that always fails keeps its partition stopped: that
+Add a short pause before the retry so a failing record does not spin: `consumer.pause` for its partition,
+and `consumer.resume` after a delay. Do not sleep: the thread serves all of its partitions, so a sleep holds
+back the healthy ones too, and one longer than `max.poll.interval.ms` costs the consumer its place in the
+group. A record that always fails keeps its partition stopped: that
 is the intended behaviour, because moving past it would lose its effect and break the order of its
 aggregate.
 
@@ -197,7 +199,12 @@ exponential back off (`tandem.inbox.retry.initial-interval`, `multiplier`, `max-
 doubled, up to 1 minute). Every exception is retried, an unreadable record included, so a record that
 always fails keeps its partition stopped and its lag grows: the behaviour of
 [section 1](#1-handler-failures) and [section 2](#2-an-unreadable-record), and still a person's
-decision to end. Keep the maximum interval below the consumer's `max.poll.interval.ms`.
+decision to end.
+
+**Only the partition of the failed record waits.** During the back off the other partitions keep moving,
+also when one thread serves them all, and the consumer keeps its place in the group however long the pause
+is. A handler of your own waits as you built it: Spring Kafka's `DefaultErrorHandler` puts the thread to
+sleep, so an event that keeps failing stops every partition of that thread.
 
 **Spring Kafka's own handler skips.** Its `DefaultErrorHandler`, which Spring Kafka uses when you give it
 nothing else, makes 10 delivery attempts in all, with no pause, and then skips the record with a log line. If you define one (or a

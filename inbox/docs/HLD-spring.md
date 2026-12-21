@@ -52,7 +52,8 @@ a silent loss, and an ordering break for the aggregate.
 
 - If the application defines no `CommonErrorHandler`, the autoconfiguration provides one that retries
   without limit, with exponential backoff: the inline behaviour of
-  [HLD-modes §1](HLD-modes.md#1-inline-default).
+  [HLD-modes §1](HLD-modes.md#1-inline-default). Only the partition of the failed record waits; the other
+  partitions of the same thread keep moving ([LLD-spring §3.4](LLD-spring.md#34-the-wait-before-a-retry)).
 - Skipping after N attempts is opt-in, through an `InboxSkipRecoverer`: it performs the skip of
   [HLD-recovery §2](HLD-recovery.md#2-operations) (mark raised, skip recorded) and can delegate to
   Spring's `DeadLetterPublishingRecoverer`.

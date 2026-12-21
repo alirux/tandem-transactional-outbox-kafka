@@ -27,7 +27,7 @@
     },
     {
       "name": "tandem.inbox.retry.max-interval",
-      "description": "The longest pause of the default error handler. Keep it below the consumer's max.poll.interval.ms.",
+      "description": "The longest pause of the default error handler. Only the partition of the failed record waits.",
       "defaultValue": "1m"
     },
     {

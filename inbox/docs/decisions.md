@@ -62,6 +62,7 @@ Increment 2, [LLD-spring §6](LLD-spring.md).
 | 8 | Open | `SpringKafkaDelivery` reads the dead letter origin header; `KafkaDelivery` stays free of Spring's conventions. |
 | 9 | Open | `RetryTopicConfiguration` beans (retry topics configured without the annotation) are not detected at startup: their records reach the listener with the dead letter headers and fall below the mark, reported as ordering violations. |
 | 10 | Open | No benchmark harness: the Spring tier's scenario is a row of [HLD-benchmark §2](HLD-benchmark.md#2-the-inbox-alone), run first with increment 5. |
+| 11 | Confirmed | The default error handler waits with the failed record's partition paused, not with the thread asleep (LLD-spring §3.4). |
 
 ## LLD-observability §7
 

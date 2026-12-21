@@ -144,7 +144,7 @@ role infrastructure, so it needs no AspectJ), ordered inside the transaction adv
 | `tandem.inbox.order-violation-policy` | `discard` or `fail` | `discard` | [HLD §4.1](HLD.md#41-the-api). |
 | `tandem.inbox.retry.initial-interval` | Duration | `1s` | The first pause of the default error handler (§3.3). |
 | `tandem.inbox.retry.multiplier` | double | `2.0` | Its growth. |
-| `tandem.inbox.retry.max-interval` | Duration | `1m` | Its longest pause, below Kafka's `max.poll.interval.ms`. |
+| `tandem.inbox.retry.max-interval` | Duration | `1m` | Its longest pause. Only the partition of the failed record waits (§3.4). |
 
 The `retry` group is bound here and read by `tandem-inbox-spring-kafka` (and later the Rabbit module).
 
@@ -227,7 +227,7 @@ Kafka autoconfiguration (both generations by name), when `KafkaTemplate` is on t
 | Bean | Condition | Built from |
 |---|---|---|
 | `KafkaListenerBinder` | Missing bean | The bean factory, to read container factories. |
-| `CommonErrorHandler` | `@ConditionalOnMissingBean(CommonErrorHandler.class)` | A `DefaultErrorHandler` with an `ExponentialBackOff` from `tandem.inbox.retry.*`, no limit on attempts or elapsed time, every exception retryable (`setClassifications(Map.of(), true)`). Spring Boot sets it on its `kafkaListenerContainerFactory`. |
+| `CommonErrorHandler` | `@ConditionalOnMissingBean(CommonErrorHandler.class)` | A `PartitionRetryErrorHandler` (§3.4), a `DefaultErrorHandler`, with an `ExponentialBackOff` from `tandem.inbox.retry.*`, no limit on attempts or elapsed time, every exception retryable (`setClassifications(Map.of(), true)`). Spring Boot sets it on its `kafkaListenerContainerFactory`. |
 
 - The error handler applies to every listener of that factory, with the inbox or not: in the inline
   mode a failed record stops its partition until it succeeds or an operator acts
@@ -236,6 +236,31 @@ Kafka autoconfiguration (both generations by name), when `KafkaTemplate` is on t
   ([HLD-observability §1.1](HLD-observability.md#11-unrecorded-skips)).
 - No `stuck.age_seconds` gauge, no `InboxSkipRecoverer`, no span attributes, no MDC: increments 3
   and 4.
+
+### 3.4 The wait before a retry
+
+`PartitionRetryErrorHandler`, package private, extends `DefaultErrorHandler` and replaces only how it waits.
+`DefaultErrorHandler` puts the consumer's thread to sleep, and that thread serves every partition assigned to
+it. The records read with the failed one are read again at each retry, the failed one first, so an event that
+keeps failing stops all of them, not its partition alone.
+
+- **Pause the partition, not the thread.** After the failure the handler seeks back as `DefaultErrorHandler`
+  does, pauses the partition of the failed record on the container, and returns. The next poll reads the other
+  partitions. When the back off ends, a timer resumes the partition and wakes the consumer, and the failed
+  record is the first one read from it: the order within the partition does not change.
+- **The attempts are counted per partition**, by `DefaultErrorHandler` itself, so several partitions each wait
+  for their own record, and `skip-after-attempts` (§8.3) works unchanged.
+- **The thread keeps polling**, so a back off longer than `max.poll.interval.ms` does not cost the consumer its
+  place in the group.
+- **A rebalance during the wait**: a new owner of the partition retries the record at once, with its back off
+  started again. If the partition comes back to the same consumer, it stays paused until the timer.
+- **A container the application paused** stays paused when the back off ends. A partition the application pauses
+  by itself while a retry of the same partition is pending is resumed when that back off ends: the container
+  keeps one request per partition and does not say who made it.
+- **The thread sleeps, as before, in two cases**: a batch listener, whose failure names no single partition, and
+  a container being stopped, which holds the lock that a pause needs until the thread ends. The sleep returns
+  at once for a stopped container.
+- **An application's own handler keeps its own wait.**
 
 ## 4. Usage
 
@@ -276,6 +301,7 @@ Unit tests run on the three lines of §1; `@Tag("integration")` tests on the bas
 | spring-kafka | `KafkaListenerBinderTest` | Each refusal of §3.2, the group id read on the listener thread. |
 | spring-kafka | `TandemInboxKafkaAutoConfigurationTest` | The error handler present, absent when the application has one, its back off from the properties. |
 | spring-kafka | `SpringKafkaEndToEndIT` | A Spring Boot context with both tiers, events produced by a released Tandem (relay in process): steady consumption, a redelivery after the offsets are moved back, a handler failure retried in place by the default error handler, a checked exception rolling back, Spring Kafka's own `DefaultErrorHandler` skipping a record counted as an unrecorded skip, a record from a dead letter topic read under its origin stream, each effect applied once. |
+| spring-kafka | `PartitionRetryIT` | §3.4 on a real broker with one thread for every partition, on Spring Boot 4 too (`bootFourIntegrationTest`): the other partitions move while one waits, the order within the partition, two partitions waiting at once, a back off longer than the poll interval, a rebalance during the wait, a container paused by the application, a prompt stop. |
 
 ## 6. Decisions to confirm
 
