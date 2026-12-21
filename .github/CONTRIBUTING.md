@@ -292,7 +292,8 @@ The subject line follows [Conventional Commits](https://www.conventionalcommits.
   dependencies, release mechanics) or `ci` (workflows).
 - **scope** names the component the change is about: the module without its `tandem-` prefix
   (`core`, `jdbc`, `kafka`, `admin`, `rabbitmq`, `spring-relay`, `cli`, `relay`, …), or `schema`,
-  `site`, `guide`, `deps` or `repo` for what lives outside a module. The full list is in
+  `site`, `guide`, `deps` or `repo` for what lives outside a module. The inbox, under `inbox/`, takes
+  `inbox` or the name of one of its modules (`inbox-core`, `inbox-cli`, …). The full list is in
   [AGENTS.md](../AGENTS.md#commit-messages).
 - **description** is imperative, with no trailing period, and states the resulting behaviour rather
   than how it was reached. Letter case follows the rules of commitlint's `config-conventional`: type
