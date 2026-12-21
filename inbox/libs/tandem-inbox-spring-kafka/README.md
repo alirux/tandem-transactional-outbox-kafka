@@ -15,7 +15,7 @@ mapping that knows Spring's dead letter headers, and a default error handler.
 | `SpringKafkaDelivery` | A `ConsumerRecord` to a `Delivery`. A record from a retry or dead letter topic that Spring published is read under the stream of its origin topic. |
 | `KafkaListenerBinder` | Recognises `@KafkaListener` and `@KafkaHandler` methods for `@TransactionalInbox`, and refuses at startup what the inbox cannot serve. |
 | `InboxSkipRecoverer` | A `ConsumerRecordRecoverer` that performs the recorded skip of a record the error handler gives up on, after an optional delegate such as a `DeadLetterPublishingRecoverer`. |
-| `TandemInboxKafkaAutoConfiguration` | The binder, the `MdcInboxSpanRecorder` of [tandem-inbox-kafka](../tandem-inbox-kafka/README.md) unless `tandem.inbox.logging.mdc` is false, and, unless the application has its own, a `CommonErrorHandler` that retries a failed record in place with the back off of `tandem.inbox.retry.*`, and skips it with an `InboxSkipRecoverer` after `tandem.inbox.retry.skip-after-attempts` when that is set. |
+| `TandemInboxKafkaAutoConfiguration` | The binder, the `MdcInboxSpanRecorder` of [tandem-inbox-kafka](../tandem-inbox-kafka/README.md) unless `tandem.inbox.logging.mdc` is false, and, unless the application has its own, a `CommonErrorHandler` that retries a failed record in place with the back off of `tandem.inbox.retry.*`, while the other partitions keep moving, and skips it with an `InboxSkipRecoverer` after `tandem.inbox.retry.skip-after-attempts` when that is set. |
 
 ## How it is used
 

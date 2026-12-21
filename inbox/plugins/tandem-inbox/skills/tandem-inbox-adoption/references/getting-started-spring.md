@@ -216,7 +216,7 @@ applied after it.
 So, when the application defines no `CommonErrorHandler` of its own, Tandem Inbox provides one that
 retries the failed record **in place, without limit**, with exponential back off: 1 second, doubled each
 time, up to 1 minute (`tandem.inbox.retry.*`). Every exception is retried, a poison record included, so
-its partition stays stopped and its lag grows until a person acts: see
+its partition stays stopped and its lag grows until a person acts, while the other partitions keep moving: see
 [Errors](https://tandem-inbox.readthedocs.io/en/latest/errors/#9-spring-kafka). Spring Boot sets it on its `kafkaListenerContainerFactory`, so it
 applies to every listener of that factory, with the inbox or without.
 

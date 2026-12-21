@@ -79,7 +79,7 @@ and refuses an older database: at startup on Spring, on first use in plain Java.
 ## 3. Runbook: a poison event
 
 A record that always fails stops its partition: the inline mode retries it in place, and the lag of that
-partition grows ([Errors](https://tandem-inbox.readthedocs.io/en/latest/errors/#1-handler-failures)). It is your decision to pass over it.
+partition grows ([Errors](https://tandem-inbox.readthedocs.io/en/latest/errors/#1-handler-failures)). The other partitions keep moving. It is your decision to pass over it.
 
 1. **Find it.** The `WARN` log of the failed attempts names its `ce_source`, `ce_id`, `ce_subject`,
    stream, partition and offset.
@@ -135,6 +135,9 @@ CommonErrorHandler errorHandler(InboxAdmin admin, PlatformTransactionManager tra
     return new DefaultErrorHandler(recoverer, new ExponentialBackOff(1000, 2.0));
 }
 ```
+
+Between the attempts this handler puts the thread to sleep, so the other partitions of that thread wait too
+([Errors](https://tandem-inbox.readthedocs.io/en/latest/errors/#9-spring-kafka)): keep its pauses and its attempts few.
 
 A listener whose `@TransactionalInbox` sets a `stream` needs a recoverer built with `.stream(...)`, the
 same name: the recoverer reads the record, not the annotation. A record whose envelope cannot be read has

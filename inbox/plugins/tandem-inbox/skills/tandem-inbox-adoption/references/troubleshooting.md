@@ -153,9 +153,10 @@ and break the order of its aggregate. Find out which kind of failure it is.
 | `TransactionRolledBackException` | A listener caught the inbox's exception and returned normally. | Let it propagate ([Errors](https://tandem-inbox.readthedocs.io/en/latest/errors/#9-spring-kafka)). |
 
 If the failure is transient the partition moves by itself, and `stuck.age_seconds` returns to zero.
-On Spring the retry pause grows up to `tandem.inbox.retry.max-interval` (1 minute by default); keep it
-below `max.poll.interval.ms`, or the consumer is evicted from its group and the partition moves to
-another instance, which fails the same way.
+On Spring the retry pause grows up to `tandem.inbox.retry.max-interval` (1 minute by default), and only that
+partition waits. If the other partitions of the consumer stand still too, the application has an error
+handler of its own that sleeps between the attempts
+([Errors](https://tandem-inbox.readthedocs.io/en/latest/errors/#9-spring-kafka)).
 
 To end the loop on a record that can never succeed, use the recorded skip, never a framework's own skip:
 [Recovery](https://tandem-inbox.readthedocs.io/en/latest/recovery/#3-runbook-a-poison-event).
