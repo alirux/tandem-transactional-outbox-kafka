@@ -86,10 +86,11 @@
     '  96%  { opacity:1; }' +
     '  100% { left:90%; opacity:0; }' +
     '}' +
-    '@keyframes tmf-lbl-commit  { 0%,14%{opacity:1;} 20%,100%{opacity:0;} }' +
-    '@keyframes tmf-lbl-pending { 0%,14%{opacity:0;} 20%,50%{opacity:1;} 56%,100%{opacity:0;} }' +
-    '@keyframes tmf-lbl-inflight{ 0%,52%{opacity:0;} 58%,70%{opacity:1;} 76%,100%{opacity:0;} }' +
-    '@keyframes tmf-lbl-done    { 0%,72%{opacity:0;} 78%,94%{opacity:1;} 100%{opacity:0;} }' +
+    /* one label is gone before the next appears, so two words never overlap in the card */
+    '@keyframes tmf-lbl-commit  { 0%,14%{opacity:1;} 17%,100%{opacity:0;} }' +
+    '@keyframes tmf-lbl-pending { 0%,17%{opacity:0;} 20%,50%{opacity:1;} 54%,100%{opacity:0;} }' +
+    '@keyframes tmf-lbl-inflight{ 0%,54%{opacity:0;} 58%,70%{opacity:1;} 74%,100%{opacity:0;} }' +
+    '@keyframes tmf-lbl-done    { 0%,74%{opacity:0;} 78%,94%{opacity:1;} 100%{opacity:0;} }' +
 
     '.card-pos .lbl.commit  { animation-name:tmf-lbl-commit;  animation-timing-function:linear; animation-iteration-count:infinite; color:var(--_text-soft); }' +
     '.card-pos .lbl.pending { animation-name:tmf-lbl-pending; animation-timing-function:linear; animation-iteration-count:infinite; color:var(--_muted); }' +
@@ -123,7 +124,7 @@
     '  100% { left:62%; opacity:0; border-color:var(--_red); }' +
     '}' +
     '.lane.poison .lbl.blocked{ animation-name:tmf-lbl-blocked; animation-timing-function:linear; animation-iteration-count:infinite; color:var(--_red); }' +
-    '@keyframes tmf-lbl-blocked{ 0%,52%{opacity:0;} 58%,100%{opacity:1;} }' +
+    '@keyframes tmf-lbl-blocked{ 0%,54%{opacity:0;} 58%,100%{opacity:1;} }' +
 
     /* under the card's path, so the card never covers it */
     '.queued{position:absolute;left:6%;top:100%;transform:translate(-16px,-100%);display:flex;gap:4px;align-items:center;}' +

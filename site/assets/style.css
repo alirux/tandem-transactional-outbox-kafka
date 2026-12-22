@@ -590,3 +590,35 @@ footer .links {
         flex-wrap: wrap;
     }
 }
+
+/* The list of problem types on a phone: the slug and its status on one line, the meaning under them. */
+@media (max-width: 520px) {
+    .types thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .types tbody {
+        display: block;
+    }
+
+    .types tr {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 4px 12px;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .types td {
+        padding: 0;
+        border: 0;
+    }
+
+    .types td:last-child {
+        grid-column: 1 / -1;
+    }
+}
