@@ -3,30 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tandem — reliable, strictly-ordered event delivery to Kafka</title>
-<meta name="description" content="A Java library implementing the Transactional Outbox Pattern: reliable, causally-ordered event delivery from PostgreSQL to Apache Kafka. No CDC, no Kafka Connect, no two-phase commit.">
+<title>Tandem: transactional outbox and inbox for Java and Kafka</title>
+<meta name="description" content="Reliable events between Java services on Apache Kafka: a transactional outbox publishes them in per-aggregate order, an inbox applies each one once. No CDC, no Kafka Connect, no two-phase commit.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Tandem — reliable, strictly-ordered event delivery to Kafka">
-<meta property="og:description" content="Transactional Outbox for Java. No CDC, no Kafka Connect, no two-phase commit.">
+<meta property="og:title" content="Tandem: transactional outbox and inbox for Java and Kafka">
+<meta property="og:description" content="Reliable events between Java services on Apache Kafka: a transactional outbox publishes them in per-aggregate order, an inbox applies each one once. No CDC, no Kafka Connect, no two-phase commit.">
 <meta property="og:image" content="https://tandem.codingful.com/assets/social-preview.png">
 <meta property="og:url" content="https://tandem.codingful.com/">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="assets/favicon.png">
-<link rel="stylesheet" href="assets/style.css">
-<script src="assets/message-flow.js" defer></script>
+<link rel="icon" href="/assets/favicon.png">
+<link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
 
 <div class="topbar">
   <div class="wrap">
-    <a class="brand" href="/"><img src="assets/logo.png" alt="">Tandem</a>
+    <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
     <nav>
-      <a href="#quickstart">Quickstart</a>
+      <a href="/outbox/">Outbox</a>
+      <a href="/inbox/">Inbox</a>
       <a href="/how-it-works/">How it works</a>
       <a href="/performance/">Performance</a>
-      <a href="#install">Install</a>
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD.md">Design</a>
-      <a href="https://javadoc.io/doc/com.codingful/tandem-core/latest/index.html">Javadoc</a>
+      <a href="/#guides">Guides</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka">GitHub</a>
     </nav>
   </div>
@@ -34,15 +32,15 @@
 
 <header class="hero">
   <div class="wrap">
-    <h1>Events reliably delivered</h1>
-    <p class="lede">Tandem is a Java library implementing the <strong>Transactional Outbox
-      Pattern</strong>: the domain change and the event commit together in PostgreSQL, and a
-      relay publishes them to Apache Kafka in per-aggregate order.</p>
-    <p class="sub">No CDC. No Kafka Connect. No two-phase commit. Just your relational database
-      and your broker — with the correctness traps already handled.</p>
+    <h1>Events reliably delivered, effects applied once</h1>
+    <p class="lede">Tandem is a Java library for reliable events on Apache Kafka. It publishes every event
+      with a <strong>transactional outbox</strong>, and applies it once with an
+      <strong>inbox</strong>.</p>
+    <p class="sub">No CDC. No Kafka Connect. No two-phase commit. Just your relational database and your
+      broker, with the correctness traps already handled.</p>
     <div class="cta">
       <a class="btn primary" href="#quickstart">Run it in one command</a>
-      <a class="btn" href="https://github.com/alirux/tandem-transactional-outbox-kafka">View on GitHub</a>
+      <a class="btn" href="/how-it-works/">See how it works</a>
     </div>
   </div>
 </header>
@@ -50,36 +48,60 @@
 <section class="tight">
   <div class="wrap">
     <figure class="figure">
-      <img src="assets/architecture.svg" alt="Tandem architecture: your application writes the domain change and the outbox row in one transaction to PostgreSQL; the Tandem relay polls tandem_outbox, publishes to Apache Kafka keyed by aggregate_id, and marks the row done.">
-      <figcaption>The write and the outbox row commit together. A separate relay polls, publishes,
-        and marks the row done — at-least-once, in per-aggregate order.</figcaption>
+      <picture>
+        <source media="(max-width: 720px)" srcset="/assets/chain-vertical.svg">
+        <img src="/assets/chain.svg" alt="The order service writes its change and an outbox row in one transaction. Tandem's relay publishes the row to a Kafka topic. Tandem Inbox applies each event whose id is above the mark of its aggregate, in the transaction of the billing consumer, and drops an event that arrives a second time.">
+      </picture>
+      <figcaption>Two transactions, one at each end. In between an event can arrive twice; the inbox
+        applies it once.</figcaption>
     </figure>
   </div>
 </section>
 
-<section class="tight">
+<section id="outbox">
   <div class="wrap">
-    <p class="kicker">Zoomed in</p>
-    <h2>Same flow, message by message</h2>
-    <tandem-message-flow></tandem-message-flow>
+    <p class="kicker">Step 1: publish</p>
+    <h2>Start with the outbox</h2>
+    <div class="two-col">
+      <div>
+        <p>In the service that publishes, the domain change and the event commit together in PostgreSQL.
+          A relay then sends the event to Kafka, in the order of its aggregate. An event is never lost,
+          and never announces a change that was rolled back.</p>
+        <p><strong>The outbox is complete on its own.</strong> Its messages are plain CloudEvents, so any
+          Kafka consumer can read them, in any language. It can publish to
+          <a href="https://tandem-codingful.readthedocs.io/rabbitmq/">RabbitMQ</a> too.</p>
+        <p><a href="/outbox/">Explore the outbox</a></p>
+      </div>
+      <div>
+<pre><span class="k">BEGIN TX</span>
+  your domain change
+  INSERT INTO tandem_outbox (...)
+<span class="k">COMMIT TX</span>   <span class="c">← both or neither</span></pre>
+      </div>
+    </div>
   </div>
 </section>
 
-<section>
+<section id="inbox">
   <div class="wrap">
-    <p class="kicker">The whole idea</p>
-    <h2>One transaction, no dual write</h2>
-    <p>The classic double write — write to the database, then publish to Kafka as two
-      non-atomic steps — diverges permanently on partial failure. Tandem removes it: the
-      domain change and the event are one commit, guaranteed by the database you already
-      trust.</p>
+    <p class="kicker">Step 2: consume</p>
+    <h2>Complete it with the inbox</h2>
+    <div class="two-col">
+      <div>
+        <p>Delivery is at least once, so an event can arrive again. In the Java services that read those
+          events, the inbox recognizes the repeat and skips it, so its effect on your
+          PostgreSQL database happens once.</p>
+        <p><strong>The inbox builds on the outbox.</strong> It relies on the ids the outbox gives to the
+          events of the producer. The consuming service needs no outbox of its own.</p>
+        <p><a href="/inbox/">Explore the inbox</a></p>
+      </div>
+      <div>
 <pre><span class="k">BEGIN TX</span>
-  UPDATE aggregate SET version = version + 1 WHERE id = ? FOR UPDATE
-  INSERT INTO tandem_outbox (aggregate_id, type, seq, payload, ...)
-<span class="k">COMMIT TX</span>   <span class="c">← both or neither, guaranteed by the DB</span></pre>
-    <p>If the relay crashes after publishing but before marking the row done, it republishes:
-      a <strong>duplicate</strong>, which your consumer can handle — never a
-      <strong>divergence</strong>, which nobody can.</p>
+  advance the mark   <span class="c">← only if the id is new</span>
+  your handler       <span class="c">← only if it advanced</span>
+<span class="k">COMMIT TX</span>            <span class="c">← both or neither</span></pre>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -87,150 +109,74 @@
   <div class="wrap">
     <p class="kicker">Quickstart</p>
     <h2>See it work before you read another word</h2>
-    <div class="two-col">
-      <div>
-        <p><code>tandem-sample</code> is a self-contained tutorial. It starts a real PostgreSQL and
-          a real Kafka via Testcontainers, inserts five events for two interleaved orders, and
-          verifies that they arrive in per-aggregate sequence order.</p>
-        <p class="note">Requires Java 17+ and Docker. Nothing is fetched from Maven Central — it
-          builds and runs the modules in the repository. Containers stay up until you press ENTER,
-          and the script prints the JDBC and Kafka details so you can poke at them yourself.</p>
-      </div>
-      <div>
+    <p>Each example starts a real PostgreSQL and a real Kafka via Testcontainers, tells its story in the
+      terminal and checks the result. They need Java 17+ and Docker.</p>
+    <h3>The outbox</h3>
 <pre>git clone -b 1.0.x https://github.com/alirux/tandem-transactional-outbox-kafka.git tandem
 cd tandem
 ./examples/tandem-sample/run.sh</pre>
-        <p style="font-size:15px;color:var(--muted)">On Spring Boot?
-          <code>./examples/tandem-sample-spring/run.sh</code> boots an application that writes through the
-          <code>@TransactionalOutbox</code> tiers and leaves the Admin API running to curl.</p>
-      </div>
-    </div>
+    <p>Five events of two interleaved orders reach Kafka in the order of each one. On Spring Boot, run
+      <code>./examples/tandem-sample-spring/run.sh</code>.</p>
+    <h3>The whole chain</h3>
+<pre>git clone https://github.com/alirux/tandem-transactional-outbox-kafka.git tandem
+cd tandem/inbox
+./examples/tandem-inbox-sample/run.sh</pre>
+    <p>An orders service publishes, a billing service applies each event once, through a redelivery and
+      a replay. On Spring Boot, run <code>./examples/tandem-inbox-sample-spring/run.sh</code>.</p>
   </div>
 </section>
 
 <section>
   <div class="wrap">
-    <p class="kicker">Operating it</p>
-    <h2>A stuck outbox is visible, and actionable</h2>
-    <div class="shots">
-      <figure class="figure framed">
-        <img src="assets/cli-status-watch.png" alt="tandem-cli outbox summary --watch — a live terminal dashboard with colour-coded bar charts for pending, in-flight and failed message counts.">
-        <figcaption><code>tandem-cli outbox summary --watch</code> — the outbox, redrawing in
-          place. A Go binary over the same Admin API contract, never a second control path.</figcaption>
-      </figure>
-      <figure class="figure framed">
-        <img src="assets/metrics-dashboard.png" alt="Tandem relay metrics on a live Grafana dashboard, showing the backlog and the blocked-versus-claimable split during a failing aggregate.">
-        <figcaption>The relay's own signals on Grafana during a failing aggregate — including
-          how many events are <em>blocked</em> behind a poison message, reported separately from
-          a relay that is merely falling behind.</figcaption>
-      </figure>
-    </div>
-  </div>
-</section>
-
-<section>
-  <div class="wrap">
-    <p class="kicker">What you get</p>
-    <h2>Built for the 80% case, on purpose</h2>
+    <p class="kicker">Measured on the outbox</p>
+    <h2>Nothing lost, nothing out of order</h2>
     <div class="cards">
-      <div class="card">
-        <h3>Per-aggregate ordering</h3>
-        <p>Every aggregate hashes into one of a fixed set of buckets, and each bucket has exactly
-          one owning worker — ordering is <strong>structural</strong>, not a per-aggregate lock
-          that can be lost to a race. Full parallelism across aggregates, the Kafka partition-key
-          model, enforced end to end.</p>
-      </div>
-      <div class="card">
-        <h3>At-least-once relay</h3>
-        <p>Sharded <code>SKIP LOCKED</code> polling, lease-based failover, exponential backoff,
-          and poison-message isolation: a stuck event blocks only its own aggregate.</p>
-      </div>
-      <div class="card">
-        <h3>A poll interval that adapts</h3>
-        <p>The relay polls fast while a bucket is receiving events and slows down when it goes
-          quiet. Low delivery latency under traffic, without a tight poll running all day against
-          an idle database.</p>
-      </div>
-      <div class="card">
-        <h3>CloudEvents by default</h3>
-        <p>Messages are published in the CNCF CloudEvents envelope (binary mode), so the wider
-          ecosystem can consume them without a bespoke reader.</p>
-      </div>
-      <div class="card">
-        <h3>Metrics you can alert on</h3>
-        <p>Backlog depth, oldest-waiting age, permanently-failed count, blocked-behind-a-failure
-          count, live workers. A pluggable port with a Micrometer adapter — a no-op default costs
-          nothing.</p>
-      </div>
-      <div class="card">
-        <h3>Traces that survive the outbox</h3>
-        <p>A consumed event can be traced back to the domain transaction that produced it: the
-          trace context rides on the row at insert, and the relay emits a publish span at the real
-          send instant. Off by default; the correlation id alone needs no tracing library at
-          all.</p>
-      </div>
-      <div class="card">
-        <h3>Admin API and CLI</h3>
-        <p>An optional REST module (off by default) to search the outbox, replay, discard, and
-          pause or resume the relay — API-first, audit-logged, with a Go CLI over the same
-          contract.</p>
-      </div>
-      <div class="card">
-        <h3>Embedded or standalone</h3>
-        <p>The relay runs inside your application or in a process of its own, and coordinates one
-          or many instances through the database alone: <code>SINGLE</code> owns every bucket at
-          zero cost, <code>LEASE</code> partitions ownership across a horizontally-scaled
-          deployment.</p>
-      </div>
-      <div class="card">
-        <h3>A client that stays light</h3>
-        <p>The part your application imports is the outbox INSERT. <code>tandem-core</code> has
-          zero runtime dependencies; Kafka, CloudEvents and tracing live on the relay side. Nothing
-          on that path holds a lock, so it runs unchanged on virtual threads.</p>
-      </div>
+      <div class="card"><h3>13 ms median</h3><p>From the commit to Kafka's acknowledgement, at 600 events a second on two cores shared with the database and the broker.</p></div>
+      <div class="card"><h3>1200 to 1400 events/s</h3><p>The highest rate that same machine sustained with the backlog flat.</p></div>
+      <div class="card"><h3>0 lost, 0 reordered</h3><p>In every scenario, including the rates the machine could not keep up with.</p></div>
     </div>
+    <p style="margin-top:20px"><a href="/performance/">How it was measured</a></p>
   </div>
 </section>
 
 <section id="install">
   <div class="wrap">
     <p class="kicker">Install</p>
-    <h2>Add it to your build</h2>
-<pre>dependencies {
-    implementation(platform(<span class="k">"com.codingful:tandem-bom:x.y.z"</span>))
-    implementation(<span class="k">"com.codingful:tandem-jdbc"</span>)
-    implementation(<span class="k">"com.codingful:tandem-kafka"</span>)
-    testImplementation(<span class="k">"com.codingful:tandem-test"</span>)
-}</pre>
+    <h2>Add each part where it belongs</h2>
     <div class="two-col">
       <div>
-        <p>Published to Maven Central under the <code>com.codingful</code> group. Import the BOM
-          and declare modules without a version; take the current one from
-          <a href="https://central.sonatype.com/artifact/com.codingful/tandem-core">Maven
-            Central</a>.</p>
+        <h3>In the service that publishes</h3>
+<pre>implementation(platform(
+  <span class="k">"com.codingful:tandem-bom:x.y.z"</span>))
+implementation(<span class="k">"com.codingful:tandem-jdbc"</span>)
+implementation(<span class="k">"com.codingful:tandem-kafka"</span>)</pre>
+        <p><a href="/outbox/#install">Outbox modules and Spring Boot</a></p>
       </div>
       <div>
-        <p>The write side (<code>tandem-jdbc</code>) pulls no Kafka dependency — add
-          <code>tandem-kafka</code> only where the relay runs. On Spring Boot, take
-          <code>tandem-spring-producer</code> where you write and
-          <code>tandem-spring-relay</code> where the relay runs; one artifact serves Boot 3.x and
-          4.x alike.</p>
+        <h3>In the service that consumes</h3>
+<pre>implementation(platform(
+  <span class="k">"com.codingful:tandem-inbox-bom:1.0.0-rc.1"</span>))
+implementation(
+  <span class="k">"com.codingful:tandem-inbox-spring-kafka"</span>)</pre>
+        <p><a href="/inbox/#install">Inbox modules and plain Java</a></p>
       </div>
     </div>
+    <p class="note">The two parts have versions of their own: the Kafka message is all they share, so
+      producers and consumers upgrade at different times.</p>
   </div>
 </section>
 
-<section class="tight">
+<section class="tight" id="guides">
   <div class="wrap">
     <p class="kicker">Read on</p>
     <div class="cards">
       <div class="card">
-        <h3><a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/1.0.x/README.md">README</a></h3>
-        <p>Usage, configuration, Spring tiers, known limitations.</p>
+        <h3><a href="https://tandem-codingful.readthedocs.io/">Outbox guide</a></h3>
+        <p>Getting started, reliability, observability, the Admin API and the CLI, configuration.</p>
       </div>
       <div class="card">
-        <h3><a href="https://tandem-codingful.readthedocs.io/">User guide</a></h3>
-        <p>Task-oriented chapters, from a first setup to running Tandem in production: getting started, consuming events, observability, reliability, the Admin API and the CLI, configuration and troubleshooting.</p>
+        <h3><a href="https://tandem-inbox.readthedocs.io/en/latest/">Inbox guide</a></h3>
+        <p>Getting started, the handler contract, errors, recovery, and the two parts together.</p>
       </div>
       <div class="card">
         <h3><a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD.md">Design documents</a></h3>
@@ -239,14 +185,6 @@ cd tandem
       <div class="card">
         <h3><a href="https://javadoc.io/doc/com.codingful/tandem-core/latest/index.html">API reference</a></h3>
         <p>Javadoc for every published module, straight from Maven Central.</p>
-      </div>
-      <div class="card">
-        <h3><a href="problems/">Problem types</a></h3>
-        <p>Every RFC 9457 error the Admin API can return, and what to do about it.</p>
-      </div>
-      <div class="card">
-        <h3><a href="how-it-works/">How it works</a></h3>
-        <p>The message-flow diagram above, on its own page — pause it, step through each stage.</p>
       </div>
     </div>
   </div>
@@ -257,7 +195,7 @@ cd tandem
     <div class="prose note">
       <p><strong>On the name.</strong> A tandem is a bicycle whose riders share one frame and one
         drivetrain: they cannot pedal off to different destinations, and neither of them arrives
-        without the other. The domain change and the event announcing it ride the same way — one
+        without the other. The domain change and the event announcing it ride the same way: one
         transaction, committed or rolled back together.</p>
       <p>The word is Latin for <em>at length</em>, borrowed into English as a pun about horses
         harnessed one behind the other rather than side by side. That sense is in here too: events
@@ -273,7 +211,7 @@ cd tandem
       <a href="https://central.sonatype.com/artifact/com.codingful/tandem-core">Maven Central</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/releases">Releases</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/.github/CONTRIBUTING.md">Contributing</a>
-      <a href="problems/">Problem types</a>
+      <a href="/problems/">Problem types</a>
       <a href="/privacy/">Privacy</a>
     </div>
     <p><a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/LICENSE">Apache License 2.0</a> · Java

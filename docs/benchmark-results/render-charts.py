@@ -334,8 +334,8 @@ def resources_svg():
 # 3. Latency, replicated
 # --------------------------------------------------------------------------- #
 def latency_svg():
-    W, H = 1320, 440
-    L, R, T, B = 130, 210, 120, 76
+    W, H = 1320, 456
+    L, R, T, B = 130, 210, 120, 92
     pw, ph = W - L - R, H - T - B
     labels = ("p50", "p95", "p99", "p99.9")
 
@@ -354,9 +354,9 @@ def latency_svg():
              f"COMMIT to ack latency at {headline:.0f} events per second: p50 {means[0]:.1f}, "
              f"p95 {means[1]:.1f}, p99 {means[2]:.1f} and p99.9 {means[3]:.1f} milliseconds, with the "
              f"spread between {_count_word(len(at_headline))} runs shown as a whisker.")
-    s += f'  <rect x="{L-90}" y="{T-76}" width="{pw+R+50}" height="{ph+128}" rx="12" fill="{PANEL}" stroke="{BORDER}" stroke-width="2"/>\n'
-    s += txt(L - 90, 52, f"COMMIT → ack latency at {headline:.0f} events/s", 21, BRIGHT, weight="bold", mono=False)
-    s += txt(L - 90, 76, "End to end, measured against a single clock", 14, MUTED, mono=False)
+    s += f'  <rect x="{L-90}" y="{T-104}" width="{pw+R+50}" height="{ph+172}" rx="12" fill="{PANEL}" stroke="{BORDER}" stroke-width="2"/>\n'
+    s += txt(L - 66, 52, f"COMMIT → ack latency at {headline:.0f} events/s", 21, BRIGHT, weight="bold", mono=False)
+    s += txt(L - 66, 76, "End to end, measured against a single clock", 14, MUTED, mono=False)
 
     lx = L + pw - 30
     s += f'  <rect x="{lx}" y="{T-52}" width="12" height="12" rx="3" fill="{HELD}"/>\n'

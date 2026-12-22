@@ -32,8 +32,23 @@ cp "$repo_root/docs/tandem-architecture.svg"       "$out/assets/architecture.svg
 cp "$repo_root/docs/tandem-cli-status-watch.png"   "$out/assets/cli-status-watch.png"
 cp "$repo_root/docs/tandem-metrics-dashboard.png"  "$out/assets/metrics-dashboard.png"
 cp "$repo_root/docs/tandem-social-preview.png"     "$out/assets/social-preview.png"
-cp "$repo_root/docs/tandem-benchmark-resources.svg" "$out/assets/benchmark-resources.svg"
 cp "$repo_root/docs/tandem-benchmark-latency.svg"   "$out/assets/benchmark-latency.svg"
-cp "$repo_root/docs/tandem-benchmark-throughput.svg" "$out/assets/benchmark-throughput.svg"
+
+# The inbox's overhead chart, single-sourced from its guide, where it is drawn on white. The site is dark,
+# so its palette is mapped to the site's at copy time, and the guide's scenario names become plain words.
+sed -e 's/#FFFFFF/#0D1119/g' -e 's/#1B2430/#E6EDF7/g' -e 's/#5A6678/#9AA7BF/g' \
+    -e 's/#E3E8EF/#212B3B/g' -e 's/#8793A6/#5B6A85/g' -e 's/#F2F5F9/#141A25/g' \
+    -e 's/#7A8799/#7E8CA8/g' -e 's/#0072B2/#3987E5/g' \
+    -e 's/ (I1)</</' -e 's/>baseline (no inbox)</>without the inbox</' -e 's/>baseline</>without</' \
+    -e 's/>inline, observed</>inbox with metrics and traces</' -e 's/>inline</>inbox</' -e 's/>observed</>with metrics</' \
+    "$repo_root/inbox/guide/assets/benchmark/overhead.svg" > "$out/assets/inbox-benchmark-overhead.svg"
+
+# The chain, single-sourced from the inbox's docs/. The site is dark whatever the reader's system says, so
+# the image takes its dark palette always.
+sed 's/@media (prefers-color-scheme: dark)/@media all/' "$repo_root/inbox/docs/tandem-flow.svg" > "$out/assets/chain.svg"
+
+# The inbox section, which lives next to the contract whose problem pages it holds.
+cp -R "$repo_root/inbox/site-section/inbox" "$out/"
+cp -R "$repo_root/inbox/site-section/assets/." "$out/assets/"
 
 echo "Built $(find "$out" -type f | wc -l | tr -d ' ') files into $out"

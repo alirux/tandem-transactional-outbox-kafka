@@ -3,17 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How a message moves through Tandem</title>
-<meta name="description" content="An interactive walkthrough of Tandem's message flow: commit, bucket claim, relay publish, and how a poison message is isolated to just its own aggregate.">
+<title>How an event moves through Tandem</title>
+<meta name="description" content="Tandem's whole chain animated, from the producer's transaction to the consumer's effect, with the failures it survives; then the outbox and the inbox one at a time.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="How a message moves through Tandem">
-<meta property="og:description" content="An interactive walkthrough of Tandem's message flow — commit, bucket claim, relay publish, and poison-message isolation.">
+<meta property="og:title" content="How an event moves through Tandem">
+<meta property="og:description" content="Tandem's whole chain animated, from the producer's transaction to the consumer's effect, with the failures it survives; then the outbox and the inbox one at a time.">
 <meta property="og:image" content="https://tandem.codingful.com/assets/social-preview.png">
 <meta property="og:url" content="https://tandem.codingful.com/how-it-works/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/assets/favicon.png">
 <link rel="stylesheet" href="/assets/style.css">
 <script src="/assets/message-flow.js" defer></script>
+<script src="/assets/inbox-flow.js" defer></script>
+<script src="/assets/inbox-flow-3d.js" defer></script>
+<script src="/assets/inbox-flow-views.js" defer></script>
 </head>
 <body>
 
@@ -21,12 +24,11 @@
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
     <nav>
-      <a href="/#quickstart">Quickstart</a>
+      <a href="/outbox/">Outbox</a>
+      <a href="/inbox/">Inbox</a>
       <a href="/how-it-works/">How it works</a>
       <a href="/performance/">Performance</a>
-      <a href="/#install">Install</a>
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD.md">Design</a>
-      <a href="https://javadoc.io/doc/com.codingful/tandem-core/latest/index.html">Javadoc</a>
+      <a href="/#guides">Guides</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka">GitHub</a>
     </nav>
   </div>
@@ -34,16 +36,56 @@
 
 <header class="hero">
   <div class="wrap">
-    <p class="kicker">Message flow</p>
-    <h1>How a message moves through Tandem</h1>
-    <p class="lede">One committed row becomes one Kafka message. Below, three aggregates make that
-      trip at once — each keeps its own order, at its own pace, and a failure on one never touches
-      the others.</p>
+    <p class="kicker">How it works</p>
+    <h1>How an event moves through Tandem</h1>
+    <p class="lede">From the transaction that produces it to the one that applies it. First the whole chain,
+      with failures you can cause; then the <a href="#outbox">outbox</a> and the <a href="#inbox">inbox</a>
+      up close.</p>
   </div>
 </header>
 
-<section>
+<section class="tight">
   <div class="wrap">
+    <tandem-inbox-flow-views>
+      <tandem-inbox-flow slot="2d"></tandem-inbox-flow>
+      <tandem-inbox-flow-3d slot="3d"></tandem-inbox-flow-3d>
+    </tandem-inbox-flow-views>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <p class="kicker">What you are looking at</p>
+    <div class="cards">
+
+      <div class="card">
+        <h3>Each dot is an event</h3>
+        <p>It is saved with the producer&rsquo;s change, published by the relay, and applied by the
+          inbox only if its id is above the mark of its aggregate.</p>
+      </div>
+
+      <div class="card">
+        <h3>A duplicate is dropped</h3>
+        <p>Its id is not above the mark, so your handler does not run. In 3D the mark is the flag on
+          the track.</p>
+      </div>
+
+      <div class="card">
+        <h3>A poison event stops only its own line</h3>
+        <p>In the relay its aggregate waits, in the consumer its partition. The others go on, until an
+          operator steps in.</p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<section id="outbox">
+  <div class="wrap">
+    <p class="kicker">Step 1: publish</p>
+    <h2>Inside the outbox, message by message</h2>
+    <p>Three aggregates make the trip at once. Each keeps its own order, at its own pace, and a failure on one
+      never touches the others.</p>
     <tandem-message-flow></tandem-message-flow>
   </div>
 </section>
@@ -99,6 +141,87 @@
           steps around the stuck row instead of stalling on it.</p>
       </div>
 
+    </div>
+  </div>
+</section>
+
+<section id="inbox">
+  <div class="wrap">
+    <p class="kicker">Step 2: consume</p>
+    <h2>Inside the inbox, one record at a time</h2>
+    <figure class="figure framed">
+      <img src="/assets/inbox-flow.svg" alt="A Kafka record enters a database transaction. A conditional write advances the mark of its aggregate only if the event id is above it. If it advanced, the handler runs, the mark and the effect commit together, then the Kafka offset is committed. If it did not advance, the event is a duplicate: the handler is skipped and the offset is committed.">
+      <figcaption>A new event runs the handler. A duplicate takes the dashed branch: nothing is written and
+        the offset is committed as usual.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <p class="kicker">What the picture is hiding</p>
+<pre><span class="k">BEGIN TX</span>
+  INSERT ... ON CONFLICT DO UPDATE tandem_inbox_mark   <span class="c">← only if ce_id is above the mark</span>
+  your handler's writes
+<span class="k">COMMIT TX</span></pre>
+    <div class="cards">
+
+      <div class="card">
+        <h3>One number per aggregate</h3>
+        <p>The key is the consumer, the producer, the stream and the aggregate; the value is the highest
+          event id applied. The producer's ids grow within an aggregate, so a number is enough to tell
+          what was applied.</p>
+      </div>
+
+      <div class="card">
+        <h3>The mark and the effect share a transaction</h3>
+        <p>If the handler throws, the transaction rolls back and the mark goes back with it, so the record
+          is tried again. The offset is committed only after the database commit.</p>
+      </div>
+
+      <div class="card">
+        <h3>A duplicate writes nothing</h3>
+        <p>The mark does not advance, so the handler does not run. A redelivery from a restart, a
+          rebalance or a republish is recognized however old it is.</p>
+      </div>
+
+      <div class="card warn">
+        <h3>Late is not duplicate</h3>
+        <p>An event below the mark that is not a redelivery is reported as an ordering violation and
+          counted, never applied out of order. It means the producer did not serialize its writers, or
+          its ids went back.</p>
+      </div>
+
+      <div class="card">
+        <h3>A failure stops the partition</h3>
+        <p>A failed record is retried in place, because moving past it would lose its effect and break
+          the order of its aggregate. Skipping one is a recorded decision by a person.</p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <p class="kicker">Go deeper</p>
+    <div class="cards">
+      <div class="card">
+        <h3><a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD.md">Outbox design</a></h3>
+        <p>The outbox table, the buckets, the relay, and the reasons behind them.</p>
+      </div>
+      <div class="card">
+        <h3><a href="https://tandem-inbox.readthedocs.io/en/latest/handler-contract/">The handler contract</a></h3>
+        <p>What your handler may do, and what stays your job.</p>
+      </div>
+      <div class="card">
+        <h3><a href="https://tandem-inbox.readthedocs.io/en/latest/errors/">Errors and poison events</a></h3>
+        <p>What each failure does to your data, on the consumer.</p>
+      </div>
+      <div class="card">
+        <h3><a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/inbox/docs/HLD.md">Inbox design</a></h3>
+        <p>The high-water mark, and why each decision went the way it did.</p>
+      </div>
     </div>
   </div>
 </section>

@@ -20,7 +20,7 @@ writing ([decisions, LLD-release §10](decisions.md#lld-release-10)), so check b
 | 1 | Point `tandem-projection` to Tandem Inbox | `docs/HLD-causal-ordering.md` | Open |
 | 2 | Link Tandem Inbox from the chapter on consuming events | `guide/consuming-events.md` | Open |
 | 3 | Link the examples from Getting Started | `guide/getting-started.md` | Open |
-| 4 | A Tandem Inbox section on the site | `site/` | Open |
+| 4 | A Tandem Inbox section on the site | `site/` | Applied, online with the inbox's first release |
 | 5 | State and freeze that `ce_id` is numeric and increasing per aggregate | `docs/HLD-api-stability.md`, `docs/HLD-cloudevents.md`, `guide/consuming-events.md` | Applied, Tandem `4107423` (`1.0.0-rc.4`) |
 | 6 | A replay marker, and a `lockedWrite()` marker | `docs/HLD-cloudevents.md`, relay, write side | Open |
 | 7 | An additive header carrying the aggregate type | `docs/HLD-cloudevents.md`, relay | Open |
@@ -100,49 +100,9 @@ consumer restarts or reads the topic again. `./examples/tandem-inbox-sample/run.
 
 ## 4. A Tandem Inbox section on the site
 
-**Files:** `site/`. The section is prepared in [`site-section/`](../site-section/README.md), whose README
-says where each file goes. In short:
-
-| From `site-section/` | To `site/` |
-|---|---|
-| `inbox/index.html` | `inbox/index.html` |
-| `inbox/how-it-works/index.html` | `inbox/how-it-works/index.html` |
-| `assets/inbox-flow.svg` | `assets/inbox-flow.svg`, and a line in `build.sh` if the SVG is single sourced from `docs/` like the others |
-| `assets/inbox-social-preview.png` | `assets/inbox-social-preview.png` (rendered from `docs/tandem-inbox-social-preview.svg`) |
-| `assets/inbox-flow.js` | `assets/inbox-flow.js` |
-| `assets/inbox-flow-3d.js`, `assets/inbox-flow-views.js` | the same paths |
-| `assets/vendor/three/` (Three.js r147 and its license) | `assets/vendor/three/` |
-
-**Today:** the top bar of every page of Tandem's site (`index.html`, `how-it-works/index.html`,
-`performance/index.html`, `problems/`, `privacy/`, `404.html`) lists *Quickstart, How it works,
-Performance, Install, Design, Javadoc, GitHub*.
-
-**Proposed:** one line in the `<nav>` of each of those pages, after *How it works*:
-
-```html
-<a href="/inbox/">Inbox</a>
-```
-
-and one row in the layout table of `site/README.md`:
-
-```markdown
-| `inbox/index.html`, `inbox/how-it-works/index.html` | The Tandem Inbox section: the consumer side, the whole chain animated in 2D and 3D (`assets/inbox-flow.js`, `assets/inbox-flow-3d.js` on the copy of Three.js in `assets/vendor/three/`, `assets/inbox-flow-views.js`) and a static diagram (`assets/inbox-flow.svg`). Copy, not documentation: it cites the Tandem Inbox guide. |
-```
-
-The privacy page says the site "runs no JavaScript at all". That is already not true with
-`assets/message-flow.js`, and the section adds three scripts and a copy of Three.js, all served from the
-site itself. Proposed: replace that sentence with *Its only JavaScript is the animated panels, served from
-this domain; they store nothing and send nothing.* The rest of the page holds: no third party resource,
-nothing stored on the device.
-
-On the landing page of Tandem, one card in *Read on*:
-
-```html
-<div class="card">
-  <h3><a href="/inbox/">Tandem Inbox</a></h3>
-  <p>The consumer side: one number per aggregate turns at-least-once delivery into an effect applied exactly once.</p>
-</div>
-```
+**Files:** `site/`. Applied: the site presents the outbox and the inbox as one product (HLD-monorepo §8), and
+`site/build.sh` copies the inbox's pages from [`site-section/`](../site-section/README.md), whose README lists
+them.
 
 ## 5. State and freeze `ce_id`
 

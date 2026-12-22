@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="800" viewBox="0 0 400 800" role="img"
+     aria-label="Tandem's chain from top to bottom: the order service writes its change and an outbox row in one transaction; Tandem's relay publishes the row to a Kafka topic with three partitions; Tandem Inbox applies each event whose id is above the mark of its aggregate, in the transaction of the billing consumer; an event that arrives a second time is dropped.">
+  <title>Tandem's chain: producer, outbox, relay, Kafka, Tandem Inbox, consumer</title>
+  <!-- The phone version of inbox/docs/tandem-flow.svg, drawn on the dark palette of the site. -->
+  <style>
+    svg{ --bg:#0f1522; --petal:#1d2842; --petal-2:#151e32; --rail:#82a8ff; --ink:#e6ecf7; --muted:#94a2ba; --line:#2b3754;
+      --a1:#a590ff; --a2:#4fd1c1; --a3:#f2a65a; --bad:#ff8a80; --app-fill:#252b22; --app-stroke:#a7b694; }
+    text{ font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; fill:var(--ink); }
+    .mono, .tok text{ font-family:Menlo,"DejaVu Sans Mono",Consolas,monospace; font-size:13px; }
+    .bg{ fill:var(--bg); }
+    .box{ fill:var(--petal); stroke:var(--rail); stroke-width:1.5; }
+    .box.app{ fill:var(--app-fill); stroke:var(--app-stroke); stroke-dasharray:6 4; }
+    .box.pale, .inner{ fill:var(--petal-2); }
+    .inner{ stroke:var(--line); }
+    .rail{ fill:none; stroke:var(--rail); stroke-width:3; stroke-linecap:round; marker-end:url(#arrowHead); }
+    .arrow{ fill:var(--rail); }
+    .title{ font-weight:700; font-size:18px; }
+    .sub{ font-size:14px; fill:var(--muted); }
+    .bracket{ font-size:14px; font-weight:600; fill:var(--rail); }
+    .a1{ fill:var(--a1); } .a2{ fill:var(--a2); } .a3{ fill:var(--a3); } .bad{ fill:var(--bad); }
+    .st, .lane{ font-weight:700; }
+    .tok circle{ stroke:var(--bg); stroke-width:2.5; }
+    .tok text{ font-weight:600; }
+    .tok.a1 text{ fill:var(--a1); } .tok.a2 text{ fill:var(--a2); } .tok.a3 text{ fill:var(--a3); }
+    .tok.dup circle{ fill:var(--bg); stroke:var(--a2); stroke-width:3; stroke-dasharray:3 2.5; }
+  </style>
+  <defs>
+    <marker id="arrowHead" viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto">
+      <path class="arrow" d="M0 0 L10 5 L0 10 Z"/>
+    </marker>
+  </defs>
+  <rect class="bg" width="400" height="800" rx="16"/>
+
+  <text class="bracket" x="16" y="28">one transaction: change + outbox row</text>
+  <rect class="box app" x="16" y="40" width="372" height="100" rx="18"/>
+  <text class="title" x="32" y="68">Order service</text>
+  <rect class="inner" x="30" y="84" width="160" height="40" rx="8"/><text class="mono" x="42" y="109">orders</text>
+  <rect class="inner" x="204" y="84" width="170" height="40" rx="8"/><text class="mono" x="216" y="109">tandem_outbox</text>
+
+  <path class="rail" d="M200 142 L200 192"/>
+  <rect class="box" x="16" y="194" width="372" height="68" rx="18"/>
+  <text class="title" x="32" y="222">Tandem relay</text>
+  <text class="sub" x="32" y="245">reads the outbox, sends CloudEvents</text>
+
+  <path class="rail" d="M200 264 L65 340"/><path class="rail" d="M200 264 L160 340"/><path class="rail" d="M200 264 L255 340"/>
+  <text class="bracket" x="290" y="292">an event can</text><text class="bracket" x="290" y="310">arrive twice</text>
+  <rect class="box pale" x="16" y="342" width="372" height="104" rx="18"/>
+  <text class="mono lane a1" x="65" y="432" text-anchor="middle">order-12</text>
+  <text class="mono lane a2" x="160" y="432" text-anchor="middle">order-7</text>
+  <text class="mono lane a3" x="255" y="432" text-anchor="middle">order-131</text>
+  <text class="title" x="32" y="370">Kafka, topic orders</text>
+  <text class="sub" x="374" y="370" text-anchor="end">in order, per aggregate</text>
+
+  <path class="rail" d="M65 448 L65 492"/><path class="rail" d="M160 448 L160 492"/><path class="rail" d="M255 448 L255 492"/>
+  <rect class="box" x="16" y="494" width="372" height="92" rx="18"/>
+  <text class="title" x="32" y="520">Tandem Inbox</text>
+  <text class="sub" x="374" y="520" text-anchor="end">is the id above the mark?</text>
+
+  <path class="rail" d="M65 588 L65 648"/><path class="rail" d="M160 588 L160 648"/><path class="rail" d="M255 588 L255 648"/>
+  <path class="rail" d="M349 588 L349 648"/>
+  <rect class="box app" x="16" y="650" width="280" height="108" rx="18"/>
+  <text class="title" x="32" y="686">Billing consumer</text>
+  <rect class="inner" x="30" y="702" width="94" height="40" rx="8"/><text class="mono" x="42" y="727">invoices</text>
+  <rect class="inner" x="134" y="702" width="150" height="40" rx="8"/><text class="mono" x="142" y="727">tandem_inbox_mark</text>
+  <text class="bracket" x="16" y="784">one transaction: effect + mark</text>
+  <rect class="box pale" x="310" y="650" width="78" height="108" rx="14"/>
+  <text class="sub" x="349" y="724" text-anchor="middle">repeat</text><text class="sub" x="349" y="742" text-anchor="middle">dropped</text>
+
+  <text class="mono st a1" x="71" y="572" text-anchor="middle" opacity="0">&gt; mark<animate attributeName="opacity" dur="20s" repeatCount="indefinite" keyTimes="0;0.2447;0.2452;0.3097;0.3102;1" values="0;0;1;1;0;0"/></text>
+  <text class="mono st a2" x="160" y="572" text-anchor="middle" opacity="0">&gt; mark<animate attributeName="opacity" dur="20s" repeatCount="indefinite" keyTimes="0;0.2842;0.2847;0.3492;0.3497;1" values="0;0;1;1;0;0"/></text>
+  <text class="mono st a3" x="255" y="572" text-anchor="middle" opacity="0">&gt; mark<animate attributeName="opacity" dur="20s" repeatCount="indefinite" keyTimes="0;0.3632;0.3637;0.4282;0.4287;1" values="0;0;1;1;0;0"/></text>
+  <text class="mono st bad" x="160" y="572" text-anchor="middle" opacity="0">≤ mark<animate attributeName="opacity" dur="20s" repeatCount="indefinite" keyTimes="0;0.6437;0.6442;0.7387;0.7392;1" values="0;0;1;1;0;0"/></text>
+  <g class="tok a1" opacity="0"><circle r="9"/><text x="14" y="4">1041</text><animateMotion dur="20s" repeatCount="indefinite" calcMode="linear" path="M200 138 L200 262 L65 342 L65 545 L65 690" keyTimes="0.0000;0.0050;0.3360;1.0000" keyPoints="0;0;1;1"/><animate attributeName="opacity" dur="20s" repeatCount="indefinite" keyTimes="0.0000;0.0050;0.0200;0.3360;0.3660;1.0000" values="0;0;1;1;0;0"/></g>
+  <g class="tok a2" opacity="0"><circle r="9"/><text x="14" y="4">1042</text><animateMotion dur="20s" repeatCount="indefinite" calcMode="linear" path="M200 138 L200 262 L160 342 L160 545 L160 690" keyTimes="0.0000;0.0800;0.3755;1.0000" keyPoints="0;0;1;1"/><animate attributeName="opacity" dur="20s" repeatCount="indefinite" keyTimes="0.0000;0.0800;0.0950;0.3755;0.4055;1.0000" values="0;0;1;1;0;0"/></g>
+  <g class="tok a3" opacity="0"><circle r="9"/><text x="14" y="4">1043</text><animateMotion dur="20s" repeatCount="indefinite" calcMode="linear" path="M200 138 L200 262 L255 342 L255 545 L255 690" keyTimes="0.0000;0.1550;0.4545;1.0000" keyPoints="0;0;1;1"/><animate attributeName="opacity" dur="20s" repeatCount="indefinite" keyTimes="0.0000;0.1550;0.1700;0.4545;0.4845;1.0000" values="0;0;1;1;0;0"/></g>
+  <g class="tok a2 dup" opacity="0"><circle r="9"/><text x="14" y="4">1042</text><animateMotion dur="20s" repeatCount="indefinite" calcMode="linear" path="M200 262 L160 342 L160 535 L349 535 L349 672" keyTimes="0.0000;0.5100;0.8302;1.0000" keyPoints="0;0;1;1"/><animate attributeName="opacity" dur="20s" repeatCount="indefinite" keyTimes="0.0000;0.5100;0.5250;0.8302;0.8802;1.0000" values="0;0;1;1;0;0"/></g>
+</svg>

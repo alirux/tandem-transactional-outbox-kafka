@@ -181,26 +181,35 @@ img {
 /* ── hero ────────────────────────────────────────────────────────────── */
 
 .hero {
-    padding: 76px 0 8px;
+    padding: 36px 0 8px;
 }
 
 .hero h1 {
-    font-size: clamp(38px, 6vw, 60px);
-    margin: 0 0 20px;
-    max-width: 20ch;
+    font-size: clamp(34px, 4.8vw, 50px);
+    margin: 0 0 16px;
+    max-width: 34ch;
+    text-wrap: balance;
 }
 
 .hero .lede {
-    font-size: clamp(19px, 2.4vw, 23px);
+    font-size: clamp(17px, 1.8vw, 19px);
     color: var(--text-soft);
-    max-width: 60ch;
+    max-width: 76ch;
+    text-wrap: balance;
     margin: 0 0 12px;
 }
 
 .hero .sub {
     color: var(--muted);
+    font-size: 16px;
     max-width: 62ch;
+    text-wrap: balance;
     margin: 0 0 32px;
+}
+
+/* Without the grey line in between, the buttons keep the same distance from the text. */
+.hero .lede + .cta {
+    margin-top: 32px;
 }
 
 .cta {
@@ -246,6 +255,11 @@ section {
 
 section.tight {
     padding: 22px 0;
+}
+
+/* A link to a section must not leave its heading under the sticky top bar. */
+section[id] {
+    scroll-margin-top: 62px;
 }
 
 .kicker {
@@ -454,7 +468,7 @@ footer .links {
     }
 
     .hero {
-        padding-top: 48px;
+        padding-top: 28px;
     }
 
     /* Below this width the bar's links no longer fit on the brand's line — let it grow to two

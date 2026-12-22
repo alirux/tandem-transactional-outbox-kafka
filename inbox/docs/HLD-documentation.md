@@ -41,21 +41,22 @@ window, the skill for integrating. None of them repeats another; each links to t
 
 ## 3. Site
 
-- No site of its own. Tandem Inbox becomes a section of Tandem's site (`tandem.codingful.com`): one
-  family, one shop window, with a consumer side "how it works" panel in the style of Tandem's.
-- The section lives in `site-section/` and goes online with the inbox's first release; until then the README
-  is the landing page.
+- No site of its own. Tandem's site (`tandem.codingful.com`) presents one product, from the outbox to the
+  inbox: the inbox has its page, `/inbox/`, and shares "How it works" and "Performance" with the outbox
+  (HLD-monorepo §8).
+- The inbox's page, its problem pages and the panels live in `site-section/` and go online with the inbox's
+  first release; until then the README is the landing page.
 - Tandem's rule holds: the site cites, it does not re-document.
-- The consumer side "how it works" page opens with the whole chain animated, event by event (producer,
+- The site's "How it works" page opens with the whole chain animated, event by event (producer,
   outbox, relay, Kafka, inbox, consumer), with the failures a reader can trigger: a republished
   duplicate, transient and permanent errors in the relay, a poison event in the consumer and what an
   operator does about each. The inbox shows one row per partition, processed in parallel and each in
   order, as with a listener concurrency of three. It is a self-contained custom element, `<tandem-inbox-flow>` in
   `assets/inbox-flow.js`, on the model of Tandem's `<tandem-message-flow>`: shadow DOM, the site's dark
-  palette, no library. The static diagram of one record stays below it.
+  palette, no library. The static diagram of one record, on the consumer side, stays below it.
 - The same chain also exists in 3D, `<tandem-inbox-flow-3d>` in `assets/inbox-flow-3d.js`, behind a 2D / 3D
-  switch (`<tandem-inbox-flow-views>`, `assets/inbox-flow-views.js`); 2D is the default. Past the inbox each
-  partition becomes a track numbered with `ce_id`s and the mark of its aggregate is a flag on it: an event
+  switch (`<tandem-inbox-flow-views>`, `assets/inbox-flow-views.js`); 3D is the default, 2D on a
+  phone and where WebGL is missing. Past the inbox each partition becomes a track numbered with `ce_id`s and the mark of its aggregate is a flag on it: an event
   that lands past the flag is applied and moves it, one that lands at or behind it is a duplicate. It
   offers the failures and the operator's answers of the 2D panel, plus a human error: a test
   message the handler accepts, with an id the producer never wrote, which sends the flag far beyond the end

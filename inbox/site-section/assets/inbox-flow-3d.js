@@ -52,24 +52,26 @@
   border: 1px solid var(--f-line); border-radius: 14px; }
 @media (max-width: 560px) { .wrap { padding: 14px; } }
 code { font-family: var(--f-font-mono); font-size: .9em; color: var(--f-ink); }
-.note { margin: 0; padding: 10px 14px; border-left: 3px solid var(--f-rail); background: var(--f-petal-2); border-radius: 0 8px 8px 0; font-size: .9rem; color: var(--f-muted); max-width: 90ch; }
+.note { margin: 0; font-size: .75rem; color: var(--f-muted); }
 .note b { color: var(--f-ink); }
 .controls { display: flex; flex-direction: column; gap: 14px; }
 .view { display: flex; flex-direction: column; gap: 10px; }
 .simbar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
 .simbar .sep { flex: 1 1 auto; }
+.simbar ::slotted(*) { margin-left: auto; }
 .controls { container-type: inline-size; }
 .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-@container (max-width: 900px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 820px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (max-width: 480px) { .cards { grid-template-columns: minmax(0, 1fr); } }
-.card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--f-line); border-radius: 12px; background: var(--f-petal-2); min-width: 0; }
+.card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--f-line); border-radius: 12px; background: var(--f-petal-2); min-width: 0; }
 .card h3 { margin: 0; font-family: var(--f-font-display); font-size: .98rem; color: var(--f-rail); }
 .card .hint { margin: 0; font-size: .82rem; color: var(--f-muted); line-height: 1.4; }
-.card .acts, .card .ops { display: flex; flex-direction: column; gap: 8px; }
-.card .ops { margin-top: auto; padding-top: 10px; border-top: 1px dashed var(--f-line); }
-.card .ops-l { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--f-muted); }
-.card button, .card select { width: 100%; }
-.card .field { display: flex; flex-direction: column; align-items: stretch; gap: 4px; font-size: .8rem; color: var(--f-muted); }
+.card .acts, .card .ops { display: flex; flex-wrap: wrap; gap: 6px; }
+.card .ops { margin-top: auto; padding-top: 8px; border-top: 1px dashed var(--f-line); }
+.card .ops-l { width: 100%; font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--f-muted); }
+.card button { flex: 1 1 auto; padding: 5px 10px; font-size: .82rem; }
+.card select { width: 100%; padding: 5px 10px; font-size: .82rem; }
+.card .field { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 4px; font-size: .8rem; color: var(--f-muted); }
 button, select { font: 500 .9rem var(--f-font-body); color: var(--f-ink); background: var(--f-petal-2); border: 1.5px solid var(--f-rail);
   border-radius: 999px; padding: 6px 16px; cursor: pointer; }
 button.primary, button[aria-pressed="true"] { background: var(--f-rail); color: var(--f-bg); }
@@ -140,58 +142,6 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
 `;
 
   const HTML = `<div class="wrap">
-  <p class="note"><b>The same simulation, in three dimensions.</b> Past Tandem Inbox each partition becomes a track
-    numbered with <code>ce_id</code>s, and the flag on it is the mark of its aggregate: an event that lands past the flag
-    is applied and moves it forward, one that lands at or behind it is a duplicate. Times are shortened, as in the 2D view.</p>
-  <div class="controls">
-    <div class="cards">
-      <section class="card">
-        <h3>Duplicates and foreign messages</h3>
-        <p class="hint">The relay publishes an event it already sent. Worse, a test message sent by hand on the topic can raise the mark.</p>
-        <div class="acts"><button id="dup" type="button">Publish an event again</button></div>
-        <div class="ops">
-          <span class="ops-l">Someone, by mistake</span>
-          <button id="mistake" class="op" type="button" title="A message for order-7 with an id the producer never wrote, which the handler accepts: every later event of order-7 falls below the mark">Send a test message, id 9000</button>
-        </div>
-      </section>
-      <section class="card">
-        <h3>Transient errors in the relay</h3>
-        <p class="hint">The relay retries by itself, up to 10 attempts; then the row becomes FAILED.</p>
-        <div class="acts">
-          <button id="leader" type="button">A partition changes leader</button>
-          <button id="net" type="button">The relay loses the network to Kafka</button>
-        </div>
-      </section>
-      <section class="card">
-        <h3>Poison pill in the relay</h3>
-        <p class="hint">A row the encoder cannot encode: FAILED at once.</p>
-        <div class="acts"><button id="rpoison" type="button">Send an event that cannot be encoded</button></div>
-        <div class="ops">
-          <span class="ops-l">Operator, for FAILED rows</span>
-          <button id="rreplay" class="op" type="button" disabled>Fix and replay</button>
-          <button id="rdiscard" class="op" type="button" disabled>Outbox discard</button>
-        </div>
-      </section>
-      <section class="card">
-        <h3>Poison pill in the consumer</h3>
-        <p class="hint">An event the handler can never apply.</p>
-        <div class="acts">
-          <button id="poison" type="button">Send an event the handler rejects</button>
-          <label class="field" for="policy">After an error
-            <select id="policy">
-              <option value="retry" selected>retry without limit (default)</option>
-              <option value="recoverer">InboxSkipRecoverer after 3 attempts</option>
-            </select>
-          </label>
-        </div>
-        <div class="ops">
-          <span class="ops-l">Operator</span>
-          <button id="skip" class="op" type="button" disabled>Marks skip</button>
-        </div>
-      </section>
-    </div>
-  </div>
-
   <div class="view">
     <div class="simbar">
       <button id="play" class="primary" type="button">Pause</button>
@@ -206,10 +156,60 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       <span class="sep"></span>
       <button id="resetView" type="button" hidden>Reset the view</button>
       <button id="cam" type="button" aria-pressed="false">Orbit, pan and zoom</button>
+      <slot name="switch"></slot>
     </div>
     <div class="stage" id="stage">
       <p class="msg" id="msg">Loading the 3D view</p>
       <p class="camhint" id="camHint" hidden>Drag to orbit · right drag, Shift and drag or the arrow keys to pan · scroll to zoom · on a phone, two fingers pan and pinch</p>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="cards">
+      <section class="card">
+        <h3>Duplicate</h3>
+        <p class="hint">The relay sends an event twice.</p>
+        <div class="acts"><button id="dup" type="button">Publish an event again</button></div>
+        <div class="ops">
+          <span class="ops-l">Operator, by mistake</span>
+          <button id="mistake" class="op" type="button" title="A skip to an id the producer never wrote: every later event of order-7 is taken for a duplicate">Skip order-7 to 9000</button>
+        </div>
+      </section>
+      <section class="card">
+        <h3>Relay: transient error</h3>
+        <p class="hint">Retried up to 10 times, then FAILED.</p>
+        <div class="acts">
+          <button id="leader" type="button">Change a leader</button>
+          <button id="net" type="button">Cut the network</button>
+        </div>
+      </section>
+      <section class="card">
+        <h3>Relay: poison row</h3>
+        <p class="hint">It cannot be encoded: FAILED at once.</p>
+        <div class="acts"><button id="rpoison" type="button">Send a poison row</button></div>
+        <div class="ops">
+          <span class="ops-l">Operator</span>
+          <button id="rreplay" class="op" type="button" disabled>Replay</button>
+          <button id="rdiscard" class="op" type="button" disabled>Discard</button>
+        </div>
+      </section>
+      <section class="card">
+        <h3>Consumer: poison event</h3>
+        <p class="hint">The handler can never apply it.</p>
+        <div class="acts">
+          <button id="poison" type="button">Send a poison event</button>
+          <label class="field" for="policy">After an error
+            <select id="policy">
+              <option value="retry" selected>retry without limit</option>
+              <option value="recoverer">skip after 3 attempts</option>
+            </select>
+          </label>
+        </div>
+        <div class="ops">
+          <span class="ops-l">Operator</span>
+          <button id="skip" class="op" type="button" disabled>Marks skip</button>
+        </div>
+      </section>
     </div>
   </div>
 
@@ -253,6 +253,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       <ul id="log" class="log"></ul>
     </section>
   </div>
+  <p class="note">A simplified simulation: times are shortened.</p>
 </div>`;
 
   function start(root, host) {
@@ -296,7 +297,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     // ---------- renderer ----------
     let renderer;
     try { renderer = new THREE.WebGLRenderer({ antialias: true }); }
-    catch (e) { $('msg').textContent = 'The 3D view needs WebGL, which this browser does not offer. The 2D view shows the same chain.'; return; }
+    catch (e) { $('msg').textContent = 'The 3D view needs WebGL, which this browser does not offer. The 2D view shows the same chain.'; host.dispatchEvent(new Event('unavailable')); return; }
     $('msg').hidden = true;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     const canvas = renderer.domElement;
@@ -511,7 +512,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       $('rreplay').disabled = !failed; $('rdiscard').disabled = !failed;
       $('skip').disabled = !lanes.some(L => L.held && !L.held.skipped && !L.held.done);
       $('dup').disabled = !published.length; $('mistake').disabled = mistakeDone;
-      $('net').textContent = netDown ? 'The relay gets the network back' : 'The relay loses the network to Kafka';
+      $('net').textContent = netDown ? 'Restore the network' : 'Cut the network';
     }
 
     // ---------- tokens ----------
@@ -989,6 +990,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
         io.disconnect();
         loadThree().then(() => start(root, this)).catch(() => {
           root.getElementById('msg').textContent = 'The 3D view could not be loaded. The 2D view shows the same chain.';
+          this.dispatchEvent(new Event('unavailable'));
         });
       });
       io.observe(this);

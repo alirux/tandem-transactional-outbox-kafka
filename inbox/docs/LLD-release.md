@@ -127,17 +127,18 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 
 ## 7. Site section
 
-- `site-section/`: the section of Tandem's site, in the format of `../site` (static HTML on its
-  `assets/style.css`, its top bar), copied by `../site/build.sh` to `/inbox/` from the first release on
+- `site-section/`: the inbox's part of Tandem's site, in the format of `../site` (static HTML on its
+  `assets/style.css`, its top bar), copied by `../site/build.sh` and online from the first release on
   (HLD-monorepo §8):
   - `site-section/inbox/index.html`: the shop window (the problem, one number per aggregate, the price,
-    links to the README, the guide, the performance page);
-  - `site-section/inbox/how-it-works/index.html` with `site-section/assets/inbox-flow.js` and
-    `site-section/assets/inbox-flow.svg`: the whole chain animated, with the failures a reader can
-    trigger, then the consumer side on a static diagram (record in, conditional write, handler, commit,
-    offset; the duplicate branch).
-  - `site-section/README.md`: what each file is, how to preview the section, and that it cites rather than documents.
-- Until the first release the site's build does not copy it.
+    operating it, links to the README, the guide, the performance page);
+  - `site-section/inbox/problems/`: one page per problem type of the Admin API;
+  - `site-section/assets/`: the panels and images. `inbox-flow.js`, `inbox-flow-3d.js` and
+    `inbox-flow-views.js` animate the whole chain on the site's "How it works" page, with the failures a reader
+    can trigger; `inbox-flow.svg` is the consumer side on a static diagram (record in, conditional write,
+    handler, commit, offset; the duplicate branch).
+  - `site-section/README.md`: what each file is, how to preview the section, and that it cites rather than
+    documents.
 
 ## 8. Changes proposed to Tandem
 

@@ -204,7 +204,7 @@ directory.
 | `tandem-sample-modulith` | Spring Boot 4 tutorial with Tandem behind Spring Modulith's event externalization, not published. Also hosts the end-to-end Spring Modulith smoke test. |
 | `tandem-benchmark` | Load-testing harness, not published. |
 | `tandem-coverage` | Aggregates JaCoCo coverage across modules for CI. |
-| [`site`](../site/) | **Not a Gradle module** — the source of [tandem.codingful.com](https://tandem.codingful.com): the landing page and the dereferenceable RFC 9457 problem-type pages the Admin API's error `type` URLs resolve to. Plain HTML/CSS, assembled by `site/build.sh` and deployed by `.github/workflows/pages.yml`; see [site/README.md](../site/README.md). |
+| [`site`](../site/) | **Not a Gradle module** — the source of [tandem.codingful.com](https://tandem.codingful.com): the landing page, the pages of the outbox and the inbox (the latter copied from `inbox/site-section/`), and the dereferenceable RFC 9457 problem-type pages the Admin API's error `type` URLs resolve to. Plain HTML/CSS, assembled by `site/build.sh` and deployed by `.github/workflows/pages.yml`; see [site/README.md](../site/README.md). |
 | [`tandem-cli`](../apps/tandem-cli/) | **Go**, not a Gradle module — a command-line frontend over the Admin API. Its own `go.mod`, own tests (`go test ./...`), own release cadence (`cli-v<semver>`, not the library's `v<semver>`); see [LLD-cli.md](../docs/LLD-cli.md). |
 
 [`inbox/`](../inbox/) holds Tandem Inbox, the consumer side: a complete Gradle build of its own, with its

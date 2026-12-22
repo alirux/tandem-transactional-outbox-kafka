@@ -17,7 +17,7 @@
         font-size="21" font-weight="600" fill="#E6EDF7">INSERT outbox row</text>
 
   <text x="220" y="308" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif"
-        font-size="22" font-weight="500" fill="#12B412">one transaction &#8212; both or neither</text>
+        font-size="22" font-weight="500" fill="#12B412">one transaction, both or neither</text>
 
   <!-- ── postgresql ───────────────────────────────────────────────────── -->
   <rect x="450" y="80" width="240" height="190" rx="12" fill="#0D1119" stroke="#212B3B" stroke-width="2"/>

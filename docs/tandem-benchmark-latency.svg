@@ -1,14 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="440" viewBox="0 0 1320 440" role="img" aria-label="COMMIT to ack latency at 600 events per second: p50 12.6, p95 45.9, p99 87.0 and p99.9 231.6 milliseconds, with the spread between three runs shown as a whisker.">
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="456" viewBox="0 0 1320 456" role="img" aria-label="COMMIT to ack latency at 600 events per second: p50 12.6, p95 45.9, p99 87.0 and p99.9 231.6 milliseconds, with the spread between three runs shown as a whisker.">
   <style>
     <![CDATA[
     text{ font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; }
     .mono{ font-family:Menlo,"DejaVu Sans Mono",monospace; }
     ]]>
   </style>
-  <rect x="0" y="0" width="1320" height="440" rx="18" fill="#080A0F"/>
-  <rect x="40" y="44" width="1240" height="372" rx="12" fill="#0D1119" stroke="#212B3B" stroke-width="2"/>
-  <text x="40.0" y="52.0" font-size="21" fill="#E6EDF7" text-anchor="start" font-weight="bold">COMMIT → ack latency at 600 events/s</text>
-  <text x="40.0" y="76.0" font-size="14" fill="#7E8CA8" text-anchor="start">End to end, measured against a single clock</text>
+  <rect x="0" y="0" width="1320" height="456" rx="18" fill="#080A0F"/>
+  <rect x="40" y="16" width="1240" height="416" rx="12" fill="#0D1119" stroke="#212B3B" stroke-width="2"/>
+  <text x="64.0" y="52.0" font-size="21" fill="#E6EDF7" text-anchor="start" font-weight="bold">COMMIT → ack latency at 600 events/s</text>
+  <text x="64.0" y="76.0" font-size="14" fill="#7E8CA8" text-anchor="start">End to end, measured against a single clock</text>
   <rect x="1080" y="68" width="12" height="12" rx="3" fill="#3987E5"/>
   <text x="1100.0" y="79.0" font-size="13" fill="#C6D0E0" text-anchor="start">3 runs at 600 events/s</text>
   <text x="1100.0" y="99.0" font-size="12.5" fill="#7E8CA8" text-anchor="start">bar = mean, whisker = spread</text>

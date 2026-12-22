@@ -1,6 +1,7 @@
 # site/ — tandem.codingful.com
 
-The project's landing page and the dereferenceable **problem-type pages** for the Admin API.
+The project's site, one product from the outbox to the inbox, and the dereferenceable **problem-type
+pages** of the two Admin APIs.
 
 Hand-written HTML and one stylesheet: no framework, no generator, no build dependency beyond
 `bash` and `cp`. That is deliberate — the page is a shop window, not a documentation portal, and a
@@ -10,19 +11,26 @@ toolchain here would be a second thing to maintain for no reader benefit.
 
 | Path | What it is |
 |---|---|
-| `index.html` | The landing page. |
-| `how-it-works/index.html` | Standalone page for `<tandem-message-flow>` — the animated diagram plus the "what the picture is hiding" explanation, linked from the topbar and the landing page. |
-| `problems/index.html` | Index of every RFC 9457 problem type the Admin API returns. |
+| `index.html` | The landing page: the whole chain, the outbox as step 1, the inbox as step 2. |
+| `outbox/index.html` | The outbox's page: the problem, what you get, operating it, install. |
+| `performance/index.html` | The measured results of both sides, in short: the detail stays in the two guides and in the raw runs. |
+| `how-it-works/index.html` | The whole chain animated in 3D or 2D (`<tandem-inbox-flow-views>`, from `inbox/site-section/`), then each side in detail: `<tandem-message-flow>` for the outbox, a static diagram for the inbox. |
+| `problems/index.html` | Index of every RFC 9457 problem type the outbox's Admin API returns. |
 | `problems/<slug>/index.html` | One page per problem type — the `type` URI resolves here. |
 | `privacy/index.html` | Privacy notice — linked from every page's footer. |
 | `404.html` | Served by GitHub Pages for unknown paths. |
 | `assets/style.css` | The whole stylesheet. Palette taken from the brand SVGs in `docs/`. |
 | `assets/message-flow.js` | `<tandem-message-flow>` — the animated "how a message moves" panel, as a self-contained custom element. Shadow DOM, so it carries its own markup/CSS/behaviour; drop the tag in and include the script, nothing else. Reads the page's palette through the same custom properties `style.css` sets on `:root` (falls back to hardcoded values if a host page doesn't define them). |
 | `CNAME` | The custom domain. Removing it moves the site to `alirux.github.io/tandem`. |
-| `build.sh` | Assembles `site/_build` (gitignored) — copies this directory, then the images. |
+| `build.sh` | Assembles `site/_build` (gitignored) — copies this directory, the images, then the inbox's pages. |
 
 **The images are not in here.** `build.sh` copies them from `docs/`, where the README already
-references them, so a redrawn diagram updates both places at once instead of drifting.
+references them, so a redrawn diagram updates both places at once instead of drifting. Two come from the
+inbox (`inbox/docs/tandem-flow.svg`, `inbox/guide/assets/benchmark/overhead.svg`), recoloured for the dark
+page at copy time.
+
+**Nor are the inbox's pages.** `/inbox/`, its problem pages and the animated panels live in
+[`inbox/site-section/`](../inbox/site-section/README.md), next to the contract they document.
 
 ## Preview locally
 
@@ -36,7 +44,7 @@ what makes the clean URLs — `/problems/not-found/` — resolve the way GitHub 
 ## Deploy
 
 `.github/workflows/pages.yml` runs `build.sh` and deploys to GitHub Pages on every push to `main`
-that touches `site/**` or one of the copied images, and on manual dispatch.
+that touches `site/**`, `inbox/site-section/**` or one of the copied images, and on manual dispatch.
 
 ## Which version it describes
 

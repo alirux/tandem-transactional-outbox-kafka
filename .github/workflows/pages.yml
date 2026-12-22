@@ -14,8 +14,9 @@ on:
       - 'docs/tandem-metrics-dashboard.png'
       - 'docs/tandem-social-preview.png'
       - 'docs/tandem-benchmark-latency.svg'
-      - 'docs/tandem-benchmark-throughput.svg'
-      - 'docs/tandem-benchmark-resources.svg'
+      - 'inbox/site-section/**'
+      - 'inbox/docs/tandem-flow.svg'
+      - 'inbox/guide/assets/benchmark/overhead.svg'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 

@@ -140,11 +140,14 @@ Two rows join the table of [HLD-release-lines.md](HLD-release-lines.md) §1:
 - **User guide**: a Read the Docs project of its own on this same repository, with its configuration path set to
   `inbox/.readthedocs.yaml`. Paths inside that file start from the root of the repository. Both projects see
   all tags and branches, so each activates only its own, and `stable` stays off in the inbox's.
-- **Site**: one site. The section stays in `inbox/site-section/`, next to the contract whose problem pages it
-  holds, and `site/build.sh` copies it to `/inbox/`, as it already does for the images of `docs/`. It is
-  published with the inbox's first release; the problem pages may go first.
-- **Positioning**: Tandem is presented as outbox and inbox, two parts that work alone. Words about the inbox are
-  added and none about the outbox is replaced; the repository is not renamed. README, site, HLD §1 and the
+- **Site**: one site for one product. The home tells the whole chain, from the outbox to the inbox; each side has
+  a page of its own (`/outbox/`, `/inbox/`); "How it works" and "Performance" are one page each and cover both.
+  The inbox's page, its problem pages and the animated panels stay in `inbox/site-section/`, next to the contract
+  whose problem pages they hold, and `site/build.sh` copies them, as it does for the images of `docs/`. The site
+  takes this shape with the inbox's first release; the problem pages may go first.
+- **Positioning**: Tandem is one solution in two steps. The outbox is complete on its own: any Kafka consumer can
+  read its messages. The inbox builds on it: it relies on the ids the producer's outbox writes, while the
+  consuming service needs no outbox of its own. The repository is not renamed. README, site, HLD §1 and the
   repository description change when the inbox can be installed, not at the import.
 - **Adoption skill**: the marketplace file moves to the root, where the tool looks for it, and points to
   `./inbox/plugins/tandem-inbox`.

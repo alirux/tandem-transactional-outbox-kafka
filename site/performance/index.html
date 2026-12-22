@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Measured performance</title>
-<meta name="description" content="Measured throughput, latency and resource use for the Tandem relay: p50 13 ms and p99 87 ms COMMIT to ack at 600 events/s, 1200 to 1400 events/s sustained, zero lost or reordered events.">
+<meta name="description" content="Measured throughput, latency and resource use for Tandem. Outbox: p50 13 ms and p99 87 ms COMMIT to ack at 600 events/s, 1200 to 1400 events/s sustained, zero lost or reordered events. Inbox: one round trip to PostgreSQL per event, every effect applied once.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Measured performance">
-<meta property="og:description" content="p50 13 ms and p99 87 ms COMMIT to ack at 600 events/s, 1200 to 1400 events/s sustained, zero lost or reordered events — on a 2 vCPU VM.">
+<meta property="og:description" content="p50 13 ms and p99 87 ms COMMIT to ack at 600 events/s, 1200 to 1400 events/s sustained, zero lost or reordered events. Inbox: every effect applied once, about 0.6 ms per event.">
 <meta property="og:image" content="https://tandem.codingful.com/assets/social-preview.png">
 <meta property="og:url" content="https://tandem.codingful.com/performance/">
 <meta name="twitter:card" content="summary_large_image">
@@ -20,12 +20,11 @@
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
     <nav>
-      <a href="/#quickstart">Quickstart</a>
+      <a href="/outbox/">Outbox</a>
+      <a href="/inbox/">Inbox</a>
       <a href="/how-it-works/">How it works</a>
       <a href="/performance/">Performance</a>
-      <a href="/#install">Install</a>
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD.md">Design</a>
-      <a href="https://javadoc.io/doc/com.codingful/tandem-core/latest/index.html">Javadoc</a>
+      <a href="/#guides">Guides</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka">GitHub</a>
     </nav>
   </div>
@@ -35,150 +34,113 @@
   <div class="wrap">
     <p class="kicker">Performance</p>
     <h1>Measured performance</h1>
-    <p class="lede">On a 2&nbsp;vCPU / 8&nbsp;GB cloud VM shared with PostgreSQL, Kafka and the load
-      driver, Tandem delivers COMMIT&nbsp;→&nbsp;ack at a <strong>median of 13&nbsp;ms</strong> and
-      a p99 of 87&nbsp;ms while carrying 600 events a second, and sustains
-      <strong>1200 to 1400 events/s</strong>.</p>
-    <p class="sub">Zero lost events and zero ordering violations in every scenario, at every rate —
-      including the rates the host could not keep up with.</p>
+    <p class="lede">Measured on real PostgreSQL and Kafka. Every run also checks the outcome:
+      <strong>no event lost or out of order</strong>, <strong>every effect applied once</strong>.</p>
+    <div class="cta">
+      <a class="btn primary" href="#outbox">The outbox</a>
+      <a class="btn" href="#inbox">The inbox</a>
+    </div>
   </div>
 </header>
 
-<section class="tight">
+<section id="outbox">
   <div class="wrap">
+    <p class="kicker">Step 1: the outbox</p>
+    <h2>From your commit to Kafka in 13 ms</h2>
+
     <div class="cards">
 
       <div class="card">
-        <h3>p50 13 ms</h3>
-        <p>COMMIT&nbsp;→&nbsp;ack at 600 events/s, mean of three runs. p95 46&nbsp;ms,
-          p99 87&nbsp;ms; the p99.9 is the host&rsquo;s own tail and ranged 146 to 363&nbsp;ms.</p>
+        <h3>13 ms median</h3>
+        <p>From the commit to Kafka&rsquo;s acknowledgement, at 600 events/s. The p99 is
+          87&nbsp;ms.</p>
       </div>
 
       <div class="card">
         <h3>1200&ndash;1400 events/s</h3>
-        <p>Highest rate delivered with the backlog flat, across seven searches in one hour on two
-          cores shared with the database and the broker.</p>
+        <p>Sustained on two cores shared with the database, the broker and the load driver.</p>
       </div>
 
       <div class="card">
         <h3>0 lost, 0 reordered</h3>
-        <p>Across all seven scenarios — saturation past the ceiling, a relay killed mid-flight, an
-          undeliverable event, three instances with one killed outright.</p>
+        <p>In every scenario and at every rate, including those the host could not keep up with.</p>
       </div>
 
     </div>
-  </div>
-</section>
 
-<section>
-  <div class="wrap">
-    <p class="kicker">Latency</p>
-    <h2>Delivery time at 600 events/s</h2>
-    <p>The clock starts when the producing transaction commits and stops when Kafka acknowledges the
-      publish, both read on the same machine — which is why the database and the broker share this
-      host.</p>
-
-    <figure class="figure">
+    <figure class="figure" style="margin-top:26px">
       <img src="/assets/benchmark-latency.svg"
            alt="COMMIT to ack latency at 600 events per second: p50 12.6, p95 45.9, p99 87.0 and p99.9 231.6 milliseconds, with the spread between three runs shown as a whisker.">
-      <figcaption>600 events/s is around half of this host&rsquo;s ceiling, so the relay is not
-        idling at these figures. A row written into a bucket that has been quiet longer waits for the
-        poll interval instead, up to 100&nbsp;ms.</figcaption>
+      <figcaption>600 events/s is around half of what this host can sustain. Lower is better.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="inbox">
+  <div class="wrap">
+    <p class="kicker">Step 2: the inbox</p>
+    <h2>One more round trip per event</h2>
+
+    <div class="cards">
+
+      <div class="card">
+        <h3>+0.6 ms per event</h3>
+        <p>One conditional write, in the transaction your handler already has. A handler that takes
+          10&nbsp;ms pays about 6%.</p>
+      </div>
+
+      <div class="card">
+        <h3>10 million aggregates</h3>
+        <p>As fast as with 10 thousand. The state is one row of about 240 bytes per aggregate, and it
+          is never removed.</p>
+      </div>
+
+      <div class="card">
+        <h3>Every effect once</h3>
+        <p>In every scenario, whatever was delivered twice. A duplicate costs less than a new
+          event.</p>
+      </div>
+
+    </div>
+
+    <figure class="figure" style="margin-top:26px">
+      <img src="/assets/inbox-benchmark-overhead.svg"
+           alt="Throughput and service time at p50 and p99 of a handler without the inbox, with the inbox, and with the inbox and observability, with the range over three runs.">
+      <figcaption>The handler here is only two statements and a durable commit, so the inbox takes 16%
+        to 24% of its throughput. The heavier your handler, the smaller that share.</figcaption>
     </figure>
   </div>
 </section>
 
 <section>
   <div class="wrap">
-    <p class="kicker">Throughput</p>
-    <h2>Past the ceiling nothing is lost</h2>
-    <p>Up to the ceiling the relay delivers one event for every event offered and the backlog stays
-      flat — a handful of rows pending at any moment, whatever the rate. Past it nothing fails and
-      nothing is dropped: the excess accumulates in the outbox and drains once the offered rate falls
-      back.</p>
-
-    <figure class="figure">
-      <img src="/assets/benchmark-throughput.svg"
-           alt="Delivered throughput against offered rate. Delivery keeps pace one for one up to 1250 events per second; past that the relay stays at its ceiling and the excess accumulates as backlog.">
-      <figcaption>Every rate up to 1250 events/s held its backlog flat in this run; 1300 and above
-        did not. A second run of the same shape bracketed its ceiling at 1200.</figcaption>
-    </figure>
-  </div>
-</section>
-
-<section>
-  <div class="wrap">
-    <p class="kicker">What sets the limit</p>
-    <h2>On this host the ceiling is the cores, not the disk</h2>
-    <p>What runs out at the ceiling is CPU: it reaches <strong>94% of both cores</strong> while disk
-      utilisation sits under <strong>1%</strong> and the relay waits on I/O for a tenth of a percent
-      of its time. The bottleneck here is computation — encoding, publishing and polling — not the
-      rate at which the database writes to disk.</p>
-
-    <figure class="figure">
-      <img src="/assets/benchmark-resources.svg"
-           alt="CPU and disk utilisation by offered rate. CPU rises with the rate to 94 percent where the ceiling sits and 94 percent at the rate that failed, while disk utilisation stays below 10 percent throughout.">
-      <figcaption>At the rates the relay could not hold, CPU is exhausted just the same — 94% of
-        both cores — while the disk stays close to idle.</figcaption>
-    </figure>
-  </div>
-</section>
-
-<section>
-  <div class="wrap">
-    <p class="kicker">Scenarios</p>
-    <h2>Correctness under stress</h2>
-    <p>A pass means zero ordering violations and zero lost events — never a throughput threshold.
-      One row is marked <span class="status warn">HOST</span>: the scenario hit a limit of this
-      two-core VM, not of Tandem.</p>
+    <p class="kicker">Reliability</p>
+    <h2>When something breaks</h2>
 
     <table>
       <thead>
-        <tr><th>Scenario</th><th>What it does</th><th>Result</th><th>Observed</th></tr>
+        <tr><th>What happens</th><th>What we saw</th></tr>
       </thead>
       <tbody>
         <tr>
-          <td>Sustained throughput</td>
-          <td>Finds the highest rate the relay holds</td>
-          <td><span class="status ok">PASS</span></td>
-          <td>1250 events/s, ceiling bracketed below 1300/s</td>
+          <td>One of three relays is killed</td>
+          <td>The other two take over its work: nothing lost, nothing out of order</td>
         </tr>
         <tr>
-          <td>Latency at normal load</td>
-          <td>Holds 600 events/s and times every event</td>
-          <td><span class="status ok">PASS</span></td>
-          <td>p50 12.8 ms, p99 90.9 ms</td>
+          <td>More events than the relay can deliver</td>
+          <td>The excess waits in the outbox: nothing lost, nothing out of order</td>
         </tr>
         <tr>
-          <td>Hot partition</td>
-          <td>Sends 80% of traffic to one aggregate</td>
-          <td><span class="status ok">PASS</span></td>
-          <td>985 rows queued behind the hot bucket; the rest kept flowing</td>
+          <td>Six hours at 400 events/s</td>
+          <td>8.6 million events, with latency and throughput as steady at the end as at the start</td>
         </tr>
         <tr>
-          <td>Saturation</td>
-          <td>Drives deliberately past the ceiling, then stops</td>
-          <td><span class="status warn">HOST</span></td>
-          <td>Backlog drained, but two cores need longer than the 9-minute window; nothing lost or
-            reordered meanwhile</td>
+          <td>A relay failover, a consumer crash and Kafka paused for 10&nbsp;s</td>
+          <td>35 thousand events, 35 thousand effects</td>
         </tr>
         <tr>
-          <td>Worker failover</td>
-          <td>Kills the relay mid-flight and restarts it</td>
-          <td><span class="status ok">PASS</span></td>
-          <td>0 duplicates against a bound of 800</td>
-        </tr>
-        <tr>
-          <td>Poison message</td>
-          <td>Injects an event that can never be delivered</td>
-          <td><span class="status ok">PASS</span></td>
-          <td>Its aggregate blocked; every other aggregate unaffected</td>
-        </tr>
-        <tr>
-          <td>Multi-instance coordination</td>
-          <td>Runs three relays and kills one outright</td>
-          <td><span class="status ok">PASS</span></td>
-          <td>Survivors re-took its 84 buckets, 256 of 256 covered, no duplicates</td>
+          <td>Consumers crashed nine times under load</td>
+          <td>30 thousand events, 30 thousand effects, 288 duplicates discarded</td>
         </tr>
       </tbody>
     </table>
@@ -187,135 +149,18 @@
 
 <section>
   <div class="wrap prose">
-    <p class="kicker">Endurance</p>
-    <h2>Six hours of production-shaped load</h2>
-    <p>Every scenario above measures the first few minutes of a relay's life. The ways an outbox
-      actually fails in production are slow ones &mdash; a leak, index bloat on a table churning
-      through millions of rows, autovacuum falling behind, a lease renewal path that misbehaves only
-      after many cycles. None of them shows up in four minutes.</p>
+    <p class="kicker">How we measured</p>
+    <h2>Read them as a floor, on small machines</h2>
+    <p>The outbox figures come from a cloud VM with 2&nbsp;vCPU and 8&nbsp;GB, the inbox figures and
+      the six hour run from a laptop, so the two halves do not compare with each other. For the
+      inbox, look at the added cost rather than at the events per second.</p>
 
-    <p>So Tandem is also run long. This one run predates the adaptive idle backoff, so its latency
-      figures below carry the fixed 100&nbsp;ms poll interval the numbers further up no longer use;
-      what it is evidence for &mdash; drift, or its absence, over six hours &mdash; is unaffected.</p>
-
-    <p>A fixed 400 events/s held for <strong>six hours</strong> under
-      two-instance lease coordination, with retention set so the relay deletes delivered rows
-      throughout &mdash; the churn a real deployment lives in, not a table that only grows.
-      8.6&nbsp;million events, reported in eighteen twenty-minute windows so the last can be compared
-      against the first.</p>
-
-    <div class="cards" style="max-width:none">
-
-      <div class="card">
-        <h3>No drift</h3>
-        <p>Throughput 395.7 &rarr; 399.6 events/s against 400 offered; p50 flat at 58&ndash;60&nbsp;ms
-          and p99 within 156&ndash;173&nbsp;ms, with no slope in either.</p>
-      </div>
-
-      <div class="card">
-        <h3>256/256 buckets</h3>
-        <p>Ownership complete and disjoint in every one of the eighteen windows, across roughly 720
-          lease renewal cycles.</p>
-      </div>
-
-      <div class="card">
-        <h3>0 lost, 0 reordered</h3>
-        <p>Zero duplicates too, over the whole run. The outbox reached a steady size instead of
-          growing, and autovacuum kept pace with the churn.</p>
-      </div>
-
-    </div>
-
-    <p class="note" style="margin-top:26px">This one ran on a developer machine rather than the VM described below, so read
-      it for the <em>absence of a slope</em> rather than for a rate &mdash; the whole value of an
-      endurance run is in what does not change. Windows, host samples and the run's own summary are in
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/docs/benchmark-results/2026-08-30-endurance">docs/benchmark-results/2026-08-30-endurance</a>.</p>
-  </div>
-</section>
-
-<section>
-  <div class="wrap prose">
-    <p class="kicker">Recovery</p>
-    <h2>Catching up after the relay has been down</h2>
-    <p>What an outage leaves behind is a backlog: the rows sit in the outbox and wait, and the only
-      question is how long they take to drain. The claim reads pending rows in id order through a
-      partial index of their own (schema <code>v5</code>), so catching up costs what the backlog
-      costs rather than what the table holds.</p>
-
-    <div class="cards" style="max-width:none">
-
-      <div class="card">
-        <h3>405 s for a 30-minute outage</h3>
-        <p>At 400 events/s that is ~713 000 undelivered rows. A 15-minute outage, ~358 000 rows,
-          clears in 146&nbsp;s.</p>
-      </div>
-
-      <div class="card">
-        <h3>Flat in the backlog</h3>
-        <p>On the 2 vCPU host, 239 871 rows cleared at 3 656 rows/s and 479 328 at 3 440 &mdash; the
-          same rate at twice the backlog.</p>
-      </div>
-
-      <div class="card">
-        <h3>+0.6% WAL per insert</h3>
-        <p>What the index costs the write path, measured in WAL bytes. Zero ordering violations, zero
-          lost and zero duplicates at every backlog.</p>
-      </div>
-
-    </div>
-
-    <p class="note" style="margin-top:26px">The recovery times come from a developer machine; the
-      reference-host pair confirms the same behaviour on native Docker. Runs, plans and samples are in
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/docs/benchmark-results/2026-08-31-outage-recovery">docs/benchmark-results/2026-08-31-outage-recovery</a>.</p>
-  </div>
-</section>
-
-<section>
-  <div class="wrap prose">
-    <p class="kicker">Test environment</p>
-    <h2>What produced these numbers</h2>
-
-    <table>
-      <tbody>
-        <tr>
-          <td>Host</td>
-          <td>AWS <code>m7i-flex.large</code> — 2 vCPU, 8 GB, Ubuntu 24.04, native Docker,
-            eu-central-1</td>
-        </tr>
-        <tr>
-          <td>Topology</td>
-          <td>PostgreSQL, Kafka, the relay and the load driver on one machine, so
-            COMMIT&nbsp;→&nbsp;ack is measured against a single clock</td>
-        </tr>
-        <tr>
-          <td>Relay</td>
-          <td>8 workers, batches of 100, 256 buckets</td>
-        </tr>
-        <tr>
-          <td>Events</td>
-          <td>1&nbsp;KB payloads</td>
-        </tr>
-        <tr>
-          <td>Producer</td>
-          <td><code>acks=all</code>, <code>enable.idempotence=true</code> — the production-mandated
-            settings, never a faster configuration for the sake of a number</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <p style="margin-top:26px"><strong>Treat these as a floor.</strong> Latency is stable on this
-      host; sustained throughput is not: this is a burstable instance, whose capacity moves with recent
-      CPU use, and its ceiling has ranged from 725 to 1450 events/s across sessions. Those two cores also carry
-      PostgreSQL, Kafka and the load driver alongside the relay, so a host with cores of its own
-      should do better on both counts.</p>
-
-    <p class="note">Every figure is backed by its raw run — logs, resource samples and the script
-      that redraws these charts from them — in
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/docs/benchmark-results">docs/benchmark-results</a>.
-      The methodology is in
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD-load-testing.md">HLD-load-testing.md</a>,
-      the search algorithm in
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/LLD-benchmark.md">LLD-benchmark.md</a>&nbsp;§7.</p>
+    <p class="note">The full analysis is in the guides:
+      <a href="https://tandem-codingful.readthedocs.io/performance-and-sizing/">outbox</a> and
+      <a href="https://tandem-inbox.readthedocs.io/en/latest/performance/">inbox</a>. The raw runs are
+      in the repository:
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/docs/benchmark-results">outbox</a> and
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/inbox/docs/benchmark-results">inbox</a>.</p>
   </div>
 </section>
 

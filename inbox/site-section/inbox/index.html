@@ -20,13 +20,11 @@
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
     <nav>
-      <a href="/#quickstart">Quickstart</a>
-      <a href="/how-it-works/">How it works</a>
+      <a href="/outbox/">Outbox</a>
       <a href="/inbox/">Inbox</a>
+      <a href="/how-it-works/">How it works</a>
       <a href="/performance/">Performance</a>
-      <a href="/#install">Install</a>
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD.md">Design</a>
-      <a href="https://javadoc.io/doc/com.codingful/tandem-core/latest/index.html">Javadoc</a>
+      <a href="/#guides">Guides</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka">GitHub</a>
     </nav>
   </div>
@@ -36,14 +34,14 @@
   <div class="wrap">
     <p class="kicker">Tandem Inbox</p>
     <h1>Every effect applied once</h1>
-    <p class="lede">Tandem delivers each event <strong>at least once</strong>. Tandem Inbox is the consumer
-      side: it turns that into an effect applied <strong>exactly once</strong>, with one number per
-      aggregate and no table of messages.</p>
+    <p class="lede">The outbox delivers each event <strong>at least once</strong>. Tandem Inbox turns that
+      into an effect applied <strong>exactly once</strong>, with one number per aggregate and no table of
+      messages.</p>
     <p class="sub">The number is written in the same database transaction as your handler's effect, so the
       two succeed or fail together.</p>
     <div class="cta">
-      <a class="btn primary" href="/inbox/how-it-works/">See how it works</a>
-      <a class="btn" href="https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/inbox">View on GitHub</a>
+      <a class="btn primary" href="/#quickstart">Run it in one command</a>
+      <a class="btn" href="/how-it-works/#inbox">See how it works</a>
     </div>
   </div>
 </header>
@@ -69,7 +67,7 @@
 <pre><span class="k">BEGIN TX</span>
   advance the mark of the aggregate <span class="c">← only if the event id is above it</span>
   run your handler                  <span class="c">← only if the mark advanced</span>
-<span class="k">COMMIT TX</span>                          <span class="c">← mark and effect, both or neither</span></pre>
+<span class="k">COMMIT TX</span>                           <span class="c">← mark and effect, both or neither</span></pre>
     <div class="two-col">
       <div>
         <p>An event whose id is above the number is new: the number advances and your handler runs.</p>
@@ -86,6 +84,18 @@
 
 <section class="tight">
   <div class="wrap">
+    <p class="kicker">What it needs</p>
+    <h2>Events published by the outbox</h2>
+    <p>The inbox relies on ids that grow within an aggregate in the order of the commits. The
+      <a href="/outbox/">outbox</a> of the producer writes them. Your consuming service needs no outbox of its
+      own, and no other Tandem module.</p>
+    <p>A producer without Tandem works only if it gives the same guarantee. The random ids of most producers
+      do not: see the <a href="https://tandem-inbox.readthedocs.io/en/latest/prerequisites/">prerequisites</a>.</p>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
     <p class="kicker">The price</p>
     <h2>One row per aggregate, kept for good</h2>
     <div class="prose note">
@@ -97,6 +107,19 @@
         <a href="https://tandem-inbox.readthedocs.io/en/latest/prerequisites/">prerequisites</a> on the producer and on the consumer, and an
         event that breaks them is discarded and reported, never applied silently out of order.</p>
     </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <p class="kicker">Operating it</p>
+    <h2>A stuck consumer is visible, and actionable</h2>
+    <figure class="figure framed">
+      <img src="/assets/inbox-cli-marks-watch.png" alt="tandem-inbox-cli marks summary --watch: a live terminal dashboard with the marks written in the last minute, the events applied per second on each partition, and a note in yellow on a partition held for over a minute.">
+      <figcaption><code>tandem-inbox-cli marks summary --watch</code>: what the consumer applies, redrawing in
+        place. Here a poison event holds partition 2 while the others go on, and the dashboard says how to
+        pass over it.</figcaption>
+    </figure>
   </div>
 </section>
 
@@ -120,8 +143,10 @@
           and a skip nobody decided is detected and counted.</p>
       </div>
       <div class="card">
-        <h3>Operations on the marks</h3>
-        <p>Skip, reset and delete, each in a transaction and each recorded with who and why.</p>
+        <h3>Admin API and CLI</h3>
+        <p>Skip a poison event, reset the marks to reprocess, delete them: over REST or with
+          <code>tandem-inbox-cli</code>, each recorded with who and why. The API runs in your application or
+          as a ready image.</p>
       </div>
       <div class="card">
         <h3>Metrics and traces</h3>
@@ -149,6 +174,7 @@
     <p>Import the BOM and declare the modules without a version. For plain Java, take
       <code>tandem-inbox-core</code>, <code>tandem-inbox-jdbc</code> and <code>tandem-inbox-kafka</code>.
       Requires Java 17, PostgreSQL 14 and a Kafka client 3.9 or later.</p>
+    <p>For now the inbox reads from Kafka only, not from RabbitMQ.</p>
   </div>
 </section>
 
@@ -177,7 +203,7 @@
         <p>The supported versions, and what 1.0.0 freezes.</p>
       </div>
       <div class="card">
-        <h3><a href="/inbox/how-it-works/">How it works</a></h3>
+        <h3><a href="/how-it-works/#inbox">How it works</a></h3>
         <p>The consumer side of the chain, on one picture.</p>
       </div>
     </div>

@@ -243,7 +243,7 @@ above the poll term the distribution belongs to the host, not to the knob.
 Every figure above is backed by its raw run in
 [docs/benchmark-results/](docs/benchmark-results/) — the recovery numbers in
 [2026-08-31-outage-recovery](docs/benchmark-results/2026-08-31-outage-recovery/) — logs, resource samples, and the script that
-redraws these charts from them. The full scenario results are on
+redraws these charts from them. A summary is on
 **[tandem.codingful.com/performance](https://tandem.codingful.com/performance/)**.
 
 ## Key features

@@ -34,29 +34,37 @@
   border: 1px solid var(--f-line); border-radius: 14px; }
 @media (max-width: 560px) { .wrap { padding: 14px; } }
 td code, .log code { font-family: var(--f-font-mono); font-size: .9em; color: var(--f-ink); }
-.note { margin: 0; padding: 10px 14px; border-left: 3px solid var(--f-rail); background: var(--f-petal-2); border-radius: 0 8px 8px 0; font-size: .9rem; color: var(--f-muted); max-width: 90ch; }
+.note { margin: 0; font-size: .75rem; color: var(--f-muted); }
 .note b { color: var(--f-ink); }
 .controls { display: flex; flex-direction: column; gap: 14px; }
 .view { display: flex; flex-direction: column; gap: 10px; }
 .simbar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.simbar .sep { flex: 1 1 auto; }
+.simbar ::slotted(*) { margin-left: auto; }
 .simbar button.op { background: transparent; border-style: dashed; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
-.card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--f-line); border-radius: 12px; background: var(--f-petal-2); min-width: 0; }
+.controls { container-type: inline-size; }
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@container (max-width: 820px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 480px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+.card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--f-line); border-radius: 12px; background: var(--f-petal-2); min-width: 0; }
 .card h3 { margin: 0; font-family: var(--f-font-display); font-size: .98rem; color: var(--f-rail); }
 .card .hint { margin: 0; font-size: .82rem; color: var(--f-muted); line-height: 1.4; }
-.card .acts, .card .ops { display: flex; flex-direction: column; gap: 8px; }
-.card .ops { margin-top: auto; padding-top: 10px; border-top: 1px dashed var(--f-line); }
-.card .ops-l { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--f-muted); }
-.card button, .card select { width: 100%; }
+.card .acts, .card .ops { display: flex; flex-wrap: wrap; gap: 6px; }
+.card .ops { margin-top: auto; padding-top: 8px; border-top: 1px dashed var(--f-line); }
+.card .ops-l { width: 100%; font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--f-muted); }
+.card button { flex: 1 1 auto; padding: 5px 10px; font-size: .82rem; }
+.card select { width: 100%; padding: 5px 10px; font-size: .82rem; }
 .card button.op { background: transparent; border-style: dashed; }
-.card .field { display: flex; flex-direction: column; align-items: stretch; gap: 4px; font-size: .8rem; color: var(--f-muted); }
+.card .field { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 4px; font-size: .8rem; color: var(--f-muted); }
 button, select { font: 500 .9rem var(--f-font-body); color: var(--f-ink); background: var(--f-petal-2); border: 1.5px solid var(--f-rail);
   border-radius: 999px; padding: 6px 16px; cursor: pointer; }
 button.primary { background: var(--f-rail); color: var(--f-bg); }
 button:focus-visible, select:focus-visible { outline: 3px solid var(--f-a2); outline-offset: 2px; }
 .simbar label, .controls label { display: flex; gap: 8px; align-items: center; color: var(--f-muted); font-size: .9rem; }
-.stage { overflow-x: auto; border-top: 2px solid var(--f-rail); border-bottom: 2px solid var(--f-rail); padding-block: 6px; }
-.stage svg { display: block; width: 100%; min-width: 980px; height: auto; }
+.stage { overflow-x: auto; margin-inline: -22px; border-top: 2px solid var(--f-rail); border-bottom: 2px solid var(--f-rail); padding-block: 6px; }
+.stage svg { display: block; width: 100%; height: auto; }
+@media (max-width: 760px) { .stage svg { min-width: 880px; } }
+@media (max-width: 560px) { .stage { margin-inline: -14px; } }
 .stage svg.fresh { animation: fresh .6s ease-out; }
 @keyframes fresh { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .stage svg.fresh { animation: none; } }
@@ -145,52 +153,6 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
 `;
 
   const HTML = `<div class="wrap">
-  <p class="note"><b>A simplified simulation.</b> It is here to show how the pieces work together, not how fast they are: times are shortened, there are three aggregates on three partitions and one consumer that processes its partitions in parallel (as with a listener concurrency of three), and Tandem's batching, buckets and consumer groups are left out.</p>
-  <div class="controls">
-    <div class="cards">
-      <section class="card">
-        <h3>Duplicates</h3>
-        <p class="hint">The relay publishes an event it already sent.</p>
-        <div class="acts"><button id="dup" type="button">Publish an event again</button></div>
-      </section>
-      <section class="card">
-        <h3>Transient errors in the relay</h3>
-        <p class="hint">The relay retries by itself, up to 10 attempts; then the row becomes FAILED.</p>
-        <div class="acts">
-          <button id="leader" type="button">A partition changes leader</button>
-          <button id="net" type="button">The relay loses the network to Kafka</button>
-        </div>
-      </section>
-      <section class="card">
-        <h3>Poison pill in the relay</h3>
-        <p class="hint">A row the encoder cannot encode: FAILED at once.</p>
-        <div class="acts"><button id="rpoison" type="button">Send an event that cannot be encoded</button></div>
-        <div class="ops">
-          <span class="ops-l">Operator, for FAILED rows</span>
-          <button id="rreplay" class="op" type="button" disabled>Fix and replay</button>
-          <button id="rdiscard" class="op" type="button" disabled>Outbox discard</button>
-        </div>
-      </section>
-      <section class="card">
-        <h3>Poison pill in the consumer</h3>
-        <p class="hint">An event the handler can never apply.</p>
-        <div class="acts">
-          <button id="poison" type="button">Send an event the handler rejects</button>
-          <label class="field" for="policy">After an error
-            <select id="policy">
-              <option value="retry" selected>retry without limit (default)</option>
-              <option value="recoverer">InboxSkipRecoverer after 3 attempts</option>
-            </select>
-          </label>
-        </div>
-        <div class="ops">
-          <span class="ops-l">Operator</span>
-          <button id="skip" class="op" type="button" disabled>Marks skip</button>
-        </div>
-      </section>
-    </div>
-  </div>
-
   <div class="view">
     <div class="simbar">
       <button id="play" class="primary" type="button">Pause</button>
@@ -202,9 +164,11 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
         </select>
       </label>
       <button id="restart" class="op" type="button">Restart</button>
+      <span class="sep"></span>
+      <slot name="switch"></slot>
     </div>
     <div class="stage">
-      <svg viewBox="0 0 1440 600" role="img" aria-label="Animated flow: producer, producer database with tandem_outbox, Tandem relay, Kafka topic with three partitions, Tandem Inbox, consumer with its database">
+      <svg viewBox="22 82 1406 514" role="img" aria-label="Animated flow: producer, producer database with tandem_outbox, Tandem relay, Kafka topic with three partitions, Tandem Inbox, consumer with its database">
         <defs>
           <marker id="arrowHead" viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto">
             <path class="arrow" d="M0 0 L10 5 L0 10 Z"/>
@@ -313,6 +277,51 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     </div>
   </div>
 
+  <div class="controls">
+    <div class="cards">
+      <section class="card">
+        <h3>Duplicate</h3>
+        <p class="hint">The relay sends an event twice.</p>
+        <div class="acts"><button id="dup" type="button">Publish an event again</button></div>
+      </section>
+      <section class="card">
+        <h3>Relay: transient error</h3>
+        <p class="hint">Retried up to 10 times, then FAILED.</p>
+        <div class="acts">
+          <button id="leader" type="button">Change a leader</button>
+          <button id="net" type="button">Cut the network</button>
+        </div>
+      </section>
+      <section class="card">
+        <h3>Relay: poison row</h3>
+        <p class="hint">It cannot be encoded: FAILED at once.</p>
+        <div class="acts"><button id="rpoison" type="button">Send a poison row</button></div>
+        <div class="ops">
+          <span class="ops-l">Operator</span>
+          <button id="rreplay" class="op" type="button" disabled>Replay</button>
+          <button id="rdiscard" class="op" type="button" disabled>Discard</button>
+        </div>
+      </section>
+      <section class="card">
+        <h3>Consumer: poison event</h3>
+        <p class="hint">The handler can never apply it.</p>
+        <div class="acts">
+          <button id="poison" type="button">Send a poison event</button>
+          <label class="field" for="policy">After an error
+            <select id="policy">
+              <option value="retry" selected>retry without limit</option>
+              <option value="recoverer">skip after 3 attempts</option>
+            </select>
+          </label>
+        </div>
+        <div class="ops">
+          <span class="ops-l">Operator</span>
+          <button id="skip" class="op" type="button" disabled>Marks skip</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
   <div class="legend">
     <span><span class="sq app"></span>your application</span>
     <span><span class="sq tandem"></span>Tandem</span>
@@ -346,6 +355,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       <ul id="log" class="log"></ul>
     </section>
   </div>
+  <p class="note">A simplified simulation: times are shortened.</p>
 </div>`;
 
   // opts: the state a Restart keeps (playing, speed, policy) and whether to warm up; returns a function
@@ -696,7 +706,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
 
   function toggleNet() {
     netDown = !netDown;
-    $('net').textContent = netDown ? 'The relay gets the network back' : 'The relay loses the network to Kafka';
+    $('net').textContent = netDown ? 'Restore the network' : 'Cut the network';
     for (let p = 0; p < 3; p++) { lastDown[p] = isDown(p); laneHead(p); }
     log('', netDown ? 'bad' : 'ok', netDown ? 'The relay can no longer reach Kafka: every send times out. The consumer keeps reading what is already in the topic' : 'The relay reaches Kafka again');
   }
