@@ -4,7 +4,7 @@
  *
  * The reader can trigger the failures the chain survives: a duplicate published again by the relay,
  * transient errors and a permanent one (an event that cannot be encoded) in the relay, a poison event
- * in the consumer; and the operator's answers (replay, discard, marks skip). Times are shortened.
+ * in the consumer; and the operator's answers (replay, discard, marks skip), a wrong one included. Times are shortened.
  *
  * Self-contained custom element on the model of Tandem's <tandem-message-flow>: markup, styles and
  * behaviour live in a shadow root, no library, no build step. It reads the page's palette through the
@@ -63,7 +63,8 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--f-a2); out
 .simbar label, .controls label { display: flex; gap: 8px; align-items: center; color: var(--f-muted); font-size: .9rem; }
 .stage { overflow-x: auto; margin-inline: -22px; border-top: 2px solid var(--f-rail); border-bottom: 2px solid var(--f-rail); padding-block: 6px; }
 .stage svg { display: block; width: 100%; height: auto; }
-@media (max-width: 760px) { .stage svg { min-width: 880px; } }
+.scroll-hint { display: none; margin: 0; font-size: .82rem; color: var(--f-muted); }
+@media (max-width: 760px) { .stage svg { min-width: 880px; } .scroll-hint { display: block; } }
 @media (max-width: 560px) { .stage { margin-inline: -14px; } }
 .stage svg.fresh { animation: fresh .6s ease-out; }
 @keyframes fresh { from { opacity: 0; } }
@@ -95,7 +96,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .t-bad { fill: var(--f-bad); font-weight: 600; }
 .t-row { font-size: 11px; }
 .tok circle { stroke: var(--f-bg); stroke-width: 2.5; }
-.tok text { font-family: var(--f-font-mono); font-size: 11px; font-weight: 600; text-anchor: middle; }
+/* the outline keeps an id readable while it crosses a border or a label */
+.tok text { paint-order: stroke; stroke: var(--f-bg); stroke-width: 4px; stroke-linejoin: round; font-family: var(--f-font-mono); font-size: 11px; font-weight: 600; text-anchor: middle; }
 .tok.a1 circle { fill: var(--f-a1); } .tok.a1 text { fill: var(--f-a1); }
 .tok.a2 circle { fill: var(--f-a2); } .tok.a2 text { fill: var(--f-a2); }
 .tok.a3 circle { fill: var(--f-a3); } .tok.a3 text { fill: var(--f-a3); }
@@ -120,6 +122,7 @@ th { text-align: left; font-weight: 600; color: var(--f-muted); font-size: .78re
   border-bottom: 1.5px solid var(--f-rail); padding: 6px 8px 6px 0; }
 td { border-bottom: 1px solid var(--f-line); padding: 7px 8px 7px 0; }
 td.mark { font-family: var(--f-font-mono); font-weight: 600; transition: background .6s; }
+td.mark.wrong { color: var(--f-bad); }
 td.mark.flash { background: var(--f-petal); }
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
 .log { list-style: none; margin: 0; padding: 0; font-size: .86rem; display: flex; flex-direction: column; }
@@ -167,6 +170,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       <span class="sep"></span>
       <slot name="switch"></slot>
     </div>
+    <p class="scroll-hint">Scroll sideways to follow the event &rarr;</p>
     <div class="stage">
       <svg viewBox="22 82 1406 514" role="img" aria-label="Animated flow: producer, producer database with tandem_outbox, Tandem relay, Kafka topic with three partitions, Tandem Inbox, consumer with its database">
         <defs>
@@ -283,10 +287,14 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
         <h3>Duplicate</h3>
         <p class="hint">The relay sends an event twice.</p>
         <div class="acts"><button id="dup" type="button">Publish an event again</button></div>
+        <div class="ops">
+          <span class="ops-l">Operator, by mistake</span>
+          <button id="mistake" class="op" type="button" title="A skip to an id the producer never wrote: every later event of order-7 is taken for a duplicate">Skip order-7 to 9000</button>
+        </div>
       </section>
       <section class="card">
-        <h3>Relay: transient error</h3>
-        <p class="hint">Retried up to 10 times, then FAILED.</p>
+        <h3>Relay: Kafka out of reach</h3>
+        <p class="hint">A new leader only delays the event. A long cut uses up 10 attempts: then FAILED, until a Replay.</p>
         <div class="acts">
           <button id="leader" type="button">Change a leader</button>
           <button id="net" type="button">Cut the network</button>
@@ -343,7 +351,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
         <div class="stat"><b id="sDup">0</b><span>dropped duplicates</span></div>
         <div class="stat"><b id="sRetry">0</b><span>failed sends retried</span></div>
         <div class="stat"><b id="sFail">0</b><span>FAILED rows in the relay</span></div>
-        <div class="stat"><b id="sSkip">0</b><span>poison events skipped by the inbox</span></div>
+        <div class="stat"><b id="sSkip">0</b><span>events skipped by the inbox</span></div>
       </div>
       <table>
         <thead><tr><th>Aggregate</th><th>Partition</th><th>Mark (last ce_id)</th><th>Last outcome</th></tr></thead>
@@ -439,7 +447,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
   function renderMarks() {
     $('marks').innerHTML = AGGS.map(a =>
       `<tr><td><span class="sw" style="background:var(--f-${a.cls})"></span><code>${a.name}</code></td><td>P${a.p}</td>` +
-      `<td class="mark" id="m-${a.name}">${marks[a.name]}</td><td>${lastOutcome[a.name] || '<span class="n">none</span>'}</td></tr>`).join('');
+      `<td class="mark${marks[a.name] >= 9000 ? ' wrong' : ''}" id="m-${a.name}">${marks[a.name]}</td><td>${lastOutcome[a.name] || '<span class="n">none</span>'}</td></tr>`).join('');
   }
   function flash(a) {
     const td = $('m-' + a);
@@ -473,20 +481,23 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     tokens.push(tk); return tk;
   }
 
-  function relaySteps(tk) {
+  // late: it waited for a new leader at the entrance of its partition, and goes on from there
+  function relaySteps(tk, late) {
+    const from = late ? lens['C' + tk.agg.p] * .2 : 0;
     return [
-      { dur: 350, on: () => {
-          const off = ++logEnd[tk.agg.p]; tk.off = off; nPub++; tk.laneLen = 0; tk.pubSeq = ++pubSeq;
+      { dur: late ? 1 : 350, on: () => {
+          const off = ++logEnd[tk.agg.p]; tk.off = off; nPub++; tk.laneLen = from; tk.pubSeq = ++pubSeq;
           if (rblocked[tk.agg.p] === tk) { rblocked[tk.agg.p] = null; updateRelayBtns(); }
           laneHead(tk.agg.p);
           set('relTxt', `ce_id ${tk.id}` + (tk.dup ? ' again' : '')); $('relTxt').setAttribute('class', 't-mono');
-          if (tk.replayed || tk.tries) log(tk.id, 'ok', `relay: ${tk.id} of <code>${tk.agg.name}</code> published ${tk.replayed ? 'after the replay' : `at attempt ${tk.tries + 1}`}, the events waiting in the outbox follow it in order`);
+          if (late) log(tk.id, 'ok', `relay: ${tk.id} of <code>${tk.agg.name}</code> published as soon as P${tk.agg.p} has its new leader. It was late, not failed: still the first attempt`);
+          else if (tk.replayed || tk.tries) log(tk.id, 'ok', `relay: ${tk.id} of <code>${tk.agg.name}</code> published ${tk.replayed ? 'after the replay' : `at attempt ${tk.tries + 1}`}, the events waiting in the outbox follow it in order`);
           tk.tries = 0; tk.replayed = false; tk.state = null; tk.label.textContent = tk.id;
           if (!tk.dup && !tk.poison) { published.push({ agg: tk.agg, id: tk.id }); if (published.length > 8) published.shift(); }
           stats();
         } },
-      { to: RELAY_OUT, dur: 150, on: () => { if (rslot === tk) rslot = null; } },
-      { path: 'C' + tk.agg.p, dur: 1800, lane: true },
+      ...(late ? [] : [{ to: RELAY_OUT, dur: 150, on: () => { if (rslot === tk) rslot = null; } }]),
+      { path: 'C' + tk.agg.p, dur: 1800, lane: true, L0: from },
       { gate: true },
       { path: 'C' + tk.agg.p, fromLane: true, dur: 300 },
       { to: SLOT_IN(tk.agg.p), dur: 250, on: () => { tk.onLane = false; } },
@@ -502,9 +513,10 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       if (tk.poison) return fail(tk);
       rowText(tk, p, `${tk.id} > ${m}`, 'apply', 't-' + tk.agg.cls);
       tk.steps.push(...exitRow(p, OUT_E(p), 400), { path: 'E' + p, dur: 450 }, { dur: 450, on: () => {
-        marks[a] = tk.id; invoices++; nApp++; busy[p] = null; clearRow(tk, p);
+        marks[a] = Math.max(marks[a], tk.id);   // a skip may have raised it meanwhile, and a mark never goes down
+        invoices++; nApp++; busy[p] = null; clearRow(tk, p);
         lastOutcome[a] = `<span class="ok">applied ${tk.id}</span>`;
-        set('mkTxt', `${a} = ${tk.id}`); renderMarks(); flash(a); stats();
+        set('mkTxt', `${a} = ${marks[a]}`); renderMarks(); flash(a); stats();
         log(tk.id, 'ok', `<code>${a}</code> P${p}@${tk.off}: applied, mark ${m} → ${tk.id}`);
       } }, { to: CONS_IN(p), dur: 600, on: () => commit(tk), fade: true });
       return;
@@ -572,6 +584,16 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     if (tk.wait && tk.steps[tk.i] === tk.wait) tk.wait.dur = Math.max(0, sim - tk.wait.t0) + 300;
   }
 
+  // a skip to an id the producer never wrote: every later event of the aggregate is taken for a duplicate
+  function humanError() {
+    const a = 'order-7', before = marks[a];
+    $('mistake').disabled = true;
+    marks[a] = Math.max(before, 9000); nSkip++;
+    lastOutcome[a] = '<span class="bad">skipped to 9000 by mistake</span>';
+    renderMarks(); flash(a); stats();
+    log(9000, 'bad', `operator: <code>tandem-inbox-cli marks skip</code> on <code>${a}</code> with 9000 instead of ${before + 1}, mark ${before} → 9000. Every later event of <code>${a}</code> is now a duplicate, and nothing reports an error`);
+  }
+
   // the offset is committed only after the transaction: the trail lights up behind the commit as it travels
   function commit(tk) {
     const p = tk.agg.p;
@@ -614,8 +636,10 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
   function attempt(tk) {
     const p = tk.agg.p;
     if (tk.relayPoison) tk.steps.push(...relayAttempt(tk));
-    else if (isDown(p) && tk.dup) tk.steps.push({ dur: 400, fade: true }, { dur: 1, on: () => { if (rslot === tk) rslot = null; } });
-    else if (isDown(p)) tk.steps.push(...transientSteps(tk));
+    else if (isDown(p) && tk.dup)   // back to where it waits, until the partition can be written
+      tk.steps.push({ to: DUP_WAIT, dur: 350 }, { dur: 1, on: () => { if (rslot === tk) rslot = null; } }, { rsgate: true }, { to: RELAY_IN, dur: 250 }, { dur: 1, on: () => attempt(tk) });
+    else if (netDown) tk.steps.push(...transientSteps(tk));
+    else if (isDown(p)) tk.steps.push(...leaderSteps(tk));
     else tk.steps.push(...relaySteps(tk));
   }
 
@@ -627,14 +651,28 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     ];
   }
 
-  function transientSteps(tk) {
+  // a send leaves the relay free for the other aggregates, whose rows pass the ones waiting behind this event
+  const sending = tk => [
+    { dur: 350, on: () => { set('relTxt', `${tk.id} sending`); $('relTxt').setAttribute('class', 't-mono'); } },
+    { to: RELAY_OUT, dur: 150, on: () => { tk.state = 'sending'; if (rslot === tk) rslot = null; } },
+    { path: 'C' + tk.agg.p, upto: .2, dur: 450 },
+  ];
+
+  // no leader: the producer keeps the send open and tries again by itself, so the relay sees no failure
+  function leaderSteps(tk) {
     const p = tk.agg.p;
     return [
-      { dur: 350, on: () => { set('relTxt', `${tk.id} sending`); $('relTxt').setAttribute('class', 't-mono'); } },
-      { to: RELAY_OUT, dur: 150 },
-      { path: 'C' + p, upto: .2, dur: 450 },
-      { dur: 450, on: () => restart($('kafkaBox'), 'pulse-bad') },
-      { path: 'C' + p, upto: .2, rev: true, dur: 450 },
+      ...sending(tk),
+      { dur: 1, on: () => { tk.label.textContent = `${tk.id} waiting`; } },
+      { hold: () => netDown || !isDown(p) },
+      { dur: 1, on: () => { if (netDown) transientFail(tk); else tk.steps.push(...relaySteps(tk, true)); } },
+    ];
+  }
+
+  function transientSteps(tk) {
+    return [
+      ...sending(tk),
+      { dur: 1000, on: () => restart($('kafkaBox'), 'pulse-bad') },
       { dur: 1, on: () => transientFail(tk) },
     ];
   }
@@ -642,18 +680,17 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
   function transientFail(tk) {
     const p = tk.agg.p, a = tk.agg.name;
     const n = tk.tries = (tk.tries || 0) + 1;
-    const cause = netDown ? 'timeout to Kafka' : 'the partition has no leader';
-    nRetry++; stats();
     if (n >= MAX_TRIES) {
-      markFailed(tk, `${tk.id} of <code>${a}</code>, ${cause} at attempt ${n} too. The attempts have run out and the row becomes FAILED`);
+      markFailed(tk, `the send of ${tk.id} of <code>${a}</code> timed out at attempt ${n} too. The attempts have run out and the row becomes FAILED`);
       return;
     }
+    nRetry++; stats();
     tk.state = 'retrying';
     const wait = Math.random() * Math.min(4000, 250 * Math.pow(2, n));
     tk.label.textContent = `${tk.id} ×${n}`;
     set('relTxt', `${tk.id} retry`); $('relTxt').setAttribute('class', 't-mono t-bad');
-    if (n === 1) log(tk.id, 'bad', `relay: sending ${tk.id} of <code>${a}</code> failed, ${cause}. Transient error: the row goes back to PENDING and the relay retries with a backoff, up to ${MAX_TRIES} attempts. <code>${a}</code> waits, the other aggregates do not`);
-    tk.steps.push({ to: parkPos(p), dur: 250 }, { dur: 1, on: () => { if (rslot === tk) rslot = null; } }, { dur: wait }, { rsgate: true }, { to: RELAY_IN, dur: 250 }, { dur: 1, on: () => attempt(tk) });
+    if (n === 1) log(tk.id, 'bad', `relay: sending ${tk.id} of <code>${a}</code> ended in a timeout, attempt 1 of ${MAX_TRIES}. The row goes back to PENDING and is sent again after a pause that grows. The later events of <code>${a}</code> wait behind it, in order`);
+    tk.steps.push({ to: parkPos(p), dur: 450 }, { dur: wait }, { rsgate: true }, { to: RELAY_IN, dur: 250 }, { dur: 1, on: () => attempt(tk) });
   }
 
   function markFailed(tk, why) {
@@ -661,7 +698,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     rblocked[p] = tk; tk.state = 'failed'; nFailed++; stats();
     tk.label.textContent = `${tk.id} FAILED`;
     set('relTxt', `${tk.id} FAILED`); $('relTxt').setAttribute('class', 't-mono t-bad');
-    log(tk.id, 'bad', `relay: ${why}: <code>${a}</code> stops in the outbox, the other aggregates go on`);
+    log(tk.id, 'bad', `relay: ${why}: <code>${a}</code> stops in the outbox, ${netDown ? 'and stays there when the network is back, until a Replay' : 'the other aggregates go on'}`);
     updateRelayBtns();
     tk.steps.push({ to: parkPos(p), dur: 300 }, { dur: 1, on: () => { if (rslot === tk) rslot = null; } }, { park: true }, { dur: 1, on: () => {
       if (tk.resolved === 'replay') {
@@ -685,7 +722,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     set('relTxt', failed.length > 1 ? `${failed.length} rows PENDING` : `${failed[0].id} PENDING`); $('relTxt').setAttribute('class', 't-mono');
     const enc = failed.some(t => t.relayPoison);
     const cmd = failed.length > 1 ? 'tandem-cli outbox replay-bulk --status FAILED --yes' : `tandem-cli outbox replay ${failed[0].id}`;
-    const fix = enc ? 'releases the relay with the fixed encoder, then' : 'with the cause removed,';
+    const fix = enc ? 'releases the relay with the fixed encoder, then' : netDown ? 'with Kafka still out of reach,' : 'with the cause removed,';
     log(failed[0].id, 'n', `operator: ${fix} <code>${cmd}</code>. ${failed.length > 1 ? `The ${failed.length} rows go back` : 'The row goes back'} to PENDING with a new budget of attempts`);
   }
 
@@ -699,16 +736,19 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
   }
 
   function leaderChange() {
-    const p = Math.floor(Math.random() * 3);
-    downUntil[p] = sim + 5000;
-    log('', 'n', `Kafka: partition P${p} changes leader and refuses writes for a few seconds`);
+    // a partition whose events flow, and an event for it, so the wait is there to see
+    const free = AGGS.filter(a => !isDown(a.p) && !isHeld(a.p));
+    const agg = (free.length ? free : AGGS)[Math.floor(Math.random() * (free.length || AGGS.length))], p = agg.p;
+    downUntil[p] = sim + 6500; asked.unshift([agg]);
+    log('', 'n', `Kafka: partition P${p} is choosing a new leader and takes no writes for a few seconds. The Kafka producer inside the relay waits and sends again by itself: no attempt is used, nobody has to act`);
   }
 
   function toggleNet() {
     netDown = !netDown;
     $('net').textContent = netDown ? 'Restore the network' : 'Cut the network';
+    $('leader').disabled = $('dup').disabled = netDown;
     for (let p = 0; p < 3; p++) { lastDown[p] = isDown(p); laneHead(p); }
-    log('', netDown ? 'bad' : 'ok', netDown ? 'The relay can no longer reach Kafka: every send times out. The consumer keeps reading what is already in the topic' : 'The relay reaches Kafka again');
+    log('', netDown ? 'bad' : 'ok', netDown ? 'The relay can no longer reach Kafka: every send ends in a timeout. Ten attempts last about ten minutes with the defaults, a few seconds each here. New events wait in the outbox, and the consumer keeps reading what is already in the topic' : 'The relay reaches Kafka again.' + (rblocked.some(t => t && t.state === 'retrying') ? ' The rows still retrying go out by themselves.' : '') + (rblocked.some(t => t && t.state === 'failed') ? ' The FAILED rows have no attempts left: they wait for the operator\'s Replay.' : ''));
   }
 
   function sendRelayPoison() {
@@ -770,7 +810,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
         tk.pos = parkPos(tk.agg.p); place(tk, 1); return true;
       }
       if (s.rsgate) {
-        if (!rslot) { rslot = tk; next(tk, sim); continue; }
+        if (!rslot && !(tk.dup && isDown(tk.agg.p))) { rslot = tk; next(tk, sim); continue; }
         place(tk, 1); return true;
       }
       if (s.gate) {
@@ -799,7 +839,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       if (!s.started) { s.started = true; s.t0 = sim; if (s.on && !s.path) s.on(tk); }
       const p = Math.min(1, (sim - s.t0) / s.dur);
       if (s.path) {
-        const L0 = s.fromLane ? (s.L0 ??= (tk.laneLen || 0)) : 0, L1 = lens[s.path] * (s.upto || 1);
+        const L0 = s.fromLane ? (s.L0 ??= (tk.laneLen || 0)) : (s.L0 || 0), L1 = lens[s.path] * (s.upto || 1);
         let len = L0 + (L1 - L0) * (s.rev ? 1 - ease(p) : ease(p));
         if (s.fromLane) tk.laneLen = len;
         if (tk.lit) {
@@ -854,7 +894,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     }
     if (sim >= nextSpawn) {
       spawn(); lastSpawn = sim;
-      if (Math.random() < .14) republish();
+      if (Math.random() < .14 && !netDown) republish();
       nextSpawn = sim + 1600 + Math.random() * 1000;
     }
     const list = tokens; tokens = []; current = list;
@@ -870,8 +910,8 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
   warm = false;
   log('', 'n', 'Simulation started: three aggregates, one partition each.');
 
-  // the whole simulation runs at 51.2% of its original pace, at every speed setting
-  const PACE = 0.512;
+  // the pace of the whole simulation, at every speed setting: slow enough to follow one event
+  const PACE = 0.36;
   let last = performance.now(), stopped = false;
   function frame(now) {
     if (stopped) return;
@@ -896,6 +936,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
   $('leader').addEventListener('click', leaderChange);
   $('net').addEventListener('click', toggleNet);
   $('skip').addEventListener('click', operatorSkip);
+  $('mistake').addEventListener('click', humanError);
   $('speed').addEventListener('change', e => { speed = parseFloat(e.target.value) || 1; });
   $('restart').addEventListener('click', () => {
     stopped = true;

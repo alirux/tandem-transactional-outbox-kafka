@@ -176,8 +176,8 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
         </div>
       </section>
       <section class="card">
-        <h3>Relay: transient error</h3>
-        <p class="hint">Retried up to 10 times, then FAILED.</p>
+        <h3>Relay: Kafka out of reach</h3>
+        <p class="hint">A new leader only delays the event. A long cut uses up 10 attempts: then FAILED, until a Replay.</p>
         <div class="acts">
           <button id="leader" type="button">Change a leader</button>
           <button id="net" type="button">Cut the network</button>
@@ -409,6 +409,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     const POLE = new THREE.CylinderGeometry(0.045, 0.045, 2.1, 8);
     const CLOTH = (() => { const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(0.95, -0.3); s.lineTo(0, -0.6); s.lineTo(0, 0); return new THREE.ShapeGeometry(s); })();
 
+    const PLATE_X = X.t0 + 0.7;
     lanes.forEach(L => {
       const tubeMat = std(C.rail, { transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false, emissive: C.rail, emissiveIntensity: 0.15 });
       const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, tubeLen, 28, 1, true), tubeMat);
@@ -417,7 +418,9 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
         const rim = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.035, 8, 40), std(C.rail)); rim.rotation.y = Math.PI / 2; place(rim, x, 1, L.z);
       });
       L.tubeMat = tubeMat;
-      L.laneLabel = place(label(' ', { h: 0.32 }), tubeX, 1.95, L.z);
+      // the partition's name plate, hung under the tube: the events' numbers are above, so it never reads as one
+      L.laneLabel = place(label(' ', { h: 0.31, bg: true, border: L.css }), PLATE_X, 0.1, L.z);
+      place(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.4, 6), std(L.color)), PLATE_X, 0.45, L.z);
       L.lagLabel = place(label(' ', { h: 0.3, bg: true, border: P.hold }), X.t0 - 0.6, 1.75, L.z + 0.3); L.lagLabel.visible = false;
 
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.06, 10, 40), std(C.rail, { emissive: C.rail, emissiveIntensity: 0.3 }));
@@ -448,6 +451,9 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     let speed = 1, running = !reduceMotion;
     const tokens = new Set(), outbox = [], relayQueue = [], asked = [], published = [];
     const rblocked = [null, null, null], downUntil = [0, 0, 0], lastDown = [false, false, false];
+    // the outbox shows as many rows as fit under the top of the stage; the rest are counted
+    const STACK = 5, outLabel = place(label(' ', { h: 0.34, bg: true, border: P.hold }), X.outb, 0.95 + STACK * 0.62 + 0.35, 0); outLabel.visible = false;
+    let outMore = 0;
     const SPHERE = new THREE.SphereGeometry(0.3, 24, 16), GEM = new THREE.OctahedronGeometry(0.36, 0);
     const SPIKE = new THREE.ConeGeometry(0.07, 0.22, 6), UP = new V(0, 1, 0), MINE = 1.15;
     const SPIKE_DIRS = (() => {
@@ -482,7 +488,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       const second = down ? { t: netDown ? 'unreachable' : 'no leader', c: P.bad }
         : held ? { t: `held by ${L.held.id}`, c: P.hold }
         : { t: `log end ${L.logEnd}` + (L.committed != null ? `, commit ${L.committed}` : ''), c: P.muted };
-      L.laneLabel.userData.set([{ t: `P${L.p}  ${L.name}`, c: L.css }, second]);
+      L.laneLabel.userData.set([{ t: `Partition P${L.p}: ${L.name}`, f: 'sans', c: P.ink }, second]);
       const c = down ? C.bad : held ? C.hold : C.rail;
       L.tubeMat.color.copy(c); L.tubeMat.emissive.copy(c); L.tubeMat.opacity = down || held ? 0.3 : 0.14;
     }
@@ -511,7 +517,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       const failed = rblocked.some(t => t && t.state === 'failed');
       $('rreplay').disabled = !failed; $('rdiscard').disabled = !failed;
       $('skip').disabled = !lanes.some(L => L.held && !L.held.skipped && !L.held.done);
-      $('dup').disabled = !published.length; $('mistake').disabled = mistakeDone;
+      $('dup').disabled = !published.length || netDown; $('leader').disabled = netDown; $('mistake').disabled = mistakeDone;
       $('net').textContent = netDown ? 'Restore the network' : 'Cut the network';
     }
 
@@ -581,7 +587,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       outbox.push(t);
       run(t, [
         { dur: 0.3, scale: 1 },
-        { dur: 0.8, to: tk => new V(X.outb, 0.95 + Math.min(7, outbox.indexOf(tk)) * 0.62, 0), arc: 1.6, end: tk => { tk.mode = 'park'; tk.ready = true; nOut++; stats(); } },
+        { dur: 0.8, to: tk => new V(X.outb, 0.95 + Math.min(STACK - 1, outbox.indexOf(tk)) * 0.62, 0), arc: 1.6, end: tk => { tk.mode = 'park'; tk.ready = true; nOut++; stats(); } },
       ]);
       if (kind === 'inbox') log(id, 'bad', `<code>${L.name}</code> writes an event the consumer's handler will not be able to apply`);
       if (kind === 'relay') log(id, 'bad', `<code>${L.name}</code> writes an event the relay's encoder will not be able to encode`);
@@ -592,7 +598,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     // and the rows of an aggregate the relay holds (FAILED or retrying) stay in the outbox
     function relayTick() {
       if (sim < relayFreeAt) return;
-      let t = relayQueue.find(x => x.wantRelay);
+      let t = relayQueue.find(x => x.wantRelay && !(x.dup && isDown(x.L.p)));
       if (t) relayQueue.splice(relayQueue.indexOf(t), 1);
       else {
         t = outbox.find(x => x.ready && !rblocked[x.L.p]);
@@ -609,32 +615,39 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       if (t.relayPoison) {
         relaySay(`${t.id} encoding`); relayFlash = 1; relayBad = true;
         more(t, { dur: 0.7 }, { dur: 0, end: () => markFailed(t, `the encoder cannot build the message of ${t.id} of <code>${L.name}</code>, so it never reaches Kafka. Encoding the same row again would fail the same way, so the error is permanent and the row becomes FAILED at once`) });
-      } else if (isDown(p) && t.dup) {
-        more(t, { dur: 0.4, fade: true, end: () => dispose(t) });
-      } else if (isDown(p)) {
+      } else if (isDown(p) && t.dup) {   // back to where it waits, until the partition can be written
+        more(t, { dur: 0.35, to: DUP_WAIT }, { dur: 0, end: () => { t.wantRelay = true; relayQueue.push(t); } });
+      } else if (netDown) {
         relaySay(`${t.id} sending`);
-        more(t, { dur: 0.5, curve: laneCurve(L), upto: 0.6 }, { dur: 0.45, start: () => { L.tubeFlash = 1; } },
+        more(t, { dur: 0.5, curve: laneCurve(L), upto: 0.6 }, { dur: 1.2, start: () => { L.tubeFlash = 1; } },
           { dur: 0.45, curve: () => t.steps[t.i - 2]._c, upto: 0.6, back: true }, { dur: 0, end: () => transientFail(t) });
+      } else if (isDown(p)) {
+        // no leader: the producer keeps the send open and tries again by itself, so the relay sees no failure
+        t.state = 'sending'; relaySay(`${t.id} sending`); relabel(t, `${t.id} waiting`);
+        more(t, { dur: 0.5, curve: laneCurve(L), upto: 0.6 },
+          { dur: 0, until: () => netDown || !isDown(p), end: () => netDown ? transientFail(t) : publish(t, true) });
       } else publish(t);
     }
-    function publish(t) {
+    // late: it waited for a new leader at the entrance of its partition, and goes on from there
+    function publish(t, late) {
       const L = t.L, p = L.p;
       t.off = ++L.logEnd; nPub++;
       if (rblocked[p] === t) rblocked[p] = null;
       relaySay(`ce_id ${t.id}` + (t.dup ? ' again' : '')); relayFlash = 1; relayBad = false;
-      if (t.replayed || t.tries) log(t.id, 'ok', `relay: ${t.id} of <code>${L.name}</code> published ${t.replayed ? 'after the replay' : `at attempt ${t.tries + 1}`}, the events waiting in the outbox follow it in order`);
+      if (late) log(t.id, 'ok', `relay: ${t.id} of <code>${L.name}</code> published as soon as P${p} has its new leader. It was late, not failed: still the first attempt`);
+      else if (t.replayed || t.tries) log(t.id, 'ok', `relay: ${t.id} of <code>${L.name}</code> published ${t.replayed ? 'after the replay' : `at attempt ${t.tries + 1}`}, the events waiting in the outbox follow it in order`);
       t.tries = 0; t.replayed = false; t.state = null; relabel(t, String(t.id), t.poison);
       if (!t.dup && !t.poison) { published.push({ L, id: t.id }); if (published.length > 8) published.shift(); }
       laneStatus(L); stats(); updateButtons();
-      more(t, { dur: 0.9, curve: laneCurve(L) }, { dur: 0, end: tk => { tk.mode = 'lane'; L.queue.push(tk); } });
+      more(t, late ? { dur: 0.45, to: new V(X.t0, 1, L.z) } : { dur: 0.9, curve: laneCurve(L) }, { dur: 0, end: tk => { tk.mode = 'lane'; L.queue.push(tk); } });
     }
     function transientFail(t) {
-      const L = t.L, n = ++t.tries, cause = netDown ? 'timeout to Kafka' : 'the partition has no leader';
+      const L = t.L, n = ++t.tries;
+      if (n >= MAX_TRIES) { markFailed(t, `the send of ${t.id} of <code>${L.name}</code> timed out at attempt ${n} too. The attempts have run out and the row becomes FAILED`); return; }
       nRetry++; stats();
-      if (n >= MAX_TRIES) { markFailed(t, `${t.id} of <code>${L.name}</code>, ${cause} at attempt ${n} too. The attempts have run out and the row becomes FAILED`); return; }
       t.state = 'retrying'; rblocked[L.p] = t;
       relabel(t, `${t.id} ×${n}`, true); relaySay(`${t.id} retry`, true);
-      if (n === 1) log(t.id, 'bad', `relay: sending ${t.id} of <code>${L.name}</code> failed, ${cause}. Transient error: the row goes back to PENDING and the relay retries with a backoff, up to ${MAX_TRIES} attempts. <code>${L.name}</code> waits, the other aggregates do not`);
+      if (n === 1) log(t.id, 'bad', `relay: sending ${t.id} of <code>${L.name}</code> ended in a timeout, attempt 1 of ${MAX_TRIES}. The row goes back to PENDING and is sent again after a pause that grows. The later events of <code>${L.name}</code> wait behind it, in order`);
       const wait = Math.random() * Math.min(4, 0.25 * Math.pow(2, n));
       more(t, { dur: 0.35, to: PARK(L.p) }, { dur: wait, end: () => { t.wantRelay = true; relayQueue.push(t); } });
     }
@@ -642,7 +655,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       const L = t.L;
       rblocked[L.p] = t; t.state = 'failed'; nFailed++; stats();
       relabel(t, `${t.id} FAILED`, true); relaySay(`${t.id} FAILED`, true);
-      log(t.id, 'bad', `relay: ${why}: <code>${L.name}</code> stops in the outbox, the other aggregates go on`);
+      log(t.id, 'bad', `relay: ${why}: <code>${L.name}</code> stops in the outbox, ${netDown ? 'and stays there when the network is back, until a Replay' : 'the other aggregates go on'}`);
       updateButtons();
       more(t, { dur: 0.4, to: PARK(L.p) });
     }
@@ -652,7 +665,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       const enc = failed.some(t => t.relayPoison);
       for (const t of failed) { t.state = 'pending'; t.tries = 0; t.relayPoison = false; t.replayed = true; relabel(t, String(t.id)); t.wantRelay = true; relayQueue.push(t); }
       const cmd = failed.length > 1 ? 'tandem-cli outbox replay-bulk --status FAILED --yes' : `tandem-cli outbox replay ${failed[0].id}`;
-      const fix = enc ? 'releases the relay with the fixed encoder, then' : 'with the cause removed,';
+      const fix = enc ? 'releases the relay with the fixed encoder, then' : netDown ? 'with Kafka still out of reach,' : 'with the cause removed,';
       log(failed[0].id, 'n', `operator: ${fix} <code>${cmd}</code>. ${failed.length > 1 ? `The ${failed.length} rows go back` : 'The row goes back'} to PENDING with a new budget of attempts`);
       updateButtons();
     }
@@ -665,13 +678,15 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       updateButtons();
     }
     function leaderChange() {
-      const p = Math.floor(Math.random() * 3);
-      downUntil[p] = sim + 5;
-      log('', 'n', `Kafka: partition P${p} changes leader and refuses writes for a few seconds`);
+      // a partition whose events flow, and an event for it, so the wait is there to see
+      const free = lanes.filter(L => !isDown(L.p) && !(rblocked[L.p] && rblocked[L.p].state));
+      const L = (free.length ? free : lanes)[Math.floor(Math.random() * (free.length || lanes.length))], p = L.p;
+      downUntil[p] = sim + 6.5; asked.unshift([L]);
+      log('', 'n', `Kafka: partition P${p} is choosing a new leader and takes no writes for a few seconds. The Kafka producer inside the relay waits and sends again by itself: no attempt is used, nobody has to act`);
     }
     function toggleNet() {
       netDown = !netDown; updateButtons();
-      log('', netDown ? 'bad' : 'ok', netDown ? 'The relay can no longer reach Kafka: every send times out. The consumer keeps reading what is already in the topic' : 'The relay reaches Kafka again');
+      log('', netDown ? 'bad' : 'ok', netDown ? 'The relay can no longer reach Kafka: every send ends in a timeout. Ten attempts last about ten minutes with the defaults, a few seconds each here. New events wait in the outbox, and the consumer keeps reading what is already in the topic' : 'The relay reaches Kafka again.' + (rblocked.some(t => t && t.state === 'retrying') ? ' The rows still retrying go out by themselves.' : '') + (rblocked.some(t => t && t.state === 'failed') ? ' The FAILED rows have no attempts left: they wait for the operator\'s Replay.' : ''));
     }
     function republish() {
       if (!published.length) return;
@@ -830,10 +845,12 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       if (asked.length && sim >= lastSpawn + 1.2) { spawn(...asked.shift()); lastSpawn = sim; nextSpawn = Math.max(nextSpawn, sim + 1.6); }
       if (sim >= nextSpawn) {
         spawn(); lastSpawn = sim;
-        if (Math.random() < 0.14) republish();
+        if (Math.random() < 0.14 && !netDown) republish();
         nextSpawn = sim + 1.6 + Math.random() * 1.0;
       }
-      outbox.forEach((t, i) => { if (t.ready) { t.target.set(X.outb, 0.95 + Math.min(i, 7) * 0.62, 0); t.g.visible = i < 8; } });
+      outbox.forEach((t, i) => { if (t.ready) { t.target.set(X.outb, 0.95 + Math.min(i, STACK - 1) * 0.62, 0); t.g.visible = i < STACK; } });
+      const more = Math.max(0, outbox.length - STACK);
+      if (more !== outMore) { outMore = more; outLabel.visible = more > 0; if (more > 0) outLabel.userData.set([{ t: `+${more} more waiting`, c: P.hold }]); }
       relayTick();
       lanes.forEach(laneTick);
       lanes.forEach(L => trackTick(L, dt));
@@ -878,7 +895,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
 
     // ---------- camera: from the front right, so the tracks run away from the viewer ----------
     const TGT0 = new V(2, 0.5, -1), view = { az: 0.45, pol: 1.08, R: 30, tgt: TGT0.clone() };
-    const BOX = [[-14.3, 0, -1.3], [-14.3, 0, 1.3], [-14.3, 2.8, 0], [BILL.x + 1.3, 0, BILL.z + 1.3], [BILL.x + 1.3, 1.6, BILL.z - 1.3],
+    const BOX = [[X.outb, 5, 0], [-14.3, 0, -1.3], [-14.3, 0, 1.3], [-14.3, 2.8, 0], [BILL.x + 1.3, 0, BILL.z + 1.3], [BILL.x + 1.3, 1.6, BILL.z - 1.3],
       [BILL.x + 1.6, 2.8, BILL.z], [DLT.x, 0, DLT.z - 1.4], [X.gate, 3.1, -5.9], [tubeX, 0, 5.6], [X.relay, 0, 3.7], [9, 0, Z0], [15.2, 0, Z0],
       [9, 0, FAR_Z], [15.2, 0, FAR_Z], [12.1, 3.9, -9], [12.1, 2.4, FAR_Z - 1.5]].map(a => new V(...a));
     function placeCamera(R, az) {
@@ -915,7 +932,8 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     }
     const controls = THREE.OrbitControls ? new THREE.OrbitControls(camera, canvas) : null;
     if (controls) {
-      controls.enableDamping = true; controls.enabled = false; controls.maxPolarAngle = 1.45;
+      controls.enableDamping = false; controls.enabled = false;   // the scene moves only while the reader drags it
+      controls.maxPolarAngle = 1.45;
       controls.minDistance = 6; controls.maxDistance = 140; controls.target.copy(view.tgt);
       controls.enablePan = true; controls.screenSpacePanning = true; controls.keyPanSpeed = 14;
       controls.listenToKeyEvents(window);   // the arrow keys pan, only while the camera is free
@@ -948,9 +966,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     // back to the fitted view; the camera stays free if it was
     $('resetView').addEventListener('click', () => {
       moved = false; $('resetView').hidden = true; $('cam').focus();
-      // an update without damping uses up the drag's remaining inertia, then the camera is placed again
-      controls.enableDamping = false; controls.update();
-      controls.target.copy(view.tgt); placeCamera(view.R, view.az); controls.update(); controls.enableDamping = true;
+      controls.target.copy(view.tgt); placeCamera(view.R, view.az); controls.update();
     });
     $('cam').addEventListener('click', () => {
       free = !free; $('cam').setAttribute('aria-pressed', String(free));
@@ -958,15 +974,16 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     });
 
     // ---------- loop: it runs only while the stage is on screen ----------
+    // the pace of the whole simulation, at every speed setting: slow enough to follow one event
+    const PACE = 0.65;
     let visible = true, last = performance.now();
     new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(stageEl);
     function frame(now) {
       requestAnimationFrame(frame);
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
       if (!visible || document.hidden) return;
-      if (running) tick(dt * speed);
+      if (running) tick(dt * speed * PACE);
       if (free && controls) controls.update();
-      else if (!moved && !reduceMotion && running) placeCamera(view.R, view.az + Math.sin(now * 0.00011) * 0.06);
       renderer.render(scene, camera);
     }
     restart(true); setPlaying(running); fit(); renderer.render(scene, camera);

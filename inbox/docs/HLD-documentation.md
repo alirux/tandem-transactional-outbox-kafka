@@ -50,7 +50,9 @@ window, the skill for integrating. None of them repeats another; each links to t
 - The site's "How it works" page opens with the whole chain animated, event by event (producer,
   outbox, relay, Kafka, inbox, consumer), with the failures a reader can trigger: a republished
   duplicate, transient and permanent errors in the relay, a poison event in the consumer and what an
-  operator does about each. The inbox shows one row per partition, processed in parallel and each in
+  operator does about each. A leader change and a network cut behave differently, as in Tandem: the first is
+  absorbed by the Kafka producer and only delays the event, the second uses up the relay's attempts and, if long,
+  ends in `FAILED` rows that wait for a replay. The inbox shows one row per partition, processed in parallel and each in
   order, as with a listener concurrency of three. It is a self-contained custom element, `<tandem-inbox-flow>` in
   `assets/inbox-flow.js`, on the model of Tandem's `<tandem-message-flow>`: shadow DOM, the site's dark
   palette, no library. The static diagram of one record, on the consumer side, stays below it.
