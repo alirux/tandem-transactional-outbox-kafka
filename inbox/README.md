@@ -94,10 +94,9 @@ outside the Gradle build: `make -C apps/tandem-inbox-cli build test`.
 
 ## Documentation and adoption
 
-The user guide is on [Read the Docs](https://tandem-inbox.readthedocs.io): getting started, the handler
-contract, errors, recovery, the Admin API and the command line, observability, troubleshooting, compatibility
-and performance. Its sources are
-in [guide/](guide/index.md); the design is in [docs/](docs/HLD.md).
+The user guide is in [guide/](guide/index.md): getting started, the handler contract, errors, recovery, the
+Admin API and the command line, observability, troubleshooting, compatibility and performance. It goes on Read
+the Docs with the first release. The design is in [docs/](docs/HLD.md).
 
 A Claude Code skill adds Tandem Inbox to a consumer: it inspects the application, asks for the decisions
 only you can take, and writes the integration and a test. This repository is its marketplace:

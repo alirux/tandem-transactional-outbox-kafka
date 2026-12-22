@@ -43,9 +43,8 @@ window, the skill for integrating. None of them repeats another; each links to t
 
 - No site of its own. Tandem Inbox becomes a section of Tandem's site (`tandem.codingful.com`): one
   family, one shop window, with a consumer side "how it works" panel in the style of Tandem's.
-- Tandem's site lives in Tandem's repository, which is frozen during its release candidate. The
-  section is prepared here (copy and diagram) and proposed to Tandem once it leaves the release
-  candidate; until then the README is the landing page.
+- The section lives in `site-section/` and goes online with the inbox's first release; until then the README
+  is the landing page.
 - Tandem's rule holds: the site cites, it does not re-document.
 - The consumer side "how it works" page opens with the whole chain animated, event by event (producer,
   outbox, relay, Kafka, inbox, consumer), with the failures a reader can trigger: a republished

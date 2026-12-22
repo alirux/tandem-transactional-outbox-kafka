@@ -126,17 +126,17 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 
 ## 7. Site section
 
-- `site-section/` at the root: the section prepared for Tandem's site, in the format of `../site`
-  (static HTML on its `assets/style.css`, its top bar), to be copied into Tandem's `site/inbox/` once it
-  leaves its release candidate:
+- `site-section/`: the section of Tandem's site, in the format of `../site` (static HTML on its
+  `assets/style.css`, its top bar), copied by `../site/build.sh` to `/inbox/` from the first release on
+  (HLD-monorepo §8):
   - `site-section/inbox/index.html`: the shop window (the problem, one number per aggregate, the price,
     links to the README, the guide, the performance page);
   - `site-section/inbox/how-it-works/index.html` with `site-section/assets/inbox-flow.js` and
     `site-section/assets/inbox-flow.svg`: the whole chain animated, with the failures a reader can
     trigger, then the consumer side on a static diagram (record in, conditional write, handler, commit,
     offset; the duplicate branch).
-  - `site-section/README.md`: what goes where in Tandem's site, and that it cites rather than documents.
-- Not built or deployed from here.
+  - `site-section/README.md`: what each file is, how to preview the section, and that it cites rather than documents.
+- Until the first release the site's build does not copy it.
 
 ## 8. Changes proposed to Tandem
 
