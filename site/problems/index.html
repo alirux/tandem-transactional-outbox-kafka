@@ -3,36 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Problem types — Tandem Admin API</title>
+<title>Problem types: Tandem Outbox Admin API</title>
 <meta name="description" content="Every RFC 9457 problem type the Tandem Admin API can return, with its stable slug, HTTP status, and what a caller should do about it.">
-<link rel="icon" href="../assets/favicon.png">
-<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="/assets/favicon.png">
+<link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
 
+<a class="skip" href="#main">Skip to content</a>
+
 <div class="topbar">
   <div class="wrap">
-    <a class="brand" href="/"><img src="../assets/logo.png" alt="">Tandem</a>
-    <nav>
-      <a href="/#quickstart">Quickstart</a>
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD-admin-api.md">Admin API</a>
+    <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
+    <nav aria-label="Site">
+      <a href="/outbox/" aria-current="true">Outbox</a>
+      <a href="/inbox/">Inbox</a>
+      <a href="/how-it-works/">How it works</a>
+      <a href="/performance/">Performance</a>
+      <a href="/#guides">Guides</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka">GitHub</a>
     </nav>
   </div>
 </div>
 
+<main id="main">
+
 <div class="problem">
   <div class="wrap">
-    <p class="kicker">Admin API</p>
+    <p class="kicker">Tandem Outbox Admin API</p>
     <h1>Problem types</h1>
     <div class="prose">
       <p>Every error the Tandem Admin API returns is an
         <a href="https://www.rfc-editor.org/rfc/rfc9457.html">RFC 9457</a> problem detail, served as
         <code>application/problem+json</code>. The <code>type</code> is always a canonical URL under
-        <code>https://tandem.codingful.com/problems/</code> — never <code>about:blank</code>.</p>
+        <code>https://tandem.codingful.com/problems/</code>, never <code>about:blank</code>.</p>
       <p>The kebab-case slug is the <strong>stable machine identifier</strong>: match on it, not on
         <code>title</code> or <code>detail</code>, which are human-readable and may be reworded. A
         published slug never changes its meaning; a new problem type gets a new slug.</p>
+      <p>The inbox has an Admin API of its own, with <a href="/inbox/problems/">its own problem types</a>.</p>
     </div>
 
     <table style="margin-top:32px">
@@ -48,7 +56,7 @@
       <tr>
         <td><a href="replay-no-selector/"><code>replay-no-selector</code></a></td>
         <td><span class="status s4">400</span></td>
-        <td>Bulk replay was called with no selector — it will not replay everything by default.</td>
+        <td>Bulk replay was called with no selector: it will not replay everything by default.</td>
       </tr>
       <tr>
         <td><a href="ordering-break-not-acknowledged/"><code>ordering-break-not-acknowledged</code></a></td>
@@ -58,7 +66,7 @@
       <tr>
         <td><a href="unauthorized/"><code>unauthorized</code></a></td>
         <td><span class="status s4">401</span></td>
-        <td>Missing or invalid credentials — produced by the host application, not by Tandem.</td>
+        <td>Missing or invalid credentials: produced by the host application, not by Tandem.</td>
       </tr>
       <tr>
         <td><a href="not-found/"><code>not-found</code></a></td>
@@ -97,18 +105,34 @@
       </tr>
       </tbody>
     </table>
+    <p class="note">Match on the slug, never on the title or the detail. More in the <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/admin-api.openapi.yaml">OpenAPI contract</a> and in the <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD-admin-api.md">design of the Admin API</a>.</p>
   </div>
 </div>
+
+</main>
 
 <footer>
   <div class="wrap">
     <div class="links">
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/admin-api.openapi.yaml">OpenAPI contract</a>
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD-admin-api.md">Admin API design</a>
-      <a href="/">tandem.codingful.com</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka">GitHub</a>
+      <a href="https://central.sonatype.com/artifact/com.codingful/tandem-core">Maven Central</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/releases">Releases</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/.github/CONTRIBUTING.md">Contributing</a>
+      <a href="/problems/">API problem types</a>
       <a href="/privacy/">Privacy</a>
     </div>
-    <p>The contract is the source of truth; these pages describe it in prose.</p>
+    <p><a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/LICENSE">Apache License 2.0</a> · Java
+      17+ · outbox 1.x · inbox 1.0 release candidate ·
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/THIRD-PARTY-NOTICES.md">third-party
+        notices</a></p>
+    <p>Maintained by
+      <a class="li-link" href="https://www.linkedin.com/in/alberto-lirussi/">
+        Alberto Lirussi
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect width="24" height="24" rx="5" fill="#0A66C2"/>
+          <path fill="#FFFFFF" d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.03-1.85-3.03-1.86 0-2.15 1.45-2.15 2.94v5.66H9.34V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45zM5.34 7.43a2.07 2.07 0 1 1 0-4.13 2.07 2.07 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56z"/>
+        </svg>
+      </a></p>
   </div>
 </footer>
 

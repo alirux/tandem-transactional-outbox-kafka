@@ -21,6 +21,8 @@ toolchain here would be a second thing to maintain for no reader benefit.
 | `404.html` | Served by GitHub Pages for unknown paths. |
 | `assets/style.css` | The whole stylesheet. Palette taken from the brand SVGs in `docs/`. |
 | `assets/message-flow.js` | `<tandem-message-flow>` — the animated "how a message moves" panel, as a self-contained custom element. Shadow DOM, so it carries its own markup/CSS/behaviour; drop the tag in and include the script, nothing else. Reads the page's palette through the same custom properties `style.css` sets on `:root` (falls back to hardcoded values if a host page doesn't define them). |
+| `assets/copy.js` | The "Copy" button on the code examples marked `<pre class="copy">`. |
+| `assets/architecture-vertical.svg` | The architecture drawn from top to bottom, for a phone; a wide screen shows `docs/tandem-architecture.svg`. A change to one goes into the other. |
 | `CNAME` | The custom domain. Removing it moves the site to `alirux.github.io/tandem`. |
 | `build.sh` | Assembles `site/_build` (gitignored) — copies this directory, the images, then the inbox's pages. |
 
@@ -31,6 +33,10 @@ page at copy time.
 
 **Nor are the inbox's pages.** `/inbox/`, its problem pages and the animated panels live in
 [`inbox/site-section/`](../inbox/site-section/README.md), next to the contract they document.
+
+**Every page has the same top bar and the same footer**, the problem pages and the 404 included: a change to
+one is a change to all of them, here and in `inbox/site-section/`. In the bar, `aria-current="page"` marks the
+page itself and `aria-current="true"` the part of the site it belongs to.
 
 ## Preview locally
 

@@ -10,17 +10,23 @@
 </head>
 <body>
 
+<a class="skip" href="#main">Skip to content</a>
+
 <div class="topbar">
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
-    <nav>
-      <a href="/inbox/">Inbox</a>
-      <a href="/inbox/problems/">All problem types</a>
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/inbox/docs/admin-api.openapi.yaml">OpenAPI</a>
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/inbox">GitHub</a>
+    <nav aria-label="Site">
+      <a href="/outbox/">Outbox</a>
+      <a href="/inbox/" aria-current="true">Inbox</a>
+      <a href="/how-it-works/">How it works</a>
+      <a href="/performance/">Performance</a>
+      <a href="/#guides">Guides</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka">GitHub</a>
     </nav>
   </div>
 </div>
+
+<main id="main">
 
 <div class="problem">
   <div class="wrap prose">
@@ -41,18 +47,34 @@
   "status": 415,
   "detail": "The request body must be sent as application/json"
 }</pre>
+    <p class="note">Match on the slug, never on the title or the detail. More in the <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/inbox/docs/admin-api.openapi.yaml">OpenAPI contract</a> and in the <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/inbox/docs/HLD-admin.md">design of the Admin API</a>.</p>
   </div>
 </div>
+
+</main>
 
 <footer>
   <div class="wrap">
     <div class="links">
-      <a href="/inbox/problems/">All problem types</a>
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/inbox/docs/admin-api.openapi.yaml">OpenAPI contract</a>
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/inbox/docs/HLD-admin.md">Admin API design</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka">GitHub</a>
+      <a href="https://central.sonatype.com/artifact/com.codingful/tandem-core">Maven Central</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/releases">Releases</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/.github/CONTRIBUTING.md">Contributing</a>
+      <a href="/problems/">API problem types</a>
       <a href="/privacy/">Privacy</a>
     </div>
-    <p>Match on the slug, never on the title or the detail.</p>
+    <p><a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/LICENSE">Apache License 2.0</a> · Java
+      17+ · outbox 1.x · inbox 1.0 release candidate ·
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/THIRD-PARTY-NOTICES.md">third-party
+        notices</a></p>
+    <p>Maintained by
+      <a class="li-link" href="https://www.linkedin.com/in/alberto-lirussi/">
+        Alberto Lirussi
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect width="24" height="24" rx="5" fill="#0A66C2"/>
+          <path fill="#FFFFFF" d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.03-1.85-3.03-1.86 0-2.15 1.45-2.15 2.94v5.66H9.34V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45zM5.34 7.43a2.07 2.07 0 1 1 0-4.13 2.07 2.07 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56z"/>
+        </svg>
+      </a></p>
   </div>
 </footer>
 

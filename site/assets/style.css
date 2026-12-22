@@ -23,6 +23,9 @@
 
     --page: 1120px;
     --prose: 760px;
+
+    /* Scrollbars and form controls drawn by the browser follow the dark page. */
+    color-scheme: dark;
 }
 
 * {
@@ -122,6 +125,60 @@ img {
     height: auto;
 }
 
+/* ── copy button (assets/copy.js) ────────────────────────────────────── */
+
+.copybox {
+    position: relative;
+}
+
+.copybtn {
+    position: absolute;
+    top: 9px;
+    right: 9px;
+    padding: 4px 11px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--panel-raised);
+    color: var(--text-soft);
+    font: 600 12.5px var(--sans);
+    cursor: pointer;
+}
+
+.copybtn:hover {
+    border-color: var(--green);
+    color: var(--text);
+}
+
+/* ── keyboard and screen readers ─────────────────────────────────────── */
+
+a:focus-visible,
+.copybtn:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 3px;
+}
+
+/* Out of sight until the keyboard reaches it: the first Tab on a page. */
+.skip {
+    position: fixed;
+    top: 10px;
+    left: 24px;
+    z-index: 20;
+    padding: 9px 16px;
+    border-radius: 8px;
+    background: var(--green);
+    color: #042504;
+    font-weight: 600;
+    transform: translateY(-80px);
+}
+
+.skip:focus {
+    transform: none;
+}
+
+#main {
+    scroll-margin-top: 62px;
+}
+
 /* ── top bar ─────────────────────────────────────────────────────────── */
 
 .topbar {
@@ -176,6 +233,16 @@ img {
 
 .topbar nav a:hover {
     color: var(--green);
+}
+
+/* The page being read, or the part of the site it belongs to. */
+.topbar nav a[aria-current] {
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--green);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 7px;
 }
 
 /* ── hero ────────────────────────────────────────────────────────────── */
@@ -318,11 +385,21 @@ h2 + .figure {
     gap: 18px;
 }
 
+/* Four cards make two rows of two, rather than three and one alone. */
+.cards:has(> .card:nth-child(4):last-child) {
+    grid-template-columns: repeat(auto-fit, minmax(max(300px, 40%), 1fr));
+}
+
 .card {
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 22px 24px;
+}
+
+/* What goes wrong, among cards that say how it works. */
+.card.warn {
+    border-left: 3px solid var(--yellow);
 }
 
 .card p {
@@ -454,6 +531,25 @@ footer .links {
 }
 
 @media (max-width: 820px) {
+    /* A slug breaks at its hyphens, so a table never pushes the page wider than the phone. */
+    td code {
+        white-space: normal;
+    }
+
+    th, td {
+        padding: 10px 8px;
+    }
+
+    p code,
+    td:last-child {
+        overflow-wrap: anywhere;
+    }
+
+    /* The button above the example, or it would cover the end of a wrapped line. */
+    .copybox pre {
+        padding-top: 46px;
+    }
+
     .two-col, .shots {
         grid-template-columns: 1fr;
     }
@@ -471,6 +567,11 @@ footer .links {
         padding-top: 28px;
     }
 
+    /* The bar has three rows here: links and brand no longer fit on one. */
+    section[id] {
+        scroll-margin-top: 84px;
+    }
+
     /* Below this width the bar's links no longer fit on the brand's line — let it grow to two
        rows rather than overflow the viewport and put a horizontal scrollbar on the whole page. */
     .topbar .wrap {
@@ -484,7 +585,7 @@ footer .links {
     }
 
     .topbar nav {
-        gap: 14px;
+        gap: 0 14px;
         font-size: 14px;
         flex-wrap: wrap;
     }

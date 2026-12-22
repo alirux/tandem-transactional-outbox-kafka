@@ -13,15 +13,18 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/assets/favicon.png">
 <link rel="stylesheet" href="/assets/style.css">
+<script src="/assets/copy.js" defer></script>
 </head>
 <body>
+
+<a class="skip" href="#main">Skip to content</a>
 
 <div class="topbar">
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
-    <nav>
+    <nav aria-label="Site">
       <a href="/outbox/">Outbox</a>
-      <a href="/inbox/">Inbox</a>
+      <a href="/inbox/" aria-current="page">Inbox</a>
       <a href="/how-it-works/">How it works</a>
       <a href="/performance/">Performance</a>
       <a href="/#guides">Guides</a>
@@ -29,6 +32,8 @@
     </nav>
   </div>
 </div>
+
+<main id="main">
 
 <header class="hero">
   <div class="wrap">
@@ -146,7 +151,7 @@
         <h3>Admin API and CLI</h3>
         <p>Skip a poison event, reset the marks to reprocess, delete them: over REST or with
           <code>tandem-inbox-cli</code>, each recorded with who and why. The API runs in your application or
-          as a ready image.</p>
+          as a ready image, and each of its errors has <a href="/inbox/problems/">a page</a>.</p>
       </div>
       <div class="card">
         <h3>Metrics and traces</h3>
@@ -166,12 +171,13 @@
   <div class="wrap">
     <p class="kicker">Install</p>
     <h2>Add it to your build</h2>
-<pre>dependencies {
-    implementation(platform(<span class="k">"com.codingful:tandem-inbox-bom:1.0.0-rc.1"</span>))
+<pre class="copy">dependencies {
+    implementation(platform(<span class="k">"com.codingful:tandem-inbox-bom:x.y.z"</span>))
     implementation(<span class="k">"com.codingful:tandem-inbox-spring-kafka"</span>)
     testImplementation(<span class="k">"com.codingful:tandem-inbox-test"</span>)
 }</pre>
-    <p>Import the BOM and declare the modules without a version. For plain Java, take
+    <p>Import the BOM and declare the modules without a version; take the current one from
+      <a href="https://central.sonatype.com/artifact/com.codingful/tandem-inbox-core">Maven Central</a>. For plain Java, take
       <code>tandem-inbox-core</code>, <code>tandem-inbox-jdbc</code> and <code>tandem-inbox-kafka</code>.
       Requires Java 17, PostgreSQL 14 and a Kafka client 3.9 or later.</p>
     <p>For now the inbox reads from Kafka only, not from RabbitMQ.</p>
@@ -210,17 +216,22 @@
   </div>
 </section>
 
+</main>
+
 <footer>
   <div class="wrap">
     <div class="links">
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/inbox">GitHub</a>
-      <a href="https://central.sonatype.com/artifact/com.codingful/tandem-inbox-core">Maven Central</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka">GitHub</a>
+      <a href="https://central.sonatype.com/artifact/com.codingful/tandem-core">Maven Central</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/releases">Releases</a>
-      <a href="https://tandem-inbox.readthedocs.io/">User guide</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/.github/CONTRIBUTING.md">Contributing</a>
+      <a href="/problems/">API problem types</a>
       <a href="/privacy/">Privacy</a>
     </div>
-    <p><a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/inbox/LICENSE">Apache License 2.0</a> · Java
-      17+ · 1.0 release candidate</p>
+    <p><a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/LICENSE">Apache License 2.0</a> · Java
+      17+ · outbox 1.x · inbox 1.0 release candidate ·
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/THIRD-PARTY-NOTICES.md">third-party
+        notices</a></p>
     <p>Maintained by
       <a class="li-link" href="https://www.linkedin.com/in/alberto-lirussi/">
         Alberto Lirussi

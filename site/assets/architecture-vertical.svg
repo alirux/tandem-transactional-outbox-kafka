@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="720" viewBox="0 0 400 720">
+  <!-- The phone version of docs/tandem-architecture.svg: a change to one goes into the other. -->
+  <style>
+    text { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; text-anchor: middle; }
+    .mono { font-family: Menlo, "DejaVu Sans Mono", monospace; font-weight: 600; fill: #E6EDF7; }
+    .box { fill: #0D1119; stroke: #212B3B; stroke-width: 2; }
+    .name { font-size: 15px; font-weight: 600; fill: #7E8CA8; letter-spacing: 1px; }
+    .main { font-weight: 600; fill: #E6EDF7; }
+    .sub { font-size: 15px; font-weight: 500; fill: #7E8CA8; }
+    .flow { stroke: #44536E; stroke-width: 3; fill: #44536E; }
+  </style>
+  <rect width="400" height="720" rx="18" fill="#080A0F"/>
+
+  <rect class="box" x="20" y="20" width="360" height="184" rx="12"/>
+  <text class="name" x="200" y="48">YOUR APPLICATION</text>
+  <rect x="38" y="62" width="4" height="96" rx="2" fill="#12B412"/>
+  <rect x="54" y="62" width="308" height="42" rx="7" fill="#151D2B"/>
+  <text class="main" x="208" y="89" font-size="18">domain write</text>
+  <rect x="54" y="116" width="308" height="42" rx="7" fill="#151D2B"/>
+  <text class="mono" x="208" y="143" font-size="17">INSERT outbox row</text>
+  <text x="200" y="186" font-size="16" font-weight="500" fill="#12B412">one transaction, both or neither</text>
+
+  <g class="flow"><line x1="200" y1="208" x2="200" y2="230"/><polygon points="192,230 200,244 208,230"/></g>
+  <rect class="box" x="20" y="246" width="360" height="106" rx="12"/>
+  <text class="name" x="200" y="274">POSTGRESQL</text>
+  <text class="mono" x="200" y="305" font-size="20">tandem_outbox</text>
+  <text class="sub" x="200" y="334">the only coordination point</text>
+
+  <g class="flow"><line x1="200" y1="356" x2="200" y2="378"/><polygon points="192,378 200,392 208,378"/></g>
+  <rect class="box" x="20" y="394" width="360" height="106" rx="12"/>
+  <text class="name" x="200" y="422">TANDEM RELAY</text>
+  <text class="mono" x="200" y="453" font-size="17">poll, publish, mark done</text>
+  <text class="sub" x="200" y="482">embedded or standalone</text>
+
+  <g class="flow"><line x1="200" y1="504" x2="200" y2="526"/><polygon points="192,526 200,540 208,526"/></g>
+  <rect class="box" x="20" y="542" width="360" height="106" rx="12"/>
+  <text class="name" x="200" y="570">APACHE KAFKA</text>
+  <text class="main" x="200" y="601" font-size="20">CloudEvents</text>
+  <text class="sub" x="200" y="630">keyed by aggregate_id</text>
+
+  <text x="200" y="690" font-size="15" font-weight="500" fill="#7E8CA8">no CDC &#183; no Kafka Connect &#183; no extra infrastructure</text>
+</svg>

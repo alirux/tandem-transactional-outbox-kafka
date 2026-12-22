@@ -20,7 +20,7 @@
     .a1{ fill:var(--a1); } .a2{ fill:var(--a2); } .a3{ fill:var(--a3); } .bad{ fill:var(--bad); }
     .st, .lane{ font-weight:700; }
     .tok circle{ stroke:var(--bg); stroke-width:2.5; }
-    .tok text{ font-weight:600; }
+    .tok text{ font-weight:600; paint-order:stroke; stroke:var(--bg); stroke-width:4px; stroke-linejoin:round; }
     .tok.a1 text{ fill:var(--a1); } .tok.a2 text{ fill:var(--a2); } .tok.a3 text{ fill:var(--a3); }
     .tok.dup circle{ fill:var(--bg); stroke:var(--a2); stroke-width:3; stroke-dasharray:3 2.5; }
   </style>

@@ -13,13 +13,16 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/assets/favicon.png">
 <link rel="stylesheet" href="/assets/style.css">
+<script src="/assets/copy.js" defer></script>
 </head>
 <body>
+
+<a class="skip" href="#main">Skip to content</a>
 
 <div class="topbar">
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
-    <nav>
+    <nav aria-label="Site">
       <a href="/outbox/">Outbox</a>
       <a href="/inbox/">Inbox</a>
       <a href="/how-it-works/">How it works</a>
@@ -29,6 +32,8 @@
     </nav>
   </div>
 </div>
+
+<main id="main">
 
 <header class="hero">
   <div class="wrap">
@@ -112,14 +117,14 @@
     <p>Each example starts a real PostgreSQL and a real Kafka via Testcontainers, tells its story in the
       terminal and checks the result. They need Java 17+ and Docker.</p>
     <h3>The outbox</h3>
-<pre>git clone -b 1.0.x https://github.com/alirux/tandem-transactional-outbox-kafka.git tandem
+<pre class="copy">git clone -b 1.0.x https://github.com/alirux/tandem-transactional-outbox-kafka.git tandem
 cd tandem
 ./examples/tandem-sample/run.sh</pre>
     <p>Five events of two interleaved orders reach Kafka in the order of each one. On Spring Boot, run
       <code>./examples/tandem-sample-spring/run.sh</code>.</p>
     <h3>The whole chain</h3>
-<pre>git clone https://github.com/alirux/tandem-transactional-outbox-kafka.git tandem
-cd tandem/inbox
+<pre class="copy">git clone https://github.com/alirux/tandem-transactional-outbox-kafka.git tandem-chain
+cd tandem-chain/inbox
 ./examples/tandem-inbox-sample/run.sh</pre>
     <p>An orders service publishes, a billing service applies each event once, through a redelivery and
       a replay. On Spring Boot, run <code>./examples/tandem-inbox-sample-spring/run.sh</code>.</p>
@@ -146,7 +151,7 @@ cd tandem/inbox
     <div class="two-col">
       <div>
         <h3>In the service that publishes</h3>
-<pre>implementation(platform(
+<pre class="copy">implementation(platform(
   <span class="k">"com.codingful:tandem-bom:x.y.z"</span>))
 implementation(<span class="k">"com.codingful:tandem-jdbc"</span>)
 implementation(<span class="k">"com.codingful:tandem-kafka"</span>)</pre>
@@ -154,14 +159,16 @@ implementation(<span class="k">"com.codingful:tandem-kafka"</span>)</pre>
       </div>
       <div>
         <h3>In the service that consumes</h3>
-<pre>implementation(platform(
-  <span class="k">"com.codingful:tandem-inbox-bom:1.0.0-rc.1"</span>))
+<pre class="copy">implementation(platform(
+  <span class="k">"com.codingful:tandem-inbox-bom:x.y.z"</span>))
 implementation(
   <span class="k">"com.codingful:tandem-inbox-spring-kafka"</span>)</pre>
         <p><a href="/inbox/#install">Inbox modules and plain Java</a></p>
       </div>
     </div>
-    <p class="note">The two parts have versions of their own: the Kafka message is all they share, so
+    <p class="note">Take each version from Maven Central:
+      <a href="https://central.sonatype.com/artifact/com.codingful/tandem-core">outbox</a>,
+      <a href="https://central.sonatype.com/artifact/com.codingful/tandem-inbox-core">inbox</a>. The two parts have versions of their own: the Kafka message is all they share, so
       producers and consumers upgrade at different times.</p>
   </div>
 </section>
@@ -204,6 +211,8 @@ implementation(
   </div>
 </section>
 
+</main>
+
 <footer>
   <div class="wrap">
     <div class="links">
@@ -211,11 +220,11 @@ implementation(
       <a href="https://central.sonatype.com/artifact/com.codingful/tandem-core">Maven Central</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/releases">Releases</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/.github/CONTRIBUTING.md">Contributing</a>
-      <a href="/problems/">Problem types</a>
+      <a href="/problems/">API problem types</a>
       <a href="/privacy/">Privacy</a>
     </div>
     <p><a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/LICENSE">Apache License 2.0</a> · Java
-      17+ · 1.x, stable API ·
+      17+ · outbox 1.x · inbox 1.0 release candidate ·
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/THIRD-PARTY-NOTICES.md">third-party
         notices</a></p>
     <p>Maintained by

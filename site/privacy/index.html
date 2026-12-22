@@ -3,23 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy — Tandem</title>
-<meta name="description" content="What this website processes: no cookies, no analytics, no scripts — only the server logs kept by the host that delivers the page.">
-<link rel="icon" href="../assets/favicon.png">
-<link rel="stylesheet" href="../assets/style.css">
+<title>Privacy: Tandem</title>
+<meta name="description" content="What this website processes: no cookies, no analytics, no third-party scripts, only the server logs kept by the host that delivers the page.">
+<link rel="icon" href="/assets/favicon.png">
+<link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
 
+<a class="skip" href="#main">Skip to content</a>
+
 <div class="topbar">
   <div class="wrap">
-    <a class="brand" href="/"><img src="../assets/logo.png" alt="">Tandem</a>
-    <nav>
-      <a href="/">Home</a>
-      <a href="/problems/">Problem types</a>
+    <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
+    <nav aria-label="Site">
+      <a href="/outbox/">Outbox</a>
+      <a href="/inbox/">Inbox</a>
+      <a href="/how-it-works/">How it works</a>
+      <a href="/performance/">Performance</a>
+      <a href="/#guides">Guides</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka">GitHub</a>
     </nav>
   </div>
 </div>
+
+<main id="main">
 
 <div class="problem">
   <div class="wrap prose">
@@ -30,9 +37,10 @@
       no account, no form, nothing to sign up for, and nothing you can submit here.</p>
 
     <h2>What it does not do</h2>
-    <p>This site sets <strong>no cookies</strong> and stores nothing on your device — no
+    <p>This site sets <strong>no cookies</strong> and stores nothing on your device: no
       <code>localStorage</code>, no <code>sessionStorage</code>. Its only
-      JavaScript is the animated panels, served from this domain; they store nothing and send nothing. It loads <strong>no analytics, no tracking pixels, no
+      JavaScript is the animated panels and the buttons that copy a code example when you press them, served
+      from this domain; they store nothing and send nothing. It loads <strong>no analytics, no tracking pixels, no
         advertising</strong>, and <strong>no third-party resources</strong>: the stylesheet and the
       images come from this domain, and the text uses the fonts already installed on your device
       rather than a hosted web font.</p>
@@ -46,7 +54,7 @@
       string your browser sends. An IP address can identify a person, so this is personal data
       under the GDPR.</p>
     <p>This happens for one reason: to deliver the page you asked for and to keep the service
-      available and secure. The legal basis is legitimate interest — Article 6(1)(f) GDPR. The
+      available and secure. The legal basis is legitimate interest (Article 6(1)(f) GDPR). The
       logs are not used to profile you, are not combined with anything else, and are not shared
       for any other purpose.</p>
 
@@ -74,7 +82,7 @@
       </tr>
       </tbody>
     </table>
-    <p class="note">The maintainer of this site has no access to those access logs — GitHub Pages
+    <p class="note">The maintainer of this site has no access to those access logs: GitHub Pages
       does not expose them to the owner of a site. In practice this means the connection data
       described above is held by the host, not collected or read here.</p>
 
@@ -83,7 +91,8 @@
       copy of that data is kept by this site or by its maintainer.</p>
 
     <h2>Links out</h2>
-    <p>Pages here link to GitHub, Maven Central, javadoc.io and the RFC Editor. Those links are
+    <p>Pages here link to GitHub, Read the Docs, Maven Central, javadoc.io, the RFC Editor, LinkedIn and the Italian data
+      protection authority. Those links are
       only followed when you click them; nothing is requested from those sites while you read this
       one. Once you follow a link, the privacy policy of that site applies.</p>
 
@@ -93,29 +102,46 @@
       interest. Given what is described above, a request about this website will in most cases
       concern data held by the host rather than by the maintainer, and will be directed there.</p>
     <p>To make a request, use the repository's private reporting channel:
-      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/security/advisories/new">private report form</a> —
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/security/advisories/new">private report form</a>,
       the same private channel used for security reports, visible only to the maintainer.</p>
-    <p>You also have the right to lodge a complaint with a data protection supervisory authority —
+    <p>You also have the right to lodge a complaint with a data protection supervisory authority:
       in Italy, the <a href="https://www.garanteprivacy.it/">Garante per la protezione dei dati
         personali</a>.</p>
 
     <h2>Changes</h2>
-    <p>If this site ever starts doing something that touches your data — analytics being the
-      realistic candidate — this page will say so before it happens, and the change will be visible
+    <p>If this site ever starts doing something that touches your data (analytics being the
+      realistic candidate), this page will say so before it happens, and the change will be visible
       in the <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/commits/main/site">page's history</a>, which
       is public like the rest of the repository.</p>
 
-    <p class="note">Last updated: 12 August 2026.</p>
+    <p class="note">Last updated: 22 December 2026.</p>
   </div>
 </div>
+
+</main>
 
 <footer>
   <div class="wrap">
     <div class="links">
-      <a href="/">Home</a>
-      <a href="/problems/">Problem types</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka">GitHub</a>
+      <a href="https://central.sonatype.com/artifact/com.codingful/tandem-core">Maven Central</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/releases">Releases</a>
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/.github/CONTRIBUTING.md">Contributing</a>
+      <a href="/problems/">API problem types</a>
+      <a href="/privacy/">Privacy</a>
     </div>
+    <p><a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/LICENSE">Apache License 2.0</a> · Java
+      17+ · outbox 1.x · inbox 1.0 release candidate ·
+      <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/THIRD-PARTY-NOTICES.md">third-party
+        notices</a></p>
+    <p>Maintained by
+      <a class="li-link" href="https://www.linkedin.com/in/alberto-lirussi/">
+        Alberto Lirussi
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect width="24" height="24" rx="5" fill="#0A66C2"/>
+          <path fill="#FFFFFF" d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.03-1.85-3.03-1.86 0-2.15 1.45-2.15 2.94v5.66H9.34V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45zM5.34 7.43a2.07 2.07 0 1 1 0-4.13 2.07 2.07 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56z"/>
+        </svg>
+      </a></p>
   </div>
 </footer>
 

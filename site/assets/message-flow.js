@@ -23,7 +23,7 @@
     '  --_bg:var(--bg,#080a0f);--_panel:var(--panel,#0d1119);--_panel-raised:var(--panel-raised,#161c28);' +
     '  --_border:var(--border,#212b3b);--_text:var(--text,#ffffff);--_text-soft:var(--text-soft,#c6d0e0);' +
     '  --_muted:var(--muted,#7e8ca8);--_green:var(--green,#12b412);--_yellow:var(--yellow,#d8d000);' +
-    '  --_red:var(--red,#e03a1a);' +
+    '  --_red:var(--red,#e03a1a);--_rail:#82a8ff;' +
     '  --_sans:var(--sans,"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif);' +
     '  --_mono:var(--mono,Menlo,"DejaVu Sans Mono","SF Mono",Consolas,monospace);' +
     '  font-family:var(--_sans);color:var(--_text-soft);' +
@@ -33,19 +33,24 @@
 
     '.diagram-frame{background:var(--_panel);border:1px solid var(--_border);border-radius:14px;padding:26px 22px 20px;}' +
     '.diagram-scroll{overflow-x:auto;}' +
+    '.scroll-hint{display:none;margin:0 0 10px;font-size:12.5px;color:var(--_muted);}' +
+    '@media (max-width:600px){.scroll-hint{display:block;}}' +
     '.diagram{min-width:760px;}' +
 
     '.diagram-note{margin-top:18px;padding-top:16px;border-top:1px solid var(--_border);color:var(--_muted);font-size:14.5px;}' +
     '.diagram-note code{font-size:0.9em;}' +
-    '.diagram-controls{display:flex;justify-content:flex-end;gap:8px;margin-bottom:16px;}' +
-    '.btn-toggle{display:inline-flex;align-items:center;gap:7px;background:var(--_panel-raised);border:1px solid var(--_border);border-radius:8px;color:var(--_text-soft);font-family:var(--_mono);font-size:12.5px;padding:7px 14px;cursor:pointer;}' +
-    '.btn-toggle:hover:not(:disabled){border-color:var(--_green);color:var(--_text);}' +
-    '.btn-toggle:focus-visible{outline:2px solid var(--_green);outline-offset:2px;}' +
+    '.diagram-controls{display:flex;justify-content:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:16px;}' +
+    /* the same buttons as the panel of the whole chain above (inbox-flow.js) */
+    '.btn-toggle{display:inline-flex;align-items:center;gap:7px;background:var(--_panel-raised);border:1.5px solid var(--_rail);border-radius:999px;color:var(--_text);font:500 14.4px var(--_sans);padding:6px 16px;cursor:pointer;}' +
+    '.btn-toggle:hover:not(:disabled){border-color:#a9c2ff;background:color-mix(in srgb,var(--_rail) 22%,var(--_panel-raised));}' +
+    '.btn-toggle.main{background:var(--_rail);color:var(--_panel);}' +
+    '.btn-toggle.main:hover:not(:disabled){background:#a9c2ff;}' +
+    '.btn-toggle:focus-visible{outline:3px solid #4fd1c1;outline-offset:2px;}' +
     '.btn-toggle .icon{font-size:13px;line-height:1;}' +
-    '.btn-toggle:disabled{opacity:.35;cursor:not-allowed;}' +
+    '.btn-toggle:disabled{opacity:.45;cursor:not-allowed;}' +
 
     '.stage-row{display:grid;grid-template-columns:132px 1fr;gap:0;margin-bottom:6px;}' +
-    '.stage-track{position:relative;height:40px;}' +
+    '.stage-track{position:relative;height:50px;}' +
     '.stage{position:absolute;top:0;transform:translateX(-50%);text-align:center;width:130px;}' +
     '.stage .n{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:1px solid var(--_border);color:var(--_muted);font-size:11px;font-family:var(--_mono);margin-bottom:4px;}' +
     '.stage .t{display:block;font-size:12.5px;color:var(--_text-soft);font-weight:600;}' +
@@ -120,7 +125,8 @@
     '.lane.poison .lbl.blocked{ animation-name:tmf-lbl-blocked; animation-timing-function:linear; animation-iteration-count:infinite; color:var(--_red); }' +
     '@keyframes tmf-lbl-blocked{ 0%,52%{opacity:0;} 58%,100%{opacity:1;} }' +
 
-    '.queued{position:absolute;left:34%;top:50%;transform:translate(-130%,-50%);display:flex;gap:4px;align-items:center;}' +
+    /* under the card's path, so the card never covers it */
+    '.queued{position:absolute;left:6%;top:100%;transform:translate(-16px,-100%);display:flex;gap:4px;align-items:center;}' +
     '.queued .stack{position:relative;width:34px;height:20px;}' +
     '.queued .stack span{position:absolute;width:20px;height:14px;border-radius:4px;border:1px solid var(--_border);background:var(--_panel);}' +
     '.queued .stack span:nth-child(1){left:0;top:6px;}' +
@@ -143,8 +149,9 @@
     '  .narration .say{font-size:13px;}' +
     '  .narration .who{font-size:11px;padding-right:0;}' +
     '  .narration .line{grid-template-columns:1fr;gap:2px;}' +
-    '  .diagram{min-width:500px;}' +
-    '  .stage-row, .lane{grid-template-columns:80px 1fr;}' +
+    '  .diagram{min-width:530px;}' +
+    /* the card starts 6% into the track and is centred there: the label column leaves it that room */
+    '  .stage-row, .lane{grid-template-columns:96px 1fr;}' +
     '  .stage{width:100px;}' +
     '  .stage .n{width:16px;height:16px;font-size:9.5px;margin-bottom:2px;}' +
     '  .stage .t{font-size:10px;}' +
@@ -153,6 +160,7 @@
     '  .lane-label .agg{font-size:10.5px;}' +
     '  .lane-label .bucket{font-size:9.5px;}' +
     '  .lane-track{height:56px;}' +
+    '  .btn-toggle{font-size:13px;padding:5px 10px;gap:5px;}' +
     '  .card-pos{width:84px;height:27px;}' +
     '  .card-pos .lbl{font-size:9px;}' +
     '  .queued .stack{width:24px;height:14px;}' +
@@ -183,13 +191,14 @@
     '    <button type="button" class="btn-toggle" data-tmf="step-back" disabled title="Step back one stage (only while paused)">' +
     '      <span class="icon" aria-hidden="true">⏮</span><span class="label">Back</span>' +
     '    </button>' +
-    '    <button type="button" class="btn-toggle" data-tmf="toggle-anim" aria-pressed="false">' +
+    '    <button type="button" class="btn-toggle main" data-tmf="toggle-anim" aria-pressed="false">' +
     '      <span class="icon" aria-hidden="true">⏸</span><span class="label">Pause</span>' +
     '    </button>' +
     '    <button type="button" class="btn-toggle" data-tmf="step-fwd" disabled title="Step forward one stage (only while paused)">' +
     '      <span class="icon" aria-hidden="true">⏭</span><span class="label">Forward</span>' +
     '    </button>' +
     '  </div>' +
+    '  <p class="scroll-hint">Scroll sideways to follow the event &rarr;</p>' +
     '  <div class="diagram-scroll">' +
     '    <div class="diagram">' +
     '      <div class="stage-row">' +

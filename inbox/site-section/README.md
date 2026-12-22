@@ -19,8 +19,8 @@ Each file keeps its path on the site.
 |---|---|
 | `inbox/index.html` | The shop window: the problem, one number per aggregate, the price, operating it, what you get, the install snippet, links to the README, the guide and the performance page. |
 | `inbox/problems/` | One page for each problem type of the Admin API contract, where its `type` URL leads. |
-| `assets/inbox-flow.js` | `<tandem-inbox-flow>`: the animated panel, producer to consumer, with the failures a reader can trigger (a duplicate, transient and permanent errors in the relay, a poison event in the consumer) and the operator's answers. Shadow DOM, its own markup, styles and behaviour; reads the site's palette through the custom properties of `style.css`, with fallbacks. |
-| `assets/inbox-flow-3d.js` | `<tandem-inbox-flow-3d>`: the same chain in three dimensions. Past the inbox each partition is a track numbered with `ce_id`s and the mark is a flag on it; the same failures and answers as the 2D panel, plus a test message the handler accepts, with an id the producer never wrote. Loads Three.js from `assets/vendor/three/` the first time it is visible. |
+| `assets/inbox-flow.js` | `<tandem-inbox-flow>`: the animated panel, producer to consumer, with the failures a reader can trigger (a duplicate, transient and permanent errors in the relay, a poison event in the consumer) and the operator's answers, and a test message the handler accepts, with an id the producer never wrote. Shadow DOM, its own markup, styles and behaviour; reads the site's palette through the custom properties of `style.css`, with fallbacks. |
+| `assets/inbox-flow-3d.js` | `<tandem-inbox-flow-3d>`: the same chain in three dimensions. Past the inbox each partition is a track numbered with `ce_id`s and the mark is a flag on it; the same failures and answers as the 2D panel. Loads Three.js from `assets/vendor/three/` the first time it is visible. |
 | `assets/inbox-flow-views.js` | `<tandem-inbox-flow-views>`: the 2D / 3D switch over the two panels, 3D first, 2D on a phone and where WebGL is missing; `#flow-2d` and `#flow-3d` choose the view. |
 | `assets/vendor/three/` | Three.js r147, unmodified: `three.min.js`, `OrbitControls.js` (from `examples/js`) and its MIT `LICENSE`. A new release replaces the three files together; r147 is the last with the non module `OrbitControls.js`. |
 | `assets/chain-vertical.svg` | The chain of the home drawn from top to bottom, for a phone; on a wide screen the home shows `docs/tandem-flow.svg`. A change to one goes into the other. |
@@ -42,8 +42,8 @@ python3 -m http.server -d site/_build 8000   # then open http://localhost:8000/i
 
 ## Keeping it current
 
-- The version in the install snippet of `inbox/index.html` is the release it describes; change it with
-  each release, in the same step as the version of the skill ([docs/release-checklist.md](../docs/release-checklist.md)).
+- The install snippets show `x.y.z` and link Maven Central for the current version, on the home as on the two
+  products' pages, so a release changes nothing in them.
 - The site's performance page (`site/performance/index.html`) carries the inbox's figures too: a new campaign
   updates the guide's page first, then that one ([docs/HLD-benchmark.md §4](../docs/HLD-benchmark.md#4-targets-and-results)).
 - No dash as sentence punctuation in the copy, as everywhere in this repository.

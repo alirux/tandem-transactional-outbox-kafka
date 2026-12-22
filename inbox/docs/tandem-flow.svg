@@ -26,7 +26,7 @@
     .lane.a1, .st.a1{ fill:var(--a1); } .lane.a2, .st.a2{ fill:var(--a2); } .lane.a3, .st.a3{ fill:var(--a3); }
     .st{ font-weight:700; } .st.bad{ fill:var(--bad); }
     .tok circle{ stroke:var(--bg); stroke-width:2.5; }
-    .tok text{ font-family:Menlo,"DejaVu Sans Mono",Consolas,monospace; font-size:11px; font-weight:600; text-anchor:middle; }
+    .tok text{ paint-order:stroke; stroke:var(--bg); stroke-width:4px; stroke-linejoin:round; font-family:Menlo,"DejaVu Sans Mono",Consolas,monospace; font-size:11px; font-weight:600; text-anchor:middle; }
     .tok.a1 circle{ fill:var(--a1); } .tok.a1 text{ fill:var(--a1); }
     .tok.a2 circle{ fill:var(--a2); } .tok.a2 text{ fill:var(--a2); }
     .tok.a3 circle{ fill:var(--a3); } .tok.a3 text{ fill:var(--a3); }

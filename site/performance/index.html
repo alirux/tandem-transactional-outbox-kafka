@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Measured performance</title>
+<title>Tandem performance: what was measured, and how</title>
 <meta name="description" content="Measured throughput, latency and resource use for Tandem. Outbox: p50 13 ms and p99 87 ms COMMIT to ack at 600 events/s, 1200 to 1400 events/s sustained, zero lost or reordered events. Inbox: one round trip to PostgreSQL per event, every effect applied once.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Measured performance">
@@ -16,19 +16,23 @@
 </head>
 <body>
 
+<a class="skip" href="#main">Skip to content</a>
+
 <div class="topbar">
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
-    <nav>
+    <nav aria-label="Site">
       <a href="/outbox/">Outbox</a>
       <a href="/inbox/">Inbox</a>
       <a href="/how-it-works/">How it works</a>
-      <a href="/performance/">Performance</a>
+      <a href="/performance/" aria-current="page">Performance</a>
       <a href="/#guides">Guides</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka">GitHub</a>
     </nav>
   </div>
 </div>
+
+<main id="main">
 
 <header class="hero">
   <div class="wrap">
@@ -164,6 +168,8 @@
   </div>
 </section>
 
+</main>
+
 <footer>
   <div class="wrap">
     <div class="links">
@@ -171,11 +177,11 @@
       <a href="https://central.sonatype.com/artifact/com.codingful/tandem-core">Maven Central</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/releases">Releases</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/.github/CONTRIBUTING.md">Contributing</a>
-      <a href="/problems/">Problem types</a>
+      <a href="/problems/">API problem types</a>
       <a href="/privacy/">Privacy</a>
     </div>
     <p><a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/LICENSE">Apache License 2.0</a> · Java
-      17+ · 1.x, stable API ·
+      17+ · outbox 1.x · inbox 1.0 release candidate ·
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/THIRD-PARTY-NOTICES.md">third-party
         notices</a></p>
     <p>Maintained by

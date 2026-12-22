@@ -13,14 +13,17 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/assets/favicon.png">
 <link rel="stylesheet" href="/assets/style.css">
+<script src="/assets/copy.js" defer></script>
 </head>
 <body>
+
+<a class="skip" href="#main">Skip to content</a>
 
 <div class="topbar">
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/logo.png" alt="">Tandem</a>
-    <nav>
-      <a href="/outbox/">Outbox</a>
+    <nav aria-label="Site">
+      <a href="/outbox/" aria-current="page">Outbox</a>
       <a href="/inbox/">Inbox</a>
       <a href="/how-it-works/">How it works</a>
       <a href="/performance/">Performance</a>
@@ -29,6 +32,8 @@
     </nav>
   </div>
 </div>
+
+<main id="main">
 
 <header class="hero">
   <div class="wrap">
@@ -49,7 +54,10 @@
 <section class="tight">
   <div class="wrap">
     <figure class="figure">
-      <img src="/assets/architecture.svg" alt="Tandem architecture: your application writes the domain change and the outbox row in one transaction to PostgreSQL; the Tandem relay polls tandem_outbox, publishes to Apache Kafka keyed by aggregate_id, and marks the row done.">
+      <picture>
+        <source media="(max-width: 720px)" srcset="/assets/architecture-vertical.svg">
+        <img src="/assets/architecture.svg" alt="Tandem architecture: your application writes the domain change and the outbox row in one transaction to PostgreSQL; the Tandem relay polls tandem_outbox, publishes to Apache Kafka keyed by aggregate_id, and marks the row done.">
+      </picture>
       <figcaption>The write and the outbox row commit together. A separate relay polls, publishes,
         and marks the row done: at-least-once, in per-aggregate order.</figcaption>
     </figure>
@@ -141,7 +149,7 @@
         <h3>Admin API and CLI</h3>
         <p>An optional REST module (off by default) to search the outbox, replay, discard, and
           pause or resume the relay: API-first, audit-logged, with a Go CLI over the same
-          contract.</p>
+          contract. Each of its errors has <a href="/problems/">a page</a>.</p>
       </div>
       <div class="card">
         <h3>Embedded or standalone</h3>
@@ -164,7 +172,7 @@
   <div class="wrap">
     <p class="kicker">Install</p>
     <h2>Add it to your build</h2>
-<pre>dependencies {
+<pre class="copy">dependencies {
     implementation(platform(<span class="k">"com.codingful:tandem-bom:x.y.z"</span>))
     implementation(<span class="k">"com.codingful:tandem-jdbc"</span>)
     implementation(<span class="k">"com.codingful:tandem-kafka"</span>)
@@ -230,6 +238,8 @@
   </div>
 </section>
 
+</main>
+
 <footer>
   <div class="wrap">
     <div class="links">
@@ -237,11 +247,11 @@
       <a href="https://central.sonatype.com/artifact/com.codingful/tandem-core">Maven Central</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/releases">Releases</a>
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/.github/CONTRIBUTING.md">Contributing</a>
-      <a href="/problems/">Problem types</a>
+      <a href="/problems/">API problem types</a>
       <a href="/privacy/">Privacy</a>
     </div>
     <p><a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/LICENSE">Apache License 2.0</a> · Java
-      17+ · 1.x, stable API ·
+      17+ · outbox 1.x · inbox 1.0 release candidate ·
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/THIRD-PARTY-NOTICES.md">third-party
         notices</a></p>
     <p>Maintained by
