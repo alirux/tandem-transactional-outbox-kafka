@@ -39,7 +39,8 @@ public final class JdbcOutboxStore implements OutboxStore {
     // "picked" keeps the whole claim within its capacity breadth first (every head, then every run's second row, and
     // so on), so each aggregate gets a prefix of its run. With no rows after the head the claim takes the heads alone,
     // one row per aggregate. The run length is RelayConfig.maxRowsPerAggregate, sized in LLD-jdbc §3.3.
-    // Parameters: buckets, heads limit, rows after the head, total limit, workerId, leaseMs.
+    // Parameters: buckets three times (the claimable rows, the IN_FLIGHT and the waiting heads of BLOCKED_AGGREGATES),
+    // heads limit, rows after the head, total limit, workerId, leaseMs.
     private static final String RUN_TAIL =
             " runs AS ("
                     + "  SELECT c.id AS head_id, 0::bigint AS pos, c.id FROM claimed c"
@@ -64,6 +65,26 @@ public final class JdbcOutboxStore implements OutboxStore {
                     + "  WHERE o.id = p.id"
                     + " RETURNING " + OutboxRowMapper.COLUMNS;
 
+    // The aggregates whose head cannot move: IN_FLIGHT, FAILED, or waiting for its next attempt. The claim skips their
+    // rows before the head gate probes them one by one, which is the claim's whole cost when most of the backlog waits
+    // behind blocked heads (LLD-jdbc §3.3). It is an optimisation and the gate still decides, so the list may be
+    // incomplete: the limits keep the planner's estimate small enough to hash it. Only the head of a chain puts its
+    // aggregate on the list: a replayed row that precedes a FAILED one of its aggregate must stay claimable.
+    private static final String BLOCKED_AGGREGATES =
+            "SELECT h.aggregate_id FROM ("
+                    + "   (SELECT i.aggregate_id, i.id FROM tandem_outbox i"
+                    + "     WHERE i.status = 1 AND i.bucket = ANY(?) LIMIT 2000)"
+                    + "   UNION ALL"
+                    + "   (SELECT f.aggregate_id, f.id FROM tandem_outbox f WHERE f.status = 3 LIMIT 500)"
+                    + "   UNION ALL"
+                    + "   (SELECT b.aggregate_id, b.id FROM tandem_outbox b"
+                    + "     WHERE b.status = 0 AND b.next_attempt_at IS NOT NULL AND b.next_attempt_at > now()"
+                    + "       AND b.bucket = ANY(?) LIMIT 4000)) h"
+                    + " WHERE (SELECT p.aggregate_id FROM tandem_outbox p"
+                    + "         WHERE p.status IN (0, 1, 3)"
+                    + "           AND (p.aggregate_id, p.id) < (h.aggregate_id, h.id)"
+                    + "         ORDER BY p.aggregate_id DESC, p.id DESC LIMIT 1) IS DISTINCT FROM h.aggregate_id";
+
     // The heads in id order. The head gate looks backwards: o is a head when the unfinished row just before it in
     // (aggregate_id, id) order belongs to another aggregate, or there is none. A descending scan of
     // idx_tandem_outbox_aggregate from (o.aggregate_id, o.id) finds that row: for a row behind its head it is the
@@ -79,6 +100,7 @@ public final class JdbcOutboxStore implements OutboxStore {
                     + "   WHERE o.bucket = ANY(?)"
                     + "     AND o.status = 0"
                     + "     AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= now())"
+                    + "     AND o.aggregate_id NOT IN (" + BLOCKED_AGGREGATES + ")"
                     + "     AND (SELECT e.aggregate_id FROM tandem_outbox e"
                     + "           WHERE e.status IN (0, 1, 3)"
                     + "             AND (e.aggregate_id, e.id) < (o.aggregate_id, o.id)"
@@ -95,6 +117,26 @@ public final class JdbcOutboxStore implements OutboxStore {
             "UPDATE tandem_outbox o SET status = 0, locked_by = NULL, locked_until = NULL"
                     + "  FROM unnest(?::bigint[], ?::timestamptz[]) AS unsent(id, lease)"
                     + " WHERE o.id = unsent.id AND o.locked_until = unsent.lease";
+
+    // A row whose destination has stopped answering goes back unsent like the ones above, and waits: its due time moves,
+    // on the database's clock, while attempts and last_error stay as they were. Fenced the same way.
+    private static final String PUT_OFF_SQL =
+            "UPDATE tandem_outbox o SET status = 0, locked_by = NULL, locked_until = NULL,"
+                    + "       next_attempt_at = now() + (put_off.delay_ms * interval '1 millisecond')"
+                    + "  FROM unnest(?::bigint[], ?::timestamptz[], ?::bigint[]) AS put_off(id, lease, delay_ms)"
+                    + " WHERE o.id = put_off.id AND o.locked_until = put_off.lease";
+
+    // A failed row has an attempt counted and a row put off has not, so attempts tells the two apart; a row that had
+    // failed before it was put off is named by its id. In the order of idx_tandem_outbox_backoff, so each chunk reads
+    // on from where the last one ended. The bound is inclusive because rows put off together can share their due time.
+    private static final String WAKE_SQL =
+            "WITH waiting AS ("
+                    + "SELECT id, next_attempt_at FROM tandem_outbox"
+                    + " WHERE status = 0 AND next_attempt_at > now() AND next_attempt_at >= ?"
+                    + "   AND bucket = ANY(?) AND (attempts = 0 OR id = ANY(?))"
+                    + " ORDER BY next_attempt_at LIMIT ? FOR UPDATE SKIP LOCKED)"
+                    + " UPDATE tandem_outbox o SET next_attempt_at = NULL FROM waiting WHERE o.id = waiting.id"
+                    + " RETURNING waiting.next_attempt_at";
 
     // Also clears the lease columns: a DONE row keeping a stale locked_by/locked_until would read as
     // still-owned in the table (and later in the Admin API), and clearing keeps parity with InMemoryOutbox.
@@ -268,7 +310,10 @@ public final class JdbcOutboxStore implements OutboxStore {
                                               Duration lease, int batchSize, int maxRun) throws java.sql.SQLException {
         return Jdbc.withStatement(conn, CLAIM_SQL, ps -> {
             int i = 1;
-            ps.setArray(i++, conn.createArrayOf("integer", buckets.toArray()));
+            Array owned = conn.createArrayOf("integer", buckets.toArray());
+            ps.setArray(i++, owned);
+            ps.setArray(i++, owned);
+            ps.setArray(i++, owned);
             ps.setInt(i++, batchSize);
             ps.setInt(i++, maxRun - 1);
             ps.setInt(i++, batchSize);
@@ -298,6 +343,61 @@ public final class JdbcOutboxStore implements OutboxStore {
                     ps.setArray(1, conn.createArrayOf("bigint", ids));
                     ps.setArray(2, conn.createArrayOf("timestamptz", leases));
                     return ps.executeUpdate();
+                }));
+    }
+
+    /** A claimed row to hand back unsent, and how long it waits before it can be claimed again. */
+    record PutOff(OutboxRecord claimed, Duration delay) {
+    }
+
+    /**
+     * Returns claimed rows that were not sent, because their destination has stopped answering, to PENDING with a due
+     * time in the future (LLD-jdbc §3.4). No attempt is counted, and the write is fenced to each row's lease.
+     *
+     * @return the rows put off; fewer than given when a lease was reclaimed first
+     */
+    int putOff(Collection<PutOff> rows) {
+        Object[] ids = rows.stream().map(row -> row.claimed().id()).toArray();
+        Object[] leases = rows.stream().map(row -> leaseOf(row.claimed())).toArray();
+        Object[] delays = rows.stream().map(row -> row.delay().toMillis()).toArray();
+        return Jdbc.runCommitted(dataSource, "putOff failed", conn ->
+                Jdbc.withStatement(conn, PUT_OFF_SQL, ps -> {
+                    ps.setArray(1, conn.createArrayOf("bigint", ids));
+                    ps.setArray(2, conn.createArrayOf("timestamptz", leases));
+                    ps.setArray(3, conn.createArrayOf("bigint", delays));
+                    return ps.executeUpdate();
+                }));
+    }
+
+    /** What one {@link #wake} did: how many rows, and the latest due time among them ({@code null} with none). */
+    record Woken(int rows, OffsetDateTime last) {
+    }
+
+    /**
+     * Makes rows put off claimable at once, because a destination that had stopped answers again (LLD-jdbc §3.6), up
+     * to {@code limit} of them in the order of their due time. Rows waiting for a retry keep their backoff.
+     *
+     * @param alsoRetried rows that had failed attempts when they were put off, which nothing in the table tells from
+     *                    a row waiting for its retry
+     * @param from        skips the rows due before it: the {@code last} of the previous chunk
+     */
+    Woken wake(Set<Integer> buckets, Collection<Long> alsoRetried, OffsetDateTime from, int limit) {
+        return Jdbc.runCommitted(dataSource, "wake failed", conn ->
+                Jdbc.withStatement(conn, WAKE_SQL, ps -> {
+                    ps.setObject(1, from);
+                    ps.setArray(2, conn.createArrayOf("integer", buckets.toArray()));
+                    ps.setArray(3, conn.createArrayOf("bigint", alsoRetried.toArray()));
+                    ps.setInt(4, limit);
+                    return Jdbc.withResultSet(ps, rs -> {
+                        int rows = 0;
+                        OffsetDateTime last = null;
+                        while (rs.next()) {
+                            rows++;
+                            OffsetDateTime due = rs.getObject(1, OffsetDateTime.class);
+                            last = last == null || due.isAfter(last) ? due : last;
+                        }
+                        return new Woken(rows, last);
+                    });
                 }));
     }
 

@@ -3,7 +3,9 @@ package com.codingful.tandem.benchmark;
 import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.exception.OutboxDispatchException;
 import com.codingful.tandem.core.port.OutboxDispatcher;
+import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
 
@@ -39,5 +41,15 @@ final class FaultInjectingDispatcher implements OutboxDispatcher {
     @Override
     public OptionalLong maxBlockMillis() {
         return delegate.maxBlockMillis();
+    }
+
+    @Override
+    public Optional<Duration> stoppedFor(OutboxRecord record) {
+        return delegate.stoppedFor(record);
+    }
+
+    @Override
+    public long recoveries() {
+        return delegate.recoveries();
     }
 }

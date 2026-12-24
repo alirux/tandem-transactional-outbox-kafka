@@ -90,6 +90,52 @@ CompletableFuture<Void> dispatch(OutboxRecord record) {
   flight (a claimed run's rows are sent one after another, each after the previous one's ack, LLD-jdbc
   §3.3/§3.4), so the producer's per-partition ordering + idempotence are sufficient.
 
+### 2.1 A partition that stops answering (`stoppedFor`, since 1.1)
+
+`KafkaRelay` reports a partition that has stopped, so the relay puts its rows off instead of sending them
+(LLD-jdbc §3.4). For each partition it keeps the sends without an outcome and the time of the last
+acknowledgement. **Only a send the producer has accepted counts.** One it refuses, because `buffer.memory`
+is full or the metadata did not arrive within `max.block.ms`, says nothing about the partition: the buffer
+is shared, so counting it would stop the healthy partitions too.
+
+- **Stopped**: sends are waiting and the partition has acknowledged nothing for more than 1 s, or the last
+  outcome was a retriable failure (by the `ErrorClassifier`, §4) and a send is waiting. A slow partition
+  that keeps acknowledging is never stopped.
+- **A refused send is told from a failed one by its thread**: the producer reports what it refuses through the
+  callback, on the caller's thread, before `send()` returns; an outcome of the broker comes on the producer's
+  I/O thread.
+- **Probing**: once those sends have failed, the next row is let through, one at a time (workers that ask at
+  the same moment can let one through each). It is an ordinary send with an ordinary attempt. The first acknowledgement ends the stop.
+- **The duration reported is 1 s while a probe is less than 1 s old**, and that of the whole stop
+  otherwise. A partition that has recovered acknowledges its probe within milliseconds: the rows that meet
+  the probe in between must come back in a second, not after a delay sized on an outage that is over.
+- **A permanent failure does not count**: it says something about the event, not about the partition.
+
+**The partition is computed, not asked**: the one the encoder set on the record, or else the default
+partitioner's rule for a key (murmur2 over the topic's partition count). When the encoder set none and the
+producer has a custom `partitioner.class` or `partitioner.ignore.keys`, or the record has no key, the rule is
+not known, and `stoppedFor` is always empty: a wrong guess would hold back a healthy partition.
+
+**The partition count is read only after a send the producer has accepted**, and kept per topic.
+`partitionsFor` can wait for `max.block.ms`: called before a send, or after a refused one, it would make one
+row wait twice and break the send budget (LLD-jdbc §3.5). `stoppedFor` reads the kept count only, and is
+empty for a topic without one. An acknowledgement from another partition than the one computed means the topic
+was given more partitions: the count is forgotten, and read again after the next send.
+
+The record is encoded a second time to learn its topic and key, but only while some partition is stopped. A
+record that cannot be encoded gives an empty answer: the send that follows reports the error as it does
+today. A stop is logged once as a `WARN` when it begins and once as an `INFO` when it ends, with topic and
+partition. It also ends when the last send waiting on a partition that never failed is rejected for good:
+nothing is left to judge the partition by.
+
+`stoppedFor` may be a moment late: the partitions are searched for a silent one at most every 100 ms, since it
+is asked once per claimed run. That is harmless: a row sent to a partition that has just stopped is one
+more slow send, and one put off just before the recovery is woken with the others.
+
+`recoveries()` counts the stops that ended, and the relay then wakes the rows put off (LLD-jdbc §3.6). A stop
+that ends because its last send was rejected for good counts too: the rows put off may be the only ones left
+to try the partition with, and if it is still silent they are put off again a second later.
+
 ---
 
 ## 3. CloudEvents binding (Q19)

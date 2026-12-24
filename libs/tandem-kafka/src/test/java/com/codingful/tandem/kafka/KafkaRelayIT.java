@@ -10,17 +10,26 @@ import com.codingful.tandem.core.port.TopicRouter;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -104,6 +113,101 @@ class KafkaRelayIT {
                 .satisfies(span -> assertThat(span.topic()).isEqualTo(SPAN_TOPIC));
         assertThat(spanRecorder.spans).singleElement()
                 .satisfies(span -> assertThat(span.succeeded).isTrue());
+    }
+
+    @Test
+    void GIVEN_a_broker_that_stops_answering_WHEN_its_silence_fills_the_producer_s_buffer_THEN_only_the_partition_with_accepted_sends_has_stopped()
+            throws Exception {
+        String topic = "two-partitions";
+        try (Admin admin = Admin.create(Map.of(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
+            admin.createTopics(List.of(new NewTopic(topic, 2, (short) 1))).all().get();
+        }
+        Map<String, Object> config = producerConfig();
+        config.put(ProducerConfig.BUFFER_MEMORY_CONFIG, 100_000);
+        config.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 200);
+        byte[] large = new byte[30_000];
+        KafkaMessageEncoder toItsPartition = record -> new ProducerRecord<>(topic,
+                record.aggregateType().equals("Accepted") ? 0 : 1, record.aggregateId().value(), large);
+
+        try (KafkaRelay relay = KafkaRelay.builder(config, toItsPartition).build()) {
+            relay.dispatch(ofType("Accepted")).get(10, TimeUnit.SECONDS);
+            relay.dispatch(ofType("Refused")).get(10, TimeUnit.SECONDS);
+
+            CompletableFuture<Void> last;
+            List<CompletableFuture<Void>> waiting = new ArrayList<>();
+            KAFKA.getDockerClient().pauseContainerCmd(KAFKA.getContainerId()).exec();
+            try {
+                do {
+                    last = relay.dispatch(ofType("Accepted"));
+                    waiting.add(last);
+                } while (!last.isDone());   // the buffer is full: this one was refused
+                waiting.remove(last);
+                assertThat(relay.dispatch(ofType("Refused"))).isCompletedExceptionally();
+                Thread.sleep(1_500);
+
+                assertThat(relay.stoppedFor(ofType("Accepted"))).hasValueSatisfying(
+                        stopped -> assertThat(stopped).isGreaterThan(Duration.ofSeconds(1)));
+                assertThat(relay.stoppedFor(ofType("Refused"))).isEmpty();
+            } finally {
+                KAFKA.getDockerClient().unpauseContainerCmd(KAFKA.getContainerId()).exec();
+            }
+            for (CompletableFuture<Void> ack : waiting) {
+                ack.get(30, TimeUnit.SECONDS);
+            }
+            assertThat(waiting).isNotEmpty();
+            assertThat(relay.stoppedFor(ofType("Accepted"))).isEmpty();
+            assertThat(relay.recoveries()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void GIVEN_a_topic_with_several_partitions_WHEN_the_broker_goes_silent_on_one_event_THEN_exactly_the_events_kafka_would_put_beside_it_wait()
+            throws Exception {
+        String topic = "five-partitions";
+        try (Admin admin = Admin.create(Map.of(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
+            admin.createTopics(List.of(new NewTopic(topic, 5, (short) 1))).all().get();
+        }
+        Map<String, Integer> partitionByKey = new HashMap<>();
+        try (KafkaProducer<String, byte[]> kafka = new KafkaProducer<>(producerConfig(), new StringSerializer(),
+                new ByteArraySerializer())) {
+            for (int i = 0; i < 40; i++) {
+                String key = "ordine-è-" + i;
+                partitionByKey.put(key, kafka.send(new ProducerRecord<>(topic, key, new byte[0])).get().partition());
+            }
+        }
+        assertThat(partitionByKey.values()).contains(0, 1, 2, 3, 4);
+
+        try (KafkaRelay relay = new KafkaRelay(producerConfig(), record -> topic, KafkaRelayConfig.of("/tandem/orders"))) {
+            relay.dispatch(ofAggregate("ordine-è-0")).get(10, TimeUnit.SECONDS);
+            CompletableFuture<Void> waiting;
+            KAFKA.getDockerClient().pauseContainerCmd(KAFKA.getContainerId()).exec();
+            try {
+                waiting = relay.dispatch(ofAggregate("ordine-è-0"));
+                Thread.sleep(1_500);
+
+                int silent = partitionByKey.get("ordine-è-0");
+                assertThat(partitionByKey).allSatisfy((key, partition) ->
+                        assertThat(relay.stoppedFor(ofAggregate(key)).isPresent()).isEqualTo(partition == silent));
+            } finally {
+                KAFKA.getDockerClient().unpauseContainerCmd(KAFKA.getContainerId()).exec();
+            }
+            waiting.get(30, TimeUnit.SECONDS);
+        }
+    }
+
+    private static OutboxRecord ofType(String aggregateType) {
+        return record("order-1", aggregateType);
+    }
+
+    private static OutboxRecord ofAggregate(String aggregateId) {
+        return record(aggregateId, "Order");
+    }
+
+    private static OutboxRecord record(String aggregateId, String aggregateType) {
+        return OutboxRecord.builder().id(1).createdAt(Instant.EPOCH)
+                .message(OutboxMessage.builder().aggregateId(aggregateId).aggregateType(aggregateType).unsequenced()
+                        .payload("{}".getBytes(StandardCharsets.UTF_8)).build())
+                .build();
     }
 
     private static Map<String, Object> producerConfig() {

@@ -6,13 +6,21 @@ import com.codingful.tandem.core.exception.OutboxDispatchException;
 import com.codingful.tandem.core.port.OutboxDispatcher;
 import com.codingful.tandem.core.port.TandemSpanRecorder;
 import com.codingful.tandem.core.port.TopicRouter;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.clients.producer.RecordMetadata;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.utils.Utils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,6 +43,10 @@ public final class KafkaRelay implements OutboxDispatcher, AutoCloseable {
     private final long deliveryTimeoutMs;
     private final long maxBlockMs;
     private final TandemSpanRecorder spanRecorder;
+    private final StoppedPartitions stoppedPartitions;
+    private final boolean partitionsByKey;
+    /** Partitions of each topic a send was accepted for, as the producer counted them. */
+    private final Map<String, Integer> partitionCounts = new ConcurrentHashMap<>();
 
     /**
      * Builds a producer from {@code producerConfig}, hardening it to the mandated safe values (fails
@@ -61,6 +73,8 @@ public final class KafkaRelay implements OutboxDispatcher, AutoCloseable {
         this.encoder = builder.encoder;
         this.classifier = new DefaultErrorClassifier();
         this.spanRecorder = builder.spanRecorder;
+        this.stoppedPartitions = new StoppedPartitions(System::nanoTime);
+        this.partitionsByKey = KafkaProducerConfig.partitionsByKey(hardened);
     }
 
     /**
@@ -88,12 +102,21 @@ public final class KafkaRelay implements OutboxDispatcher, AutoCloseable {
     /** For tests: also inject a {@link TandemSpanRecorder}. */
     KafkaRelay(Producer<String, byte[]> producer, KafkaMessageEncoder encoder,
                ErrorClassifier classifier, long deliveryTimeoutMs, TandemSpanRecorder spanRecorder) {
+        this(producer, encoder, classifier, deliveryTimeoutMs, spanRecorder, true, System::nanoTime);
+    }
+
+    /** For tests: also say whether the default partitioner applies, and inject the time a partition is judged by. */
+    KafkaRelay(Producer<String, byte[]> producer, KafkaMessageEncoder encoder,
+               ErrorClassifier classifier, long deliveryTimeoutMs, TandemSpanRecorder spanRecorder,
+               boolean partitionsByKey, LongSupplier nanoTime) {
         this.producer = Objects.requireNonNull(producer, "producer");
         this.encoder = Objects.requireNonNull(encoder, "encoder");
         this.classifier = Objects.requireNonNull(classifier, "classifier");
         this.deliveryTimeoutMs = deliveryTimeoutMs;
         this.maxBlockMs = 0;   // an injected producer is a test double, which never waits for a broker
         this.spanRecorder = Objects.requireNonNull(spanRecorder, "spanRecorder");
+        this.stoppedPartitions = new StoppedPartitions(nanoTime);
+        this.partitionsByKey = partitionsByKey;
     }
 
     @Override
@@ -121,16 +144,22 @@ public final class KafkaRelay implements OutboxDispatcher, AutoCloseable {
                         record.headers().get(TandemHeaders.TRACEPARENT), record.headers().get(TandemHeaders.TRACESTATE),
                         record.headers().get(TandemHeaders.CORRELATION_ID))
                 : TandemSpanRecorder.Span.NOOP;
+        StoppedPartitions.Send send = stoppedPartitions.sending();
         try {
             producer.send(producerRecord, (metadata, exception) -> {
                 if (exception == null) {
+                    // Before the ack completes: what the relay sends next must find the partition answering.
+                    send.settled(acknowledgedBy(producerRecord, metadata));
                     span.end();
                     ack.complete(null);
                 } else {
                     LOG.error("Publishing outbox row failed rowId:{}, topic:{}", record.id(),
                             producerRecord.topic(), exception);
                     span.end(exception);
-                    ack.completeExceptionally(classifier.classify(exception));
+                    OutboxDispatchException verdict = classifier.classify(exception);
+                    send.settled(verdict.isRetriable() ? StoppedPartitions.Outcome.FAILED_RETRIABLY
+                            : StoppedPartitions.Outcome.INCONCLUSIVE);
+                    ack.completeExceptionally(verdict);
                 }
             });
         } catch (RuntimeException sendThrew) {
@@ -139,8 +168,91 @@ public final class KafkaRelay implements OutboxDispatcher, AutoCloseable {
                     producerRecord.topic(), sendThrew);
             span.end(sendThrew);
             ack.completeExceptionally(classifier.classify(sendThrew));
+            return ack;
+        }
+        if (!send.refused()) {
+            // Only now: the partition count may take a metadata lookup, which a send the producer took has just made.
+            // Before the send, or after a refused one, it could wait for max.block.ms a second time.
+            send.accepted(countedDestinationOf(producerRecord));
         }
         return ack;
+    }
+
+    /**
+     * An ack from another partition than the one computed means the kept partition count is out of date (the topic was
+     * given more partitions): it is forgotten, and read again after the next send.
+     */
+    private StoppedPartitions.Outcome acknowledgedBy(ProducerRecord<String, byte[]> sent, RecordMetadata metadata) {
+        TopicPartition computed = destinationOf(sent);
+        if (metadata != null && computed != null && metadata.hasOffset()
+                && metadata.partition() != computed.partition()) {
+            partitionCounts.remove(sent.topic());
+            return StoppedPartitions.Outcome.INCONCLUSIVE;
+        }
+        return StoppedPartitions.Outcome.ACKNOWLEDGED;
+    }
+
+    /** As {@link #destinationOf}, reading the topic's partition count first if it is not kept yet. */
+    private TopicPartition countedDestinationOf(ProducerRecord<String, byte[]> record) {
+        if (record.partition() == null && partitionsByKey && !partitionCounts.containsKey(record.topic())) {
+            try {
+                int partitions = producer.partitionsFor(record.topic()).size();
+                if (partitions > 0) {
+                    partitionCounts.put(record.topic(), partitions);
+                }
+            } catch (RuntimeException unknown) {
+                LOG.debug("Reading a topic's partition count failed; its partitions are not followed topic:{}",
+                        record.topic(), unknown);
+            }
+        }
+        return destinationOf(record);
+    }
+
+    /**
+     * The partition a record goes to: the one the encoder set, or Kafka's default rule for its key. {@code null} when
+     * neither tells, since a wrong guess would hold back a partition that answers. Asks the producer nothing.
+     */
+    private TopicPartition destinationOf(ProducerRecord<String, byte[]> record) {
+        if (record.partition() != null) {
+            return new TopicPartition(record.topic(), record.partition());
+        }
+        Integer partitions = partitionCounts.get(record.topic());
+        if (!partitionsByKey || record.key() == null || partitions == null) {
+            return null;
+        }
+        byte[] key = record.key().getBytes(StandardCharsets.UTF_8);
+        return new TopicPartition(record.topic(), Utils.toPositive(Utils.murmur2(key)) % partitions);
+    }
+
+    /**
+     * How long the record's partition has not been answering this producer (LLD-kafka §2.1). Always empty for a record
+     * without a key, or with a partitioner of the application's own, unless the encoder sets the partition: which
+     * partition the record goes to is then not known.
+     *
+     * @since 1.1
+     */
+    @Override
+    public Optional<Duration> stoppedFor(OutboxRecord record) {
+        if (!stoppedPartitions.any()) {
+            return Optional.empty();
+        }
+        TopicPartition destination;
+        try {
+            destination = destinationOf(encoder.encode(record));
+        } catch (RuntimeException encodeFailure) {
+            return Optional.empty();   // the send that follows meets the same failure, and reports it
+        }
+        return destination == null ? Optional.empty() : stoppedPartitions.stoppedFor(destination);
+    }
+
+    /**
+     * How many reported stops of a partition have ended, with an acknowledgement or not (LLD-kafka §2.1).
+     *
+     * @since 1.1
+     */
+    @Override
+    public long recoveries() {
+        return stoppedPartitions.recoveries();
     }
 
     private static OutboxDispatchException permanent(RuntimeException encodeFailure) {

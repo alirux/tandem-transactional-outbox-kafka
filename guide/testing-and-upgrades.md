@@ -227,6 +227,16 @@ first time Tandem adds one.
         set `tandem.relay.workers-per-instance` to the number it runs today, then lower it while you
         watch `lag.age_seconds` ([Performance and sizing](performance-and-sizing.md#4-when-you-need-more-throughput)).
 
+        Apply **schema v7** before you start a 1.1 relay. It adds one index,
+        `idx_tandem_outbox_backoff`, that keeps the relay's claims cheap while many events wait for a
+        Kafka partition that has stopped. A 1.0 relay runs on it unchanged. Creating the index reads the
+        whole outbox table and holds back writes to it meanwhile: on a large table, choose a quiet
+        moment.
+
+        A dispatcher of yours that wraps another one should also delegate the new `stoppedFor` and
+        `recoveries` methods. Without them everything is delivered as before, but a stopped partition can
+        hold up the others ([Reliability](reliability.md#23-kafka-unavailable-for-a-while)).
+
     - With **Liquibase**, `update` applies the changesets you do not have yet. Each release only
       appends a new one; a changeset that has shipped is never edited.
     - With **Flyway or plain SQL**, the changelog directory holds one file per schema version

@@ -5,13 +5,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.codingful.tandem.core.OutboxMessage;
 import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.OutboxStatus;
+import com.codingful.tandem.core.port.OutboxDispatcher;
 import com.codingful.tandem.core.port.TandemMetrics;
 import com.codingful.tandem.test.ControllableClock;
 import com.codingful.tandem.test.InMemoryOutbox;
 import com.codingful.tandem.test.RecordingDispatcher;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -85,5 +90,57 @@ class RelayWorkerRunTest {
         assertThat(RelayWorker.sendBudget(lease, delivery, Duration.ofSeconds(30))).isEqualTo(Duration.ofSeconds(30));
         assertThat(RelayWorker.sendBudget(lease, delivery, Duration.ofMillis(Long.MAX_VALUE)))
                 .isEqualTo(Duration.ofSeconds(30));
+    }
+
+    @Test
+    void GIVEN_a_destination_stopped_for_a_while_WHEN_the_wait_of_its_rows_is_worked_out_THEN_it_grows_with_the_stop_within_its_bounds() {
+        double shortest = 0;
+        double longest = 0.999_999;
+
+        assertThat(RelayWorker.putOffDelay(Duration.ofSeconds(40), shortest)).isEqualTo(Duration.ofSeconds(20));
+        assertThat(RelayWorker.putOffDelay(Duration.ofSeconds(40), longest))
+                .isBetween(Duration.ofMillis(39_990), Duration.ofSeconds(40));
+        assertThat(RelayWorker.putOffDelay(Duration.ofSeconds(1), shortest)).isEqualTo(Duration.ofSeconds(1));
+        assertThat(RelayWorker.putOffDelay(Duration.ZERO, longest)).isEqualTo(Duration.ofSeconds(1));
+        // A long stop still spreads its rows, instead of making them all due at the same moment.
+        assertThat(RelayWorker.putOffDelay(Duration.ofHours(3), shortest)).isEqualTo(Duration.ofSeconds(150));
+        assertThat(RelayWorker.putOffDelay(Duration.ofHours(3), longest))
+                .isBetween(Duration.ofSeconds(299), Duration.ofMinutes(5));
+    }
+
+    @Test
+    void GIVEN_a_store_that_cannot_take_rows_back_WHEN_a_destination_has_stopped_THEN_its_rows_are_sent_and_slow_ones_still_give_their_slot_back() {
+        InMemoryOutbox outbox = new InMemoryOutbox(BUCKETS, 3, ControllableClock.atEpochDay());
+        for (int i = 0; i < 7; i++) {
+            outbox.insert(OutboxMessage.builder().aggregateId("order-" + i).aggregateType("Order").unsequenced()
+                    .payload(new byte[0]).build());
+        }
+        List<Long> sent = new ArrayList<>();
+        OutboxDispatcher silent = new OutboxDispatcher() {
+            @Override
+            public CompletableFuture<Void> dispatch(OutboxRecord record) {
+                sent.add(record.id());
+                return new CompletableFuture<>();
+            }
+
+            @Override
+            public Optional<Duration> stoppedFor(OutboxRecord record) {
+                return Optional.of(Duration.ofSeconds(40));
+            }
+        };
+        AtomicLong nanos = new AtomicLong();
+        RelayWorker worker = new RelayWorker(outbox, silent, RelayConfig.builder().bucketCount(BUCKETS).batchSize(1)
+                .build(), attempts -> Duration.ZERO, TandemMetrics.NOOP, ControllableClock.atEpochDay(), "worker-1",
+                outbox::allBuckets, nanos::get);
+
+        for (int i = 0; i < 7; i++) {
+            worker.cycle(true);
+            worker.flushFailures();
+            assertThat(worker.cycle(true).claimed()).as("The slot is taken for a second").isZero();
+            nanos.addAndGet(Duration.ofMillis(1_001).toNanos());
+        }
+
+        assertThat(sent).containsExactly(1L, 2L, 3L, 4L, 5L);
+        assertThat(outbox.byStatus(OutboxStatus.IN_FLIGHT)).hasSize(5);
     }
 }

@@ -147,7 +147,8 @@ The flow below is shown as a single sequence for clarity. The boundary after `CO
     ├── The claimed batch is ONE run per aggregate (head first) → independent runs.
     │   A run's rows go out one after another, each after the previous one's ack.
     │   Dispatch the runs with OVERLAPPING in-flight sends on one ASYNC producer
-    │   (up to batch_size in flight = the per-shard concurrency window, HLD §10):
+    │   (up to batch_size in flight = the per-shard concurrency window, HLD §10; a send
+    │   waiting over 1 s leaves it, and rows for a stopped partition are put off, LLD-jdbc §3.4):
     │     -- wrap each row as a CloudEvent (binary mode) → ce_* headers + body (HLD §4.8)
     │     future = producer.send(                       ← async; ack on producer I/O thread
     │       topic    = TopicRouter.topicFor(record),     ← default: kebab(aggregate_type)+suffix

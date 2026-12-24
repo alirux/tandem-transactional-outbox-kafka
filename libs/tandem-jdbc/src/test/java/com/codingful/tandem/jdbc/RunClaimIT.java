@@ -29,6 +29,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.LockSupport;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -236,6 +237,80 @@ class RunClaimIT extends AbstractPostgresIT {
 
         assertThat(chain).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.IN_FLIGHT.code()));
     }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void GIVEN_a_head_in_flight_or_failed_WHEN_the_relay_claims_THEN_it_takes_the_other_aggregates_and_nothing_behind_that_head(
+            int status) {
+        List<Long> blocked = insertChain(HOT, 3);
+        List<Long> free = insertChain(COLD, 2);
+        execute("UPDATE tandem_outbox SET status = " + status + ", locked_until = now() + interval '1 hour' WHERE id = "
+                + blocked.get(0));
+
+        List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN);
+
+        assertThat(ids(claimed)).containsExactlyElementsOf(free);
+    }
+
+    @Test
+    void GIVEN_a_head_waiting_for_its_next_attempt_WHEN_it_becomes_due_THEN_its_whole_chain_is_claimable_again() {
+        List<Long> waiting = insertChain(HOT, 3);
+        List<Long> free = insertChain(COLD, 2);
+        execute("UPDATE tandem_outbox SET next_attempt_at = now() + interval '1 hour' WHERE id = " + waiting.get(0));
+
+        assertThat(ids(store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN))).containsExactlyElementsOf(free);
+
+        execute("UPDATE tandem_outbox SET next_attempt_at = now() - interval '1 second' WHERE id = " + waiting.get(0));
+        assertThat(ids(store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN))).containsExactlyElementsOf(waiting);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"status = 3", "status = 1", "next_attempt_at = now() + interval '1 hour'"})
+    void GIVEN_a_replayed_event_ahead_of_one_that_cannot_move_WHEN_the_relay_claims_THEN_the_replayed_event_goes_out(
+            String cannotMove) {
+        List<Long> chain = insertChain(HOT, 3);
+        // The first event was delivered and an operator replayed it: it heads the chain again, before the blocked one.
+        execute("UPDATE tandem_outbox SET " + cannotMove + " WHERE id = " + chain.get(1));
+
+        List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN);
+
+        assertThat(ids(claimed)).containsExactly(chain.get(0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"status = 3", "status = 1", "next_attempt_at = now() + interval '1 hour'"})
+    void GIVEN_a_long_queue_behind_a_head_that_cannot_move_WHEN_the_relay_claims_THEN_it_does_not_examine_the_queue_row_by_row(
+            String cannotMove) {
+        int queued = 2_000;
+        execute("INSERT INTO tandem_outbox (aggregate_id, aggregate_type, bucket, payload)"
+                        + " SELECT '" + HOT + "', 'Order', " + BucketHash.bucketFor(HOT, BUCKETS) + ", '{}'"
+                        + " FROM generate_series(1, " + queued + ")",
+                "UPDATE tandem_outbox SET " + cannotMove + " WHERE id = (SELECT min(id) FROM tandem_outbox)",
+                "ANALYZE tandem_outbox");
+        List<Long> free = insertChain(COLD, 1);
+        long before = chainLookups();
+
+        assertThat(ids(store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN))).containsExactlyElementsOf(free);
+
+        // One lookup for the blocked head, and a few for the head claimed and its run.
+        assertThat(chainLookups() - before).isLessThan(20);
+    }
+
+    /** How many times the index that finds a row's place in its aggregate's chain was searched so far. */
+    private static long chainLookups() {
+        // Another session's counters reach the statistics shortly after its transaction ends: read until they settle.
+        long previous = -1;
+        long current = queryLong(CHAIN_LOOKUPS);
+        while (current != previous) {
+            LockSupport.parkNanos(Duration.ofMillis(1_200).toNanos());
+            previous = current;
+            current = queryLong(CHAIN_LOOKUPS);
+        }
+        return current;
+    }
+
+    private static final String CHAIN_LOOKUPS =
+            "SELECT idx_scan FROM pg_stat_user_indexes WHERE indexrelname = 'idx_tandem_outbox_aggregate'";
 
     // --- the worker ---
 
