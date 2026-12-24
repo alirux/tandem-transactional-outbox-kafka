@@ -9,11 +9,18 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -21,9 +28,12 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -41,6 +51,10 @@ import java.util.function.Supplier;
  * the previous one was acknowledged; and the aggregate's next row becomes claimable only once every row of the run has left IN_FLIGHT. So the worker overlaps up to
  * {@code batchSize} rows of <i>distinct</i> aggregates on one async dispatcher without any per-record await.
  *
+ * <p><b>A destination that stops answering must not hold the others</b> (§3.4). A send unanswered for a second leaves
+ * the {@code batchSize} window ({@link #giveBackSlowSlots}), within {@link #MAX_WINDOWS_IN_FLIGHT} of them in all, and
+ * a row whose destination the dispatcher knows to have stopped is put off unsent ({@link #putOff}).
+ *
  * <p><b>Completions never touch the database.</b> The dispatcher settles its futures on its own I/O thread (for Kafka,
  * the producer's single sender thread, which every worker's sends share), so the completion handler only enqueues
  * (acks into {@code acked}, failures into {@code failures}, rows a run never sent into {@code unsent}), and the queues
@@ -53,6 +67,27 @@ final class RelayWorker {
 
     private static final Logger LOG = System.getLogger(RelayWorker.class.getName());
 
+    /** How long a send may go without an outcome before it gives its slot back: an ack normally takes milliseconds. */
+    private static final long SLOW_NANOS = Duration.ofSeconds(1).toNanos();
+
+    /** The most rows a worker holds IN_FLIGHT, slow sends included, as a multiple of {@code batchSize}. */
+    static final int MAX_WINDOWS_IN_FLIGHT = 5;
+
+    /** The shortest and the longest time a row waits when its destination has stopped (§3.6). */
+    private static final Duration MIN_PUT_OFF = Duration.ofSeconds(1);
+    private static final Duration MAX_PUT_OFF = Duration.ofMinutes(5);
+
+    /**
+     * How often at most the rows put off are woken: the database does not know a row's destination, so each time the
+     * rows of a destination still stopped are claimed and put off again.
+     */
+    private static final long WAKE_EVERY_NANOS = Duration.ofSeconds(1).toNanos();
+
+    /** The rows woken in one statement: far more than a claim takes, and few enough to keep the statement short. */
+    private static final int WAKE_CHUNK = 2_000;
+
+    private static final OffsetDateTime FROM_THE_FIRST = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+
     private final OutboxStore store;
     private final OutboxDispatcher dispatcher;
     private final RelayConfig cfg;
@@ -62,11 +97,30 @@ final class RelayWorker {
     private final String workerId;
     private final Supplier<Set<Integer>> ownedBuckets;
 
-    // Rows claimed and not yet settled: a run's rows count from its claim until the run ends.
+    // Rows claimed and not yet settled: a run's rows count from its claim until the run ends, or until it turns slow
+    // and hands back all but the row being sent.
     private final AtomicInteger inFlight = new AtomicInteger();
     private final ConcurrentLinkedQueue<OutboxRecord> acked = new ConcurrentLinkedQueue<>();
     private final ConcurrentLinkedQueue<FailedDispatch> failures = new ConcurrentLinkedQueue<>();
     private final ConcurrentLinkedQueue<OutboxRecord> unsent = new ConcurrentLinkedQueue<>();
+
+    // The runs behind inFlight, and the state of each, guarded by the lock. A lock and not a monitor: the dispatcher's
+    // completion thread takes it too, and may be a virtual one, which a monitor would pin. For the same reason it is
+    // held only for updates in memory.
+    private final ReentrantLock runsLock = new ReentrantLock();
+    private final Set<Run> runsInFlight = new LinkedHashSet<>();
+
+    // Rows whose destination has stopped, waiting for their write. Worker-thread only.
+    private final List<JdbcOutboxStore.PutOff> putOff = new ArrayList<>();
+
+    // The wake of the rows put off, once a destination answers again (§3.6). Worker-thread only.
+    private Set<Integer> claimedFrom = Set.of();   // the buckets of the last claim
+    private final Map<Integer, Long> recoveriesWoken = new HashMap<>();   // by bucket, the count at its last wake
+    private final Set<Long> putOffAfterAFailure = new HashSet<>();   // each id until its row is sent
+    private long wokenAt;
+    // The wake under way, if wakeFrom is not null.
+    private OffsetDateTime wakeFrom;
+    private final Set<Integer> wakingBuckets = new HashSet<>();
 
     // Outcomes taken off the queues but not yet written. Worker-thread only, like the queues' consumer
     // side: a failed write keeps them for the next cycle instead of losing them (§3.4.1). The suspected
@@ -92,6 +146,7 @@ final class RelayWorker {
 
     // How long after its claim a row may still be sent: the lease then leaves room for the whole send.
     private final long sendBudgetNanos;
+    private final LongSupplier nanoTime;
 
     private volatile boolean stopping;
 
@@ -104,6 +159,15 @@ final class RelayWorker {
     // and must never be used to compute a locally-anchored retry deadline.
     RelayWorker(OutboxStore store, OutboxDispatcher dispatcher, RelayConfig cfg, BackoffStrategy backoff,
                 TandemMetrics metrics, Clock clock, String workerId, Supplier<Set<Integer>> ownedBuckets) {
+        this(store, dispatcher, cfg, backoff, metrics, clock, workerId, ownedBuckets, System::nanoTime);
+    }
+
+    /** For tests: also inject the elapsed time that sends and leases are measured by. */
+    RelayWorker(OutboxStore store, OutboxDispatcher dispatcher, RelayConfig cfg, BackoffStrategy backoff,
+                TandemMetrics metrics, Clock clock, String workerId, Supplier<Set<Integer>> ownedBuckets,
+                LongSupplier nanoTime) {
+        this.nanoTime = nanoTime;
+        this.wokenAt = nanoTime.getAsLong() - WAKE_EVERY_NANOS;
         this.store = store;
         this.dispatcher = dispatcher;
         this.cfg = cfg;
@@ -168,16 +232,20 @@ final class RelayWorker {
      * @param claimDue whether this cycle claims, as {@link PollBackoff#claimDue()} told it
      */
     Cycle cycle(boolean claimDue) {
-        long start = System.nanoTime();
+        long start = nanoTime.getAsLong();
+        int busy = giveBackSlowSlots();
         drainAcked();
-        int capacity = claimDue || !unwrittenDone.isEmpty() ? cfg.batchSize() - inFlight.get() : 0;
-        Set<Integer> buckets = capacity > 0 ? ownedBuckets.get() : Set.of();
-        if (buckets.isEmpty()) {
+        int capacity = claimDue || !unwrittenDone.isEmpty() ? capacity(busy) : 0;
+        if (capacity > 0) {
+            claimedFrom = ownedBuckets.get();
+        }
+        Set<Integer> buckets = claimedFrom;
+        if (capacity <= 0 || buckets.isEmpty()) {
             return new Cycle(0, 0, writeDone());
         }
         if (!(store instanceof JdbcOutboxStore jdbcStore)) {
             int written = writeDone();
-            long claimStart = System.nanoTime();
+            long claimStart = nanoTime.getAsLong();
             List<OutboxRecord> batch = store.claimBatch(buckets, workerId, cfg.rowLease(), capacity);
             dispatch(batch, claimStart);
             return new Cycle(batch.size(), capacity, written);
@@ -189,6 +257,55 @@ final class RelayWorker {
         dispatch(batch, start);
         reportRegressions(suspected);
         return new Cycle(batch.size(), capacity, written);
+    }
+
+    /**
+     * How many rows may be claimed: the room left in the {@code batchSize} window by the rows that hold a slot, within
+     * the ceiling on everything in flight.
+     */
+    private int capacity(int busy) {
+        long ceiling = (long) MAX_WINDOWS_IN_FLIGHT * cfg.batchSize();
+        return (int) Math.min(cfg.batchSize() - busy, ceiling - inFlight.get());
+    }
+
+    /**
+     * Each run without an outcome for {@link #SLOW_NANOS} gives its slots back: the rows already acknowledged go to
+     * the mark DONE, those not sent yet are released, and the row being sent stays in flight, outside the window, until
+     * its outcome comes. A run waiting for {@link #runSender} rather than for an outcome has no such row, and ends.
+     *
+     * @return the rows still holding a slot
+     */
+    private int giveBackSlowSlots() {
+        long now = nanoTime.getAsLong();
+        int busy = 0;
+        runsLock.lock();
+        try {
+            for (Run run : List.copyOf(runsInFlight)) {
+                if (!run.slow && now - run.waitingSince > SLOW_NANOS) {
+                    run.slow = true;
+                    handBackAllButTheRowBeingSent(run);
+                    if (!run.sending) {
+                        runsInFlight.remove(run);
+                    }
+                }
+                busy += run.slow ? 0 : run.held;
+            }
+        } finally {
+            runsLock.unlock();
+        }
+        return busy;
+    }
+
+    /** Under {@link #runsLock}. */
+    private void handBackAllButTheRowBeingSent(Run run) {
+        List<OutboxRecord> neverSent = run.rows.subList(run.next, run.rows.size());
+        acked.addAll(run.acked);
+        unsent.addAll(neverSent);
+        int handedBack = run.acked.size() + neverSent.size();
+        run.acked.clear();
+        run.next = run.rows.size();
+        run.held -= handedBack;
+        inFlight.addAndGet(-handedBack);
     }
 
     /**
@@ -250,16 +367,29 @@ final class RelayWorker {
         }
     }
 
-    /** A run being sent: its rows in chain order, the next to send, and the rows acknowledged so far. */
+    /**
+     * A run being sent: its rows in chain order, the next to send, and the rows acknowledged so far. Everything that
+     * changes is guarded by {@link #runsLock}.
+     */
     private static final class Run {
         final List<OutboxRecord> rows;
         final long sendDeadlineNanos;
         final List<OutboxRecord> acked = new ArrayList<>();
         int next;
+        /** Rows this run still counts in {@link #inFlight}. */
+        int held;
+        /** Whether a row was handed to the dispatcher and has no outcome yet. */
+        boolean sending;
+        /** Since when the run has made no progress: its current send began, or its last one was acknowledged. */
+        long waitingSince;
+        /** It gave its slots back, and holds at most the row being sent. */
+        boolean slow;
 
-        Run(List<OutboxRecord> rows, long sendDeadlineNanos) {
+        Run(List<OutboxRecord> rows, long sendDeadlineNanos, long now) {
             this.rows = rows;
+            this.held = rows.size();
             this.sendDeadlineNanos = sendDeadlineNanos;
+            this.waitingSince = now;
         }
     }
 
@@ -281,23 +411,90 @@ final class RelayWorker {
         // The database stamped the lease at or after claimStartNanos, so the lease ends no earlier than this.
         long sendDeadline = claimStartNanos + sendBudgetNanos;
         List<List<OutboxRecord>> runs = runsOf(batch);
+        boolean oneWentOut = false;
         for (int i = 0; i < runs.size(); i++) {
-            Run run = new Run(runs.get(i), sendDeadline);
-            inFlight.addAndGet(run.rows.size());
-            // A send may hold this thread (a producer waiting for metadata), and every later run of the batch waits
-            // behind it. The batch's first row always goes out, so a budget shorter than the claim itself cannot
-            // leave a worker claiming and releasing the same rows for ever.
-            if (i == 0 || maySend(run)) {
-                try {
-                    send(run);
-                } catch (Error fatal) {
-                    releaseAfterFatal(runs.subList(i + 1, runs.size()));
-                    throw fatal;
+            List<OutboxRecord> rows = runs.get(i);
+            int neverSentFrom = i;
+            try {
+                Optional<Duration> stopped = stoppedFor(rows.get(0));
+                if (stopped.isPresent()) {
+                    putOff(rows, stopped.get());
+                    continue;
                 }
-            } else {
-                endRun(run, null);
+                putOffAfterAFailure.remove(rows.get(0).id());
+                Run run = begin(rows, sendDeadline);
+                // A send may hold this thread (a producer waiting for metadata), and every later run of the batch waits
+                // behind it. The first row not put off always goes out, so a budget shorter than the claim itself
+                // cannot leave a worker claiming and releasing the same rows for ever.
+                if (!oneWentOut || maySend(run)) {
+                    oneWentOut = true;
+                    neverSentFrom = i + 1;
+                    send(run);
+                } else {
+                    endRun(run);
+                }
+            } catch (Error fatal) {
+                releaseAfterFatal(runs.subList(neverSentFrom, runs.size()));
+                throw fatal;
             }
         }
+    }
+
+    private Run begin(List<OutboxRecord> rows, long sendDeadline) {
+        Run run = new Run(rows, sendDeadline, nanoTime.getAsLong());
+        inFlight.addAndGet(rows.size());
+        runsLock.lock();
+        try {
+            runsInFlight.add(run);
+        } finally {
+            runsLock.unlock();
+        }
+        return run;
+    }
+
+    /**
+     * How long the row's destination has been stopped, or empty if it goes out now. Only a {@link JdbcOutboxStore} can
+     * take a row back unsent, so with any other store the dispatcher is not even asked. The dispatcher may be the
+     * application's own: one that breaks its contract here is treated as one that cannot tell.
+     */
+    private Optional<Duration> stoppedFor(OutboxRecord record) {
+        if (!(store instanceof JdbcOutboxStore)) {
+            return Optional.empty();
+        }
+        try {
+            Optional<Duration> stopped = dispatcher.stoppedFor(record);
+            return stopped == null ? Optional.empty() : stopped;
+        } catch (RuntimeException cannotTell) {
+            LOG.log(Level.WARNING, "Asking whether a row's destination has stopped failed; the row is sent workerId:"
+                    + workerId + ", rowId:" + record.id() + ", aggregateType:" + record.aggregateType()
+                    + ", aggregateId:" + record.aggregateId(), cannotTell);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Puts a claimed run off instead of sending it: its head waits, still ahead of its chain, and the rows behind it go
+     * back as they were claimed. {@link #flushFailures()} writes both.
+     */
+    private void putOff(List<OutboxRecord> rows, Duration stopped) {
+        putOff.add(new JdbcOutboxStore.PutOff(rows.get(0),
+                putOffDelay(stopped, ThreadLocalRandom.current().nextDouble())));
+        if (rows.get(0).attempts() > 0) {
+            putOffAfterAFailure.add(rows.get(0).id());
+        }
+        unsent.addAll(rows.subList(1, rows.size()));
+    }
+
+    /**
+     * How long a row waits when its destination has been stopped for {@code stopped} (§3.6): between half of that time
+     * and the whole of it, by {@code spread} in [0, 1), never under a second nor over five minutes. It grows with the
+     * stop, so a waiting row costs a claim and a write only a few times over a stop of any length.
+     */
+    static Duration putOffDelay(Duration stopped, double spread) {
+        Duration whole = stopped.compareTo(MAX_PUT_OFF) > 0 ? MAX_PUT_OFF : stopped;
+        long half = whole.toMillis() / 2;
+        Duration delay = Duration.ofMillis(half + (long) (half * spread));
+        return delay.compareTo(MIN_PUT_OFF) < 0 ? MIN_PUT_OFF : delay;
     }
 
     /**
@@ -318,7 +515,7 @@ final class RelayWorker {
      */
     private boolean maySend(Run run) {
         return !(store instanceof JdbcOutboxStore)
-                || !stopping && System.nanoTime() - run.sendDeadlineNanos < 0;
+                || !stopping && nanoTime.getAsLong() - run.sendDeadlineNanos < 0;
     }
 
     /** Sends the run's next row after an ack, on {@link #runSender}, or ends the run if it may not go out any more. */
@@ -326,13 +523,27 @@ final class RelayWorker {
         if (maySend(run)) {
             send(run);
         } else {
-            endRun(run, null);
+            endRun(run);
         }
     }
 
-    /** Sends the run's next row: on the worker's thread for the first, on {@link #runSender} after that. */
+    /**
+     * Sends the run's next row: on the worker's thread for the first, on {@link #runSender} after that. Nothing is sent
+     * if the run gave its rows back while it waited for that thread.
+     */
     private void send(Run run) {
-        OutboxRecord record = run.rows.get(run.next++);
+        OutboxRecord record;
+        runsLock.lock();
+        try {
+            if (run.next == run.rows.size()) {
+                return;
+            }
+            record = run.rows.get(run.next++);
+            run.sending = true;
+            run.waitingSince = nanoTime.getAsLong();
+        } finally {
+            runsLock.unlock();
+        }
         CompletableFuture<Void> ack;
         try {
             ack = dispatcher.dispatch(record);
@@ -356,39 +567,66 @@ final class RelayWorker {
      * the outcome and hands the next send of a run to {@link #runSender}; no database write, no send of its own.
      */
     private void onOutcome(Run run, OutboxRecord record, Throwable error) {
-        if (error != null) {
-            recordProgress(false);
-            endRun(run, new FailedDispatch(record, error));
-            return;
-        }
-        run.acked.add(record);
-        if (metrics.isEnabled()) {
+        if (error == null && metrics.isEnabled()) {
             metrics.incrementPublished(1);
             metrics.recordPublishLatency(Duration.between(record.createdAt(), clock.instant()));
         }
-        recordProgress(true);
-        if (run.next < run.rows.size() && !stopping) {
-            try {
-                runSender.execute(() -> sendNext(run));
-                return;
-            } catch (RejectedExecutionException stopped) {
-                // The sender was shut down by stopSending: the run ends here.
+        recordProgress(error == null);
+        boolean goesOn;
+        runsLock.lock();
+        try {
+            run.sending = false;
+            run.waitingSince = nanoTime.getAsLong();
+            if (error == null) {
+                run.acked.add(record);
             }
+            goesOn = error == null && run.next < run.rows.size() && !stopping;
+            if (!goesOn) {
+                end(run, error == null ? null : new FailedDispatch(record, error));
+            }
+        } finally {
+            runsLock.unlock();
         }
-        endRun(run, null);
+        if (!goesOn) {
+            signalSettled();
+            return;
+        }
+        try {
+            runSender.execute(() -> sendNext(run));
+        } catch (RejectedExecutionException stopped) {
+            endRun(run);   // the sender was shut down by stopSending
+        }
+    }
+
+    /** Ends a run no send of which is waiting for its outcome. */
+    private void endRun(Run run) {
+        runsLock.lock();
+        try {
+            end(run, null);
+        } finally {
+            runsLock.unlock();
+        }
+        signalSettled();
     }
 
     /**
      * A run is over: its acked rows go to the mark DONE together, in chain order; a failed row goes to the failure
-     * handling as any failed row does; the rows after it, or after the last one sent, are released unsent.
+     * handling as any failed row does; the rows after it, or after the last one sent, are released unsent. Under
+     * {@link #runsLock}. A run that ended already, by giving its rows back, has nothing left to hand over.
      */
-    private void endRun(Run run, FailedDispatch failure) {
+    private void end(Run run, FailedDispatch failure) {
+        if (!runsInFlight.remove(run)) {
+            return;
+        }
         acked.addAll(run.acked);
         if (failure != null) {
             failures.add(failure);
         }
         unsent.addAll(run.rows.subList(run.next, run.rows.size()));
-        inFlight.addAndGet(-run.rows.size());
+        inFlight.addAndGet(-run.held);
+    }
+
+    private void signalSettled() {
         if (settledSignal != null) {
             settledSignal.run();
         }
@@ -539,7 +777,89 @@ final class RelayWorker {
             failures.poll();
             processed++;
         }
-        return processed + releaseUnsent();
+        return processed + releaseUnsent() + writeAndWakePutOff();
+    }
+
+    /**
+     * Writes the rows put off, and once a destination that had stopped answers again wakes those of this worker's
+     * buckets, so they do not wait out their delay (§3.6): one chunk per call, until all are done. Counted as settled
+     * work, so the next claim is due.
+     *
+     * <p>A row judged before a wake begins is written first, so that wake frees it too. One judged while it is under
+     * way belongs to a destination still stopped, and is written only once the wake is over, which would otherwise
+     * free it at once.
+     */
+    private int writeAndWakePutOff() {
+        if (stopping || !(store instanceof JdbcOutboxStore jdbcStore)) {
+            return writePutOff();
+        }
+        long recoveries = dispatcher.recoveries();
+        Set<Integer> owed = bucketsToWake(recoveries);
+        int settled = owed.isEmpty() && wakeFrom != null ? 0 : writePutOff();
+        if (!owed.isEmpty()) {
+            beginWake(owed, recoveries);
+        }
+        if (wakeFrom == null) {
+            return settled;
+        }
+        settled += wakeOneChunk(jdbcStore);
+        return wakeFrom == null ? settled + writePutOff() : settled;
+    }
+
+    /**
+     * The buckets whose rows put off have not been woken since the last recovery; none while the last wake is less than
+     * {@link #WAKE_EVERY_NANOS} old. Kept per bucket, so one that was paused or owned elsewhere at the recovery has its
+     * turn when it comes back.
+     */
+    private Set<Integer> bucketsToWake(long recoveries) {
+        if (nanoTime.getAsLong() - wokenAt < WAKE_EVERY_NANOS) {
+            return Set.of();
+        }
+        Set<Integer> owed = new HashSet<>();
+        for (int bucket : claimedFrom) {
+            if (recoveriesWoken.getOrDefault(bucket, 0L) != recoveries) {
+                owed.add(bucket);
+            }
+        }
+        return owed;
+    }
+
+    /** From the first row again if a wake is under way, for its buckets as well. */
+    private void beginWake(Set<Integer> owed, long recoveries) {
+        wokenAt = nanoTime.getAsLong();
+        wakeFrom = FROM_THE_FIRST;
+        wakingBuckets.addAll(owed);
+        owed.forEach(bucket -> recoveriesWoken.put(bucket, recoveries));
+    }
+
+    private int wakeOneChunk(JdbcOutboxStore jdbcStore) {
+        JdbcOutboxStore.Woken woken = jdbcStore.wake(wakingBuckets, putOffAfterAFailure, wakeFrom, WAKE_CHUNK);
+        if (LOG.isLoggable(Level.DEBUG)) {
+            LOG.log(Level.DEBUG, "Woke rows put off, a destination answers again workerId:" + workerId + ", rows:"
+                    + woken.rows());
+        }
+        if (woken.rows() < WAKE_CHUNK) {
+            wakeFrom = null;
+            wakingBuckets.clear();
+        } else {
+            wakeFrom = woken.last();
+        }
+        return woken.rows();
+    }
+
+    /** Writes the rows put off, kept for the next call if the write fails. */
+    private int writePutOff() {
+        int count = putOff.size();
+        if (count == 0) {
+            return 0;
+        }
+        int written = ((JdbcOutboxStore) store).putOff(putOff);   // only with one is a row put off (stoppedFor)
+        if (LOG.isLoggable(Level.DEBUG)) {
+            LOG.log(Level.DEBUG, "Put off rows whose destination has stopped workerId:" + workerId + ", rows:" + count
+                    + ", written:" + written);
+        }
+        putOff.clear();
+        return count;
     }
 
     /** Releases the rows of ended runs that were never sent, kept for the next call if the write fails. */
@@ -551,7 +871,8 @@ final class RelayWorker {
         if (unreleased.isEmpty()) {
             return 0;
         }
-        // Only a JdbcOutboxStore claims runs of more than one row, and only with one is a first row held back (maySend).
+        // Only a JdbcOutboxStore claims runs of more than one row, and only with one is a first row held back (maySend,
+        // stoppedFor).
         int released = ((JdbcOutboxStore) store).releaseUnsent(unreleased);
         if (LOG.isLoggable(Level.DEBUG)) {
             LOG.log(Level.DEBUG, "Released the unsent rows of a run workerId:" + workerId + ", rows:" + unreleased.size()

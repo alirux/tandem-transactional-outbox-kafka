@@ -213,6 +213,11 @@ public interface OutboxDispatcher {
     default OptionalLong deliveryTimeoutMillis() { return OptionalLong.empty(); }   // LLD-jdbc §3.5
     /** How long one dispatch call may hold the caller before the delivery timeout starts (since 1.1). */
     default OptionalLong maxBlockMillis() { return OptionalLong.empty(); }          // LLD-jdbc §3.5
+    /** How long the record's destination has not been answering, or empty if it answers or the
+        dispatcher cannot tell (since 1.1). Never blocks and never sends. */
+    default Optional<Duration> stoppedFor(OutboxRecord record) { return Optional.empty(); }  // LLD-jdbc §3.4
+    /** How many times a stopped destination has answered again (since 1.1): the rows put off then go out. */
+    default long recoveries() { return 0; }                                         // LLD-jdbc §3.6
 }
 ```
 

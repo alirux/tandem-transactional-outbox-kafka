@@ -216,6 +216,16 @@ The poll interval is not what to watch. **Stuck rows are.**
   queries a second**.
 - A blocked outbox also lowers the ceiling itself: about a fifth to a quarter in the measurements,
   at either poll interval.
+- **Since 1.1**, a claim no longer walks the rows queued behind an aggregate that cannot move (its first
+  event is in flight, waiting for its next attempt, or `FAILED`): on 60 000 such rows a claim that took half
+  a second takes about 50 ms. It needs the schema of 1.1
+  ([Testing and upgrades](testing-and-upgrades.md)).
+- **Since 1.1**, the healthy partitions keep flowing while others do not answer
+  ([Reliability](reliability.md#23-kafka-unavailable-for-a-while)), and the database pays for it. With 7
+  of 8 partitions blocked for 40 s at 800 events/s and 4 workers, PostgreSQL went from 0.6 to **about 3
+  cores**, and to 4.2 with 30 KB payloads; the relay itself used about half a core (one with 30 KB). It
+  grows with the length of the outage, up to about one core per worker. If the database is shared with
+  your application, keep that much headroom.
 
 So a poisoned aggregate costs throughput as well as attention. Alert on `blocked.count` and
 `failed` rows ([Observability](observability.md#33-alerts-worth-having)) and resolve them
@@ -244,6 +254,9 @@ of their own:
 
 On the 2 vCPU host, 240 000 and 479 000 rows cleared at 3 656 and 3 440 rows a second: the same
 rate at twice the backlog. Nothing was lost, reordered or duplicated.
+
+**Oldest first**: while a relay drains at its full rate, new events wait behind the backlog, whichever
+partition they go to. The more capacity the relay has to spare, the shorter that wait.
 
 While the backlog drains, the relay competes with new writes for the same CPU, which is one more
 reason to keep headroom (about half the sustained rate, [section 4](#4-when-you-need-more-throughput)).

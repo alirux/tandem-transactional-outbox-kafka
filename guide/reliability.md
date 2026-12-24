@@ -98,6 +98,33 @@ is to plan for it:
 The events written during the outage are not lost in any of this: they sit in the outbox as `PENDING`
 and go out as soon as the relay can send.
 
+**When only some partitions stop answering** (a broker that hangs, a partition without enough replicas),
+**since 1.1** the others keep flowing:
+
+- **A send unanswered for a second stops holding its place.** The worker claims other events meanwhile, up
+  to five times `tandem.relay.batch-size` rows in flight.
+- **Events for a partition that has stopped wait in the outbox** instead of being sent. They go back to
+  `PENDING` with a later `nextAttemptAt` and **no attempt counted**, so a long outage uses up the attempts of
+  the few events that test the partition, not those of every event behind it. The wait grows with the
+  outage, from 1 second to 5 minutes, and ends early when a partition answers again.
+
+Order holds throughout: an event that waits still blocks the later events of its aggregate. Three things to
+know:
+
+- **When a partition answers again, its waiting events go out at once.** The oldest events go first, so
+  while that backlog drains the new events of the healthy partitions wait behind it: a few seconds after a
+  short outage, longer after a long one or if the relay has no capacity to spare.
+- **Your database works harder while it lasts**
+  ([Performance and sizing](performance-and-sizing.md#6-what-quietly-costs-you-capacity)).
+- **The relay must be able to tell an event's partition.** With a `partitioner.class` of your own, or
+  `partitioner.ignore.keys`, it cannot, and only the first rule applies. The same goes for
+  `tandem-rabbitmq` and for a dispatcher of yours that does not implement `stoppedFor`. The healthy
+  partitions then hold out for less: once the five batches are full, they wait too.
+
+There is nothing to configure. The relay logs `Kafka partition stopped answering` and
+`Kafka partition no longer stopped`, with the topic and the partition. In 1.0 the unanswered sends hold the
+workers, and the healthy partitions wait with the others.
+
 ### 2.4 The database unavailable
 
 Your own transactions fail while the database is down, exactly as they would without Tandem, so no
@@ -118,6 +145,8 @@ one aggregate** at once (16 by default) and sends them one after another, markin
 `DONE` on its next pass. A crash in between can therefore send **up to `max-rows-per-aggregate` (16 by
 default) events per aggregate** again, in their original order. That is the bound to
 size your consumer's deduplication for (with 1.0 it was one event per aggregate); it is never a loss and never a reorder of first deliveries.
+Over all its aggregates, a worker has at most `batch-size` rows in flight, and up to five times as many while
+Kafka leaves sends unanswered (**since 1.1**, [§2.3](#23-kafka-unavailable-for-a-while)).
 
 There is one hard rule tying this to Kafka: **the row lease must be longer than the producer's
 `delivery.timeout.ms`**. Otherwise a lease could expire while its send is still legitimately in

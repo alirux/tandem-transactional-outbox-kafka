@@ -106,6 +106,16 @@ final class KafkaProducerConfig {
         return parseLong(hardened.get(ProducerConfig.MAX_BLOCK_MS_CONFIG));
     }
 
+    /**
+     * Whether a record that names no partition goes where Kafka's default rule sends its key: not with a partitioner
+     * of the application's own, nor when the key is ignored.
+     */
+    static boolean partitionsByKey(Map<String, ?> config) {
+        Object ignoreKeys = config.get(ProducerConfig.PARTITIONER_IGNORE_KEYS_CONFIG);
+        return config.get(ProducerConfig.PARTITIONER_CLASS_CONFIG) == null
+                && (ignoreKeys == null || !"true".equalsIgnoreCase(ignoreKeys.toString().trim()));
+    }
+
     private static boolean isFalse(Object value) {
         return value != null && "false".equalsIgnoreCase(value.toString().trim());
     }

@@ -317,3 +317,15 @@ ALTER TABLE tandem_outbox
 
 DROP SEQUENCE tandem_seq;
 
+-- Changeset v7-claim-past-blocked-heads.sql::v7-create-index-backoff::tandem
+-- The claim skips every row behind a head that waits for its next attempt, so it needs the list of those
+-- heads, once per claim. Without this index that list costs a scan of every PENDING row, which is large
+-- exactly when many aggregates wait: a broker or some of its partitions stopped answering.
+--
+-- Only a row that was given a `next_attempt_at` has an entry, so a row delivered at its first attempt
+-- never touches this index. The key is the due time and not the aggregate, because the claim asks for the
+-- rows not due yet: those already due, which are claimable, stay out of the range it reads.
+CREATE INDEX idx_tandem_outbox_backoff
+    ON tandem_outbox (next_attempt_at)
+    WHERE status = 0 AND next_attempt_at IS NOT NULL;
+

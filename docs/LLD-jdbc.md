@@ -96,6 +96,7 @@ status keeps it small even as `DONE` rows accumulate between cleanup passes.
 | `idx_tandem_outbox_dispatch` | the bucket poll, by bucket then id | `PENDING` |
 | `idx_tandem_outbox_pending_id` | the claim's `ORDER BY id`, without the delivered rows the primary key carries | `PENDING` |
 | `idx_tandem_outbox_aggregate` | the head-of-chain / poison check per aggregate ([HLD-relay-engine.md](HLD-relay-engine.md) §3, E2) | `PENDING`, `IN_FLIGHT`, `FAILED` |
+| `idx_tandem_outbox_backoff` on `(next_attempt_at)` (v7, since 1.1) | the claim's list of aggregates whose head waits for its next attempt (§3.3) | `PENDING` with a `next_attempt_at`, so a row that never waited has no entry |
 | `idx_tandem_outbox_inflight` | the ~5 s lease-reclaim over expired leases | `IN_FLIGHT` |
 | `idx_tandem_outbox_failed` | the metrics tick's `failed.count` and `blocked.count` readings | `FAILED` |
 | `idx_tandem_outbox_correlation` | the Admin API's incident-time search by correlation id | *(not partial, see above)* |
@@ -530,6 +531,17 @@ WITH claimed AS (                                       -- the heads
    WHERE o.bucket IN (:my_buckets)
      AND o.status = 0                                   -- PENDING
      AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= now())
+     AND o.aggregate_id NOT IN (                        -- skip the rows behind a head that cannot move
+       SELECT h.aggregate_id FROM (
+         (SELECT aggregate_id, id FROM tandem_outbox
+           WHERE status = 1 AND bucket IN (:my_buckets) LIMIT 2000)            -- IN_FLIGHT
+         UNION ALL
+         (SELECT aggregate_id, id FROM tandem_outbox WHERE status = 3 LIMIT 500)        -- FAILED
+         UNION ALL
+         (SELECT aggregate_id, id FROM tandem_outbox
+           WHERE status = 0 AND next_attempt_at IS NOT NULL AND next_attempt_at > now()
+             AND bucket IN (:my_buckets) LIMIT 4000)                           -- waiting
+       ) h WHERE /* h is the head of its chain: the gate below, applied to h */)
      AND (SELECT e.aggregate_id FROM tandem_outbox e    -- the unfinished row just before o, in
            WHERE e.status IN (0, 1, 3)                  -- (aggregate_id, id) order, is another
              AND (e.aggregate_id, e.id) < (o.aggregate_id, o.id)   -- aggregate's, or there is none
@@ -573,6 +585,35 @@ RETURNING o.*;                                          -- the claimed OutboxRec
   row comparisons on `(aggregate_id, id)` so that only that index can serve them; with statistics taken
   before an aggregate turned hot, a plain equality let the planner pick the unique `(aggregate_id, seq)`
   index and a sort, reading the whole aggregate once per probe.
+- **The claim skips the rows behind a head that cannot move before it probes them.** The gate costs one
+  index probe per `PENDING` row it rejects. When few heads are claimable the claim never fills its limit,
+  so it would probe every row waiting behind a blocked aggregate, at every cycle. The `NOT IN` list names
+  the aggregates whose head is `IN_FLIGHT`, `FAILED` or waiting for its next attempt; PostgreSQL builds it
+  once per claim as a hash table, and only when the scan meets a first row, so an empty claim does not pay
+  for it. Measured on PostgreSQL 16, one claim of 100 rows:
+
+  | Outbox | Gate alone | With the list |
+  |---|---|---|
+  | 60 000 rows behind 1 400 waiting heads, 100 claimable | 560 ms, 183 000 buffers | 55 ms, 12 000 buffers |
+  | 60 000 rows behind 70 heads `IN_FLIGHT` / `FAILED` | 518 ms / 504 ms | 36 ms / 39 ms |
+  | 60 000 rows of 5 000 aggregates, nothing blocked | 10 ms | 10 ms |
+  | 500 rows of 500 aggregates | 11 ms | 11 ms |
+  | 500 rows, and 49 500 other aggregates `FAILED` | 12 ms | 19 ms |
+
+  - **It is an optimisation; the gate still decides.** The list may be incomplete (its limits, a head that
+    changed since), and a row it misses is simply probed. The limits also keep the planner's estimate of
+    the list small enough for a hash table under the default `work_mem`; beyond them the cost goes back
+    towards that of the gate alone (measured with a limit of 2 000 and 7 000 waiting heads: 417 ms against
+    535 ms). The `FAILED` part has no bucket condition, because its index does not hold the bucket: its 500
+    entries are shared by all the workers.
+  - **Only the head of a chain puts its aggregate on the list.** An operator may replay a `DONE` row that
+    precedes a `FAILED` one of its aggregate. The replayed row is then the head and must be claimed; a list
+    of every aggregate holding a `FAILED` row would keep it `PENDING` for ever.
+  - **The cost still grows with the backlog**, at about a tenth of the slope: the scan crosses the skipped
+    rows, it only stops probing them.
+  - **Rejected:** *a join on the lowest blocked `id` per aggregate* gives the same rows, but the planner can
+    turn it into a nested loop (measured: 3 s for one claim); *a list without the waiting heads*, which
+    needs no index, leaves the claim at its full cost for as long as the aggregates back off.
 - **The `ORDER BY o.id` is load-bearing and must not be relaxed to help the index choice.** Ids grow
   with time, so an aggregate's oldest row has its lowest id, and that is precisely the row the
   head-of-chain gate admits: `id` order meets the heads first. Ordering by `(bucket, id)` instead was
@@ -669,6 +710,77 @@ Per-aggregate ordering and the poison gate hold **structurally**, not via an inn
 - **Stop on failure (E2/Q10).** A failed row goes to retry/`FAILED` (§3.4.2) and stays non-DONE, so
   the aggregate's later rows remain blocked by the head-of-chain predicate next cycle — the aggregate
   stops with no explicit `break`, and the worker keeps its bucket ownership throughout.
+
+**A partition that stops answering must not hold the others (since 1.1).** Buckets and Kafka partitions are
+unrelated hashes of the same id, so every worker carries rows for every partition. A send to a broker that
+does not answer lasts until `delivery.timeout.ms`: if such sends kept their slots, `batchSize` of them would
+stop the worker for that long, healthy partitions included. Two rules prevent it, both fixed, with no
+setting:
+
+1. **A send that has waited more than 1 s gives its slot back.** The worker computes its capacity as
+   `batchSize` minus the rows of the runs still within that second. The row stays `IN_FLIGHT` under its
+   lease and its outcome is handled as any other: only the accounting changes. If the run had rows not yet
+   sent, they go back to `PENDING` at that moment, without an attempt (with a `JdbcOutboxStore`), so a slow
+   run is one row. The rows of the run already acknowledged are marked `DONE` at once, without waiting for
+   the slow one. A run whose next row has waited that long for the thread that sends it ends in the same way. The worker never holds more than `5 × batchSize` rows `IN_FLIGHT` in all (500 by
+   default), which bounds the memory. An acknowledgement normally takes milliseconds, so a healthy relay
+   never reaches the second.
+2. **Rows for a stopped destination are put off instead of sent.** Before it sends the first row of a run
+   the worker asks the dispatcher whether that row's destination has stopped answering
+   (`OutboxDispatcher.stoppedFor`, LLD-core §2.3; how `KafkaRelay` knows, LLD-kafka §2.1). If it has, the
+   row goes back to `PENDING` with a `next_attempt_at` in the future (§3.6), **without counting an
+   attempt**, and the rest of its run as it was claimed. The write is fenced to the claim's lease like every
+   way out of `IN_FLIGHT`. A dispatcher that throws when asked counts as one that cannot tell: a `WARN`, and the
+   row is sent.
+
+The first rule covers the time before a stop is detected, and dispatchers that cannot tell. Alone it is not
+enough: with a new aggregate id for every event, which is common, new rows for the stopped partitions reach
+the ceiling within seconds. The second needs the first, because the rows already sent when the broker stops
+would otherwise fill the slots until they expire.
+
+Measured with 8 partitions, 7 of them on a frozen broker, 100 events/s per partition, 4 workers and the
+defaults (one to three runs per case, one developer machine; PostgreSQL and Kafka in containers):
+
+| Healthy partition while the others are blocked | Without the rules | With the rules and the §3.3 list |
+|---|---|---|
+| 200 aggregates per partition, 40 s | 0 events/s, delays up to 40 s | 100 events/s, max 0.7 s |
+| 10 aggregates per partition, 60 s | 100 events/s for 30 s, then 0 | 100 events/s, max 0.5 s |
+| a new aggregate per event, 40 s | 0 events/s | 97 to 102 events/s, max 0.7 s |
+| 200 aggregates, 30 KB payloads, 40 s | 0 events/s | 80 to 115 events/s, max 0.9 s |
+| PostgreSQL CPU during the block (200 aggregates) | 0.25 cores, with nothing delivered | 3.0 cores |
+| Relay process CPU during the block (200 aggregates) | 0.27 cores | 0.56 cores |
+| Memory, relay heap peak / PostgreSQL (200 aggregates) | 100 MB / 238 MB | 45 MB / 281 MB |
+| Most rows `IN_FLIGHT` (200 aggregates) | 400 | 442 |
+
+No event was delivered out of order in any run, and duplicates at the recovery stayed between 15 and 41
+either way. With the rules, every event written was delivered once the backlog had drained. With nothing
+blocked, the first rule and the §3.3 list left latency and CPU as they were (p50 about 55 ms, PostgreSQL
+0.6 cores).
+
+- **PostgreSQL works harder during a block.** The workers keep claiming, and each claim still crosses the
+  blocked backlog (§3.3), so the CPU grows with the length of the outage, up to about one core per worker.
+  With 30 KB payloads it reached 4.2 cores. A database shared with the application feels it.
+- **Order.** A row put off was never sent, and it stays the unfinished head of its chain, so nothing behind
+  it is claimable. A slow row is still `IN_FLIGHT`, with the same effect.
+- **No loss.** Both ways out leave the row `PENDING` or `IN_FLIGHT`; a crash is recovered by the lease as
+  before.
+- **Duplicates.** The bound per aggregate does not change (§3.3), and is one row for a slow run. Over a
+  whole worker, a crash can repeat up to `5 × batchSize` rows instead of `batchSize`.
+- **A full producer buffer.** A send still blocks the worker's thread for up to `max.block.ms` when
+  `buffer.memory` is full. The second rule is what keeps it from filling: a stopped partition receives no
+  new sends. Without it (a dispatcher that cannot tell) rows of tens of KB can fill the default 32 MB
+  before the ceiling is reached, and the healthy partitions wait as they do without either rule.
+- **Other stores.** The first rule applies to any store. The second needs a row to be taken back unsent, so
+  only a `JdbcOutboxStore` has it; with any other store every claimed row is sent.
+- **Several relays, old and new.** Each relay judges by its own producer; nothing is shared or stored. An
+  older relay on the same database reads a row put off as one waiting for its retry, and honours it.
+
+**Rejected:** *a delay with a low cap (10 s) in place of the wake at the recovery (§3.6)*, since with a new
+aggregate id for every event all the waiting rows would be claimed and put off again every few seconds, for as
+long as the outage lasts; *a limit of rows per partition in the claim*, since the database does not know a row's
+partition; *the ceiling alone, with a retried row claimed without its run*, which holds the first two cases
+of the table but stops within 5 s on the third and fails the fourth; *a shorter `delivery.timeout.ms`*,
+which would fail sends during an ordinary leader election.
 
 **3.4.1 `markDoneBatch` (Q9 tx2 — acked rows across aggregates):**
 ```sql
@@ -804,8 +916,10 @@ dispatcher that does not block). Rows past the budget go back to `PENDING` unsen
 counted, instead of going out under a lease that may have expired: sent then, they would be duplicates,
 and could land after newer events of their aggregate if another worker took the bucket over meanwhile.
 
-- **The batch's first row always goes out.** Otherwise a budget shorter than the claim itself would leave
-  the worker claiming and releasing the same rows for ever.
+- **The first row of the batch that is not put off (§3.4) always goes out**, wherever it stands. Otherwise a
+  budget shorter than the claim itself would leave the worker claiming and releasing the same rows for ever.
+- **Giving a slot back does not touch the lease.** A slow row was sent once, inside its budget, and settles
+  within `delivery.timeout.ms`, so `rowLease > delivery.timeout.ms` covers it as any other row.
 - **Only a `JdbcOutboxStore` can take a row back unsent**, so with any other store every claimed row is sent.
 - **A lease with no room for `maxBlock`** (`rowLease ≤ maxBlock + deliveryTimeout`) is a `WARN` at start,
   not a refusal: 1.0 accepted it, and it is unsafe only while the broker makes a send wait. The budget is
@@ -816,6 +930,41 @@ and could land after newer events of their aggregate if another worker took the 
 Default: **exponential with full jitter**, `delay = random(0, min(cap, base * 2^attempts))`, `base = 1 s`,
 `cap` large (e.g. 5 min), `maxAttempts = 10`. Pluggable. Computed in Java; `next_attempt_at = now() +
 delay` uses the **DB clock** consistently.
+
+**A row put off because its destination has stopped (§3.4)** waits a random time between half and the whole
+of how long the destination has been stopped, at least 1 s and at most the 5 min cap above. It is not a
+failed attempt: `attempts` and `last_error` stay as they were, so an outage uses up the attempts of the rows
+that probe the destination, not those of every blocked aggregate. The delay grows with the outage so that
+each waiting row costs a claim and a write only a few times over it, however long it lasts.
+
+**The delay ends early when a destination answers again.** `OutboxDispatcher.recoveries()` counts the stops
+that ended. Each worker reads it at every cycle, and when it has changed clears `next_attempt_at` on the rows
+put off in its buckets:
+
+- **In chunks of 2 000**, one per cycle, in the order of `idx_tandem_outbox_backoff`, so a long outage does not
+  end in one huge `UPDATE`.
+- **Rows waiting for a retry keep their backoff.** A row put off has no attempt counted, so `attempts = 0`
+  tells the two apart. A row that had failed before it was put off cannot be told by the table: the worker
+  that put it off remembers its id. If its bucket changes owner meanwhile, it waits out its delay.
+- **At most once a second.** The database does not know a row's destination, so the rows of a destination
+  still stopped are woken too, claimed, and put off again, with no attempt counted.
+- **Rows put off during a wake are written once it is over.** Written at once, the next chunk would free them
+  again. Those judged before a wake begins are written first, so it frees them.
+- **Each bucket remembers the recovery it was last woken for.** One that was paused, or owned by another
+  instance, when the destination came back has its wake at its next claim.
+
+A relay that takes over a bucket without having seen any recovery itself wakes nothing: those rows wait out their
+delay, 5 minutes at most.
+
+Measured after a 40 s block at 800 events/s with small payloads, the blocked backlog drained in about 8 s, as
+without any delay; after 60 s with 10 aggregates per partition, in about 35 s, since each aggregate goes out in
+order. In one run a single partition came back 20 s after the others: the producer had one send without an
+outcome for that long, and its rows went out within 2 s of the acknowledgement.
+
+**The healthy partition waits its turn while the backlog drains**, because a claim takes the oldest rows first,
+as after any outage. Its events were late by up to 4 to 6 s during those 8 s, and by up to 15 s with 10
+aggregates per partition, then went back to normal. With 30 KB payloads, where the relay was already at its
+limit before the block, the drain took about 53 s and new events waited up to 45 s.
 
 ### 3.7 Cleanup (`cleanup`) — Q12
 
@@ -1200,8 +1349,8 @@ only one already portable. The `tandem_meta` upserts (`JdbcBucketCountStore`, `J
 ### 5.4 Schema mapping
 
 The MySQL baseline (`schema/mysql/tandem-baseline.sql`, still to be written) keeps the same table and
-column names — it is the same long-lived contract, evolving additively (§1.4). The four partial
-indexes have no MySQL equivalent and become full indexes with **`status` as the leading column**
+column names: it is the same long-lived contract, evolving additively (§1.4). The partial
+indexes of §1.1 have no MySQL equivalent and become full indexes with **`status` as the leading column**
 (`(status, bucket, id)`, `(aggregate_id, status, id)`, …). A generated-column workaround buys nothing:
 MySQL indexes `NULL`s, so the "partial" index would not actually be sparser. The trade-off is real and
 should be stated to operators: these indexes cover `DONE` rows too, so they grow with the whole table
@@ -1245,7 +1394,7 @@ The defaults the basic round needs (the full property reference is the `tandem.*
 | `pollInterval` | 100 ms | **ceiling** of the idle backoff when claims keep returning empty, ±20% jitter; not a per-batch sleep (§3.1). Bounds discovery latency for a quiet bucket and the idle query load. A cycle that *throws* backs off from here exponentially, capped at `reclaimInterval` |
 | `pollIntervalFloor` | 10 ms | where that backoff restarts after a claim that returned rows, so what a row of a live stream waits (§3.1). Capped to `pollInterval`; equal to it means a fixed interval |
 | `pollBackoffFactor` | 2.0 | growth per consecutive empty claim, from the floor to the ceiling (§3.1). Must be `> 1` |
-| `batchSize` | 100 | claim batch = **per-shard in-flight concurrency window** (§3.4) |
+| `batchSize` | 100 | claim batch = **per-shard in-flight concurrency window** (§3.4). A send waiting for more than 1 s leaves the window, up to `5 × batchSize` rows in flight per worker; both values are fixed |
 | `maxRowsPerAggregate` | 16 | consecutive rows of one aggregate a claim takes, head included, within `batchSize`; also the crash duplicate bound (§3.3) |
 | `rowLease` | 60 s | row IN_FLIGHT lease; **hard invariant `rowLease > delivery.timeout.ms`** (default = 2×); relay fail-fasts otherwise; should also exceed `max.block.ms` + `delivery.timeout.ms`, `WARN` otherwise (§3.5) |
 | backoff | base 1 s, ×2, cap ~5 min, max 10 attempts | full jitter (§3.6) |
