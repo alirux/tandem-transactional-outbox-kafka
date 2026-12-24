@@ -99,7 +99,8 @@ The events written during the outage are not lost in any of this: they sit in th
 and go out as soon as the relay can send.
 
 **When only some partitions stop answering** (a broker that hangs, a partition without enough replicas),
-**since 1.1** the others keep flowing:
+**since 1.1** the others keep flowing. A worker has a limited number of sends in flight, shared by all
+partitions: if those to a stopped partition kept their places, none would be left for the healthy ones. So:
 
 - **A send unanswered for a second stops holding its place.** The worker claims other events meanwhile, up
   to five times `tandem.relay.batch-size` rows in flight.
