@@ -24,7 +24,7 @@ Import the BOM of the release ([the version and where it comes from](index.md#ad
 
     ```kotlin
     dependencies {
-        implementation(platform("com.codingful:tandem-inbox-bom:1.0.0-rc.1"))
+        implementation(platform("com.codingful:tandem-inbox-bom:0.1.0"))
         implementation("com.codingful:tandem-inbox-spring-kafka")
         runtimeOnly("org.postgresql:postgresql:42.7.12")
     }

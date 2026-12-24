@@ -6,7 +6,9 @@ Status: draft. Part of the [HLD](HLD.md); decisions only, the reasoning is in
 
 ## 1. What 1.0.0 freezes
 
-From 1.0.0, semantic versioning covers these contracts. Before it, they may change in any minor.
+From 1.0.0, semantic versioning covers these contracts. Before it, a minor may
+change any of them, declared in the release notes, and a patch changes none. A released changeset is immutable in
+0.x too.
 
 | Contract | What it covers |
 |---|---|
@@ -23,6 +25,15 @@ From 1.0.0, semantic versioning covers these contracts. Before it, they may chan
   lost, under the stated prerequisites is breaking, whatever the gates report.
 - **Not frozen**: log and exception messages, `toString` output, timings, `internal` packages, and the
   unpublished modules (`tandem-inbox-benchmark`, the examples).
+
+**What 1.0.0 waits for.** The first release is `0.1.0`. `1.0.0` goes through release candidates, and the first
+one is tagged when:
+
+- the changes that alter a contract are decided, first of all whether a skip raises the mark
+  ([backlog](backlog.md) item 4);
+- the decisions still `Open` in [decisions.md](decisions.md) that touch a contract of the table are confirmed;
+- the published figures come from the reference host ([release-checklist](release-checklist.md));
+- applications outside this repository have used it, and what they reported is settled.
 
 ## 2. Interfaces and evolution
 

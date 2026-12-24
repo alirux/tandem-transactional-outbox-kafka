@@ -8,7 +8,7 @@
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Java](https://img.shields.io/badge/Java-17%2B-orange.svg)](#)
-[![Status](https://img.shields.io/badge/status-release%20candidate-yellow.svg)](docs/HLD.md)
+[![Status](https://img.shields.io/badge/status-0.x-yellow.svg)](docs/HLD.md)
 
 </div>
 
@@ -113,8 +113,9 @@ What it does and never does is in the [guide](guide/adoption.md).
 Increments 1 to 5 are implemented: the plain tier on PostgreSQL, the Spring Kafka tier, the operations on
 the marks (skip, reset, delete, each recorded), the observability adapters (Micrometer, OpenTelemetry, the
 MDC), and the first release. Increment 12 adds the REST Admin API, its standalone server and the command
-line. The first release is prepared as version `1.0.0-rc.1` and is not yet on
-Maven Central; the [guide](guide/index.md#adding-it-to-your-build) has the coordinates.
+line. The first release is prepared as version `0.1.0` and is not yet on
+Maven Central; before 1.0.0 a minor version may change what an application relies on
+([Compatibility](guide/compatibility.md#3-what-100-freezes)); the [guide](guide/index.md#adding-it-to-your-build) has the coordinates.
 
 ## License
 

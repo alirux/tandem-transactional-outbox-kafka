@@ -24,7 +24,7 @@ which holds the logs, the raw CSV and the command.
 | Host | Intel Core i7-8850H (6 cores), 16 GB, macOS; Docker Desktop VM with 12 CPUs and 8 GB |
 | PostgreSQL, Kafka, JDK | `postgres:16-alpine` untuned and durable (`fsync`, `synchronous_commit`, `full_page_writes` on, checked at the start of every run), `apache/kafka:3.9.1` single broker, OpenJDK 25 |
 | Events, partitions, connections | 128 byte JSON, 16 partitions, 16 connections, 4 consumer threads |
-| Runs | 2026-11-21, Tandem Inbox `1.0.0-rc.1` candidate, Tandem `1.0.0-rc.3`; three runs in one session, the variants of each comparison drained in alternate order (A B, B A, A B), the host's state recorded at the start and end of each |
+| Runs | 2026-11-21, Tandem Inbox before its first release, Tandem `1.0.0-rc.3`; three runs in one session, the variants of each comparison drained in alternate order (A B, B A, A B), the host's state recorded at the start and end of each |
 
 ## 2. The overhead
 

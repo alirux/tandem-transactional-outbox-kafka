@@ -24,7 +24,7 @@ The repository is its own plugin marketplace. In Claude Code:
 ```
 
 The plugin has the version of the library release it was tagged with. Install the one that matches the
-version you are going to depend on: a skill of `1.0.0-rc.1` writes code for `1.0.0-rc.1`. Then, in the
+version you are going to depend on: a skill of `0.1.0` writes code for `0.1.0`. Then, in the
 repository of your consumer, ask for it in your own words ("add Tandem Inbox to this consumer") or name it:
 `tandem-inbox-adoption`.
 

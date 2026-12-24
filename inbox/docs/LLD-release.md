@@ -14,9 +14,9 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 
 ## 1. Version
 
-- The first release is **`1.0.0-rc.1`**: the gates start with it ([HLD-api-stability §3](HLD-api-stability.md#3-gates)),
-  and the release candidates leave room for what the first users find, as Tandem's did. `1.0.0` follows
-  Tandem's `1.0.0`, the floor of the producer ([HLD-api-stability §4](HLD-api-stability.md#4-supported-versions)).
+- The first release is **`0.1.0`**: the gates start with it ([HLD-api-stability §3](HLD-api-stability.md#3-gates)),
+  and a 0.x leaves room for what the first users find. A break before 1.0.0 is declared as any other and
+  raises the minor. What `1.0.0-rc.1` waits for is in [HLD-api-stability §1](HLD-api-stability.md#1-what-100-freezes).
 - The version comes from the tag (`VERSION` environment variable), as today; locally the build is
   `0.1.0-SNAPSHOT`.
 
@@ -36,7 +36,7 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 
 `buildSrc` (Java), package `com.codingful.tandem.inbox.compatibility`, a reduced port of Tandem's.
 
-- **Baseline**: the property `tandemInboxBaseline` in `gradle.properties`, empty until `1.0.0-rc.1` is on
+- **Baseline**: the property `tandemInboxBaseline` in `gradle.properties`, empty until `0.1.0` is on
   Maven Central, then moved in a commit of its own after each release. Empty: every baseline gate is
   skipped with a log line; the gates that need no baseline still run. A module the baseline does not have
   is new, and its baseline gates are skipped.

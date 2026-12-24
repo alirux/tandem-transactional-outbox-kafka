@@ -1406,11 +1406,14 @@ What protects users of a first release is the binary compatibility of the API, t
 the configuration properties and the names on dashboards. Each of those is a short task; the rest
 waits for the contract that needs it.
 
-### 25.4 Why `1.0.0-rc.1`
+### 25.4 Why `0.1.0`
 
-The stability gates start with the first release, and their purpose is a 1.0 line. A release candidate
-says both things: the contracts are the ones meant for 1.0, and the first users may still change them.
-The final 1.0.0 waits for Tandem's 1.0.0, the floor of the producer this release states.
+A release candidate says that the contracts are the ones meant for 1.0 and only defects are left to find.
+That needs users who tried them, and the first release has none: nobody can depend on a library before it is
+published. It also needs the open choices closed, and one of them, a skip that does not raise the mark, changes
+what a column means. A 0.x can be used at once and still corrected in a minor, and the stability gates start with
+it all the same, so every break is seen and declared. The cost is that the inbox looks younger than the outbox
+beside it, which it is.
 
 ### 25.5 Why the site section is prepared, not published
 

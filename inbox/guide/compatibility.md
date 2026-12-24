@@ -58,9 +58,10 @@ independently: a new Tandem needs no new Tandem Inbox, and the reverse.
 
 ## 3. What 1.0.0 freezes
 
-From `1.0.0`, [semantic versioning](https://semver.org/) covers the contracts below. Before it, in the
-release candidates, they may still change in any version, though the build already checks them against
-the previous release once one exists.
+From `1.0.0`, [semantic versioning](https://semver.org/) covers the contracts below. Before it, a
+minor version (`0.1` to `0.2`) may change any of them, with the change and what to do about it in the release
+notes; a patch version (`0.1.0` to `0.1.1`) never does. A released database changeset stays as it is in any
+case. The build already checks the contracts against the previous release.
 
 | Contract | What it covers |
 |---|---|
@@ -114,5 +115,5 @@ What to do on your side:
 ## 5. Versioning
 
 Tandem Inbox has its own version, independent of Tandem's, from the tag `vX.Y.Z` of its repository. The
-first release is `1.0.0-rc.1`; `1.0.0` follows Tandem's own `1.0.0`, the first release of the producer
-whose message contract is frozen.
+first release is `0.1.0`. `1.0.0` comes, through release candidates, once applications have used the contracts
+above and these no longer need to change.
