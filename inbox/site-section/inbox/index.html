@@ -181,6 +181,9 @@
       <code>tandem-inbox-core</code>, <code>tandem-inbox-jdbc</code> and <code>tandem-inbox-kafka</code>.
       Requires Java 17, PostgreSQL 14 and a Kafka client 3.9 or later.</p>
     <p>For now the inbox reads from Kafka only, not from RabbitMQ.</p>
+    <p class="note">The inbox is at 0.x: you can use it, and until 1.0 a minor version may still change its API, its
+      settings or its schema, always with the steps to follow in the release notes. The outbox is at 1.x and
+      stable.</p>
   </div>
 </section>
 
@@ -229,7 +232,7 @@
       <a href="/privacy/">Privacy</a>
     </div>
     <p><a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/LICENSE">Apache License 2.0</a> · Java
-      17+ · outbox 1.x · inbox 1.0 release candidate ·
+      17+ · outbox 1.x · inbox 0.x ·
       <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/THIRD-PARTY-NOTICES.md">third-party
         notices</a></p>
     <p>Maintained by
