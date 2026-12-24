@@ -1,6 +1,6 @@
 # 2026-11-21: first release
 
-The runs behind [Performance](../../../guide/performance.md) for `1.0.0-rc.1`, harness
+The runs behind [Performance](../../../guide/performance.md) for the first release, harness
 `tools/tandem-inbox-benchmark` ([LLD-benchmark](../../LLD-benchmark.md)). **The guide quotes `run7-durable`
 and `run8-e` only.** `run1` to `run6` ran PostgreSQL with `fsync=off`, which Testcontainers sets on every
 container it starts: their commits never waited for the disk. They are withdrawn, and kept for the record

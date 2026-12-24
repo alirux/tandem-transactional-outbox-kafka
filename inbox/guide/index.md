@@ -58,7 +58,7 @@ together:
 
     ```kotlin
     dependencies {
-        implementation(platform("com.codingful:tandem-inbox-bom:1.0.0-rc.1"))
+        implementation(platform("com.codingful:tandem-inbox-bom:0.1.0"))
         implementation("com.codingful:tandem-inbox-core")
     }
     ```
@@ -71,7 +71,7 @@ together:
             <dependency>
                 <groupId>com.codingful</groupId>
                 <artifactId>tandem-inbox-bom</artifactId>
-                <version>1.0.0-rc.1</version>
+                <version>0.1.0</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -79,6 +79,6 @@ together:
     </dependencyManagement>
     ```
 
-`1.0.0-rc.1` is the first release. At the time of writing it is not yet on Maven Central: until it is,
+`0.1.0` is the first release. At the time of writing it is not yet on Maven Central: until it is,
 build the repository and publish it to your local Maven repository. The modules to declare are on each
 getting started page, and what a version promises is in [Compatibility](compatibility.md).

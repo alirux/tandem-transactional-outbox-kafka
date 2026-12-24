@@ -2,7 +2,7 @@
 
 The steps a person runs for a release, in order. The design behind them is in
 [LLD-release](LLD-release.md); the gates are described in [HLD-api-stability](HLD-api-stability.md).
-`<version>` is the release without the `v`, for example `1.0.0-rc.1`; `<baseline>` is the value of
+`<version>` is the release without the `v`, for example `0.1.0`; `<baseline>` is the value of
 `tandemInboxBaseline` in `gradle.properties` (empty before the first release).
 
 ## Before the tag

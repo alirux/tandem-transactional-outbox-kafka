@@ -6,7 +6,7 @@ Everything here lives in the `tandem-inbox-test` module. Use it in test scope on
 
 ```kotlin
 dependencies {
-    testImplementation(platform("com.codingful:tandem-inbox-bom:1.0.0-rc.1"))
+    testImplementation(platform("com.codingful:tandem-inbox-bom:0.1.0"))
     testImplementation("com.codingful:tandem-inbox-test")
 }
 ```

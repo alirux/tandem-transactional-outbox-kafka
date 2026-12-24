@@ -5,8 +5,8 @@ description: Adds Tandem Inbox, exactly-once consumption with one high-water mar
 
 # Adopting Tandem Inbox
 
-**Target version: Tandem Inbox 1.0.0-rc.1.** The references below are the user guide of that release. Add
-the dependencies through the BOM `com.codingful:tandem-inbox-bom:1.0.0-rc.1` and no other version.
+**Target version: Tandem Inbox 0.1.0.** The references below are the user guide of that release. Add
+the dependencies through the BOM `com.codingful:tandem-inbox-bom:0.1.0` and no other version.
 
 Tandem Inbox is the consumer side of Tandem. It keeps one number per aggregate, the highest `ce_id`
 applied, written in the same database transaction as the handler's effect. An event whose id is not above

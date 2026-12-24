@@ -1,6 +1,6 @@
 {
   "name": "tandem-inbox",
-  "version": "1.0.0-rc.1",
+  "version": "0.1.0",
   "description": "Adopt Tandem Inbox in a Kafka consumer: inspects the application, asks for the decisions the guide describes, writes the integration and a test that proves it.",
   "author": {
     "name": "Alberto Lirussi"
