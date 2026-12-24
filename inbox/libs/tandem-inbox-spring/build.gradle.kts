@@ -45,7 +45,11 @@ tasks.named("compileJava") {
 }
 
 // `-Ptandem.inbox.updateReference=true` makes ConfigurationReferenceTest rewrite guide/configuration.md;
-// the root build forwards the property to every Test task.
+// the root build forwards the property to every Test task. The page is an input, so that a change to it alone
+// reruns the test that compares it, here and in tandem-inbox-admin.
+tasks.withType<Test>().configureEach {
+    inputs.file(rootProject.file("guide/configuration.md")).withPathSensitivity(PathSensitivity.RELATIVE)
+}
 
 // ---------------------------------------------------------------------------------------------------
 // Three-line compatibility matrix (docs/LLD-spring.md section 1)

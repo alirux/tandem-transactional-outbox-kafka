@@ -61,10 +61,11 @@ tasks.named("compileJava") {
 // frozen problem slugs and server URLs. oasdiff runs from the image the catalog pins, so it needs Docker.
 CheckOpenApi.register(project, libs.versions.oasdiff.image)
 
-// The tests read the contract and the problem pages from outside the module: inputs, so a change reruns them.
+// The tests read the contract, the problem pages and the configuration page from outside the module: inputs, so a change reruns them.
 tasks.withType<Test>().configureEach {
     inputs.file(rootProject.file("docs/admin-api.openapi.yaml")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("site-section/inbox/problems")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.file("guide/configuration.md")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // ---------------------------------------------------------------------------------------------------
