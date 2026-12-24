@@ -203,7 +203,8 @@ decision to end.
 
 **Only the partition of the failed record waits.** During the back off the other partitions keep moving,
 also when one thread serves them all, and the consumer keeps its place in the group however long the pause
-is. A handler of your own waits as you built it: Spring Kafka's `DefaultErrorHandler` puts the thread to
+is. A retry comes at least one second after the last failure on the same thread, even with a shorter
+`initial-interval`, so that the other partitions are read in between. A handler of your own waits as you built it: Spring Kafka's `DefaultErrorHandler` puts the thread to
 sleep, so an event that keeps failing stops every partition of that thread.
 
 **Spring Kafka's own handler skips.** Its `DefaultErrorHandler`, which Spring Kafka uses when you give it
