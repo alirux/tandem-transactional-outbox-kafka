@@ -248,6 +248,11 @@ keeps failing stops all of them, not its partition alone.
   does, pauses the partition of the failed record on the container, and returns. The next poll reads the other
   partitions. When the back off ends, a timer resumes the partition and wakes the consumer, and the failed
   record is the first one read from it: the order within the partition does not change.
+- **No retry within a second of the thread's last failure.** A failure discards what the thread read of the
+  other partitions, and reading it again may first wait for a read already at the broker (`fetch.max.wait.ms`,
+  500 ms by default). A partition whose back off ends in that second waits for the end of it, so the others are
+  read at least once between two rounds of retries, however many partitions are failing. A back off shorter
+  than a second is therefore a second in practice; a `fetch.max.wait.ms` of a second or more is not covered.
 - **The attempts are counted per partition**, by `DefaultErrorHandler` itself, so several partitions each wait
   for their own record, and `skip-after-attempts` (§8.3) works unchanged.
 - **The thread keeps polling**, so a back off longer than `max.poll.interval.ms` does not cost the consumer its
@@ -301,7 +306,7 @@ Unit tests run on the three lines of §1; `@Tag("integration")` tests on the bas
 | spring-kafka | `KafkaListenerBinderTest` | Each refusal of §3.2, the group id read on the listener thread. |
 | spring-kafka | `TandemInboxKafkaAutoConfigurationTest` | The error handler present, absent when the application has one, its back off from the properties. |
 | spring-kafka | `SpringKafkaEndToEndIT` | A Spring Boot context with both tiers, events produced by a released Tandem (relay in process): steady consumption, a redelivery after the offsets are moved back, a handler failure retried in place by the default error handler, a checked exception rolling back, Spring Kafka's own `DefaultErrorHandler` skipping a record counted as an unrecorded skip, a record from a dead letter topic read under its origin stream, each effect applied once. |
-| spring-kafka | `PartitionRetryIT` | §3.4 on a real broker with one thread for every partition, on Spring Boot 4 too (`bootFourIntegrationTest`): the other partitions move while one waits, the order within the partition, two partitions waiting at once, a back off longer than the poll interval, a rebalance during the wait, a container paused by the application, a prompt stop. |
+| spring-kafka | `PartitionRetryIT` | §3.4 on a real broker with one thread for every partition, on Spring Boot 4 too (`bootFourIntegrationTest`): the other partitions move while one waits, the order within the partition, two partitions waiting at once, another that moves while two are retried in quick succession, a back off longer than the poll interval, a rebalance during the wait, a container paused by the application, a prompt stop. |
 
 ## 6. Decisions to confirm
 

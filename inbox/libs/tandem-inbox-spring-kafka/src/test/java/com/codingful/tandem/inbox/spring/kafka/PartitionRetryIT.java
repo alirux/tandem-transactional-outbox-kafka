@@ -123,6 +123,28 @@ class PartitionRetryIT {
     }
 
     @Test
+    void GIVEN_two_events_retried_in_quick_succession_WHEN_both_keep_failing_THEN_the_other_partition_keeps_moving() throws Exception {
+        // Shorter than the time a read may wait on the broker (fetch.max.wait.ms, 500 ms): each retry would fall
+        // due before the healthy partition is read again.
+        try (Scenario run = new Scenario(3, Duration.ofMillis(100))) {
+            run.poison("poison-a");
+            run.poison("poison-b");
+            run.send(0, "poison-a");
+            run.send(1, "poison-b");
+            run.start();
+            run.await(DEADLINE, () -> run.deliveries("poison-a") >= 2 && run.deliveries("poison-b") >= 2);
+
+            for (String value : List.of("h1", "h2", "h3")) {
+                run.send(2, value);
+                run.await(SOON, () -> run.delivered(2).contains(value));
+            }
+
+            int before = run.deliveries("poison-a");
+            run.await(DEADLINE, () -> run.deliveries("poison-a") > before);
+        }
+    }
+
+    @Test
     void GIVEN_a_pause_longer_than_the_time_between_polls_WHEN_an_event_fails_THEN_the_consumer_stays_in_its_group() throws Exception {
         try (Scenario run = new Scenario(2, Duration.ofSeconds(9))) {
             run.maxPollInterval = Duration.ofSeconds(4);

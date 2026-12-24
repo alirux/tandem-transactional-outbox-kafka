@@ -3,6 +3,7 @@ package com.codingful.tandem.inbox.spring.kafka;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.TopicPartition;
@@ -55,7 +56,17 @@ final class PartitionRetryErrorHandler extends DefaultErrorHandler {
     /** Spring Kafka asks for the pause without naming the record, so the handler leaves its partition here. */
     private static final class PartitionPause implements BackOffHandler {
 
+        /**
+         * How long after a failure no waiting partition of the same thread is resumed. A failure makes the thread
+         * read the other partitions again, and that read may first wait for one already at the broker
+         * ({@code fetch.max.wait.ms}, 500 ms by default). A retry due sooner would be read first, fail, and
+         * discard their records again, for as long as the retries keep that pace.
+         */
+        private static final long QUIET_NANOS = TimeUnit.SECONDS.toNanos(1);
+
         private final ThreadLocal<TopicPartition> failed = new ThreadLocal<>();
+        /** Per consumer thread, the {@link System#nanoTime()} before which no partition is resumed. */
+        private final ThreadLocal<AtomicLong> quietUntil = ThreadLocal.withInitial(AtomicLong::new);
         private final BackOffHandler sleep = new DefaultBackOffHandler();
 
         @Override
@@ -68,8 +79,20 @@ final class PartitionRetryErrorHandler extends DefaultErrorHandler {
                 return;
             }
             container.pausePartition(partition);
-            CompletableFuture.delayedExecutor(nextBackOff, TimeUnit.MILLISECONDS)
-                    .execute(() -> container.resumePartition(partition));
+            AtomicLong quiet = quietUntil.get();
+            quiet.set(System.nanoTime() + QUIET_NANOS);
+            resumeAfter(TimeUnit.MILLISECONDS.toNanos(nextBackOff), container, partition, quiet);
+        }
+
+        private static void resumeAfter(long nanos, MessageListenerContainer container, TopicPartition partition, AtomicLong quiet) {
+            CompletableFuture.delayedExecutor(nanos, TimeUnit.NANOSECONDS).execute(() -> {
+                long left = quiet.get() - System.nanoTime();
+                if (left > 0) {
+                    resumeAfter(left, container, partition, quiet);
+                } else {
+                    container.resumePartition(partition);
+                }
+            });
         }
     }
 }
