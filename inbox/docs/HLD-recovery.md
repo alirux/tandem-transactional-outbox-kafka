@@ -25,15 +25,19 @@ optionally narrowed to one stream.
 
 | Operation | Effect | Use |
 |---|---|---|
-| Get mark | The mark of an aggregate, its last N ids, and the partition and offset of its last applied record. | Investigation. |
-| Reset mark | Lowers the mark of one aggregate, or of every aggregate of a bulk selector, to just below a given `ce_id`; removes from the last N ids every id above the new mark, and clears the stored partition and offset. Never raises it. | Reprocessing after a handler bug, with the consumer stopped (below); a regression of the producer's ids (§4). |
-| Skip event | Raises the mark of an aggregate to a given `ce_id` when it is below it, adds the id to the last N ids, leaves the stored partition and offset unchanged, and records the skip (ids, reason, operator, time). The retrying consumer then sees an ordinary duplicate and moves on. | A poison event in inline mode; an event held by the `fail` policy on an ordering violation ([HLD §4.1](HLD.md#41-the-api)). |
+| Get mark | The mark of an aggregate, its last N ids, its skipped ids, and the partition and offset of its last applied record. | Investigation. |
+| Reset mark | Lowers the mark of one aggregate, or of every aggregate of a bulk selector, to just below a given `ce_id`; removes from the last N ids and from the skipped ids every id above that point, and clears the stored partition and offset of a mark it lowers. Never raises a mark. | Reprocessing after a handler bug, with the consumer stopped (below); a regression of the producer's ids (§4); undoing a skip, from the skipped id. |
+| Skip event | Refuses one `ce_id` of an aggregate from now on: adds it to the last N ids and, when it is above the mark, to the skipped ids. Leaves the mark and the stored partition and offset unchanged, and records the skip (ids, reason, operator, time). The retrying consumer then sees an ordinary duplicate and moves on. | A poison event in inline mode; an event held by the `fail` policy on an ordering violation ([HLD §4.1](HLD.md#41-the-api)). |
 | Delete marks | Removes all the marks of a consumer name. | Cleanup after a rebuild under a new name. |
 
 - **Reprocessing runs with the consumer stopped**: stop the consumer, reset the mark, move the offsets
   back, restart. A running consumer could apply a live event above the new mark and raise it again,
   and the rewound events would then be discarded silently as redeliveries.
   ([Why](background.md#43-reprocessing-after-a-handler-bug))
+- **A skip concerns one id**: the events below and above it are judged by the mark as before. A mistyped id
+  therefore leaves the poison event in place, to skip again, and refuses the event with the mistyped id if
+  the aggregate ever has one, as an ordinary duplicate. A reset from that id, with the consumer stopped,
+  undoes it.
 - Bulk operations offer a dry run that reports how many marks they would change.
 - In durable mode the stored messages add: list failed messages, retry now, discard. The same shape as
   Tandem's outbox operations.
@@ -80,18 +84,17 @@ The new events are discarded.
 
 ## 5. A mark raised above the producer's ids
 
-A record whose `ce_id` is above the producer's sequence raises the mark of its aggregate, when it is
-applied or skipped ([HLD §3.6](HLD.md#36-limit-the-mark-trusts-the-ids-it-reads)).
+A record whose `ce_id` is above the producer's sequence raises the mark of its aggregate when it is
+applied ([HLD §3.6](HLD.md#36-limit-the-mark-trusts-the-ids-it-reads)).
 
 - **How it shows up**: ordering violations on one aggregate, or on the few aggregates the record named,
   from one moment on, with the event ids far below the mark. The mark's partition and offset point at
-  the record that raised it; with an operator's skip, the operation's audit names it instead.
+  the record that raised it.
 - **Ways out**: the same as §4, on one aggregate. Stop the consumer, reset the mark to just below the
   first legitimate id it discarded, which removes the foreign id from the last N; then bring the
   discarded events back, by moving the offsets back on Kafka or by a replay from the producer's outbox.
-  If the foreign record was applied, its effect is the application's to undo.
-- **Today a skip can cause it too**: the skip of a poison event raises the mark to that event's id,
-  whoever performs it. Before skipping a record, check that its id is plausible for its producer.
+  The effect of the foreign record is the application's to undo. The reset leaves nothing that refuses the
+  foreign record, so skip its id too before the consumer reads it again.
 - The guide's runbook states all of it ([backlog](backlog.md), item 1).
 
 ## 6. Open questions

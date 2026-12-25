@@ -40,7 +40,7 @@ public record InboxEvent(String source, long id, String aggregateId, String stre
 
 public record MarkKey(String source, String stream, String aggregateId) { }
 
-public record Mark(long mark, List<Long> recentIds, Position position, Instant updatedAt) { }
+public record Mark(long mark, List<Long> recentIds, List<Long> skippedIds, Position position, Instant updatedAt) { }
 
 public record Advance(boolean advanced, Mark found) {
     public static final Advance ADVANCED = new Advance(true, null);
@@ -57,7 +57,7 @@ public enum OrderViolationPolicy { DISCARD, FAIL }
 | `Delivery` | The neutral view of a broker record, built by the transport ([LLD-kafka §1](LLD-kafka.md#1-kafkadelivery)). `stream` bounded; `key` the record key as text, `null` when absent; `headers` decoded to text, at most one value per name; `position` nullable. No payload. |
 | `InboxEvent` | What the core decides on. `source`, `aggregateId`, `stream` bounded. `id` any `long`. `position` and `time` (`ce_time`) nullable. `traceHeaders` holds only `traceparent`, `tracestate` and `correlation-id` when present, empty otherwise. `key()` returns its `MarkKey`. No payload. |
 | `MarkKey` | The key of a mark within one consumer name: `(consumer, source, stream, aggregate_id)` of [HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark) less the consumer, which every port call passes on its own. |
-| `Mark` | One row of the mark: `recentIds` newest first, empty only after a reset that removed every id (§12.1); `position` nullable. |
+| `Mark` | One row of the mark: `recentIds` newest first, empty only after a reset that removed every id (§12.1); `skippedIds` the ids skipped above the mark, ascending, empty when none: the compact constructor drops those at or below `mark`, which a store may still hold; `position` nullable. |
 | `Advance` | What the conditional write reports: `advanced` and no `found`, or not advanced and the row `found`, read under its lock. The compact constructor enforces that exactly one holds. |
 
 Equality of `Delivery` and `InboxEvent` is the record's, by value: two reads of one record are equal.
@@ -117,8 +117,8 @@ public interface MarkStore {
 | Row of `(consumer, event.key())` | Effect | Returns |
 |---|---|---|
 | None | Inserts `mark = id`, `recentIds = [id]`, `position` of the event. | `ADVANCED` |
-| `mark < id` | Sets `mark = id`, puts `id` first in `recentIds` and keeps the newest `window` ids, sets `position` to the event's (`null` included), sets `updatedAt`. | `ADVANCED` |
-| `mark >= id` | Writes nothing; the row stays locked until the caller's transaction ends. | `notAdvanced(row)` |
+| `mark < id`, `id` not in `skippedIds` | Sets `mark = id`, puts `id` first in `recentIds` and keeps the newest `window` ids, sets `position` to the event's (`null` included), sets `updatedAt`, leaves `skippedIds`. | `ADVANCED` |
+| `mark >= id`, or `id` in `skippedIds` | Writes nothing; the row stays locked until the caller's transaction ends. | `notAdvanced(row)` |
 
 - `window` is at least 1. A smaller `window` than the stored ids trims them at the next advance, never
   on a duplicate.
@@ -235,7 +235,7 @@ A pure function of the event and the row found, tested without a database:
 | Condition, in order | Classification | Outcome |
 |---|---|---|
 | Both positions present, same partition, event offset `<=` stored offset | Redelivery | `DUPLICATE` |
-| `found.recentIds` contains the event id | Republish | `DUPLICATE` |
+| `found.recentIds` or `found.skippedIds` contains the event id | Republish | `DUPLICATE` |
 | Otherwise | Ordering violation | `ORDER_VIOLATION` |
 
 This is [HLD §3.2](HLD.md#32-diagnosing-an-unserialized-producer) with "a new offset" read as anything
@@ -257,7 +257,7 @@ but the first row: another partition, or no position on either side.
 |---|---|
 | Equal | A retry: keep the entry, its attempt count numbers the next `WARN`. |
 | Lower | A rewind: drop the entry, report nothing. |
-| Higher, entry `FAILED` | `find` its mark. Absent or `mark < id`: an unrecorded skip. Drop the entry. |
+| Higher, entry `FAILED` | `find` its mark. Absent, or `mark < id` with `id` not in `skippedIds`: an unrecorded skip. Drop the entry. |
 | Higher, entry `HELD` | `find` its mark. `id` in `recentIds` (a recorded skip) or `mark < id` (a reset): nothing. Otherwise an unrecorded skip. Drop the entry. |
 
 - An unrecorded skip: `unrecordedSkip`, log at `WARN` with the structural ids of the skipped record.
@@ -400,13 +400,16 @@ no transaction it throws `IllegalStateException` before touching the store.
 
 | Method | Effect | Returns |
 |---|---|---|
-| `mark` | Reads the mark, its last ids and its position. | The mark, empty when none. |
-| `skip` | Raises the mark to `id` when below it; puts `id` first among the recent ids unless it is already there, keeping the newest `window`; leaves the position. With no mark, inserts one at `id`, with no position. Records the operation. | The mark after the skip. |
-| `reset` | Lowers to `fromId - 1` every selected mark above it; removes from each window the ids above the new mark; clears the position of each mark it lowers. Never raises a mark. Records the operation, also when it changes nothing. | How many marks it lowered. |
-| `resetDryRun` | Writes nothing. | How many marks `reset` would lower. |
+| `mark` | Reads the mark, its last ids, its skipped ids and its position. | The mark, empty when none. |
+| `skip` | Puts `id` first among the recent ids unless it is already there, keeping the newest `window`; when `id` is above the mark, adds it to the skipped ids; drops the skipped ids at or below the mark. Leaves the mark and the position. With no mark, inserts one with no position, at the starting value: 0 when `id` is above 0, else `id - 1` (`Long.MIN_VALUE` stays itself). Records the operation. | The mark after the skip. |
+| `reset` | Changes every selected mark that is above `fromId - 1` or has a skipped id above it: lowers the mark to `fromId - 1` when above it, clearing its position; removes from the recent and the skipped ids those above `fromId - 1`. Never raises a mark. Records the operation, also when it changes nothing. | How many marks it changed. |
+| `resetDryRun` | Writes nothing. | How many marks `reset` would change. |
 | `deleteMarks` | Removes every mark of the consumer name. Records the operation. | How many marks it removed. |
 | `deleteMarksDryRun` | Writes nothing. | How many marks `deleteMarks` would remove. |
 
+- The starting value stands for "nothing applied": Tandem's ids start at 1, and `InboxEvent.id` may be any
+  `long` ([HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark), with its limit). `Long.MIN_VALUE` has no
+  value below it: its skip inserts the mark at that id, with no skipped id, and the mark refuses it.
 - `fromId` is the first id to apply again: `Long.MIN_VALUE` is refused, since no mark can sit below it.
 - Each operation is logged at `INFO` with the consumer, the selector or key, the ids, the count, the
   operator and the reason ([HLD-observability §2](HLD-observability.md#2-logs)); a dry run at `DEBUG`.
@@ -435,7 +438,8 @@ public interface MarkAdminStore {
   ([HLD-data-model §3](HLD-data-model.md#3-tandem_inbox_operation)). `skip` and a `reset` of one aggregate
   lock the row before reading it, so the marks before and after that they record are the ones
   replaced.
-- `countAbove` and `count` are the dry runs.
+- `countAbove` and `count` are the dry runs: `countAbove` counts the marks a reset would change, those with
+  the mark or a skipped id above the value.
 - Works in the caller's transaction, never commits; a failure is a `MarkStoreException`; with no
   transaction an `IllegalStateException`. As for `MarkStore`.
 - An adapter proves it with `MarkAdminStoreContract` ([LLD-test §9](LLD-test.md#9-markadminstorecontract)).
@@ -460,13 +464,15 @@ InboxAdmin admin = MarkAdmin.builder(markAdminStore, transactionContext)
 
 ### 12.5 How the operations keep the diagnosis right
 
-Nothing changes in §5: the operations write what the diagnosis and the failure memory already read.
+The operations write what the diagnosis and the failure memory read.
 
 | After | The retried or rewound record | Why |
 |---|---|---|
-| A skip of a failed record | `DUPLICATE`, never reported | Its id is in the window (§5.3); its mark is at or above its id (§5.4). |
+| A skip of a failed record | `DUPLICATE`, never reported | Its id is among the skipped ids: refused by the conditional write (§3.4), a republish for §5.3, a recorded skip for §5.4. |
 | A skip of a record held by `FAIL` | `DUPLICATE`, never reported | Its id is in the window, by the skip. |
-| A reset, then the offsets moved back | `APPLIED` for every id from `fromId` on | The mark is below them; no id above it stays in the window. |
+| A skip, then the mark past the skipped id | As an applied event read again: a redelivery or, within the window, a republish; past the window at a new offset, `ORDER_VIOLATION` | Its id is no longer among the skipped ids, so §5.3 has only the position and the window. |
+| A skip of a foreign record, whose id is above the producer's | `DUPLICATE`; the producer's later events `APPLIED` | The mark stays at the last id applied; the skipped id is refused on its own, also once it has left the window. |
+| A reset, then the offsets moved back | `APPLIED` for every id from `fromId` on | The mark is below them; no id above it stays in the window or among the skipped ids. |
 | A reset, a record held by `FAIL` passed by its partition | Not reported | Its mark is now below its id (§5.4). |
 
 ### 12.6 Tests
@@ -474,7 +480,7 @@ Nothing changes in §5: the operations write what the diagnosis and the failure 
 | Class | Covers |
 |---|---|
 | `MarkAdminTest` | Each row of §12.2 on `InMemoryMarkStore`: no transaction refused before the store; the validation of the arguments; the store failure marking rollback only; `skipped` counted on a skip only; the dry runs writing nothing. Each row of §12.5 through `MarkInbox` on the same store. |
-| Value tests | The bounds of `MarkSelector` and `Audit`; an empty window accepted by `Mark`. |
+| Value tests | The bounds of `MarkSelector` and `Audit`; an empty window accepted by `Mark`; the skipped ids at or below the mark dropped by `Mark`. |
 
 ### 12.7 Decisions to confirm (increment 3)
 

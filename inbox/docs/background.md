@@ -199,7 +199,7 @@ mode stays for slow handlers and for the reordering strategies of Tandem's proje
 
 In the durable mode the mark moves on receipt, before the handler runs: it means "received", not
 "applied". An event below the mark may still be pending or failed in the inbox table. A skip that
-raises the mark, or a reset that lowers it, therefore says nothing about the stored messages, and
+refuses an id, or a reset that lowers the mark, therefore says nothing about the stored messages, and
 both need a definition of their own in that mode.
 
 ## 4. Recovery scenarios
@@ -234,17 +234,15 @@ The handler fails on A:5 every time, because of a bug or an unexpected payload. 
 partition stops there (§3). There are two ways out.
 
 - **Fix and redeploy.** The record is retried with the new code and applied. Nothing else to do.
-- **Skip it.** The operator raises the mark of A to 5. On the next retry the consumer finds
-  `5 <= mark`, treats A:5 as a duplicate and commits its offset: the partition moves on. No Kafka offset
+- **Skip it.** The operator adds 5 to the skipped ids of A. On the next retry the conditional write refuses
+  A:5, the consumer treats it as a duplicate and commits its offset: the partition moves on. No Kafka offset
   is touched by hand, and the skip goes through the same path as any duplicate.
 
-Raising the mark is not enough on its own. The retried A:5 sits at an offset above the one stored with
-the mark (that of A:4, the last record applied), and 5 was never applied, so it is not among the last
-N ids: the diagnosis (§2.2) would call every legitimate skip an ordering violation, a critical signal.
-The skip therefore also puts 5 among the last N ids, and leaves the stored position alone, since no
-record was applied. The retry is then an ordinary duplicate, as a republish is. The same holds when
-the `fail` policy holds an ordering violation (HLD §4.1): the mark is already above the id, so the skip
-only adds it to the window, and the retry passes.
+The skip leaves the mark at 4, the last id applied, and the stored position alone, since no record was
+applied. The retried A:5 sits at an offset above the stored one, so the diagnosis (§2.2) must be told that 5
+was skipped, or it would call every legitimate skip an ordering violation, a critical signal: an id among the
+skipped ones is an ordinary duplicate, as a republish is. When the `fail` policy holds an ordering violation
+(HLD §4.1) the mark is already above the id, so the skip only adds it to the last N ids, and the retry passes.
 
 A skip is a decision to lose the effect of A:5, so it is recorded with a reason. It cannot be undone by
 simply replaying A:5 later: once A:6 is applied, A:5 is below the mark and out of order. Its effect, if
@@ -271,7 +269,7 @@ The handler must tolerate being applied again on a state that already saw those 
 state rather than incrementing it. That is a property of the application, which is why the contract
 (HLD §4) names it.
 
-The reset only lowers the mark. Raising it is a skip, a different decision with its own record.
+The reset only lowers the mark. Only an applied event raises it.
 
 The reset leaves the rest of the row consistent with the new mark. It removes from the last N ids
 every id above 119: left there, an id such as 130 would later make a truly lost event with id 130
@@ -366,13 +364,26 @@ Example: the producer `/orders/service` is at id 90,000, and the mark of `order-
 sends a test message to the production topic, with `ce_source` `/orders/service`, `ce_subject`
 `order-1` and an id copied from a timestamp, 1,732,000,000,000. The handler cannot parse its payload
 and throws; after the configured attempts the error handler gives up, and `InboxSkipRecoverer` skips
-it, raising the mark to 1,732,000,000,000. The next real event of `order-1`, id 90,010, is below the
-mark, at a new offset, not among the last N: an ordering violation. So is every later one, for as long
-as the producer's sequence stays below the timestamp, which is forever in practice.
+it. The mark stays at 89,990 and the next real event of `order-1` is applied: the test message did no harm.
 
-Had the handler accepted the payload, the result would be the same, with an effect written as well.
-The skip is the worse path because it looks like the safe one: it was designed for a legitimate event
-that cannot be processed, and the id of such an event is below the next one by construction.
+Now the handler accepts the payload. Its effect is written, and the mark goes to 1,732,000,000,000. The next
+real event of `order-1`, id 90,010, is below the mark, at a new offset, not among the last N: an ordering
+violation. So is every later one, for as long as the producer's sequence stays below the timestamp, which is
+forever in practice.
+
+**Why a skip does not raise the mark.** Raising it would be enough for a legitimate event that cannot be
+processed, since its id is below the next one by construction. For a foreign one it would do the harm of an
+applied record, by the operation meant to unblock the partition. The mark therefore says one thing, the
+highest id applied, and a skip refuses one id.
+
+**Why the skipped ids have a column of their own.** The last N ids already hold them, but only for a while:
+with N at 8, a foreign event skipped and then read again after eight more events (a crash before the offset
+was committed, offsets moved back) would be applied, and so would the first of nine events skipped in a row.
+The column keeps an id for as long as it can matter, that is while it is above the mark. An id the mark has
+passed is refused by the mark itself, so it is left out when the row is read, and leaves the column at the next
+skip: a cleanup in the conditional write would be paid by every new event. The conditional write
+compares the id with it: measured inside PostgreSQL, 1 µs more on a statement of 32 µs, and 8 bytes more per
+aggregate.
 
 Why bugs and human errors weigh more than attacks: a forgery needs write access to the topic, which
 permissions on the topics restrict to the producer; a misconfiguration has it by definition. The usual
@@ -382,9 +393,7 @@ suspects:
 - two services, or two environments, configured with the same `ce_source` and writing to one topic,
   each from its own sequence;
 - an encoder or an envelope reader that maps the wrong attribute to the id, so that the id is a
-  timestamp, an offset or a hash;
-- an operator's skip with a mistyped id, 15,000 for 1,500: the skip raises the mark, the reset never
-  raises it.
+  timestamp, an offset or a hash.
 
 Why the stream bounds it: the key of the mark is `(consumer, source, stream, aggregate)`, and the
 stream comes from the transport, never from the envelope (HLD §2.1). A record read from topic `orders`
@@ -392,7 +401,8 @@ can only touch marks of the stream `orders`, even if it claims another producer'
 the difference between a topic of events, written by its owner alone, and a topic of commands, written
 by every sender: on the second, one sender's bug can stop another sender's aggregates.
 
-The defenses go in layers, from the cheapest (the backlog, items 1 to 6):
+A skip that does not raise the mark is the first defense. The others go in layers, from the cheapest (items
+1, 2, 3, 5 and 6 of the [backlog](backlog.md)):
 
 1. Say it: the violation's log carries how far the id is below the mark, so the case is told apart from
    a reordering at a glance.
@@ -400,11 +410,8 @@ The defenses go in layers, from the cheapest (the backlog, items 1 to 6):
    record from another source is rejected before the mark is touched. It closes the misrouted record
    and the second producer sharing a topic, not the second producer sharing a `ce_source`.
 3. A rejected record never moves the mark: it is passed over like an unreadable one, never skipped.
-4. A skip does not raise the mark: it puts the id among the last N, and the conditional write refuses
-   an id found there. The mark then rises only by an applied event. It changes what the `mark` column
-   means and the statement on the hot path, so it needs a decision and a benchmark.
-5. Guard the operator: the skip of an id far above the mark asks for confirmation and shows the jump.
-6. Sign the id: only a signature that covers `(source, subject, id)` tells the producer's records from
+4. Guard the operator: the skip of an id far above the mark asks for confirmation and shows the distance.
+5. Sign the id: only a signature that covers `(source, subject, id)` tells the producer's records from
    the others. Tandem's id is the outbox row id, assigned by the insert, which the producer cannot sign
    before writing; drawing it from the sequence before the insert would make it signable
    ([tandem-proposals §10](tandem-proposals.md#10-an-id-the-producer-can-sign)).
@@ -788,7 +795,7 @@ the mark: a number that only grows, has no ceiling, and turns every event at or 
 duplicate. A tank with a water level was tried first and dropped: a tank has a rim, the mark does not,
 and fitting it in needed a scale that scrolls. A numbered track with a flag says the three things
 directly: the track goes on, the flag only moves forward, and "past the flag or not" is the whole
-decision. It also makes the worst human error visible, a skip to an id far above the producer's: the
+decision. It also makes the worst human error visible, a test message applied with an id far above the producer's: the
 flag leaves the track and everything that arrives lands behind it, with no error anywhere.
 
 The 3D view is a companion, not a replacement: the 2D stays the default because it is lighter, runs with
@@ -1113,8 +1120,8 @@ The second method, `find`, is the only read on the event path, and it runs after
 (a handler that threw, or a transaction that did not commit), not per event: the detection of unrecorded skips reads the mark of the failed record before it
 reports. That read is what makes the detection exact. Example: A:5 fails on partition 2, and the next
 record seen there, at a higher offset, is B:7. If the mark of A is now 5 or more, A:5 was applied by
-another instance or skipped through the recorded skip, and nothing is reported. If it is still below
-5, the framework passed A:5 over. No signal from the transport is needed on a rebalance, and a record
+another instance, and if 5 is among its skipped ids it went through the recorded skip: nothing is reported.
+Otherwise the framework passed A:5 over. No signal from the transport is needed on a rebalance, and a record
 at a lower offset (an operator's rewind) is not a skip either.
 
 A record held by the `fail` policy on an ordering violation needs a different reading, since its id
@@ -1331,7 +1338,7 @@ A reset below every id of the window leaves nothing true to keep there. The othe
 deleting the row (which would apply again every redelivery below `fromId`). An empty window is honest: an
 event below the reset mark at a new offset is reported as an ordering violation, which it is.
 
-### 23.5 Why schema version 2 is needed by both stores
+### 23.5 Why both stores need one schema version
 
 An application that upgrades the library without the migration could keep consuming on version 1,
 since `apply` does not touch the new table. It would then find out during an incident, when an operator
@@ -1410,8 +1417,7 @@ waits for the contract that needs it.
 
 A release candidate says that the contracts are the ones meant for 1.0 and only defects are left to find.
 That needs users who tried them, and the first release has none: nobody can depend on a library before it is
-published. It also needs the open choices closed, and one of them, a skip that does not raise the mark, changes
-what a column means. A 0.x can be used at once and still corrected in a minor, and the stability gates start with
+published. It also needs the open choices on the contracts closed. A 0.x can be used at once and still corrected in a minor, and the stability gates start with
 it all the same, so every break is seen and declared. The cost is that the inbox looks younger than the outbox
 beside it, which it is.
 

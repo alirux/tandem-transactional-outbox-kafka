@@ -49,6 +49,9 @@ One subcommand per `operationId`, flags named after the contract's fields in keb
   holds slashes. A missing required flag is a usage error (exit 2) before any request.
 - `--aggregate-id` without `--stream` on `reset` is a usage error, as the contract refuses it.
 
+- `marks get` in human mode prints the skipped ids on a line of their own, only when there are any; an older
+  server does not send the field, and the line is then absent too.
+
 ### 2.1 `marks get --watch`
 
 As tandem-cli's `outbox summary --watch` (tandem-cli §3.1): every `--interval` (default `2s`, above zero) until
@@ -63,7 +66,7 @@ wrap off (DECAWM), so a line wider than the terminal is cut at its edge and the 
 count of lines to move up at the next redraw.
 
 The human frame: the mark, the number of ids applied since the watch started (the difference of marks, not a
-count of events), the last ids, the position and the age of the last write. How a reprocessing is followed:
+count of events), the last ids, the skipped ids when there are any, the position and the age of the last write. How a reprocessing is followed:
 the mark climbs from the reset point back to the head.
 
 ### 2.2 `marks summary` and its dashboard
