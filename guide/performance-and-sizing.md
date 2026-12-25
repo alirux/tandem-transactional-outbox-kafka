@@ -37,7 +37,7 @@ Read them as a **floor**, not a promise:
 
 - The two cores also carried the database, the broker and the load driver. A host with cores of its
   own should do better.
-- The host is a burstable instance, and its ceiling has ranged from 725 to 1450 events/s with recent
+- The host is a burstable instance, and its ceiling has ranged from 575 to 1450 events/s with recent
   CPU use. Latency was stable across the same runs; throughput was not.
 - What a host with dedicated cores sustains has not been measured yet.
 

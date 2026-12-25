@@ -231,7 +231,7 @@ pending rows buys, for **+0.6% WAL per insert**; an existing deployment picks it
 migration.
 
 Treat these as a floor. Those two cores also carry PostgreSQL, Kafka and the load driver alongside
-the relay, and the host is a burstable instance whose ceiling has ranged from 725 to 1450 events/s
+the relay, and the host is a burstable instance whose ceiling has ranged from 575 to 1450 events/s
 with recent CPU use; latency is stable across the same runs. A host with cores of its own should do
 better on both counts.
 
@@ -683,7 +683,7 @@ trade-off or a tracked gap — none is a bug report. (For what is *not yet* ship
   [virtual-threads-decision.md](docs/virtual-threads-decision.md).
 
 - **Throughput has been measured only on a burstable host.** Its capacity changes with recent CPU
-  use, so the measured ceiling has ranged from 725 to 1450 events/s; latency is stable across the same
+  use, so the measured ceiling has ranged from 575 to 1450 events/s; latency is stable across the same
   runs (see [Measured performance](#measured-performance)). What a host with dedicated cores
   sustains is not yet known.
 
