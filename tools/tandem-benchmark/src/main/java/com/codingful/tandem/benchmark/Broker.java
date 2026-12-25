@@ -17,5 +17,12 @@ public enum Broker {
      * makes the delivered-throughput figures a property of that topology rather than of the broker
      * (LLD-benchmark §3.1).
      */
-    RABBIT
+    RABBIT,
+
+    /**
+     * Three Kafka brokers, for the scenarios that stop some partitions while others stay healthy
+     * (LLD-benchmark §8.6). Never selected by {@code --broker=}: the runner builds this environment itself,
+     * for the scenarios that ask for it.
+     */
+    KAFKA_CLUSTER
 }

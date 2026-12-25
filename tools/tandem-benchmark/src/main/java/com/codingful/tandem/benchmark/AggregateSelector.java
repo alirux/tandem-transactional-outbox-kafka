@@ -3,6 +3,7 @@ package com.codingful.tandem.benchmark;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Predicate;
 
 /**
  * Picks which synthetic aggregate the next generated event belongs to (LLD-benchmark §4.2). The full
@@ -26,7 +27,15 @@ public interface AggregateSelector {
 
     /** Spreads load evenly across {@code cardinality} aggregates, namespaced under {@code namespace} (S1, S2, S4, S5). */
     static AggregateSelector uniform(String namespace, int cardinality) {
-        List<String> ids = idRange(namespace, cardinality);
+        return uniform(namespace, cardinality, id -> true);
+    }
+
+    /**
+     * As {@link #uniform(String, int)}, taking only the ids {@code eligible} accepts, so that a population can be
+     * confined to some partitions of the topic (S13). There are still {@code cardinality} of them.
+     */
+    static AggregateSelector uniform(String namespace, int cardinality, Predicate<String> eligible) {
+        List<String> ids = idRange(namespace, cardinality, eligible);
         return new AggregateSelector() {
             @Override
             public String nextAggregateId() {
@@ -52,7 +61,7 @@ public interface AggregateSelector {
         if (hotFraction <= 0 || hotFraction >= 1) {
             throw new IllegalArgumentException("hotFraction must be in (0, 1)");
         }
-        List<String> ids = idRange(namespace, cardinality);
+        List<String> ids = idRange(namespace, cardinality, id -> true);
         return new AggregateSelector() {
             @Override
             public String nextAggregateId() {
@@ -101,6 +110,15 @@ public interface AggregateSelector {
      */
     static AggregateSelector lifecycle(String namespace, int eventsPerAggregate, double quotaJitter,
             int concurrentAggregates, int universeSize) {
+        return lifecycle(namespace, eventsPerAggregate, quotaJitter, concurrentAggregates, universeSize, id -> true);
+    }
+
+    /**
+     * As {@link #lifecycle(String, int, double, int, int)}, taking only the ids {@code eligible} accepts (S13).
+     * There are still {@code universeSize} of them.
+     */
+    static AggregateSelector lifecycle(String namespace, int eventsPerAggregate, double quotaJitter,
+            int concurrentAggregates, int universeSize, Predicate<String> eligible) {
         if (eventsPerAggregate < 1) {
             throw new IllegalArgumentException("eventsPerAggregate must be at least 1");
         }
@@ -115,7 +133,7 @@ public interface AggregateSelector {
                     "universeSize (" + universeSize + ") must be at least concurrentAggregates ("
                             + concurrentAggregates + ")");
         }
-        List<String> ids = idRange(namespace, universeSize);
+        List<String> ids = idRange(namespace, universeSize, eligible);
         return new AggregateSelector() {
 
             private final int[] slotId = new int[concurrentAggregates];
@@ -176,10 +194,13 @@ public interface AggregateSelector {
         return (int) Math.min(Integer.MAX_VALUE, needed + concurrentAggregates);
     }
 
-    private static List<String> idRange(String namespace, int cardinality) {
+    private static List<String> idRange(String namespace, int cardinality, Predicate<String> eligible) {
         List<String> ids = new ArrayList<>(cardinality);
-        for (int i = 0; i < cardinality; i++) {
-            ids.add(namespace + "-bench-agg-" + i);
+        for (int i = 0; ids.size() < cardinality; i++) {
+            String id = namespace + "-bench-agg-" + i;
+            if (eligible.test(id)) {
+                ids.add(id);
+            }
         }
         return List.copyOf(ids);
     }

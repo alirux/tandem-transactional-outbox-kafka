@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -153,6 +154,17 @@ class AggregateSelectorTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("concurrentAggregates");
         assertThatThrownBy(() -> AggregateSelector.lifecycle(NAMESPACE, QUOTA, JITTER, 10, 9))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("universeSize");
+    }
+
+    @Test
+    void GIVEN_a_population_confined_to_some_ids_WHEN_it_is_built_THEN_it_has_the_asked_size_and_no_other_id() {
+        Predicate<String> eligible = id -> id.endsWith("7");
+
+        List<String> steady = AggregateSelector.uniform(NAMESPACE, 30, eligible).universe();
+        List<String> shortLived = AggregateSelector.lifecycle(NAMESPACE, 1, 0, 1, 30, eligible).universe();
+
+        assertThat(steady).hasSize(30).doesNotHaveDuplicates().allMatch(eligible);
+        assertThat(shortLived).hasSize(30).doesNotHaveDuplicates().allMatch(eligible);
     }
 
     private static List<String> emit(AggregateSelector selector, int count) {

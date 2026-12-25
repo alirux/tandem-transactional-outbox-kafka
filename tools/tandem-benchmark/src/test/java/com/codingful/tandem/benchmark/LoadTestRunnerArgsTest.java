@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 class LoadTestRunnerArgsTest {
 
     private static final String WORKERS = "--workers=2";
+    private static final String PARTIAL_OUTAGE = "S13";
     private static final String POLL_INTERVAL = "--poll-interval=20";
 
     @Test
@@ -75,6 +76,13 @@ class LoadTestRunnerArgsTest {
         BenchmarkConfig config = LoadTestRunner.configFrom(List.of("--connections=48"));
 
         assertThat(config.maxConnections()).isEqualTo(48);
+    }
+
+    @Test
+    void GIVEN_a_payload_size_WHEN_the_harness_is_configured_THEN_it_overrides_the_default() {
+        BenchmarkConfig config = LoadTestRunner.configFrom(List.of("--payload=64"));
+
+        assertThat(config.payloadBytes()).isEqualTo(64);
     }
 
     @Test
@@ -195,5 +203,37 @@ class LoadTestRunnerArgsTest {
         assertThatThrownBy(() -> LoadTestRunner.configFrom(List.of("--outages=900,soon")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("comma-separated seconds");
+    }
+
+    @Test
+    void GIVEN_every_scenario_WHEN_a_kafka_run_is_planned_THEN_the_one_needing_several_brokers_gets_its_own_environment() {
+        LoadTestRunner.RunPlan plan = LoadTestRunner.planFrom(List.of(), Broker.KAFKA);
+
+        assertThat(plan.onCluster()).containsExactly(PARTIAL_OUTAGE);
+        assertThat(plan.shared()).isNotEmpty().doesNotContain(PARTIAL_OUTAGE);
+        assertThat(plan.all()).containsExactlyInAnyOrderElementsOf(LoadTestRunner.knownScenarioIds());
+    }
+
+    @Test
+    void GIVEN_only_the_partial_outage_WHEN_a_run_is_planned_THEN_the_shared_environment_is_not_needed() {
+        LoadTestRunner.RunPlan plan = LoadTestRunner.planFrom(List.of(PARTIAL_OUTAGE), Broker.KAFKA);
+
+        assertThat(plan.shared()).isEmpty();
+        assertThat(plan.onCluster()).containsExactly(PARTIAL_OUTAGE);
+    }
+
+    @Test
+    void GIVEN_every_scenario_WHEN_an_amqp_run_is_planned_THEN_the_partial_outage_is_left_out() {
+        LoadTestRunner.RunPlan plan = LoadTestRunner.planFrom(List.of(), Broker.RABBIT);
+
+        assertThat(plan.onCluster()).isEmpty();
+        assertThat(plan.shared()).isNotEmpty().doesNotContain(PARTIAL_OUTAGE);
+    }
+
+    @Test
+    void GIVEN_the_partial_outage_asked_for_by_name_WHEN_an_amqp_run_is_planned_THEN_it_refuses_to_run() {
+        assertThatThrownBy(() -> LoadTestRunner.planFrom(List.of("S1," + PARTIAL_OUTAGE), Broker.RABBIT))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(PARTIAL_OUTAGE);
     }
 }

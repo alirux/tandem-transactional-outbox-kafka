@@ -26,6 +26,7 @@ public interface BrokerHarness extends AutoCloseable {
         return switch (broker) {
             case KAFKA -> new KafkaBrokerHarness(config);
             case RABBIT -> new RabbitBrokerHarness(config);
+            case KAFKA_CLUSTER -> new KafkaClusterHarness(config);
         };
     }
 

@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Optional;
 import javax.sql.DataSource;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -211,7 +212,12 @@ public final class BenchmarkEnvironment implements AutoCloseable {
         return faultInjector;
     }
 
-    /** The broker half of this environment, for the scenarios that act on the broker itself (S12). */
+    /** What the PostgreSQL container has used so far, or empty when its cgroup files cannot be read. */
+    public Optional<ContainerUsage> postgresUsage() {
+        return ContainerUsage.of(postgres);
+    }
+
+    /** The broker half of this environment, for the scenarios that act on the broker itself (S12, S13). */
     public BrokerHarness broker() {
         return broker;
     }

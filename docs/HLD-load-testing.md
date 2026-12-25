@@ -213,10 +213,16 @@ statement about the run, not about Tandem.
 | **S10** | Cold row, with and without the post-commit wakeup | What the wakeup buys on discovery, and what it costs the write path | Hold a rate low enough that every event arrives into a worker slice already waiting at `pollInterval`; alternate four windows (poll, wakeup, wakeup, poll) inside one run and report COMMIT→ack **and** the write transaction's own duration for each arm |
 | **S11** | Outage recovery | How long an outbox takes to come back after the relay was down, and whether it comes back at all | Stop the relay while the write side keeps going, restart it, and time the return to the steady state; repeat for a ladder of outage lengths, stopping at the first that does not recover inside its bound. Uses a **lifecycle** write-side population (aggregates emit a bounded number of events and retire) rather than a fixed cardinality, because under a fixed cardinality chain length grows with the run and the recovery curve measures the generator |
 | **S12** | Broker outage | Delivery and ordering across an interruption of the broker itself; no bookkeeping left behind | Freeze the broker under steady load and thaw it: confirm every event still arrives in order once it answers again, that nothing was quarantined by burning its retry ladder, and that the dispatcher is left waiting on nothing. S11 stops the relay, which publishes nothing while it is down; this leaves publishes in flight with no answer coming, which is the half of the dispatcher a stopped relay never exercises |
+| **S13** | Partial broker outage | The partitions still served keep flowing while others are silent or come and go; the backlog drains after the recovery | On a cluster of three brokers, freeze one for the whole outage and the other either with it or on and off, and leave the third alone; report the rate and the delay of its healthy partition window by window, the time to drain, and the CPU and memory of both sides |
 
 Each scenario asserts **zero ordering violations** per aggregate (consumer verifies
 `seq` is strictly increasing per `aggregate_id`) and **zero lost events** (every committed
 event eventually reaches `DONE` and the broker).
+
+**S13 is the only scenario with a healthy partition to look at during an outage.** S12 freezes the one broker
+of the reference environment, so every partition stops together and whether a stopped one holds back the others
+cannot be observed. S13 therefore runs on three brokers, the one exception to §5, and its figures are not
+comparable with those of the other scenarios. They are reported, never asserted, like all the others.
 
 **S10 measures a knob, so it measures both of its sides.** Every other scenario drives a stream, which
 is the regime where the relay's adaptive idle backoff already sits near its floor and a wakeup has
@@ -355,6 +361,7 @@ non-negotiable regardless of performance).
   `RabbitSmokeLoadTest` is its AMQP counterpart, running S1, S5, S6, S8 and S12 against
   `--broker=rabbit`: the same assertions, for the half of the connector its own suite cannot reach
   (LLD-benchmark §3.1).
+  `PartialOutageSmokeLoadTest` runs S13 on its three brokers, and also asserts that the fault was observed.
   Measured wall-clock on a developer machine: **~106 s** (LLD-benchmark §9); most of that
   is deliberate idle time (S5's row-lease wait with the relay stopped, S3's drain-tail
   polling), not CPU load — consistent with §5.1's point that a developer-machine run is

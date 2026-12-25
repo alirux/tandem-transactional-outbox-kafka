@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -60,6 +61,25 @@ public final class LagProbe {
     private static final String FAILED_FOR_NAMESPACE_SQL =
             "SELECT count(*) FROM tandem_outbox WHERE aggregate_id LIKE ? AND status = 3";
 
+    // A row put off because its destination stopped waits without an attempt counted, which is what tells it
+    // from one waiting for a retry (LLD-jdbc §3.6).
+    private static final String BACKLOG_FOR_NAMESPACE_SQL =
+            "SELECT count(*) AS waiting, "
+                    + "count(*) FILTER (WHERE status = 0 AND attempts = 0 AND next_attempt_at > now()) AS put_off "
+                    + "FROM tandem_outbox WHERE status IN (0, 1) AND aggregate_id LIKE ?";
+
+    private static final String MAINTENANCE_SQL =
+            "SELECT coalesce(sum(n_dead_tup), 0) AS dead_tuples, coalesce(sum(autovacuum_count), 0) AS autovacuums "
+                    + "FROM pg_stat_user_tables WHERE relname = 'tandem_outbox'";
+
+    // PostgreSQL 17 moved the checkpoint counters to a view of their own.
+    private static final String HAS_CHECKPOINTER_VIEW_SQL =
+            "SELECT to_regclass('pg_catalog.pg_stat_checkpointer') IS NOT NULL";
+    private static final String CHECKPOINTS_SQL =
+            "SELECT num_timed + num_requested FROM pg_stat_checkpointer";
+    private static final String CHECKPOINTS_BEFORE_17_SQL =
+            "SELECT checkpoints_timed + checkpoints_req FROM pg_stat_bgwriter";
+
     private final DataSource dataSource;
 
     public LagProbe(DataSource dataSource) {
@@ -67,6 +87,14 @@ public final class LagProbe {
     }
 
     public record Lag(long pending, Duration age) {
+    }
+
+    /** Rows not delivered yet, and how many of them the relay put off because their destination stopped (S13). */
+    public record Backlog(long waiting, long putOff) {
+    }
+
+    /** What PostgreSQL's own upkeep has done since it started, and the dead rows still to reclaim (S13). */
+    public record Maintenance(long deadTuples, long autovacuums, long checkpoints) {
     }
 
     /** {@code tandem_outbox}'s on-disk footprint at a point in time (S9). */
@@ -190,6 +218,43 @@ public final class LagProbe {
             }
         } catch (SQLException e) {
             throw new IllegalStateException("lag probe (failedForNamespace) failed", e);
+        }
+    }
+
+    /** The undelivered rows of {@code namespace}, {@code FAILED} ones excluded (S13). */
+    public Backlog backlogForNamespace(String namespace) {
+        try (Connection conn = dataSource.getConnection();
+             PreparedStatement ps = conn.prepareStatement(BACKLOG_FOR_NAMESPACE_SQL)) {
+            ps.setString(1, namespace + "-%");
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return new Backlog(rs.getLong("waiting"), rs.getLong("put_off"));
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("lag probe (backlogForNamespace) failed", e);
+        }
+    }
+
+    /** Dead rows and autovacuums of {@code tandem_outbox}, and the checkpoints of the whole server. */
+    public Maintenance maintenance() {
+        try (Connection conn = dataSource.getConnection();
+             Statement stmt = conn.createStatement()) {
+            boolean checkpointerView;
+            try (ResultSet rs = stmt.executeQuery(HAS_CHECKPOINTER_VIEW_SQL)) {
+                rs.next();
+                checkpointerView = rs.getBoolean(1);
+            }
+            long checkpoints;
+            try (ResultSet rs = stmt.executeQuery(checkpointerView ? CHECKPOINTS_SQL : CHECKPOINTS_BEFORE_17_SQL)) {
+                rs.next();
+                checkpoints = rs.getLong(1);
+            }
+            try (ResultSet rs = stmt.executeQuery(MAINTENANCE_SQL)) {
+                rs.next();
+                return new Maintenance(rs.getLong("dead_tuples"), rs.getLong("autovacuums"), checkpoints);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("lag probe (maintenance) failed", e);
         }
     }
 
