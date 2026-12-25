@@ -11,12 +11,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Function;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.admin.RecordsToDelete;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.KafkaFuture;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.testcontainers.containers.KafkaContainer;
@@ -37,6 +41,9 @@ final class KafkaBrokerHarness implements BrokerHarness {
 
     /** Enough partitions that the relay's workers are not serialised behind one leader. */
     private static final int TOPIC_PARTITIONS = 16;
+
+    /** What Kafka reads as "every record there is now" in a deletion. */
+    private static final long UP_TO_THE_END = -1;
 
     private final BenchmarkConfig config;
     private final KafkaContainer kafka =
@@ -90,13 +97,17 @@ final class KafkaBrokerHarness implements BrokerHarness {
     }
 
     /**
-     * Nothing: a Kafka topic is a log, and each scenario reads it under a group of its own from the
-     * beginning. What the previous scenario published stays there and is re-read, which is harmless
-     * because every scenario addresses aggregates seeded from its own id.
+     * Deletes what the topic holds. Each scenario reads it from the beginning, so the events of the previous ones would
+     * be received again and timed as its own: harmless for correctness, since every scenario has its own aggregate ids,
+     * but not for the latency of one that publishes a few events (S10).
      */
     @Override
     public void resetBetweenScenarios() {
-        // intentionally empty, see the javadoc
+        Map<TopicPartition, RecordsToDelete> everything = new HashMap<>();
+        for (int partition = 0; partition < TOPIC_PARTITIONS; partition++) {
+            everything.put(new TopicPartition(TOPIC, partition), RecordsToDelete.beforeOffset(UP_TO_THE_END));
+        }
+        administer(kafka.getBootstrapServers(), "emptying", admin -> admin.deleteRecords(everything).all());
     }
 
     /** Empty: the producer keeps its in-flight batches to itself. */
@@ -145,13 +156,17 @@ final class KafkaBrokerHarness implements BrokerHarness {
 
     /** Creates {@code topic} on the cluster at {@code bootstrapServers}, waiting for it. */
     static void createTopic(String bootstrapServers, NewTopic topic) {
+        administer(bootstrapServers, "creating", admin -> admin.createTopics(List.of(topic)).all());
+    }
+
+    private static void administer(String bootstrapServers, String doing, Function<Admin, KafkaFuture<Void>> work) {
         try (Admin admin = Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers))) {
-            admin.createTopics(List.of(topic)).all().get();
+            work.apply(admin).get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("interrupted creating the benchmark topic", e);
+            throw new IllegalStateException("interrupted " + doing + " the benchmark topic", e);
         } catch (ExecutionException e) {
-            throw new IllegalStateException("creating the benchmark topic failed", e);
+            throw new IllegalStateException(doing + " the benchmark topic failed", e);
         }
     }
 }

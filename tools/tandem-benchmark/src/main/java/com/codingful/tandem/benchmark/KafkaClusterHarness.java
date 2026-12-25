@@ -139,7 +139,7 @@ public final class KafkaClusterHarness implements BrokerHarness {
         return consumer;
     }
 
-    /** Nothing, for the reason {@link KafkaBrokerHarness} gives: the topic is a log and every scenario has its own ids. */
+    /** Nothing: S13 alone runs on this harness, and reads each of its loads with {@link #newReceiverFromNow}. */
     @Override
     public void resetBetweenScenarios() {
         // intentionally empty, see the javadoc

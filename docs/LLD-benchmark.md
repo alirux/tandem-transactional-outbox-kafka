@@ -196,10 +196,13 @@ the harness correlates on. It owns every client it hands out and closes them all
   Deliberately not a container stop: Testcontainers maps a fresh random host port on restart, so a
   stopped broker is one no client could reconnect to whatever its recovery logic does.
 - **`resetBetweenScenarios()`** is the broker-side half of §8's isolation. AMQP purges the queue, so a
-  scenario that ends with a backlog does not deliver it to the next one. Kafka does nothing: a topic is
-  a log, each scenario reads it from the beginning under a group of its own, and what the previous one
-  published is re-read harmlessly because every scenario addresses aggregates seeded from its own id
-  (§4.3).
+  scenario that ends with a backlog does not deliver it to the next one. Kafka deletes the topic's
+  records: each scenario reads the topic from the beginning under a group of its own, so it would
+  otherwise receive every event published before it. Those cannot fail its correctness check, since
+  every scenario addresses aggregates seeded from its own id (§4.3), but they would be timed as its own
+  and decide the percentiles of a scenario that publishes a few events (S10). `KafkaScenarioIsolationTest`
+  checks it on a real broker. The cluster harness deletes nothing: S13 alone uses it, and reads each of its
+  loads from the topic's end.
 
 ---
 

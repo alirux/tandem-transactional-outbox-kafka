@@ -233,8 +233,8 @@ public final class BenchmarkEnvironment implements AutoCloseable {
      * stayed hidden while an exception from one scenario aborted the whole batch; isolating the
      * exceptions is what exposed it. Isolating the exception is not the same as isolating the state.
      *
-     * <p>The broker is reset the same way and for the same reason, as far as it can be: what one
-     * scenario left undelivered is not the next one's traffic ({@link BrokerHarness#resetBetweenScenarios}).
+     * <p>The broker is reset the same way and for the same reason: what one
+     * scenario left there is not the next one's traffic ({@link BrokerHarness#resetBetweenScenarios}).
      *
      * <p>Called between scenarios, with every relay pool already stopped. {@code bench_aggregate} is
      * included because its version counters would otherwise keep climbing across scenarios that
