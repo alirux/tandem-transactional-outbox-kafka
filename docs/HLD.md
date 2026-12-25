@@ -428,6 +428,7 @@ Metrics are emitted through a **`TandemMetrics` port** (`tandem-core`, **no-op b
 - `tandem.outbox.blocked.count`: PENDING rows stuck behind a `FAILED` row of the same aggregate.
 - `tandem.outbox.failed.count`: rows in `FAILED` right now.
 - `tandem.outbox.order_violation.count`: events published behind an already published one for the same aggregate.
+- `tandem.outbox.destination.stopped`: destinations that do not answer and whose rows the relay holds back.
 - `tandem.outbox.workers.cycle_age_seconds`: time since the slowest live worker last completed a claim cycle.
 
 The rule that matters most: **`lag.age_seconds` high with `blocked.count == 0` means the relay is stalled or under-provisioned**; without the second half the alert latches on after the first poison message. Any increase of `order_violation.count` is a write-side bug (§4.2), and the counter under-reports by construction, so zero is not proof. The full catalogue, the remaining alerting rules and the absent-relay detection are in [HLD-monitoring.md](HLD-monitoring.md) §1–§5.

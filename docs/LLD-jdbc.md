@@ -1272,7 +1272,9 @@ same cadence as `lag()`/`failedCount()` — a bucket that is free/expired in `ta
 has `PENDING` rows waiting; the `EXISTS` against `tandem_outbox` rides the existing
 `idx_tandem_outbox_dispatch` partial index, so the query scans only `tandem_bucket_lease`'s `B` rows, no
 new index needed. Empty under `SINGLE` — there is no lease table to stall; `BucketLeaseManager` is the
-only implementation).
+only implementation), `recordStoppedDestinations` (in-process too: the distinct names among the rows the workers
+remember having put off, §3.6. Each worker publishes its own set at the end of a cycle, and only with an adapter
+wired; the reading merges them, since two workers may hold rows back for the same destination).
 
 **No adapter = no cost.** With no `tandem-micrometer` adapter wired, the `TandemMetrics` port is
 the no-op default ([HLD-monitoring.md](HLD-monitoring.md) §1), so each metric's **computation is guarded on `isEnabled()`** — the lag,

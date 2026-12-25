@@ -316,6 +316,7 @@ public interface TandemMetrics {                       // §7
     void incrementLeaseExpired(long n);
     void recordActiveWorkers(int n);
     void recordUncoveredBuckets(int n);   // buckets with PENDING rows but no live owner (§7)
+    void recordStoppedDestinations(int n);   // destinations that do not answer and whose rows are held back (§7)
     void recordConfigInvalid(String check); // startup config invariant violated (e.g. rowLease ≤ delivery.timeout.ms); LLD-jdbc §3.5
 }
 

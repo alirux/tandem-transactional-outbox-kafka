@@ -66,6 +66,7 @@ throughput rate is a query the TSDB derives, never something Tandem computes).
 | `recordActiveWorkers(int)` | `workers.active` | Gauge | — |
 | `recordWorkerCycleAgeSeconds(double)` | `workers.cycle_age_seconds` | Gauge | — |
 | `recordUncoveredBuckets(int)` | `bucket.uncovered` | Gauge | — |
+| `recordStoppedDestinations(int)` | `destination.stopped` | Gauge | — |
 | `recordConfigInvalid(String)` | `tandem.relay.config.invalid` | Gauge | `check=<name>` |
 
 **`publish.latency` is a histogram, not a precomputed percentile.** A relay-computed p95/p99 cannot be
@@ -107,6 +108,7 @@ public final class MicrometerTandemMetrics implements TandemMetrics {
     private final AtomicInteger activeWorkers = new AtomicInteger();
     private final AtomicLong workerCycleAgeMillis = new AtomicLong();
     private final AtomicInteger uncoveredBuckets = new AtomicInteger();
+    private final AtomicInteger stoppedDestinations = new AtomicInteger();
     private final Counter published;
     private final Counter retries;
     private final Counter leaseExpired;
@@ -123,6 +125,7 @@ public final class MicrometerTandemMetrics implements TandemMetrics {
         Gauge.builder("tandem.outbox.workers.cycle_age_seconds", workerCycleAgeMillis, v -> v.get() / 1000d)
                 .register(registry);
         Gauge.builder("tandem.outbox.bucket.uncovered", uncoveredBuckets, AtomicInteger::get).register(registry);
+        Gauge.builder("tandem.outbox.destination.stopped", stoppedDestinations, AtomicInteger::get).register(registry);
         this.published = Counter.builder("tandem.outbox.published").register(registry);
         this.retries = Counter.builder("tandem.outbox.retry.count").register(registry);
         this.leaseExpired = Counter.builder("tandem.outbox.lease_expired.count").register(registry);
@@ -137,6 +140,7 @@ public final class MicrometerTandemMetrics implements TandemMetrics {
     @Override public void recordActiveWorkers(int n) { activeWorkers.set(n); }
     @Override public void recordWorkerCycleAgeSeconds(double age) { workerCycleAgeMillis.set(Math.round(age * 1000)); }
     @Override public void recordUncoveredBuckets(int n) { uncoveredBuckets.set(n); }
+    @Override public void recordStoppedDestinations(int n) { stoppedDestinations.set(n); }
     @Override public void incrementPublished(long n) { published.increment(n); }
     @Override public void incrementRetry() { retries.increment(); }
     @Override public void incrementLeaseExpired(long n) { leaseExpired.increment(n); }

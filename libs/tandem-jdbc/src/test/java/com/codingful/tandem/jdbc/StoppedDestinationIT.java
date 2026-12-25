@@ -11,6 +11,7 @@ import com.codingful.tandem.core.exception.OutboxDispatchException;
 import com.codingful.tandem.core.port.OutboxDispatcher;
 import com.codingful.tandem.core.port.StoppedDestination;
 import com.codingful.tandem.core.port.TandemMetrics;
+import com.codingful.tandem.test.RecordingMetrics;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -28,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -760,5 +762,58 @@ class StoppedDestinationIT extends AbstractPostgresIT {
         assertThat(worker.inFlight()).isEqualTo(1);
         assertThat(status(first)).isEqualTo(OutboxStatus.IN_FLIGHT);
         chain.forEach(StoppedDestinationIT::assertUntouchedAndPending);
+    }
+
+    @Test
+    void GIVEN_two_workers_holding_rows_back_for_the_same_destinations_WHEN_the_relay_reports_THEN_each_counts_once_until_it_answers()
+            throws InterruptedException {
+        for (int i = 0; i < 16; i++) {
+            insertChain("first/" + i, 1);
+            insertChain("second/" + i, 1);
+            insertChain("healthy/" + i, 1);
+        }
+        Set<String> stopped = ConcurrentHashMap.newKeySet();
+        stopped.addAll(Set.of("first", "second"));
+        OutboxDispatcher dispatcher = new OutboxDispatcher() {
+            @Override
+            public CompletableFuture<Void> dispatch(OutboxRecord record) {
+                return CompletableFuture.completedFuture(null);
+            }
+
+            @Override
+            public Optional<StoppedDestination> stopped(OutboxRecord record) {
+                String destination = record.aggregateId().value().split("/")[0];
+                return stopped.contains(destination)
+                        ? Optional.of(StoppedDestination.of(destination, Duration.ofMinutes(5))) : Optional.empty();
+            }
+
+            @Override
+            public boolean isStopped(String destination) {
+                return stopped.contains(destination);
+            }
+        };
+        RecordingMetrics metrics = new RecordingMetrics();
+        WorkerPool relay = WorkerPool.builder(store, dispatcher, RelayConfig.builder().bucketCount(BUCKETS)
+                .workersPerInstance(2).pollInterval(Duration.ofMillis(10)).metricsInterval(Duration.ofMillis(20)).build())
+                .metrics(metrics).build();
+
+        relay.start();
+        try {
+            awaitStoppedDestinations(metrics, 2);
+            stopped.remove("first");
+            awaitStoppedDestinations(metrics, 1);
+            stopped.remove("second");
+            awaitStoppedDestinations(metrics, 0);
+        } finally {
+            relay.stop();
+        }
+    }
+
+    private static void awaitStoppedDestinations(RecordingMetrics metrics, int expected) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (metrics.stoppedDestinations() != expected && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertThat(metrics.stoppedDestinations()).isEqualTo(expected);
     }
 }

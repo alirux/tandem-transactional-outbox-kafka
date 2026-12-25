@@ -157,8 +157,9 @@ are relay-side: enable them **where the relay runs**, and the write side never i
     Prometheus and Grafana pipeline through nine scripted situations: no relay running, a drain,
     steady load, a failing aggregate, two unserialised writers to one aggregate, a second instance
     joining, a stuck worker, a crash with rows in flight and the recovery. It holds the dashboard open
-    until you press Enter (or pass `--args="--hold=<seconds>"`), so each alert in
-    [section 3.3](#33-alerts-worth-having) can be watched firing on a graph before it matters.
+    until you press Enter (or pass `--args="--hold=<seconds>"`), so the alerts of
+    [section 3.3](#33-alerts-worth-having) on a stalled relay, a blocked aggregate, a failed row and an
+    absent relay can be watched firing on a graph before they matter.
 
 ### 3.1 Turning them on
 
@@ -223,6 +224,7 @@ suffixes, shown in the second column.
 | `tandem.outbox.workers.active` (`tandem_outbox_workers_active`) | Gauge | Live relay workers. Alive is not the same as progressing. |
 | `tandem.outbox.workers.cycle_age_seconds` (`tandem_outbox_workers_cycle_age_seconds`) | Gauge | Time since the slowest live worker last finished a cycle. Rises when a worker is alive but stuck. |
 | `tandem.outbox.bucket.uncovered` (`tandem_outbox_bucket_uncovered`) | Gauge | Buckets with waiting rows and no owner. Reported under `LEASE` coordination. |
+| `tandem.outbox.destination.stopped` (`tandem_outbox_destination_stopped`) (**Since 1.1**) | Gauge | Kafka partitions that do not answer and whose events the relay is holding back ([Reliability](reliability.md#23-kafka-unavailable-for-a-while)). |
 | `tandem.relay.config.invalid` (`tandem_relay_config_invalid`) | Gauge | Set to `1`, tagged with the failed check, just before the relay aborts on a bad configuration. |
 
 The publish latency histogram has a ceiling of 5 minutes by default; a longer wait is still counted
@@ -243,6 +245,9 @@ the first failure and never clears.
 | Alert on | Means | Do |
 |---|---|---|
 | `lag.age_seconds` high **and `blocked.count` = 0** | The relay is stalled, or delivery is not keeping up with writes. | Check the relay's log, the broker and the database. |
+| `published` not growing **while events wait** | Nothing is delivered any more, the healthy partitions included. | The most urgent one. Check the broker first, then the database's load. |
+| `publish.latency` high (95th percentile) | Events still go out, but late: the relay is falling behind. | Compare with `destination.stopped` and with the database's CPU. |
+| `destination.stopped` > 0 (**Since 1.1**) | Some partitions do not answer. The others keep flowing, for as long as the backlog stays within what the relay and the database can handle. | Look at the broker that leads them; the relay's `WARN` names each partition. |
 | `blocked.count` > 0 | Not a relay fault: an aggregate is stuck behind a failed event. | Find it with `failed.count`, then replay or discard. |
 | `failed.count` > 0 | A row exhausted its attempts and needs an operator. | The `ERROR` log names the row; see [Admin API](admin-api.md#5-a-worked-case-recovering-a-failed-event). |
 | `increase(order_violation.count)` > 0 | A write-side ordering bug. It never clears on its own. | Read the `ERROR` log for the aggregate, then fix the writers. |
@@ -256,6 +261,16 @@ As PromQL, for Prometheus:
 # stalled, not merely blocked
 (tandem_outbox_lag_age_seconds > 60) and on() (tandem_outbox_blocked_count == 0)
 
+# nothing goes out although events wait (hold it for a minute, so a single scrape cannot fire it)
+sum(rate(tandem_outbox_published_total[5m])) == 0
+  and on() max(tandem_outbox_lag_count) - max(tandem_outbox_blocked_count) > 0
+
+# events go out late
+histogram_quantile(0.95, sum by (le) (rate(tandem_outbox_publish_latency_seconds_bucket[5m]))) > 30
+
+# partitions that do not answer (since 1.1)
+max(tandem_outbox_destination_stopped) > 0
+
 # an aggregate is stuck behind a failure
 tandem_outbox_blocked_count > 0
 
@@ -267,6 +282,19 @@ absent(tandem_outbox_lag_age_seconds)
 ```
 
 Thresholds and label matching are yours to adapt to your deployment.
+
+**A partial outage of Kafka needs more than the age alert.** The oldest waiting event belongs to a partition
+that does not answer, so `lag.age_seconds` climbs from the first minute and stays high whether the other
+partitions are fine or have stopped too. Read the three together:
+
+| `destination.stopped` | `publish.latency` | `published` | What is happening |
+|---|---|---|---|
+| > 0 | normal | growing | The outage is contained: only the events of those partitions wait. |
+| > 0 | climbing | falling | The backlog has grown so large that the healthy partitions are late too. |
+| > 0 | no samples | not growing | Nothing goes out. Bring the broker back, or its partitions to another one. |
+
+`workers.cycle_age_seconds` and a health check built on it stay green in all three: the workers complete their
+cycles, they only have nothing they can send.
 
 ### 3.4 What the metrics cannot tell you
 
@@ -500,8 +528,8 @@ An alert fires: `blocked.count` is above zero.
 
 - [ ] The relay's logs reach your log platform, at `INFO` or above, and `ERROR` is alerted on.
 - [ ] `tandem-micrometer` is on the relay, and the meters reach your backend.
-- [ ] Alerts exist for stalled delivery (with the blocked qualifier), blocked, failed, order
-  violations, and the relay not reporting.
+- [ ] Alerts exist for stalled delivery (with the blocked qualifier), nothing published while events wait,
+  late events, partitions that do not answer, blocked, failed, order violations, and the relay not reporting.
 - [ ] A correlation id is set where events are written, if you want to search by it.
 - [ ] Trace propagation is enabled on the write side, and the publish span on the relay if you want
   the outbox wait visible.

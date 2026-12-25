@@ -7,6 +7,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
@@ -109,6 +110,11 @@ final class RowsPutOff {
     /** The destinations with rows waiting, each asked about in its turn. */
     Collection<Destination> destinations() {
         return destinations.values();
+    }
+
+    /** The names of the destinations with rows waiting; a live view. */
+    Set<String> names() {
+        return destinations.keySet();
     }
 
     /** Leaves {@code destination} alone for {@code nanos}: asking about it failed. */
