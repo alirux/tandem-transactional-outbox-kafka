@@ -1,7 +1,6 @@
 package com.codingful.tandem.core.port;
 
 import com.codingful.tandem.core.OutboxRecord;
-import java.time.Duration;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
@@ -63,37 +62,42 @@ public interface OutboxDispatcher {
     }
 
     /**
-     * How long the destination of {@code record} has not been answering, if the dispatcher knows that it has stopped.
+     * The destination of {@code record} and how long it has not been answering, if the dispatcher knows that it has
+     * stopped.
      *
      * <p>The relay asks before it sends a claimed row. When the destination has stopped, the row waits and goes out
      * later, unsent and with no attempt counted, instead of holding room the other destinations need (LLD-jdbc §3.4).
      * The answer may be a moment late. It must be empty when in doubt: a wrong one holds back a destination that works.
      *
      * <p>Called on the relay's worker threads, once per aggregate claimed, so it must return at once: it never blocks
-     * and never sends. A dispatcher that wraps another one delegates this method, or the rows are always sent.
+     * and never sends. A dispatcher that wraps another one delegates this method, or the rows are always sent,
+     * together with {@link #isStopped}.
      *
      * @param record the claimed row about to be sent
-     * @return how long the destination has been stopped, or empty if it answers or the dispatcher cannot tell
+     * @return the stopped destination, or empty if it answers or the dispatcher cannot tell
      * @since 1.1
      */
-    default Optional<Duration> stoppedFor(OutboxRecord record) {
+    default Optional<StoppedDestination> stopped(OutboxRecord record) {
         return Optional.empty();
     }
 
     /**
-     * How many times a destination reported by {@link #stoppedFor} has stopped being so since this dispatcher was
-     * created. It never goes down.
+     * Whether a destination that {@link #stopped} named is still stopped.
      *
-     * <p>The relay reads it all the time: when it has changed, the rows put off for a stopped destination are sent
-     * without waiting out the rest of their delay (LLD-jdbc §3.6). A stop that ends without a delivery, because nothing
-     * waits on the destination any more, counts too: those rows may be the only ones left to try it with. Called on
-     * the relay's worker threads, so it must return at once. A dispatcher that wraps another one delegates this method together with {@link #stoppedFor}, or those rows wait
-     * for their whole delay.
+     * <p>Once it is not, the relay sends the rows it put off for that destination without waiting out the rest of their
+     * delay (LLD-jdbc §3.6). A failed attempt to reach the destination is not a recovery: while it is all there is to
+     * go by, the answer stays {@code true}, even if {@link #stopped} is empty so that the next row can try again.
      *
-     * @return the number of recoveries so far; always 0 when the dispatcher cannot tell
+     * <p>Called on the relay's worker threads at every cycle, once per destination with rows waiting, so it must return
+     * at once: it never blocks and never sends. A dispatcher that wraps another one delegates this method together with
+     * {@link #stopped}, or those rows wait for their whole delay.
+     *
+     * @param destination a {@link StoppedDestination#name()} this dispatcher returned
+     * @return {@code false} once the destination answers again; {@code true} while it does not, or when the dispatcher
+     *     cannot tell
      * @since 1.1
      */
-    default long recoveries() {
-        return 0;
+    default boolean isStopped(String destination) {
+        return true;
     }
 }

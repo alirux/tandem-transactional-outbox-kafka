@@ -4,18 +4,15 @@ import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.exception.OutboxDispatchException;
 import com.codingful.tandem.core.port.OutboxDispatcher;
 import com.codingful.tandem.core.port.OutboxStore;
+import com.codingful.tandem.core.port.StoppedDestination;
 import com.codingful.tandem.core.port.TandemMetrics;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -77,16 +74,14 @@ final class RelayWorker {
     private static final Duration MIN_PUT_OFF = Duration.ofSeconds(1);
     private static final Duration MAX_PUT_OFF = Duration.ofMinutes(5);
 
-    /**
-     * How often at most the rows put off are woken: the database does not know a row's destination, so each time the
-     * rows of a destination still stopped are claimed and put off again.
-     */
-    private static final long WAKE_EVERY_NANOS = Duration.ofSeconds(1).toNanos();
-
     /** The rows woken in one statement: far more than a claim takes, and few enough to keep the statement short. */
     private static final int WAKE_CHUNK = 2_000;
 
-    private static final OffsetDateTime FROM_THE_FIRST = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    /** The rows put off that a worker remembers, to wake them: a few MB. */
+    private static final int MOST_REMEMBERED = 50_000;
+
+    /** How long a destination is not asked about after asking failed: the loop would otherwise log it at every cycle. */
+    private static final long ASK_AGAIN_NANOS = Duration.ofSeconds(1).toNanos();
 
     private final OutboxStore store;
     private final OutboxDispatcher dispatcher;
@@ -113,14 +108,8 @@ final class RelayWorker {
     // Rows whose destination has stopped, waiting for their write. Worker-thread only.
     private final List<JdbcOutboxStore.PutOff> putOff = new ArrayList<>();
 
-    // The wake of the rows put off, once a destination answers again (§3.6). Worker-thread only.
-    private Set<Integer> claimedFrom = Set.of();   // the buckets of the last claim
-    private final Map<Integer, Long> recoveriesWoken = new HashMap<>();   // by bucket, the count at its last wake
-    private final Set<Long> putOffAfterAFailure = new HashSet<>();   // each id until its row is sent
-    private long wokenAt;
-    // The wake under way, if wakeFrom is not null.
-    private OffsetDateTime wakeFrom;
-    private final Set<Integer> wakingBuckets = new HashSet<>();
+    // Those written, to wake them once their destination answers again (§3.6). Worker-thread only.
+    private final RowsPutOff rowsPutOff;
 
     // Outcomes taken off the queues but not yet written. Worker-thread only, like the queues' consumer
     // side: a failed write keeps them for the next cycle instead of losing them (§3.4.1). The suspected
@@ -167,7 +156,7 @@ final class RelayWorker {
                 TandemMetrics metrics, Clock clock, String workerId, Supplier<Set<Integer>> ownedBuckets,
                 LongSupplier nanoTime) {
         this.nanoTime = nanoTime;
-        this.wokenAt = nanoTime.getAsLong() - WAKE_EVERY_NANOS;
+        this.rowsPutOff = new RowsPutOff(MOST_REMEMBERED, nanoTime);
         this.store = store;
         this.dispatcher = dispatcher;
         this.cfg = cfg;
@@ -236,11 +225,8 @@ final class RelayWorker {
         int busy = giveBackSlowSlots();
         drainAcked();
         int capacity = claimDue || !unwrittenDone.isEmpty() ? capacity(busy) : 0;
-        if (capacity > 0) {
-            claimedFrom = ownedBuckets.get();
-        }
-        Set<Integer> buckets = claimedFrom;
-        if (capacity <= 0 || buckets.isEmpty()) {
+        Set<Integer> buckets = capacity > 0 ? ownedBuckets.get() : Set.of();
+        if (buckets.isEmpty()) {
             return new Cycle(0, 0, writeDone());
         }
         if (!(store instanceof JdbcOutboxStore jdbcStore)) {
@@ -416,12 +402,11 @@ final class RelayWorker {
             List<OutboxRecord> rows = runs.get(i);
             int neverSentFrom = i;
             try {
-                Optional<Duration> stopped = stoppedFor(rows.get(0));
+                Optional<StoppedDestination> stopped = stopped(rows.get(0));
                 if (stopped.isPresent()) {
                     putOff(rows, stopped.get());
                     continue;
                 }
-                putOffAfterAFailure.remove(rows.get(0).id());
                 Run run = begin(rows, sendDeadline);
                 // A send may hold this thread (a producer waiting for metadata), and every later run of the batch waits
                 // behind it. The first row not put off always goes out, so a budget shorter than the claim itself
@@ -453,16 +438,16 @@ final class RelayWorker {
     }
 
     /**
-     * How long the row's destination has been stopped, or empty if it goes out now. Only a {@link JdbcOutboxStore} can
+     * The row's destination if it has stopped, or empty if it goes out now. Only a {@link JdbcOutboxStore} can
      * take a row back unsent, so with any other store the dispatcher is not even asked. The dispatcher may be the
      * application's own: one that breaks its contract here is treated as one that cannot tell.
      */
-    private Optional<Duration> stoppedFor(OutboxRecord record) {
+    private Optional<StoppedDestination> stopped(OutboxRecord record) {
         if (!(store instanceof JdbcOutboxStore)) {
             return Optional.empty();
         }
         try {
-            Optional<Duration> stopped = dispatcher.stoppedFor(record);
+            Optional<StoppedDestination> stopped = dispatcher.stopped(record);
             return stopped == null ? Optional.empty() : stopped;
         } catch (RuntimeException cannotTell) {
             LOG.log(Level.WARNING, "Asking whether a row's destination has stopped failed; the row is sent workerId:"
@@ -476,12 +461,9 @@ final class RelayWorker {
      * Puts a claimed run off instead of sending it: its head waits, still ahead of its chain, and the rows behind it go
      * back as they were claimed. {@link #flushFailures()} writes both.
      */
-    private void putOff(List<OutboxRecord> rows, Duration stopped) {
+    private void putOff(List<OutboxRecord> rows, StoppedDestination stopped) {
         putOff.add(new JdbcOutboxStore.PutOff(rows.get(0),
-                putOffDelay(stopped, ThreadLocalRandom.current().nextDouble())));
-        if (rows.get(0).attempts() > 0) {
-            putOffAfterAFailure.add(rows.get(0).id());
-        }
+                putOffDelay(stopped.duration(), ThreadLocalRandom.current().nextDouble()), stopped.name()));
         unsent.addAll(rows.subList(1, rows.size()));
     }
 
@@ -781,82 +763,66 @@ final class RelayWorker {
     }
 
     /**
-     * Writes the rows put off, and once a destination that had stopped answers again wakes those of this worker's
-     * buckets, so they do not wait out their delay (§3.6): one chunk per call, until all are done. Counted as settled
-     * work, so the next claim is due.
-     *
-     * <p>A row judged before a wake begins is written first, so that wake frees it too. One judged while it is under
-     * way belongs to a destination still stopped, and is written only once the wake is over, which would otherwise
-     * free it at once.
+     * Writes the rows put off, and wakes those whose destination answers again, so they do not wait out their delay
+     * (§3.6): one chunk per call, asking before each. Counted as settled work, so the next claim is due.
      */
     private int writeAndWakePutOff() {
-        if (stopping || !(store instanceof JdbcOutboxStore jdbcStore)) {
-            return writePutOff();
+        int written = writePutOff();
+        if (stopping) {
+            return written;
         }
-        long recoveries = dispatcher.recoveries();
-        Set<Integer> owed = bucketsToWake(recoveries);
-        int settled = owed.isEmpty() && wakeFrom != null ? 0 : writePutOff();
-        if (!owed.isEmpty()) {
-            beginWake(owed, recoveries);
-        }
-        if (wakeFrom == null) {
-            return settled;
-        }
-        settled += wakeOneChunk(jdbcStore);
-        return wakeFrom == null ? settled + writePutOff() : settled;
-    }
-
-    /**
-     * The buckets whose rows put off have not been woken since the last recovery; none while the last wake is less than
-     * {@link #WAKE_EVERY_NANOS} old. Kept per bucket, so one that was paused or owned elsewhere at the recovery has its
-     * turn when it comes back.
-     */
-    private Set<Integer> bucketsToWake(long recoveries) {
-        if (nanoTime.getAsLong() - wokenAt < WAKE_EVERY_NANOS) {
-            return Set.of();
-        }
-        Set<Integer> owed = new HashSet<>();
-        for (int bucket : claimedFrom) {
-            if (recoveriesWoken.getOrDefault(bucket, 0L) != recoveries) {
-                owed.add(bucket);
+        rowsPutOff.forgetDue();
+        for (RowsPutOff.Destination destination : rowsPutOff.destinations()) {
+            if (answersAgain(destination)) {
+                return written + wakeOneChunk(destination);
             }
         }
-        return owed;
+        return written;
     }
 
-    /** From the first row again if a wake is under way, for its buckets as well. */
-    private void beginWake(Set<Integer> owed, long recoveries) {
-        wokenAt = nanoTime.getAsLong();
-        wakeFrom = FROM_THE_FIRST;
-        wakingBuckets.addAll(owed);
-        owed.forEach(bucket -> recoveriesWoken.put(bucket, recoveries));
+    /** The dispatcher may be the application's own: one that breaks its contract here counts as one that cannot tell. */
+    private boolean answersAgain(RowsPutOff.Destination destination) {
+        if (!rowsPutOff.mayAsk(destination)) {
+            return false;
+        }
+        try {
+            return !dispatcher.isStopped(destination.name);
+        } catch (RuntimeException cannotTell) {
+            rowsPutOff.askLater(destination, ASK_AGAIN_NANOS);
+            LOG.log(Level.WARNING, "Asking whether a destination is still stopped failed; its rows keep waiting workerId:"
+                    + workerId + ", destination:" + destination.name, cannotTell);
+            return false;
+        }
     }
 
-    private int wakeOneChunk(JdbcOutboxStore jdbcStore) {
-        JdbcOutboxStore.Woken woken = jdbcStore.wake(wakingBuckets, putOffAfterAFailure, wakeFrom, WAKE_CHUNK);
+    /** The rows are forgotten only after the write: if it fails they are woken at the next call. */
+    private int wakeOneChunk(RowsPutOff.Destination destination) {
+        List<JdbcOutboxStore.Waiting> chunk = destination.dueSoonest(WAKE_CHUNK);
+        int woken = ((JdbcOutboxStore) store).wake(chunk);   // only with one is a row put off (stopped)
+        rowsPutOff.woken(destination, chunk);
         if (LOG.isLoggable(Level.DEBUG)) {
-            LOG.log(Level.DEBUG, "Woke rows put off, a destination answers again workerId:" + workerId + ", rows:"
-                    + woken.rows());
+            LOG.log(Level.DEBUG, "Woke rows put off, their destination answers again workerId:" + workerId
+                    + ", destination:" + destination.name + ", rows:" + chunk.size() + ", woken:" + woken);
         }
-        if (woken.rows() < WAKE_CHUNK) {
-            wakeFrom = null;
-            wakingBuckets.clear();
-        } else {
-            wakeFrom = woken.last();
-        }
-        return woken.rows();
+        return chunk.size();
     }
 
-    /** Writes the rows put off, kept for the next call if the write fails. */
+    /** Writes the rows put off, kept for the next call if the write fails, and remembers those it wrote. */
     private int writePutOff() {
         int count = putOff.size();
         if (count == 0) {
             return 0;
         }
-        int written = ((JdbcOutboxStore) store).putOff(putOff);   // only with one is a row put off (stoppedFor)
+        JdbcOutboxStore.PutOffRows written = ((JdbcOutboxStore) store).putOff(putOff);   // as in wakeOneChunk
+        if (!written.rows().isEmpty()) {
+            Map<Long, String> destinations = new HashMap<>();
+            putOff.forEach(row -> destinations.put(row.claimed().id(), row.destination()));
+            rowsPutOff.databaseTimeIs(written.nowMicros());
+            written.rows().forEach(row -> rowsPutOff.remember(destinations.get(row.id()), row));
+        }
         if (LOG.isLoggable(Level.DEBUG)) {
             LOG.log(Level.DEBUG, "Put off rows whose destination has stopped workerId:" + workerId + ", rows:" + count
-                    + ", written:" + written);
+                    + ", written:" + written.rows().size());
         }
         putOff.clear();
         return count;
@@ -872,7 +838,7 @@ final class RelayWorker {
             return 0;
         }
         // Only a JdbcOutboxStore claims runs of more than one row, and only with one is a first row held back (maySend,
-        // stoppedFor).
+        // stopped).
         int released = ((JdbcOutboxStore) store).releaseUnsent(unreleased);
         if (LOG.isLoggable(Level.DEBUG)) {
             LOG.log(Level.DEBUG, "Released the unsent rows of a run workerId:" + workerId + ", rows:" + unreleased.size()

@@ -4,10 +4,10 @@ import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.TandemHeaders;
 import com.codingful.tandem.core.exception.OutboxDispatchException;
 import com.codingful.tandem.core.port.OutboxDispatcher;
+import com.codingful.tandem.core.port.StoppedDestination;
 import com.codingful.tandem.core.port.TandemSpanRecorder;
 import com.codingful.tandem.core.port.TopicRouter;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -225,14 +225,14 @@ public final class KafkaRelay implements OutboxDispatcher, AutoCloseable {
     }
 
     /**
-     * How long the record's partition has not been answering this producer (LLD-kafka §2.1). Always empty for a record
-     * without a key, or with a partitioner of the application's own, unless the encoder sets the partition: which
-     * partition the record goes to is then not known.
+     * The record's partition, named {@code topic-partition}, and how long it has not been answering this producer
+     * (LLD-kafka §2.1). Always empty for a record without a key, or with a partitioner of the
+     * application's own, unless the encoder sets the partition: which partition the record goes to is then not known.
      *
      * @since 1.1
      */
     @Override
-    public Optional<Duration> stoppedFor(OutboxRecord record) {
+    public Optional<StoppedDestination> stopped(OutboxRecord record) {
         if (!stoppedPartitions.any()) {
             return Optional.empty();
         }
@@ -242,17 +242,28 @@ public final class KafkaRelay implements OutboxDispatcher, AutoCloseable {
         } catch (RuntimeException encodeFailure) {
             return Optional.empty();   // the send that follows meets the same failure, and reports it
         }
-        return destination == null ? Optional.empty() : stoppedPartitions.stoppedFor(destination);
+        return destination == null ? Optional.empty() : stoppedPartitions.stoppedFor(destination)
+                .map(duration -> StoppedDestination.of(destination.toString(), duration));
     }
 
     /**
-     * How many reported stops of a partition have ended, with an acknowledgement or not (LLD-kafka §2.1).
+     * Whether the partition {@code destination} names is still stopped (LLD-kafka §2.1): one that failed is until it
+     * acknowledges a send. A name that is not a partition this relay has sent to counts as stopped.
      *
      * @since 1.1
      */
     @Override
-    public long recoveries() {
-        return stoppedPartitions.recoveries();
+    public boolean isStopped(String destination) {
+        int dash = destination.lastIndexOf('-');   // a topic's name may contain others
+        if (dash < 0) {
+            return true;
+        }
+        try {
+            return stoppedPartitions.isStopped(new TopicPartition(destination.substring(0, dash),
+                    Integer.parseInt(destination.substring(dash + 1))));
+        } catch (NumberFormatException notAPartition) {
+            return true;
+        }
     }
 
     private static OutboxDispatchException permanent(RuntimeException encodeFailure) {

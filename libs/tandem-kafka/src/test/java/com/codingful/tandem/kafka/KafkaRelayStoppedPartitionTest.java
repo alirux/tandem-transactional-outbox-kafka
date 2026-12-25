@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.codingful.tandem.core.OutboxMessage;
 import com.codingful.tandem.core.OutboxRecord;
+import com.codingful.tandem.core.port.StoppedDestination;
 import com.codingful.tandem.core.port.TandemSpanRecorder;
 import java.time.Duration;
 import java.time.Instant;
@@ -130,6 +131,12 @@ class KafkaRelayStoppedPartitionTest {
         }
     }
 
+    private static final String STOPPED_NAME = TOPIC + "-" + STOPPED;
+
+    private static StoppedDestination stoppedFor(Duration duration) {
+        return StoppedDestination.of(STOPPED_NAME, duration);
+    }
+
     private void pass(Duration time) {
         nanos.addAndGet(time.toNanos());
     }
@@ -147,11 +154,11 @@ class KafkaRelayStoppedPartitionTest {
         relay.dispatch(eventFor(STOPPED));
 
         pass(ONE_SECOND);
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).isEmpty();
+        assertThat(relay.stopped(eventFor(STOPPED))).isEmpty();
 
         pass(Duration.ofSeconds(4));
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).contains(Duration.ofSeconds(5));
-        assertThat(relay.stoppedFor(eventFor(HEALTHY))).isEmpty();
+        assertThat(relay.stopped(eventFor(STOPPED))).contains(stoppedFor(Duration.ofSeconds(5)));
+        assertThat(relay.stopped(eventFor(HEALTHY))).isEmpty();
     }
 
     @Test
@@ -159,7 +166,7 @@ class KafkaRelayStoppedPartitionTest {
         KafkaRelay relay = relay();
         pass(Duration.ofMinutes(1));
 
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).isEmpty();
+        assertThat(relay.stopped(eventFor(STOPPED))).isEmpty();
         assertThat(producer.partitionCountReads).isZero();
     }
 
@@ -171,7 +178,7 @@ class KafkaRelayStoppedPartitionTest {
             relay.dispatch(eventFor(STOPPED));
             pass(Duration.ofMillis(900));
             producer.acknowledgeOldest();
-            assertThat(relay.stoppedFor(eventFor(STOPPED))).isEmpty();
+            assertThat(relay.stopped(eventFor(STOPPED))).isEmpty();
         }
     }
 
@@ -185,7 +192,7 @@ class KafkaRelayStoppedPartitionTest {
         relay.dispatch(eventFor(STOPPED));
         pass(Duration.ofMillis(500));
 
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).isEmpty();
+        assertThat(relay.stopped(eventFor(STOPPED))).isEmpty();
     }
 
     @Test
@@ -194,11 +201,11 @@ class KafkaRelayStoppedPartitionTest {
         failOnce(relay, Duration.ofSeconds(30));
 
         OutboxRecord probe = eventFor(STOPPED);
-        assertThat(relay.stoppedFor(probe)).isEmpty();
+        assertThat(relay.stopped(probe)).isEmpty();
         relay.dispatch(probe);
 
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).isPresent();
-        assertThat(relay.stoppedFor(eventFor(HEALTHY))).isEmpty();
+        assertThat(relay.stopped(eventFor(STOPPED))).isPresent();
+        assertThat(relay.stopped(eventFor(HEALTHY))).isEmpty();
     }
 
     @Test
@@ -208,10 +215,10 @@ class KafkaRelayStoppedPartitionTest {
         relay.dispatch(eventFor(STOPPED));
 
         pass(Duration.ofMillis(999));
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).contains(ONE_SECOND);
+        assertThat(relay.stopped(eventFor(STOPPED))).contains(stoppedFor(ONE_SECOND));
 
         pass(Duration.ofMillis(1));
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).contains(Duration.ofSeconds(31));
+        assertThat(relay.stopped(eventFor(STOPPED))).contains(stoppedFor(Duration.ofSeconds(31)));
     }
 
     @Test
@@ -225,7 +232,7 @@ class KafkaRelayStoppedPartitionTest {
         relay.dispatch(eventFor(STOPPED));
         pass(Duration.ofSeconds(2));
 
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).contains(Duration.ofSeconds(62));
+        assertThat(relay.stopped(eventFor(STOPPED))).contains(stoppedFor(Duration.ofSeconds(62)));
     }
 
     @Test
@@ -237,7 +244,7 @@ class KafkaRelayStoppedPartitionTest {
 
         producer.acknowledgeOldest();
 
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).isEmpty();
+        assertThat(relay.stopped(eventFor(STOPPED))).isEmpty();
     }
 
     @Test
@@ -248,7 +255,7 @@ class KafkaRelayStoppedPartitionTest {
         pass(Duration.ofSeconds(30));
         producer.failOldest(NOT_DELIVERED);
 
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).contains(Duration.ofSeconds(30));
+        assertThat(relay.stopped(eventFor(STOPPED))).contains(stoppedFor(Duration.ofSeconds(30)));
     }
 
     @Test
@@ -258,7 +265,7 @@ class KafkaRelayStoppedPartitionTest {
         relay.dispatch(eventFor(STOPPED));
         producer.failOldest(new RecordTooLargeException("too large for the topic"));
 
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).isEmpty();
+        assertThat(relay.stopped(eventFor(STOPPED))).isEmpty();
     }
 
     @Test
@@ -266,12 +273,12 @@ class KafkaRelayStoppedPartitionTest {
         KafkaRelay relay = relay();
         relay.dispatch(eventFor(STOPPED));
         pass(Duration.ofSeconds(5));
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).isPresent();
+        assertThat(relay.stopped(eventFor(STOPPED))).isPresent();
 
         producer.failOldest(new RecordTooLargeException("too large for the topic"));
         relay.dispatch(eventFor(STOPPED));
 
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).isEmpty();
+        assertThat(relay.stopped(eventFor(STOPPED))).isEmpty();
     }
 
     @ParameterizedTest
@@ -305,7 +312,7 @@ class KafkaRelayStoppedPartitionTest {
         assertThat(relay.dispatch(eventFor(HEALTHY))).isCompletedExceptionally();
         pass(Duration.ofSeconds(5));
 
-        assertThat(relay.stoppedFor(eventFor(HEALTHY))).isEmpty();
+        assertThat(relay.stopped(eventFor(HEALTHY))).isEmpty();
     }
 
     @Test
@@ -331,7 +338,7 @@ class KafkaRelayStoppedPartitionTest {
         relay.dispatch(eventFor(STOPPED));
         relay.dispatch(eventFor(HEALTHY));
         pass(Duration.ofSeconds(5));
-        relay.stoppedFor(eventFor(STOPPED));
+        relay.stopped(eventFor(STOPPED));
 
         assertThat(producer.partitionCountReads).isEqualTo(1);
     }
@@ -343,8 +350,8 @@ class KafkaRelayStoppedPartitionTest {
         relay.dispatch(ofType(TOPIC));
         pass(Duration.ofSeconds(5));
 
-        assertThat(relay.stoppedFor(ofType(TOPIC))).isPresent();
-        assertThat(relay.stoppedFor(ofType("invoices"))).isEmpty();
+        assertThat(relay.stopped(ofType(TOPIC))).isPresent();
+        assertThat(relay.stopped(ofType("invoices"))).isEmpty();
         assertThat(producer.partitionCountReads).isEqualTo(1);
     }
 
@@ -368,7 +375,7 @@ class KafkaRelayStoppedPartitionTest {
         CompletableFuture<Void> ack = relay.dispatch(eventFor(STOPPED));
         pass(Duration.ofSeconds(5));
 
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).isEmpty();
+        assertThat(relay.stopped(eventFor(STOPPED))).isEmpty();
         unreadable.acknowledgeOldest();
         assertThat(ack).isCompleted();
     }
@@ -379,7 +386,7 @@ class KafkaRelayStoppedPartitionTest {
         relay.dispatch(eventFor(STOPPED));
         pass(Duration.ofSeconds(5));
 
-        assertThat(relay.stoppedFor(eventFor(STOPPED))).isEmpty();
+        assertThat(relay.stopped(eventFor(STOPPED))).isEmpty();
         assertThat(producer.partitionCountReads).isZero();
     }
 
@@ -392,8 +399,8 @@ class KafkaRelayStoppedPartitionTest {
         relay.dispatch(odd);
         pass(Duration.ofSeconds(5));
 
-        assertThat(relay.stoppedFor(odd)).isPresent();
-        assertThat(relay.stoppedFor(even)).isEmpty();
+        assertThat(relay.stopped(odd)).isPresent();
+        assertThat(relay.stopped(even)).isEmpty();
     }
 
     @Test
@@ -411,9 +418,9 @@ class KafkaRelayStoppedPartitionTest {
         relay.dispatch(silent);
         pass(Duration.ofSeconds(5));
 
-        assertThat(relay.stoppedFor(silent)).isPresent();
-        assertThat(relay.stoppedFor(keyless)).isEmpty();
-        assertThat(relay.stoppedFor(broken)).isEmpty();
+        assertThat(relay.stopped(silent)).isPresent();
+        assertThat(relay.stopped(keyless)).isEmpty();
+        assertThat(relay.stopped(broken)).isEmpty();
     }
 
     @Test
@@ -430,8 +437,8 @@ class KafkaRelayStoppedPartitionTest {
         relay.dispatch(moved);
         pass(Duration.ofSeconds(5));
 
-        assertThat(relay.stoppedFor(moved)).isPresent();
-        assertThat(relay.stoppedFor(eventMovedBy(grown, 1)))
+        assertThat(relay.stopped(moved)).isPresent();
+        assertThat(relay.stopped(eventMovedBy(grown, 1)))
                 .as("It shared the old partition of the silent one, and is on another one now").isEmpty();
         assertThat(producer.partitionCountReads).isEqualTo(2);
     }
@@ -444,6 +451,65 @@ class KafkaRelayStoppedPartitionTest {
                 return event;
             }
         }
+    }
+
+    @Test
+    void GIVEN_a_stopped_partition_WHEN_its_probe_fails_THEN_its_rows_keep_waiting_until_it_acknowledges_one() {
+        KafkaRelay relay = relay();
+        failOnce(relay, Duration.ofSeconds(30));
+        OutboxRecord probe = eventFor(STOPPED);
+        assertThat(relay.stopped(probe)).as("The next row goes out as the probe").isEmpty();
+        assertThat(relay.isStopped(STOPPED_NAME)).as("Nothing has answered yet").isTrue();
+
+        relay.dispatch(probe);
+        assertThat(relay.isStopped(STOPPED_NAME)).isTrue();
+        producer.failOldest(NOT_DELIVERED);
+        assertThat(relay.isStopped(STOPPED_NAME)).isTrue();
+
+        relay.dispatch(eventFor(STOPPED));
+        producer.acknowledgeOldest();
+        assertThat(relay.isStopped(STOPPED_NAME)).isFalse();
+    }
+
+    @Test
+    void GIVEN_a_topic_whose_name_contains_dashes_WHEN_one_of_its_partitions_stops_THEN_it_is_told_from_the_others_until_it_answers() {
+        String dashed = "eu-orders-2";
+        KafkaRelay relay = relay(record -> new ProducerRecord<>(dashed, (int) (record.id() % 2), "one-key", new byte[0]),
+                false);
+        OutboxRecord even = eventOn(2);
+        OutboxRecord odd = eventOn(3);
+        relay.dispatch(even);
+        relay.dispatch(odd);
+        producer.acknowledgeOldest();
+        pass(Duration.ofSeconds(5));
+
+        String name = relay.stopped(odd).orElseThrow().name();
+        assertThat(name).isEqualTo("eu-orders-2-1");
+        assertThat(relay.isStopped(name)).isTrue();
+        assertThat(relay.isStopped("eu-orders-2-0")).isFalse();
+
+        producer.acknowledgeOldest();
+        assertThat(relay.isStopped(name)).isFalse();
+    }
+
+    private static OutboxRecord eventOn(long id) {
+        return OutboxRecord.builder().id(id).createdAt(Instant.EPOCH)
+                .message(OutboxMessage.builder().aggregateId("order-" + id).aggregateType("Order").unsequenced()
+                        .payload(new byte[0]).build())
+                .build();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"orders", "orders-", "orders-one", "-", "", "orders-99999999999", "orders-3", "invoices-2"})
+    void GIVEN_a_name_that_is_no_partition_the_relay_has_sent_to_WHEN_it_is_asked_about_THEN_it_counts_as_stopped(
+            String name) {
+        KafkaRelay relay = relay();
+        relay.dispatch(eventFor(HEALTHY));
+        producer.acknowledgeOldest();
+
+        assertThat(relay.isStopped(name)).isTrue();
+        assertThat(relay.isStopped(name)).as("Asking does not make it known").isTrue();
+        assertThat(relay.isStopped(TOPIC + "-" + HEALTHY)).isFalse();
     }
 
     @Test

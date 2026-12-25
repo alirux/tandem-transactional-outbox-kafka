@@ -6,6 +6,7 @@ import com.codingful.tandem.core.OutboxMessage;
 import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.OutboxStatus;
 import com.codingful.tandem.core.port.OutboxDispatcher;
+import com.codingful.tandem.core.port.StoppedDestination;
 import com.codingful.tandem.core.port.TandemMetrics;
 import com.codingful.tandem.test.ControllableClock;
 import com.codingful.tandem.test.InMemoryOutbox;
@@ -124,8 +125,8 @@ class RelayWorkerRunTest {
             }
 
             @Override
-            public Optional<Duration> stoppedFor(OutboxRecord record) {
-                return Optional.of(Duration.ofSeconds(40));
+            public Optional<StoppedDestination> stopped(OutboxRecord record) {
+                return Optional.of(StoppedDestination.of("silent", Duration.ofSeconds(40)));
             }
         };
         AtomicLong nanos = new AtomicLong();

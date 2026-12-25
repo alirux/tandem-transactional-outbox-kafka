@@ -90,7 +90,7 @@ CompletableFuture<Void> dispatch(OutboxRecord record) {
   flight (a claimed run's rows are sent one after another, each after the previous one's ack, LLD-jdbc
   §3.3/§3.4), so the producer's per-partition ordering + idempotence are sufficient.
 
-### 2.1 A partition that stops answering (`stoppedFor`, since 1.1)
+### 2.1 A partition that stops answering (`stopped`, since 1.1)
 
 `KafkaRelay` reports a partition that has stopped, so the relay puts its rows off instead of sending them
 (LLD-jdbc §3.4). For each partition it keeps the sends without an outcome and the time of the last
@@ -114,11 +114,11 @@ is shared, so counting it would stop the healthy partitions too.
 **The partition is computed, not asked**: the one the encoder set on the record, or else the default
 partitioner's rule for a key (murmur2 over the topic's partition count). When the encoder set none and the
 producer has a custom `partitioner.class` or `partitioner.ignore.keys`, or the record has no key, the rule is
-not known, and `stoppedFor` is always empty: a wrong guess would hold back a healthy partition.
+not known, and `stopped` is always empty: a wrong guess would hold back a healthy partition.
 
 **The partition count is read only after a send the producer has accepted**, and kept per topic.
 `partitionsFor` can wait for `max.block.ms`: called before a send, or after a refused one, it would make one
-row wait twice and break the send budget (LLD-jdbc §3.5). `stoppedFor` reads the kept count only, and is
+row wait twice and break the send budget (LLD-jdbc §3.5). `stopped` reads the kept count only, and is
 empty for a topic without one. An acknowledgement from another partition than the one computed means the topic
 was given more partitions: the count is forgotten, and read again after the next send.
 
@@ -128,13 +128,23 @@ today. A stop is logged once as a `WARN` when it begins and once as an `INFO` wh
 partition. It also ends when the last send waiting on a partition that never failed is rejected for good:
 nothing is left to judge the partition by.
 
-`stoppedFor` may be a moment late: the partitions are searched for a silent one at most every 100 ms, since it
+`stopped` may be a moment late: the partitions are searched for a silent one at most every 100 ms, since it
 is asked once per claimed run. That is harmless: a row sent to a partition that has just stopped is one
-more slow send, and one put off just before the recovery is woken with the others.
+more slow send, and one put off just before the recovery goes out at the next cycle.
 
-`recoveries()` counts the stops that ended, and the relay then wakes the rows put off (LLD-jdbc §3.6). A stop
-that ends because its last send was rejected for good counts too: the rows put off may be the only ones left
-to try the partition with, and if it is still silent they are put off again a second later.
+The destination's name is `topic-partition`; a topic's name can contain a `-`, so it is read back from the last one.
+`isStopped` answers for one partition, so the relay wakes the rows of the partition that came back and no others
+(LLD-jdbc §3.6). A name it does not know counts as stopped, as with a dispatcher that cannot tell.
+
+**The two methods differ on a partition that failed and has no send waiting.** `stopped` is empty, so the next row
+goes out as the probe. `isStopped` stays true until the partition acknowledges something: a failed
+probe is not a recovery, and waking the rows at each one would put thousands of them ahead of the healthy
+partitions every `delivery.timeout.ms`, for a partition that is still down. The probe comes from a new event, from a
+failed row whose backoff has ended, or from a row whose delay has.
+
+On any other partition the two agree. One that was only silent is no longer stopped once it acknowledges a send, or
+once its last waiting send is rejected for good; one that goes silent again is stopped again after a second, even
+halfway through a wake. `isStopped` judges the sends as they are when it is asked, not whether the stop has been logged.
 
 ---
 

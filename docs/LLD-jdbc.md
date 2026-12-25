@@ -727,7 +727,7 @@ setting:
    never reaches the second.
 2. **Rows for a stopped destination are put off instead of sent.** Before it sends the first row of a run
    the worker asks the dispatcher whether that row's destination has stopped answering
-   (`OutboxDispatcher.stoppedFor`, LLD-core §2.3; how `KafkaRelay` knows, LLD-kafka §2.1). If it has, the
+   (`OutboxDispatcher.stopped`, LLD-core §2.3; how `KafkaRelay` knows, LLD-kafka §2.1). If it has, the
    row goes back to `PENDING` with a `next_attempt_at` in the future (§3.6), **without counting an
    attempt**, and the rest of its run as it was claimed. The write is fenced to the claim's lease like every
    way out of `IN_FLIGHT`. A dispatcher that throws when asked counts as one that cannot tell: a `WARN`, and the
@@ -937,24 +937,64 @@ failed attempt: `attempts` and `last_error` stay as they were, so an outage uses
 that probe the destination, not those of every blocked aggregate. The delay grows with the outage so that
 each waiting row costs a claim and a write only a few times over it, however long it lasts.
 
-**The delay ends early when a destination answers again.** `OutboxDispatcher.recoveries()` counts the stops
-that ended. Each worker reads it at every cycle, and when it has changed clears `next_attempt_at` on the rows
-put off in its buckets:
+**The delay ends early when the row's destination answers again.** Each worker remembers, by destination, the
+rows it has put off, and asks the dispatcher at every cycle whether each of those destinations is still stopped
+(`OutboxDispatcher.isStopped`). Once one is not, the worker clears `next_attempt_at` on its rows:
 
-- **In chunks of 2 000**, one per cycle, in the order of `idx_tandem_outbox_backoff`, so a long outage does not
-  end in one huge `UPDATE`.
-- **Rows waiting for a retry keep their backoff.** A row put off has no attempt counted, so `attempts = 0`
-  tells the two apart. A row that had failed before it was put off cannot be told by the table: the worker
-  that put it off remembers its id. If its bucket changes owner meanwhile, it waits out its delay.
-- **At most once a second.** The database does not know a row's destination, so the rows of a destination
-  still stopped are woken too, claimed, and put off again, with no attempt counted.
-- **Rows put off during a wake are written once it is over.** Written at once, the next chunk would free them
-  again. Those judged before a wake begins are written first, so it frees them.
-- **Each bucket remembers the recovery it was last woken for.** One that was paused, or owned by another
-  instance, when the destination came back has its wake at its next claim.
+- **Only the rows of that destination.** Those of one still stopped are not touched, so a partition that keeps
+  stopping and coming back costs in proportion to its own rows, whatever the number waiting for the others.
+- **Only on an answer.** A probe that fails does not end the stop (LLD-kafka §2.1), so a destination that stays down
+  wakes nothing, however many times it is tried.
+- **In chunks of 2 000**, soonest due first, one per cycle, asking again before each. Destinations that are back take
+  turns, so a long backlog does not hold up the few rows of another. A destination that fails again
+  meanwhile keeps the rest of its rows waiting. One that goes silent is noticed only after a second, by when all of
+  them may be awake: each then costs one more claim and one more write.
+- **Fenced to the wait.** The write that puts a row off returns its `next_attempt_at`, and the wake applies only
+  to a row still `PENDING` with that value. A row claimed since, waiting for a retry, replayed or discarded is left
+  alone, whichever worker owns its bucket by then. The rows are locked in `id` order with `SKIP LOCKED`: one that
+  another transaction holds keeps its delay.
+- **A row is forgotten once its delay has passed**: it can be claimed without a wake. Checked at every cycle, by the
+  database's time that came with the last rows put off plus the time elapsed since on the worker's monotonic clock,
+  so it also holds for a worker that puts nothing more off. A row claimed again, discarded, or in a bucket that has
+  moved to another instance therefore stays in memory for 5 minutes at most, and nothing has to look it up at each
+  claim. The estimate decides only what is remembered, never when a row is due.
+- **At most 50 000 rows per worker are remembered**, a few MB. One more takes the place of the row due soonest
+  among those of the destination with the most, so destinations that stay down do not push out the few rows of one
+  that comes and goes. A row forgotten this way waits out its delay, and so does one whose worker's process has
+  ended: 5 minutes at most.
+- **A failure wakes nothing and loses nothing.** Rows whose wake failed on the database stay in memory for the next
+  cycle. A dispatcher that throws when asked counts as still stopped, with a `WARN`; that destination is asked about
+  again only after a second, since the cycle can run hundreds of times a second.
 
-A relay that takes over a bucket without having seen any recovery itself wakes nothing: those rows wait out their
-delay, 5 minutes at most.
+Measured with 8 partitions at 800 events/s and a new aggregate per event, over 10 minutes with four partitions
+silent and three silent for 3 s out of every 5 (one run without the wake, two with it):
+
+| | No wake | Wake by destination |
+|---|---|---|
+| Healthy partition, first 7.5 minutes | 98 to 100 events/s, max 1.6 s | 99 to 100 events/s, max 1.4 s (but see below) |
+| Partitions that come and go, max delay in that time | 12.7 s | 3.5 s |
+| Backlog drained after the recovery | about 300 s | about 60 s |
+| CPU during the outage, PostgreSQL / relay process | 4.2 / 0.24 cores | 4.1 / 0.23 cores |
+| Memory peak, PostgreSQL / heap, probe included | 1 503 / 259 MB | 1 527 / 250 MB |
+
+In one of the two runs with the wake every partition slowed down together for about a minute, 6.5 minutes in: the
+healthy one fell to 77 events/s, up to 9.7 s late (12.1 s for those that come and go), then caught up. The cause is not
+known. It did not happen in the other run, where no wake was seen to take more than 3 ms; on an idle database, waking
+2 000 rows out of 150 000 took 0.17 s at most.
+
+**A very large backlog still slows the healthy partitions.** In both columns they fell behind after about 8 minutes,
+near 190 000 rows waiting: their events were 22 to 35 s late by the end of the outage, and while the backlog drained up
+to 74 s with the wake and 170 s without. Each claim has two costs that serve no healthy row. With 190 000 rows waiting
+and a quarter of the buckets, a claim took 84 ms on an idle database: about 63 to build the list of the blocked
+aggregates (§3.3), which skips nothing when each has one event, and about 14 to cross the waiting rows.
+
+**Rejected:** *waking every row put off at each recovery*, since the rows of the destinations still stopped are the
+oldest, and every claim takes them, and puts them off again, before it reaches a healthy one. In the outage
+above, the healthy partition fell from 100 events/s to between 0 and 80 within a minute, and its events were almost
+5 minutes late after 7.5 minutes and over 7 by the end; *waking the rows when a probe fails, to have the next
+one sooner*: over 90 s, the healthy partition's longest delay rose from at most 1 s to 3 s; *asking the dispatcher about
+the waiting rows read back from the table*, which reads the whole backlog at each recovery, payloads included for a
+router that uses them; *a destination column*, a schema change and a write for something the relay's memory holds.
 
 Measured after a 40 s block at 800 events/s with small payloads, the blocked backlog drained in about 8 s, as
 without any delay; after 60 s with 10 aggregates per partition, in about 35 s, since each aggregate goes out in

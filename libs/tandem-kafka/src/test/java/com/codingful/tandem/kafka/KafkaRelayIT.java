@@ -145,9 +145,10 @@ class KafkaRelayIT {
                 assertThat(relay.dispatch(ofType("Refused"))).isCompletedExceptionally();
                 Thread.sleep(1_500);
 
-                assertThat(relay.stoppedFor(ofType("Accepted"))).hasValueSatisfying(
-                        stopped -> assertThat(stopped).isGreaterThan(Duration.ofSeconds(1)));
-                assertThat(relay.stoppedFor(ofType("Refused"))).isEmpty();
+                assertThat(relay.stopped(ofType("Accepted"))).hasValueSatisfying(
+                        stopped -> assertThat(stopped.duration()).isGreaterThan(Duration.ofSeconds(1)));
+                assertThat(relay.isStopped(topic + "-0")).isTrue();
+                assertThat(relay.stopped(ofType("Refused"))).isEmpty();
             } finally {
                 KAFKA.getDockerClient().unpauseContainerCmd(KAFKA.getContainerId()).exec();
             }
@@ -155,8 +156,8 @@ class KafkaRelayIT {
                 ack.get(30, TimeUnit.SECONDS);
             }
             assertThat(waiting).isNotEmpty();
-            assertThat(relay.stoppedFor(ofType("Accepted"))).isEmpty();
-            assertThat(relay.recoveries()).isEqualTo(1);
+            assertThat(relay.stopped(ofType("Accepted"))).isEmpty();
+            assertThat(relay.isStopped(topic + "-0")).isFalse();
         }
     }
 
@@ -187,7 +188,7 @@ class KafkaRelayIT {
 
                 int silent = partitionByKey.get("ordine-è-0");
                 assertThat(partitionByKey).allSatisfy((key, partition) ->
-                        assertThat(relay.stoppedFor(ofAggregate(key)).isPresent()).isEqualTo(partition == silent));
+                        assertThat(relay.stopped(ofAggregate(key)).isPresent()).isEqualTo(partition == silent));
             } finally {
                 KAFKA.getDockerClient().unpauseContainerCmd(KAFKA.getContainerId()).exec();
             }

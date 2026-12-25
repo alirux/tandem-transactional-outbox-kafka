@@ -3,7 +3,7 @@ package com.codingful.tandem.benchmark;
 import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.exception.OutboxDispatchException;
 import com.codingful.tandem.core.port.OutboxDispatcher;
-import java.time.Duration;
+import com.codingful.tandem.core.port.StoppedDestination;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -44,12 +44,12 @@ final class FaultInjectingDispatcher implements OutboxDispatcher {
     }
 
     @Override
-    public Optional<Duration> stoppedFor(OutboxRecord record) {
-        return delegate.stoppedFor(record);
+    public Optional<StoppedDestination> stopped(OutboxRecord record) {
+        return delegate.stopped(record);
     }
 
     @Override
-    public long recoveries() {
-        return delegate.recoveries();
+    public boolean isStopped(String destination) {
+        return delegate.isStopped(destination);
     }
 }
