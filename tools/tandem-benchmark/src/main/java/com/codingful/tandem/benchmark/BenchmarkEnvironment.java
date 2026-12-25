@@ -173,8 +173,24 @@ public final class BenchmarkEnvironment implements AutoCloseable {
         // env.store() directly are untouched — the wrapper is a no-op pass-through until a scenario
         // calls FaultInjector.stallWorkerClaims for this instance's id.
         OutboxStore faultInjectingStore = new FaultInjectingOutboxStore(store, faultInjector);
+        return relayInstance(faultInjectingStore, producer, dispatcher, relayCfg, instanceMetrics, wakeupSource);
+    }
+
+    /**
+     * As {@link #newRelayInstance(RelayConfig, TandemMetrics)}, but on this environment's own store, unwrapped: the
+     * relay puts off the rows of a destination that has stopped only with a {@link JdbcOutboxStore}, which is what S13
+     * measures. No claim of such an instance can be stalled.
+     */
+    public RelayInstance newRelayInstanceOnOwnStore(RelayConfig relayCfg, TandemMetrics instanceMetrics) {
+        OutboxDispatcher producer = broker.newDispatcher(TandemSpanRecorder.NOOP);
+        return relayInstance(store, producer, new FaultInjectingDispatcher(producer, faultInjector), relayCfg,
+                instanceMetrics, newWakeupSource());
+    }
+
+    private RelayInstance relayInstance(OutboxStore relayStore, OutboxDispatcher producer, OutboxDispatcher dispatcher,
+            RelayConfig relayCfg, TandemMetrics instanceMetrics, WakeupSource wakeupSource) {
         BucketSource bucketSource = BucketSource.forCoordination(relayCfg, dataSource);
-        WorkerPool pool = WorkerPool.builder(faultInjectingStore, dispatcher, relayCfg)
+        WorkerPool pool = WorkerPool.builder(relayStore, dispatcher, relayCfg)
                 .metrics(instanceMetrics)
                 .bucketSource(bucketSource)
                 .wakeupSource(wakeupSource)

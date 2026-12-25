@@ -32,6 +32,10 @@ class PartialOutageSmokeLoadTest {
             assertThat(result.metrics())
                     .containsEntry("silent." + S13PartialOutage.FAULT_OBSERVED, true)
                     .containsEntry("flapping." + S13PartialOutage.FAULT_OBSERVED, true);
+            // The relay's own gauge must see the fault too: 7 partitions of 8 in the first cell, at least 4 in the second.
+            assertThat((int) result.metrics().get("silent." + S13PartialOutage.STOPPED_DESTINATIONS)).isEqualTo(7);
+            assertThat((int) result.metrics().get("flapping." + S13PartialOutage.STOPPED_DESTINATIONS))
+                    .isBetween(4, 7);
         }
     }
 }

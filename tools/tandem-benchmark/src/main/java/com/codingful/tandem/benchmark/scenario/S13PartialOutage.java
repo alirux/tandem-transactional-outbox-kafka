@@ -10,6 +10,9 @@ import com.codingful.tandem.benchmark.LagProbe;
 import com.codingful.tandem.benchmark.LatencyRecorder;
 import com.codingful.tandem.benchmark.LatencySnapshot;
 import com.codingful.tandem.benchmark.LoadGenerator;
+import com.codingful.tandem.benchmark.MetricsExporter;
+import com.codingful.tandem.benchmark.RelayReadings;
+import com.codingful.tandem.jdbc.WorkerPool;
 import java.lang.management.ManagementFactory;
 import java.time.Duration;
 import java.time.LocalTime;
@@ -36,6 +39,9 @@ import java.util.function.Predicate;
  *
  * <p>Each group of partitions has its own generator, consumer and recorder. The figures are sampled in windows, printed
  * as they close, because a slowdown of a minute disappears in those of a whole run.
+ *
+ * <p>The relay reports to an exporter of its own, so each window also shows what its meters said, next to what the
+ * consumers saw, and a Prometheus can scrape the run while it lasts.
  */
 public final class S13PartialOutage implements Scenario {
 
@@ -53,6 +59,7 @@ public final class S13PartialOutage implements Scenario {
     private static final Duration FLAP_FROZEN = Duration.ofSeconds(3);
     private static final Duration FLAP_ANSWERING = Duration.ofSeconds(2);
 
+    /** Also how often the relay reads its gauges, its own default, so that every window has a fresh reading. */
     private static final Duration LONGEST_WINDOW = Duration.ofSeconds(10);
     private static final Duration DRAIN_BOUND = Duration.ofMinutes(10);
     private static final Duration DRAIN_POLL = Duration.ofMillis(500);
@@ -102,15 +109,22 @@ public final class S13PartialOutage implements Scenario {
             System.out.println("S13: --outages= does not name two outages, one per cell; using its own");
         }
         List<CellResult> results = new ArrayList<>();
-        env.relayPool().start();
-        try {
-            for (Cell cell : cellsFor(ctx.config())) {
-                CellResult result = new CellRun(env, cluster, ctx.config(), cell).run();
-                results.add(result);
-                System.out.println("S13 " + result.summary());
+        List<Cell> cells = cellsFor(ctx.config());
+        Duration shortestWindow = cells.stream().map(Cell::window).min(Duration::compareTo).orElseThrow();
+        try (MetricsExporter exporter = new MetricsExporter("s13")) {
+            WorkerPool relay = env.newRelayInstanceOnOwnStore(
+                    env.relayConfigBuilder().metricsInterval(shortestWindow).build(), exporter.metrics()).pool();
+            System.out.println("S13 relay metrics at http://localhost:" + exporter.port() + "/metrics");
+            relay.start();
+            try {
+                for (Cell cell : cells) {
+                    CellResult result = new CellRun(env, cluster, ctx.config(), cell, exporter.readings()).run();
+                    results.add(result);
+                    System.out.println("S13 " + result.summary());
+                }
+            } finally {
+                relay.stop();
             }
-        } finally {
-            env.relayPool().stop();
         }
         Map<String, Object> metrics = new LinkedHashMap<>();
         results.forEach(result -> result.addTo(metrics));
@@ -127,7 +141,8 @@ public final class S13PartialOutage implements Scenario {
     /** One line of the printed table; a negative figure is one the host does not give. */
     private record Window(Phase phase, Map<String, GroupSample> groups, double writtenPerSecond,
                           LagProbe.Backlog backlog, double postgresCores, long postgresMegabytes,
-                          LagProbe.Maintenance maintenance, double jvmCores, long heapMegabytes) {
+                          LagProbe.Maintenance maintenance, double jvmCores, long heapMegabytes,
+                          RelayReadings.Reading relay) {
     }
 
     /** The population of one broker's partitions, with everything that writes, reads and times it. */
@@ -198,6 +213,7 @@ public final class S13PartialOutage implements Scenario {
         private final KafkaClusterHarness cluster;
         private final BenchmarkConfig cfg;
         private final Cell cell;
+        private final RelayReadings relay;
         private final List<Group> groups = new ArrayList<>();
         private final List<Window> windows = new ArrayList<>();
 
@@ -205,7 +221,9 @@ public final class S13PartialOutage implements Scenario {
         private long jvmCpuNanos;
         private Optional<ContainerUsage> postgres;
 
-        CellRun(BenchmarkEnvironment env, KafkaClusterHarness cluster, BenchmarkConfig cfg, Cell cell) {
+        CellRun(BenchmarkEnvironment env, KafkaClusterHarness cluster, BenchmarkConfig cfg, Cell cell,
+                RelayReadings relay) {
+            this.relay = relay;
             this.env = env;
             this.cluster = cluster;
             this.cfg = cfg;
@@ -306,6 +324,7 @@ public final class S13PartialOutage implements Scenario {
             sampledAtNanos = System.nanoTime();
             jvmCpuNanos = jvmCpuNanos();
             postgres = env.postgresUsage();
+            relay.next(1);   // what the relay counted before this cell is not of its first window
         }
 
         private void sample(Phase phase) {
@@ -327,7 +346,7 @@ public final class S13PartialOutage implements Scenario {
             Window window = new Window(phase, samples, written / seconds,
                     env.lagProbe().backlogForNamespace(namespaceOf(cell)), postgresCores,
                     usage.map(used -> megabytes(used.memoryBytes())).orElse(-1L), env.lagProbe().maintenance(),
-                    jvmCores, heapMegabytes());
+                    jvmCores, heapMegabytes(), relay.next(seconds));
             windows.add(window);
             print(window);
         }
@@ -339,10 +358,13 @@ public final class S13PartialOutage implements Scenario {
                     " | %s %.1f/s p50=%dms max=%dms", name, sample.deliveredPerSecond(),
                     sample.delay().p50().toMillis(), sample.delay().max().toMillis())));
             line.append(String.format(Locale.ROOT, " | written %.1f/s waiting=%d putOff=%d | pg %.2f cores %dMB "
-                            + "dead=%d autovacuums=%d checkpoints=%d | jvm %.2f cores heap=%dMB",
+                            + "dead=%d autovacuums=%d checkpoints=%d | jvm %.2f cores heap=%dMB "
+                            + "| relay says published=%.1f/s p95=%.1fs oldest=%.0fs cycle=%.1fs stopped=%d",
                     w.writtenPerSecond(), w.backlog().waiting(), w.backlog().putOff(), w.postgresCores(),
                     w.postgresMegabytes(), w.maintenance().deadTuples(), w.maintenance().autovacuums(),
-                    w.maintenance().checkpoints(), w.jvmCores(), w.heapMegabytes()));
+                    w.maintenance().checkpoints(), w.jvmCores(), w.heapMegabytes(),
+                    w.relay().publishedPerSecond(), w.relay().latencySeconds(), w.relay().oldestSeconds(),
+                    w.relay().cycleAgeSeconds(), w.relay().stoppedDestinations()));
             System.out.println(line);
         }
 
@@ -411,6 +433,10 @@ public final class S13PartialOutage implements Scenario {
             return windows.stream().mapToLong(Window::heapMegabytes).max().orElse(0);
         }
 
+        private int mostStoppedDestinations() {
+            return outageWindows().stream().mapToInt(w -> w.relay().stoppedDestinations()).max().orElse(0);
+        }
+
         private List<Window> outageWindows() {
             return windows.stream().filter(w -> w.phase() == Phase.OUTAGE).toList();
         }
@@ -430,6 +456,7 @@ public final class S13PartialOutage implements Scenario {
         void addTo(Map<String, Object> metrics) {
             String prefix = cell.name() + '.';
             metrics.put(prefix + FAULT_OBSERVED, faultObserved());
+            metrics.put(prefix + STOPPED_DESTINATIONS, mostStoppedDestinations());
             metrics.put(prefix + "outageSeconds", cell.outage().toSeconds());
             metrics.put(prefix + "lowestHealthyRatePerSecond", lowestHealthyRate());
             metrics.put(prefix + "longestHealthyDelayMillis", longestHealthyDelayMillis());
@@ -452,6 +479,9 @@ public final class S13PartialOutage implements Scenario {
 
     /** Suffix of the metric saying, for each cell, whether the relay ever put a row off. */
     public static final String FAULT_OBSERVED = "faultObserved";
+
+    /** Suffix of the metric with the most destinations the relay's own gauge reported as stopped, for each cell. */
+    public static final String STOPPED_DESTINATIONS = "mostStoppedDestinations";
 
     private static double totalRate(BenchmarkConfig cfg) {
         return cfg.offeredRate() > 0 ? cfg.offeredRate() : NOMINAL_RATE_PER_SECOND;
