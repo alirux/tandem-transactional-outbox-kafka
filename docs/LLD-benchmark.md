@@ -55,14 +55,16 @@ tools/tandem-benchmark/
     Broker.java                         // §3.1 — which broker a run publishes to (--broker=)
     BrokerHarness.java                  // §3.1 — the broker seam: container, topology, dispatchers, receivers
     KafkaBrokerHarness.java             // §3.1 — Kafka container + topic + KafkaRelay dispatchers
+    KafkaClusterHarness.java            // §8.6: three Kafka brokers with explicit partition placement (S13)
+    ContainerUsage.java                 // §8.6: CPU and memory of a container, from its cgroup
     RabbitBrokerHarness.java            // §3.1 — RabbitMQ container + one-queue topology + RabbitRelay dispatchers
-    EventReceiver.java / ReceivedEvent.java  // §5 — the broker-neutral read side the correlator holds
-    DockerPause.java                    // §3.1 — freeze/thaw a broker container (S12)
+    EventReceiver.java / ReceivedEvent.java / KafkaEventReceiver.java  // §5 — the broker-neutral read side the correlator holds
+    DockerPause.java                    // §3.1 — freeze/thaw a broker container (S12, S13)
     BaselineSchema.java                 // §3   — applies the committed tandem_* DDL to the benchmark DB
     CommitTimestamps.java               // §5.1 — the ACCURATE-mode in-process side-channel
     TransactionalUnitOfWork.java        // §4.1 — thread-bound-connection transaction join, no Spring
     LoadGenerator.java                  // §4   — the driver
-    LatencySnapshot.java / LatencyRecorder.java  // §5.1 — HdrHistogram wrapper (p50/p95/p99/p99.9)
+    LatencySnapshot.java / LatencyRecorder.java  // §5.1 — HdrHistogram wrapper (p50/p95/p99/p99.9/max)
     CorrelationConsumer.java            // §5   — latency capture + correctness verifier, over an EventReceiver
     BenchmarkMetrics.java               // §6   — in-process TandemMetrics adapter (counters only)
     LagProbe.java                       // §6.1 — direct-SQL lag/backlog observation
@@ -928,6 +930,7 @@ polls), and small duration helpers (`observationWindowFor`, `sustainWindowFor`, 
 | **S11** | Outage recovery | `relayPool().stop()` for an outage taken from a ladder of duration fractions, then `start()` and poll `LagProbe` until pending is back to the steady state; reports backlog, recovery seconds and drain rate per cell. Holds a fixed rate throughout (`--rate=`, default 200/s): a write side that never stops is the premise, so a zero rate would stop the relay over an outbox nobody is filling and report the recovery of a backlog that never existed. A cell that misses its bound is recorded as not recovered and the ladder **stops there**, so a diverging backlog cannot make the final drain unreachable. The only scenario using `AggregateSelector.lifecycle`: bounded chain length is what makes the recovery curve a property of the relay rather than of the generator (§4.2) |
 | **S9** | Endurance | Two `LEASE` instances holding a fixed rate for `duration`, sliced into `window`-long reporting windows. The rate comes from `--rate=` or from a seed ramp with a **budget of its own** (3 min, not scaled to `duration`), and the run states which — and, for a ramp that did not bracket, that its load is not half of capacity; correctness is tracked by `SequenceLedger` in memory bounded by the aggregate cardinality; every window samples latency, delivered/written counts, lag, bucket coverage, `tandem_outbox` size and dead tuples, heap and thread count, and prints them as it goes |
 | **S12** | Broker outage | Holds a modest fixed rate, freezes the **broker** with `DockerPause` for `min(20s, duration/5)`, thaws it and drains. Gates the usual zero-loss and zero-reordering, plus `BrokerHarness.inFlightPublishes()` back to zero where the client exposes it (§3.1). Reports rows quarantined to `FAILED` separately from missing ones: an outage long enough to burn a row's whole retry ladder ends with that row terminal rather than delivered, which is correct behaviour and a different finding from loss. Sized well inside the retry budget so that stays the exception |
+| **S13** | Partial broker outage | Runs on three brokers, in an environment of its own: §8.6 |
 
 **S5's duplicate bound is wider than the HLD's ideal statement.** `WorkerPool` exposes no API to kill a
 single worker thread among several — only whole-instance `stop()`/`start()`. S5 therefore simulates an
@@ -1132,6 +1135,107 @@ genuinely lost never arrives. 5/5 after.
 relay's speed without saying so.** Making the relay faster is a legitimate way to break such a test,
 and the fix belongs in the assertion.
 
+### 8.6 S13, partial broker outage
+
+The question is what the partitions still served see while others are not, and how the backlog drains once they
+are back (LLD-jdbc §3.6, LLD-kafka §2.1). It needs a partition that stays healthy, so more than one broker.
+
+**Cluster.** `KafkaClusterHarness`, a `BrokerHarness` selected by a new `Broker.KAFKA_CLUSTER`:
+
+- Three KRaft brokers. Broker 1 is also the controller and is never frozen, so a fault stops partitions and not the
+  cluster.
+- One topic of 8 partitions, one replica each, assigned explicitly: 1 partition on broker 1 (**healthy**), 4 on
+  broker 2 (**silent**), 3 on broker 3 (**flapping** or silent, by cell).
+- Each broker advertises a host port chosen free before it starts. Freezing keeps the port, as in §3.1.
+- `interruptBroker(int)` and `restoreBroker(int)` act on one broker and belong to this class, not to the port:
+  no other broker of the harness has several. The port's own two, which name no broker, throw here. A `finally` thaws
+  both brokers.
+
+**Environment.** Which broker a run publishes to is fixed when the environment is built, so `Scenario` has
+`default boolean needsCluster()`, `false`. `LoadTestRunner` runs the scenarios that need the cluster last, in an
+environment of their own started once the first is closed: idle containers would weigh on what is measured.
+With `--broker=rabbit` S13 is left out of the default list, saying so, and refused when named.
+
+**One generator, one consumer and one recorder per group of partitions.** Each group has its own namespace
+(`S13-silent-healthy`, ...) and `AggregateSelector` has a variant that keeps only the ids whose key hash falls in
+the group's partitions. Each consumer is assigned the partitions of one broker, without a consumer group, so a frozen
+broker cannot delay the reading of another, and starts from the end of the topic, so a cell does not time the events
+of the one before. `ScenarioSupport.verify` then applies to each group unchanged, and an id placed in the wrong
+partition shows up as a missing key. The generators split `maxConnections` between them.
+
+**Two cells, in this order**, each drained before the next, so the first leaves the second a small table:
+
+| Cell | Fault | Aggregates | Outage |
+|---|---|---|---|
+| `silent` | brokers 2 and 3 frozen throughout | 200 per partition | `min(40 s, duration / 5)`, at least 5 s |
+| `flapping` | broker 2 frozen throughout, broker 3 frozen for 3 s out of every 5 | a new one per event | `duration`, at least 10 s |
+
+A new aggregate per event is the harder population: nothing is held back by its predecessor, so every waiting row is
+a candidate for the claim. It is `lifecycle` with one event per aggregate, its ids seeded before the load starts.
+The rate is 100 events/s per partition, 800 in all; `--rate=` sets the total. `--outages=` with two values sets the
+two outages as given; with any other number, which can only be meant for S11, S13 says so and uses its own.
+
+The load runs for `warmup` before the fault, which gives the rate to compare with, and stops when the brokers are
+thawed: the drain is then the time to deliver a backlog of known size, and the ids to seed stay bounded.
+
+**Measured in windows of 10 s**, or half the outage when that is shorter, printed as they close, because a slowdown of a minute disappears in the figures
+of a whole run:
+
+- **For each group:** events delivered per second, and the median and longest delay. `LatencySnapshot` carries the
+  maximum, and the recorder's ceiling is the outage plus the drain bound: at the 10 s of the other scenarios the very
+  delays under study would be cut.
+- **Load:** events written per second, so that a generator that fell behind is not read as a slow relay.
+- **Backlog:** rows waiting, and how many of them are put off: `next_attempt_at` in the future and no attempt counted,
+  which tells them from the rows waiting for a retry.
+- **PostgreSQL:** CPU and memory from the container's cgroup, dead rows, autovacuums and checkpoints completed.
+- **This JVM:** CPU and heap. It holds the relay, the generators and the keys kept for the verification, so it is an
+  upper bound for the relay.
+
+The summary gives, per cell, the healthy partition's lowest window rate and longest delay, the flapping group's
+longest delay, the peak backlog, the seconds to drain, CPU and memory, duplicates and rows quarantined.
+
+**Verdict.** Correctness only (§8): nothing missing and nothing out of order in any group. The outage uses up the
+attempts of the rows that probe a stopped partition, not of those put off, so at these lengths none should be
+quarantined. One that is counts as a missing key and fails the run, and is also reported apart, as in S12. A drain that
+does not end within 10 minutes is reported as `NOT DRAINED`, and what is still undelivered counts as missing. A cell in
+which no row was seen put off says `FAULT NOT OBSERVED`: a dispatcher wrapper that does not forward `stopped` and
+`isStopped` would otherwise measure a relay without that behaviour, and look like a result.
+
+**CI.** `PartialOutageSmokeLoadTest`, separate from `SmokeLoadTest` since it needs its own environment, runs both cells
+at the smoke sizing and 200 events/s, with outages of 5 and 10 s, and also asserts that the fault was observed. The outages do not shrink
+further: a partition counts as stopped only after a second of silence.
+
+**Measured runs** start from the distribution with the `INFO` configuration, as S9's do (§9): the default one writes a
+line per claim. At the defaults a run takes about 15 minutes. The relay has the harness's 8 workers; the figures of
+LLD-jdbc §3.6 come from its own default of 4, so a run compared with them passes `--workers=4`.
+
+**Disk.** At the defaults the flapping cell needs more than 3 GB free in Docker, most of it for the rows PostgreSQL
+rewrites and the topic. When it runs out the relay can record nothing, the backlog stops shrinking, and the cell ends
+as a failure that says nothing about the relay. `--payload=64` keeps it far below.
+
+**First runs (2026-12-25, a developer machine, `--workers=4`),** archived in
+[`benchmark-results/2026-12-25-partial-outage`](benchmark-results/2026-12-25-partial-outage):
+
+| | 1 KB, 40 and 180 s | 64 bytes, 40 and 600 s |
+|---|---|---|
+| `silent`: healthy partition, lowest rate and longest delay | 99.1/s, 0.5 s | 98.9/s, 0.5 s |
+| `silent`: drain | 5.5 s | 5.3 s |
+| `flapping`: healthy partition, lowest rate and longest delay | 32.2/s, 47.9 s | 19.8/s, 222 s |
+| `flapping`: peak backlog, drain | 90 378 rows, 39.6 s | 322 919 rows, 52.6 s |
+| `flapping`: PostgreSQL CPU, memory peak | 4.65 cores, 301 MB | 4.81 cores, 336 MB |
+| `flapping`: this JVM, CPU and heap peak | 0.52 cores, 169 MB | 0.47 cores, 441 MB |
+
+Nothing was lost, out of order or quarantined, and there were at most 16 duplicates. A third run, 1 KB with an outage
+of 600 s, filled the disk during the drain and gives no verdict. The healthy partition falling behind is the known
+limit of a large backlog (LLD-jdbc §3.6), met here sooner than in the runs described there.
+
+On the reference host (2 vCPU) at 200 events/s, with outages of 40 and 180 s, the healthy partition kept its rate of
+25 events/s in both cells, at most 0.65 s late; the backlog of 18 161 rows drained in 7.5 s, and PostgreSQL used 1.65
+cores ([`benchmark-results/2026-12-25-ec2-suite`](benchmark-results/2026-12-25-ec2-suite)).
+
+**Out of scope:** RabbitMQ, where one queue holds every aggregate and nothing can stop on its own; several relay
+instances; replicated partitions, where a frozen leader is replaced and the outage ends by itself.
+
 ---
 
 ## 9. Execution & CI
@@ -1140,7 +1244,7 @@ and the fix belongs in the assertion.
   [--duration=<seconds>] [--workers=<n>] [--poll-interval=<millis>] [--poll-floor=<millis>]
   [--rate=<events/s>]
   [--window=<seconds>] [--connections=<n>] [--wakeup=none|pg-notify] [--outages=<s,s,s>]
-  [--broker=kafka|rabbit] [S1,S2,...])`, which builds a `BenchmarkEnvironment` from
+  [--broker=kafka|rabbit] [--payload=<bytes>] [S1,S2,...])`, which builds a `BenchmarkEnvironment` from
   `BenchmarkConfig.defaults()` (or `.toSmoke()`/`.toDemo()`, optionally with `.withDuration(...)`
   layered on top), runs the selected scenarios (every one except the deferred S7 by default) in sequence
   against it, and prints a PASS/FAIL line + summary per scenario. `--wakeup=` turns the post-commit
@@ -1151,7 +1255,7 @@ and the fix belongs in the assertion.
   `./gradlew :tandem-benchmark:loadTest --args="--demo S1,S2,S5,S6"`. `--outages=` gives S11 its
   ladder of relay outages in seconds, taken verbatim and **not clamped**: the scenario's own
   fraction-of-duration ladder is a default for when nobody said what failure to measure, and a caller
-  naming a quarter-hour outage is describing one. `--broker=` selects the broker for the whole run
+  naming a quarter-hour outage is describing one. Two values are also the outages of S13's two cells (§8.6). `--broker=` selects the broker for the whole run
   (§3.1); the default is `kafka`, because the archived results are Kafka's and a run that silently
   changed transport would be quoted beside them.
 - **Endurance runs (S9) do not go through the `loadTest` task.** That task pins
@@ -1278,6 +1382,7 @@ and the fix belongs in the assertion.
   never reaches the connector there. It starts a Postgres and a RabbitMQ container of its own: which
   broker a run publishes to is fixed when the environment is built, so the two suites cannot share
   one. **Measured wall-clock (this Mac, 2026-09-19): ~58 s.**
+- **CI smoke on three brokers:** `PartialOutageSmokeLoadTest` runs S13 alone, in an environment of its own (§8.6).
 - **Official numbers** come from the reference host (§5 baseline), on a schedule or before a release;
   results are archived for regression tracking. Developer-machine runs are correctness/behaviour only
   (HLD-load-testing.md §5.1).
@@ -1309,12 +1414,12 @@ knob to expose here):
 | `deliveryTimeoutMs` | 30000 | the deadline the dispatcher really enforces on a publish, wired into the client rather than only into the row-lease check: Kafka's `delivery.timeout.ms`, AMQP's publisher-confirm timeout (§3.1) |
 | `maxAttempts` | 10 | retriable failures before `FAILED` |
 | `maxConnections` | 32 | Hikari pool size = the true in-flight-transaction limit (§4.2) |
-| `payloadBytes` | 1024 | 1 KB JSON reference payload |
+| `payloadBytes` | 1024 | 1 KB JSON reference payload (`--payload=`) |
 | `aggregateCardinality` | 1024 | size of the synthetic aggregate-id universe (§4.2) |
 | `warmup` | 30 s | discarded before latency recording (S2) |
 | `duration` | 10 min | steady-state window: S1's sustain gate, S2/S3/S6's drive time, S5's half-phases, S9's whole run |
 | `window` | 20 min | S9's reporting window — the unit its drift comparison is made *between*; shrunk to `duration / 2` when the run is too short to hold two |
-| `offeredRate` | 0 | the fixed rate in events/s for the scenarios that hold one rather than search for it (S9, S10, S11, S12); `0` leaves each to pick its own |
+| `offeredRate` | 0 | the fixed rate in events/s for the scenarios that hold one rather than search for it (S9, S10, S11, S12, S13); `0` leaves each to pick its own |
 | `wakeup` | `NONE` | one knob for one mechanism (`--wakeup=pg-notify`): it wires `Wakeup.PG_NOTIFY` into every `LoadGenerator`'s repository **and** a `WakeupSource` into every relay the environment builds, since either alone does nothing. S10 overrides it per arm |
 | `latencyMode` | `PROXY` | `PROXY` or `ACCURATE` (§5.1) |
 | `broker` | `KAFKA` | which broker the run publishes to (`--broker=`, §3.1). The default is not a free choice: the archived results are Kafka's, and a run that silently changed transport would be quoted beside them |

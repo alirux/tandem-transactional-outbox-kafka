@@ -988,6 +988,12 @@ to 74 s with the wake and 170 s without. Each claim has two costs that serve no 
 and a quarter of the buckets, a claim took 84 ms on an idle database: about 63 to build the list of the blocked
 aggregates (§3.3), which skips nothing when each has one event, and about 14 to cross the waiting rows.
 
+**How large depends on the load.** The benchmark's scenario of the same outage (LLD-benchmark §8.6), with four workers
+as here but one transaction per event, saw the healthy partition fall behind much sooner: near 40 000 rows waiting
+with 1 KB payloads, after a minute and a half or two, and near 65 000 with 64 bytes, after about 2.5 minutes. After 10
+minutes its events were almost 6 and 4 minutes late. The payload explains part of the difference between the two; what
+else separates them from the 190 000 above is not known.
+
 **Rejected:** *waking every row put off at each recovery*, since the rows of the destinations still stopped are the
 oldest, and every claim takes them, and puts them off again, before it reaches a healthy one. In the outage
 above, the healthy partition fell from 100 events/s to between 0 and 80 within a minute, and its events were almost

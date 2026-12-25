@@ -10,6 +10,7 @@ import com.codingful.tandem.benchmark.scenario.S8MultiInstanceLease;
 import com.codingful.tandem.benchmark.scenario.S10ColdBurst;
 import com.codingful.tandem.benchmark.scenario.S11OutageRecovery;
 import com.codingful.tandem.benchmark.scenario.S12BrokerOutage;
+import com.codingful.tandem.benchmark.scenario.S13PartialOutage;
 import com.codingful.tandem.benchmark.scenario.S9Endurance;
 import com.codingful.tandem.benchmark.scenario.Scenario;
 import com.codingful.tandem.benchmark.scenario.ScenarioContext;
@@ -30,10 +31,11 @@ import java.util.Set;
  * overhead) is deferred to the 2nd round (HLD-load-testing.md §4) and is not registered here. S8
  * (multi-instance {@code LEASE} coordination) builds its own additional relay instances on top of the
  * shared environment (LLD-benchmark §8) rather than using the environment's primary {@code SINGLE} pool.
+ * S13 (partial broker outage) needs three brokers, so it runs last, in an environment of its own (§8.6).
  *
  * <p>Usage: {@code LoadTestRunner [--smoke|--demo] [--broker=kafka|rabbit] [--duration=<seconds>] [--workers=<n>]
  * [--poll-interval=<millis>] [--poll-floor=<millis>] [--rate=<events/s>] [--window=<seconds>] [--connections=<n>] [--outages=<s,s,s>]
- * [--retention=<seconds>] [--cleanup-interval=<seconds>] [--cleanup-batch=<n>]
+ * [--payload=<bytes>] [--retention=<seconds>] [--cleanup-interval=<seconds>] [--cleanup-batch=<n>]
  * [--wakeup=none|pg-notify] [S1,S2,...]}:
  * <ul>
  *   <li>{@code --smoke} — tiny rate/duration, correctness only, no KPI numbers (HLD-load-testing.md §5.1).</li>
@@ -73,6 +75,10 @@ import java.util.Set;
  *       whole run: it wires the emission into every generator's write side and a listening connection
  *       into every relay, because either one alone signals into the void. Default {@code none}, which
  *       is what every published figure was measured at. S10 ignores it and runs both arms itself.</li>
+ *   <li>{@code --outages=<s,s,...>}: S11's ladder of relay outages, or, when there are exactly two, the outages
+ *       of S13's two cells.</li>
+ *   <li>{@code --payload=<bytes>}: the size of each event's payload, 1 KB by default. PostgreSQL writes the whole row
+ *       again at every change of state, so it weighs on the relay and on the disk too.</li>
  *   <li>{@code --connections=<n>} — the pooled {@code DataSource}'s size, shared by the load
  *       generator, every relay instance and the lag probe. Worth raising for a run with more than one
  *       relay instance: the generator alone may hold as many connections as it has in-flight inserts,
@@ -102,6 +108,7 @@ public final class LoadTestRunner {
     private static final String RATE_PREFIX = "--rate=";
     private static final String WINDOW_PREFIX = "--window=";
     private static final String CONNECTIONS_PREFIX = "--connections=";
+    private static final String PAYLOAD_PREFIX = "--payload=";
     private static final String RETENTION_PREFIX = "--retention=";
     private static final String CLEANUP_INTERVAL_PREFIX = "--cleanup-interval=";
     private static final String CLEANUP_BATCH_PREFIX = "--cleanup-batch=";
@@ -111,26 +118,41 @@ public final class LoadTestRunner {
     private static final Set<String> VALUE_PREFIXES = Set.of(DURATION_PREFIX, WORKERS_PREFIX,
             POLL_INTERVAL_PREFIX, POLL_FLOOR_PREFIX, RATE_PREFIX, WINDOW_PREFIX, CONNECTIONS_PREFIX,
             RETENTION_PREFIX, CLEANUP_INTERVAL_PREFIX, CLEANUP_BATCH_PREFIX, WAKEUP_PREFIX,
-            OUTAGES_PREFIX, BROKER_PREFIX);
+            OUTAGES_PREFIX, BROKER_PREFIX, PAYLOAD_PREFIX);
 
     public static void main(String[] args) throws Exception {
         List<String> argList = List.of(args);
         rejectUnknownFlags(argList);
-        List<String> scenarioIds = scenarioIdsFrom(argList);
         BenchmarkConfig config = configFrom(argList);
+        RunPlan plan = planFrom(argList, config.broker());
         // The sizing goes in the run's own first line because these runs are archived and quoted from
         // (docs/benchmark-results/): a percentile is only attributable if the log says what produced it.
-        System.out.println("Tandem load test — scenarios=" + scenarioIds
+        System.out.println("Tandem load test — scenarios=" + plan.all()
                 + ", smoke=" + argList.contains("--smoke") + ", demo=" + argList.contains("--demo")
                 + ", duration=" + config.duration() + ", workers=" + config.workers()
                 + ", pollInterval=" + config.pollInterval()
                 + ", pollFloor=" + config.pollIntervalFloor()
+                + ", payloadBytes=" + config.payloadBytes()
                 + ", wakeup=" + config.wakeup()
                 + ", broker=" + config.broker());
 
+        boolean allPassed = runAll(plan.shared(), config);
+        // Last, and only once the shared environment is gone: idle containers would weigh on what is measured.
+        allPassed &= runAll(plan.onCluster(), config.toBuilder().broker(Broker.KAFKA_CLUSTER).build());
+        System.out.println(allPassed ? "All scenarios passed correctness." : "One or more scenarios FAILED correctness.");
+        if (!allPassed) {
+            System.exit(1);
+        }
+    }
+
+    /** Runs {@code scenarioIds} in an environment of their own, started only if there are any. */
+    private static boolean runAll(List<String> scenarioIds, BenchmarkConfig config) {
+        if (scenarioIds.isEmpty()) {
+            return true;
+        }
+        boolean allPassed = true;
         try (BenchmarkEnvironment env = new BenchmarkEnvironment(config).start()) {
             ScenarioContext ctx = new ScenarioContext(env, config);
-            boolean allPassed = true;
             for (String id : scenarioIds) {
                 Scenario scenario = ALL_SCENARIOS.get(id);
                 if (scenario == null) {
@@ -148,11 +170,44 @@ public final class LoadTestRunner {
                     allPassed = false;
                 }
             }
-            System.out.println(allPassed ? "All scenarios passed correctness." : "One or more scenarios FAILED correctness.");
-            if (!allPassed) {
-                System.exit(1);
+        }
+        return allPassed;
+    }
+
+    /** The scenarios of a run by the environment they need, each list in the order given. */
+    record RunPlan(List<String> shared, List<String> onCluster) {
+
+        List<String> all() {
+            List<String> all = new ArrayList<>(shared);
+            all.addAll(onCluster);
+            return all;
+        }
+    }
+
+    /**
+     * Splits the selected scenarios by environment. The cluster is Kafka's, so a run against another broker leaves out
+     * the scenarios that need it.
+     *
+     * @throws IllegalArgumentException if one of those was asked for by name
+     */
+    static RunPlan planFrom(List<String> args, Broker broker) {
+        boolean named = args.stream().anyMatch(a -> !a.startsWith("--"));
+        List<String> shared = new ArrayList<>();
+        List<String> onCluster = new ArrayList<>();
+        for (String id : scenarioIdsFrom(args)) {
+            Scenario scenario = ALL_SCENARIOS.get(id);
+            if (scenario == null || !scenario.needsCluster()) {
+                shared.add(id);
+            } else if (broker == Broker.KAFKA) {
+                onCluster.add(id);
+            } else if (named) {
+                throw new IllegalArgumentException(id + " needs a cluster of Kafka brokers; it cannot run with "
+                        + BROKER_PREFIX + broker.name().toLowerCase(java.util.Locale.ROOT));
+            } else {
+                System.out.println("Leaving out " + id + ": it needs a cluster of Kafka brokers");
             }
         }
+        return new RunPlan(List.copyOf(shared), List.copyOf(onCluster));
     }
 
     /** The scenario list: the first argument that is not a flag, defaulting to every known scenario. */
@@ -180,6 +235,7 @@ public final class LoadTestRunner {
         longValue(args, RATE_PREFIX).ifPresent(config::offeredRate);
         longValue(args, WINDOW_PREFIX).ifPresent(seconds -> config.window(Duration.ofSeconds(seconds)));
         longValue(args, CONNECTIONS_PREFIX).ifPresent(n -> config.maxConnections(Math.toIntExact(n)));
+        longValue(args, PAYLOAD_PREFIX).ifPresent(bytes -> config.payloadBytes(Math.toIntExact(bytes)));
         longValue(args, RETENTION_PREFIX).ifPresent(seconds -> config.retention(Duration.ofSeconds(seconds)));
         longValue(args, CLEANUP_INTERVAL_PREFIX)
                 .ifPresent(seconds -> config.cleanupInterval(Duration.ofSeconds(seconds)));
@@ -277,7 +333,8 @@ public final class LoadTestRunner {
                 new S9Endurance(),
                 new S10ColdBurst(),
                 new S11OutageRecovery(),
-                new S12BrokerOutage())) {
+                new S12BrokerOutage(),
+                new S13PartialOutage())) {
             byId.put(s.id(), s);
         }
         return Collections.unmodifiableMap(byId);

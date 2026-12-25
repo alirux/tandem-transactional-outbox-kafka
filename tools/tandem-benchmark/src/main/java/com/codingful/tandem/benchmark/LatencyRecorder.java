@@ -38,6 +38,7 @@ public final class LatencyRecorder {
                 Duration.ofNanos(histogram.getValueAtPercentile(50.0)),
                 Duration.ofNanos(histogram.getValueAtPercentile(95.0)),
                 Duration.ofNanos(histogram.getValueAtPercentile(99.0)),
-                Duration.ofNanos(histogram.getValueAtPercentile(99.9)));
+                Duration.ofNanos(histogram.getValueAtPercentile(99.9)),
+                Duration.ofNanos(histogram.getMaxValue()));
     }
 }

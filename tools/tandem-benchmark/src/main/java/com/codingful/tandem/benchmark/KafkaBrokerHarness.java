@@ -1,13 +1,10 @@
 package com.codingful.tandem.benchmark;
 
-import com.codingful.tandem.core.CloudEventsHeaders;
 import com.codingful.tandem.core.port.OutboxDispatcher;
 import com.codingful.tandem.core.port.TandemSpanRecorder;
 import com.codingful.tandem.kafka.KafkaMessageEncoder;
 import com.codingful.tandem.kafka.KafkaRelay;
 import com.codingful.tandem.kafka.KafkaRelayConfig;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -18,12 +15,8 @@ import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.ProducerConfig;
-import org.apache.kafka.common.errors.WakeupException;
-import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.testcontainers.containers.KafkaContainer;
@@ -57,15 +50,12 @@ final class KafkaBrokerHarness implements BrokerHarness {
     @Override
     public void start() {
         kafka.start();
-        createTopic();
+        createTopic(kafka.getBootstrapServers(), new NewTopic(TOPIC, TOPIC_PARTITIONS, (short) 1));
     }
 
     @Override
     public OutboxDispatcher newDispatcher(TandemSpanRecorder spanRecorder) {
-        KafkaRelay relay = KafkaRelay.builder(producerConfig(),
-                        KafkaMessageEncoder.cloudEvents(record -> TOPIC, KafkaRelayConfig.of("/tandem/benchmark")))
-                .spanRecorder(spanRecorder)
-                .build();
+        KafkaRelay relay = newRelay(kafka.getBootstrapServers(), config, spanRecorder);
         producers.add(relay);
         return relay;
     }
@@ -133,9 +123,17 @@ final class KafkaBrokerHarness implements BrokerHarness {
         kafka.stop();
     }
 
-    private Map<String, Object> producerConfig() {
+    /** A dispatcher publishing to {@link #TOPIC}, for this harness and the cluster one alike. */
+    static KafkaRelay newRelay(String bootstrapServers, BenchmarkConfig config, TandemSpanRecorder spanRecorder) {
+        return KafkaRelay.builder(producerConfig(bootstrapServers, config),
+                        KafkaMessageEncoder.cloudEvents(record -> TOPIC, KafkaRelayConfig.of("/tandem/benchmark")))
+                .spanRecorder(spanRecorder)
+                .build();
+    }
+
+    private static Map<String, Object> producerConfig(String bootstrapServers, BenchmarkConfig config) {
         Map<String, Object> producerConfig = new HashMap<>();
-        producerConfig.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+        producerConfig.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
         producerConfig.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, (int) config.deliveryTimeoutMs());
         // Kafka requires delivery.timeout.ms >= linger.ms + request.timeout.ms; request.timeout.ms
         // defaults to 30s, so a smaller deliveryTimeoutMs (the smoke config) must shrink it too.
@@ -145,65 +143,15 @@ final class KafkaBrokerHarness implements BrokerHarness {
         return producerConfig;
     }
 
-    private void createTopic() {
-        Map<String, Object> adminConfig =
-                Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
-        try (Admin admin = Admin.create(adminConfig)) {
-            admin.createTopics(List.of(new NewTopic(TOPIC, TOPIC_PARTITIONS, (short) 1))).all().get();
+    /** Creates {@code topic} on the cluster at {@code bootstrapServers}, waiting for it. */
+    static void createTopic(String bootstrapServers, NewTopic topic) {
+        try (Admin admin = Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers))) {
+            admin.createTopics(List.of(topic)).all().get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("interrupted creating the benchmark topic", e);
         } catch (ExecutionException e) {
             throw new IllegalStateException("creating the benchmark topic failed", e);
-        }
-    }
-
-    /** Drains {@code poll} into the harness's neutral shape; the whole batch shares one receive stamp. */
-    private static final class KafkaEventReceiver implements EventReceiver {
-
-        private final KafkaConsumer<String, byte[]> consumer;
-
-        KafkaEventReceiver(KafkaConsumer<String, byte[]> consumer) {
-            this.consumer = consumer;
-        }
-
-        @Override
-        public List<ReceivedEvent> poll(Duration timeout) {
-            ConsumerRecords<String, byte[]> records;
-            try {
-                records = consumer.poll(timeout);
-            } catch (WakeupException stopping) {
-                return List.of();
-            }
-            long receivedNanos = System.nanoTime();
-            List<ReceivedEvent> events = new ArrayList<>(records.count());
-            for (ConsumerRecord<String, byte[]> record : records) {
-                events.add(new ReceivedEvent(record.key(), headerLong(record, CloudEventsHeaders.CE_SEQ),
-                        headerLong(record, BenchmarkHeaders.T0_NANOS), receivedNanos));
-            }
-            return events;
-        }
-
-        @Override
-        public void wakeup() {
-            consumer.wakeup();
-        }
-
-        @Override
-        public void close() {
-            consumer.close();
-        }
-
-        private static long headerLong(ConsumerRecord<String, byte[]> record, String headerName) {
-            Header header = record.headers().lastHeader(headerName);
-            if (header == null) {
-                return -1;
-            }
-            try {
-                return Long.parseLong(new String(header.value(), StandardCharsets.UTF_8).trim());
-            } catch (NumberFormatException notANumber) {
-                return -1;
-            }
         }
     }
 }
