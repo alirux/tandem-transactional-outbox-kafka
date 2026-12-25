@@ -57,6 +57,11 @@ public final class MetricsExporter implements AutoCloseable {
         return metrics;
     }
 
+    /** The same meters read in process, window by window. */
+    public RelayReadings readings() {
+        return new RelayReadings(registry);
+    }
+
     public int port() {
         return server.getAddress().getPort();
     }

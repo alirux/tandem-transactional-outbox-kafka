@@ -71,6 +71,7 @@ tools/tandem-benchmark/
     FaultInjector.java / FaultInjectingDispatcher.java  // §8 — the fault seam: permanent/retriable/stall
     FaultInjectingOutboxStore.java       // §6.3 — the claim-side fault axis, for workers.cycle_age_seconds
     MetricsExporter.java                // §6.3 — one relay instance's Prometheus /metrics endpoint
+    RelayReadings.java                  // §8.6: the same meters read in process, window by window (S13)
     ObservabilityStack.java             // §6.3 — Prometheus + Grafana containers, provisioned
     MetricsDashboardDemo.java           // §6.3 — the scripted run behind metricsDashboardDemo
     RampController.java                 // §7   — adaptive lag-feedback rate controller (S1)
@@ -533,8 +534,9 @@ Nine scripted phases walk the relay through the states each meter exists to reve
 relay behind it, a drain, steady load, an aggregate that fails, two unserialised writers to one
 aggregate, a second instance joining, that instance's worker getting stuck without crashing, a genuine
 crash with rows still in flight, recovery.
-`tandem.relay.config.invalid` is the one meter not driven — it fires once and aborts the process by
-design (LLD-micrometer §4), leaving nothing for a scraper to read.
+Two meters are not driven. `tandem.relay.config.invalid` fires once and aborts the process by
+design (LLD-micrometer §4), leaving nothing for a scraper to read. `tandem.outbox.destination.stopped` has its panel
+but stays at zero: it takes a broker that hangs, which S13 provides (§8.6).
 
 Driving the failure paths needed `FaultInjector` to grow from one fault to three, plus a second,
 independent axis. The original permanent-only fault could never move `retry.count`, and no fault at
@@ -1193,6 +1195,15 @@ of a whole run:
 - **PostgreSQL:** CPU and memory from the container's cgroup, dead rows, autovacuums and checkpoints completed.
 - **This JVM:** CPU and heap. It holds the relay, the generators and the keys kept for the verification, so it is an
   upper bound for the relay.
+- **What the relay says of itself** (`relay says`): events published per second, 95th percentile of the publish latency
+  (`Infinity` past the histogram's ceiling, `NaN` with nothing published), age of the oldest row, age of the slowest
+  worker's cycle, destinations stopped. Next to what the consumers saw, these show which signals an operator would
+  have had (HLD-monitoring §3).
+
+**The relay's meters are exported.** S13 runs the relay on the real Micrometer adapter behind a `MetricsExporter`
+(§6.3) and prints its address before the first cell, so a Prometheus can scrape the run while it lasts. That relay is
+built on the environment's own `JdbcOutboxStore`, not on the wrapper of `newRelayInstance`: rows are put off only with
+the real one. The gauges are read once per window, which at the usual lengths is the relay's default.
 
 The summary gives, per cell, the healthy partition's lowest window rate and longest delay, the flapping group's
 longest delay, the peak backlog, the seconds to drain, CPU and memory, duplicates and rows quarantined.
@@ -1205,7 +1216,8 @@ which no row was seen put off says `FAULT NOT OBSERVED`: a dispatcher wrapper th
 `isStopped` would otherwise measure a relay without that behaviour, and look like a result.
 
 **CI.** `PartialOutageSmokeLoadTest`, separate from `SmokeLoadTest` since it needs its own environment, runs both cells
-at the smoke sizing and 200 events/s, with outages of 5 and 10 s, and also asserts that the fault was observed. The outages do not shrink
+at the smoke sizing and 200 events/s, with outages of 5 and 10 s, and also asserts that the fault was observed
+and that the relay's own gauge counted the stopped partitions. The outages do not shrink
 further: a partition counts as stopped only after a second of silence.
 
 **Measured runs** start from the distribution with the `INFO` configuration, as S9's do (§9): the default one writes a
