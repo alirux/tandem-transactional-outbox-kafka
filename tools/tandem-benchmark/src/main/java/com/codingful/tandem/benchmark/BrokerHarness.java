@@ -57,7 +57,7 @@ public interface BrokerHarness extends AutoCloseable {
     EventReceiver newReceiver(String group);
 
     /**
-     * Drops whatever the previous scenario left undelivered, so each one starts from the state the
+     * Drops whatever the previous scenario left in the broker, so each one starts from the state the
      * first one found. The broker-side counterpart of
      * {@link BenchmarkEnvironment#resetBetweenScenarios()}.
      */
