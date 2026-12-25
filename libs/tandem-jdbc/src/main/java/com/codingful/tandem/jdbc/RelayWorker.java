@@ -111,6 +111,9 @@ final class RelayWorker {
     // Those written, to wake them once their destination answers again (§3.6). Worker-thread only.
     private final RowsPutOff rowsPutOff;
 
+    // The destinations of those rows, for the metrics thread to read: replaced by the worker, never changed in place.
+    private volatile Set<String> heldBackDestinations = Set.of();
+
     // Outcomes taken off the queues but not yet written. Worker-thread only, like the queues' consumer
     // side: a failed write keeps them for the next cycle instead of losing them (§3.4.1). The suspected
     // list belongs to the same batch: those rows were judged once and must not be judged again.
@@ -759,7 +762,19 @@ final class RelayWorker {
             failures.poll();
             processed++;
         }
-        return processed + releaseUnsent() + writeAndWakePutOff();
+        processed += releaseUnsent() + writeAndWakePutOff();
+        if (metrics.isEnabled() && !heldBackDestinations.equals(rowsPutOff.names())) {
+            heldBackDestinations = Set.copyOf(rowsPutOff.names());
+        }
+        return processed;
+    }
+
+    /**
+     * The destinations that do not answer and have rows of this worker waiting for them, as its last cycle left them.
+     * Safe from any thread. Kept only while a metrics adapter is wired.
+     */
+    Set<String> heldBackDestinations() {
+        return heldBackDestinations;
     }
 
     /**

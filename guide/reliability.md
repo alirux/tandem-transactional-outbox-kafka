@@ -123,7 +123,9 @@ know:
   partitions then hold out for less: once the five batches are full, they wait too.
 
 There is nothing to configure. The relay logs `Kafka partition stopped answering` and
-`Kafka partition no longer stopped`, with the topic and the partition. In 1.0 the unanswered sends hold the
+`Kafka partition no longer stopped`, with the topic and the partition, and counts the stopped ones in
+`tandem.outbox.destination.stopped`. A long outage can build a backlog large enough to slow the healthy
+partitions too, or stop them: [the alerts that tell](observability.md#33-alerts-worth-having). In 1.0 the unanswered sends hold the
 workers, and the healthy partitions wait with the others.
 
 ### 2.4 The database unavailable

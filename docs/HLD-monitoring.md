@@ -32,6 +32,7 @@ the client write-side never inherits Micrometer (HLD §1.3). The measurements be
 | `tandem.outbox.workers.active` | Gauge | Number of active relay workers (thread alive; does **not** imply making progress — pair with `workers.cycle_age_seconds`) | Medium |
 | `tandem.outbox.workers.cycle_age_seconds` | Gauge | Seconds since the least-recently-progressed live worker last completed a claim cycle, 0 when no worker is alive (LLD-jdbc §3.8). Read in-process from the worker pool itself, never the database, so it keeps reporting while the database is unreachable — the direct signal for "running but not making progress": `workers.active` alone cannot distinguish a working worker from one merely alive but stuck (e.g. blocked in a database call that never returns) | High |
 | `tandem.outbox.bucket.uncovered` | Gauge | Buckets with PENDING rows but no live owner (coverage stall); derived from `tandem_bucket_lease`, so reported under the **`LEASE`** coordination mode (HLD §3.2) — standalone, or embedded-with-`LEASE`. Under `SINGLE` there is no lease table; supervised worker-thread restart (LLD-jdbc §3.1) keeps coverage and `lag.age_seconds` is the backstop | High |
+| `tandem.outbox.destination.stopped` | Gauge | Destinations (with Kafka, partitions) that do not answer and for which this instance holds rows back (LLD-jdbc §3.6). Read in-process, like `workers.cycle_age_seconds`. Always 0 with a dispatcher that cannot tell a stopped destination. Each instance reports those it met, so across instances take the maximum, not the sum | High |
 | `tandem.relay.config.invalid` | Gauge | Set to 1 (tagged `check`) when a startup config invariant is violated — e.g. `rowLease ≤ delivery.timeout.ms`; the relay then fail-fasts (LLD-jdbc §3.5). Registered like any other gauge, with one accepted gap: it is set once, immediately before the process aborts, so a pull-based scraper (Prometheus) can race the process exit and never read it. The relay's own `ERROR` log line at the same call site is the durable channel for this specific case; the metric still helps a continuous-poll backend or a sidecar that reads the registry directly | High |
 
 ## 2. What `order_violation.count` can and cannot tell an operator
@@ -109,16 +110,26 @@ the client write-side never inherits Micrometer (HLD §1.3). The measurements be
   alone says only that it happened. **This rule catches violations, it does not rule them out** — per
   the note above the counter under-reports by construction, so a quiet alert is not a green light on
   the write side.
+- **`published` not growing while `lag.count` exceeds `blocked.count` → nothing is delivered at all.** Apart from
+  the age rule on purpose. During a partial outage the oldest row belongs to a destination that does not answer, so
+  the age climbs from the first minute and reads the same whether the other destinations are healthy or have stopped
+  too. This rule also survives a `FAILED` row, which silences the age rule.
+- `publish.latency` (95th percentile) > threshold (e.g. 30 s) → events go out late. It sees only what is published:
+  during a partial outage it describes the destinations still served, which is what is wanted, and with no sample it
+  says nothing, which is why the rule above goes with it.
+- `destination.stopped` > 0 → some destinations do not answer; the relay's `WARN` names each. Alone it is a contained
+  outage. With the latency climbing, the backlog has begun to hold back the healthy ones too (LLD-jdbc §3.6).
 - `failed.count` > 0 → manual intervention required
 - `lease_expired.count` growing rapidly → workers are crashing; investigate JVM health
 - `workers.cycle_age_seconds` > threshold (e.g. 60s) → a worker is alive but not progressing (stuck
   claim/dispatch iteration); this reads directly in-process, never the database, so unlike every other
   gauge here it keeps reporting even while `tandem_outbox` itself is unreachable — useful signal on
-  its own for exactly the failure mode the others are blind to
+  its own for exactly the failure mode the others are blind to. **Not a sign of delivery:** a worker whose every claim
+  finds only rows of a stopped destination completes its cycles, and this gauge stays near zero while nothing goes out
 
-## 4. Telling the four "the backlog is growing" cases apart
+## 4. Telling the five "the backlog is growing" cases apart
 
-A rising backlog has four very different
+A rising backlog has five very different
 causes, and the metrics separate them only when read together — the value alone is not enough:
 
 | | `lag.age_seconds` | `published` | `workers.active` | `workers.cycle_age_seconds` | `blocked.count` |
@@ -127,8 +138,12 @@ causes, and the metrics separate them only when read together — the value alon
 | **Relay stalled** — running but not making progress | present, **climbing** | ≈ 0 | > 0 | **climbing** | 0 |
 | **Relay under-provisioned** — working flat out, losing | present, **climbing** | high, saturated | > 0 | ≈ 0 | 0 |
 | **Aggregate blocked** — relay healthy, one chain stuck behind a failure | present, **climbing** | normal | > 0 | ≈ 0 | **> 0** |
+| **Destinations stopped** (part of the broker does not answer) | present, **climbing** | the healthy destinations' share, or ≈ 0 with a very large backlog | > 0 | ≈ 0 | 0 |
 
-The middle two separate cleanly, because throughput and backlog age are independent signals: an age
+The last case is the one `destination.stopped` > 0 names; without it the row reads as an under-provisioned relay, or
+as a stalled one whose cycle age does not climb.
+
+The second and the third separate cleanly, because throughput and backlog age are independent signals: an age
 that climbs *while the relay publishes at full rate* means too little relay for the load, whereas an
 age that climbs while nothing is published means the relay is wedged (broker unreachable, DB
 contention, buckets uncovered). **`workers.cycle_age_seconds` reaches the same conclusion more
@@ -138,10 +153,10 @@ blocked in a database call, a broker handshake that never completes, a poison it
 throws before finishing — stops advancing it entirely. It is also the one gauge in this table that
 `workers.active` cannot substitute for: a thread stuck inside a blocking call is still alive.
 
-The last one is the case `lag.age_seconds` alone cannot express at all, and the reason
+The blocked aggregate is the case `lag.age_seconds` alone cannot express at all, and the reason
 `blocked.count` exists: the age climbs exactly as it does under a genuine stall, but throughput is
-normal and nothing about the relay is wrong. It never resolves on its own, either — unlike the other
-three, waiting does not help, because no relay will ever claim a row behind a `FAILED` head.
+normal and nothing about the relay is wrong. It never resolves on its own, either — unlike the
+others, waiting does not help, because no relay will ever claim a row behind a `FAILED` head.
 
 The first case is different in kind: it is diagnosed from the **presence** of the series, never from
 its value, and presence is ambiguous — a missing series equally means the relay has not started yet,

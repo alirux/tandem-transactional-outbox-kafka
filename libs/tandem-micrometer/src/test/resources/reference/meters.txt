@@ -1,6 +1,7 @@
 # Rendered by MicrometerReferenceTest; regenerate with ./gradlew :tandem-micrometer:test -PupdateReferenceFiles
 tandem.outbox.blocked.count gauge - []
 tandem.outbox.bucket.uncovered gauge - []
+tandem.outbox.destination.stopped gauge - []
 tandem.outbox.failed.count gauge - []
 tandem.outbox.lag.age_seconds gauge - []
 tandem.outbox.lag.count gauge - []

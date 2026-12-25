@@ -474,6 +474,12 @@ public final class WorkerPool {
             RelayStatus status = status();
             metrics.recordActiveWorkers(status.workersAlive());
             metrics.recordWorkerCycleAgeSeconds(status.oldestWorkerCycleAgeSecondsAt(clock.instant()));
+            // Two workers may hold rows back for the same destination, so the names are counted, not the sizes added.
+            Set<String> stopped = new HashSet<>();
+            for (int i = 0; i < workerCount; i++) {
+                stopped.addAll(workers[i].heldBackDestinations());
+            }
+            metrics.recordStoppedDestinations(stopped.size());
         } catch (Exception e) {
             LOG.log(Level.ERROR, "Reading relay worker metrics failed instanceId:" + instanceId, e);
         }

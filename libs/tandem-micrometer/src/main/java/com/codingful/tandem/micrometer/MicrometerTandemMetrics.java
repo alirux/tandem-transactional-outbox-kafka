@@ -41,6 +41,7 @@ public final class MicrometerTandemMetrics implements TandemMetrics {
     private final AtomicInteger activeWorkers = new AtomicInteger();
     private final AtomicLong workerCycleAgeMillis = new AtomicLong();
     private final AtomicInteger uncoveredBuckets = new AtomicInteger();
+    private final AtomicInteger stoppedDestinations = new AtomicInteger();
     private final Counter published;
     private final Timer publishLatency;
     private final Counter retries;
@@ -72,6 +73,7 @@ public final class MicrometerTandemMetrics implements TandemMetrics {
         Gauge.builder("tandem.outbox.workers.cycle_age_seconds", workerCycleAgeMillis, holder -> holder.get() / 1000d)
                 .register(registry);
         Gauge.builder("tandem.outbox.bucket.uncovered", uncoveredBuckets, AtomicInteger::get).register(registry);
+        Gauge.builder("tandem.outbox.destination.stopped", stoppedDestinations, AtomicInteger::get).register(registry);
         this.published = Counter.builder("tandem.outbox.published").register(registry);
         // publishPercentileHistogram, not a client-computed percentile: percentiles cannot be averaged
         // across instances, but Prometheus (or any TSDB) can derive a correct multi-instance percentile
@@ -123,6 +125,11 @@ public final class MicrometerTandemMetrics implements TandemMetrics {
     @Override
     public void recordUncoveredBuckets(int n) {
         uncoveredBuckets.set(n);
+    }
+
+    @Override
+    public void recordStoppedDestinations(int n) {
+        stoppedDestinations.set(n);
     }
 
     @Override

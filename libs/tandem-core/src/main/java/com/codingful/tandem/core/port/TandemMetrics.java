@@ -100,6 +100,15 @@ public interface TandemMetrics {
     default void recordUncoveredBuckets(int n) {
     }
 
+    /**
+     * @param n destinations (with Kafka, partitions) that do not answer and for which this instance is holding events
+     *          back, as {@link OutboxDispatcher#stopped} named them; 0 once each of them answers again. Always 0 with a
+     *          dispatcher that cannot tell.
+     * @since 1.1
+     */
+    default void recordStoppedDestinations(int n) {
+    }
+
     /** A startup config invariant was violated, e.g. {@code rowLease <= delivery.timeout.ms} (LLD-jdbc §3.5). */
     default void recordConfigInvalid(String check) {
     }

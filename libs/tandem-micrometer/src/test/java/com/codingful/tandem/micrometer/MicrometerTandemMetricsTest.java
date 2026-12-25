@@ -88,6 +88,15 @@ class MicrometerTandemMetricsTest {
     }
 
     @Test
+    void GIVEN_stopped_destinations_reported_WHEN_they_answer_again_THEN_the_gauge_goes_back_to_zero() {
+        metrics.recordStoppedDestinations(5);
+        assertThat(registry.get("tandem.outbox.destination.stopped").gauge().value()).isEqualTo(5);
+
+        metrics.recordStoppedDestinations(0);
+        assertThat(registry.get("tandem.outbox.destination.stopped").gauge().value()).isZero();
+    }
+
+    @Test
     void GIVEN_a_worker_cycle_age_reported_twice_WHEN_read_THEN_the_same_gauge_reflects_the_latest_value() {
         metrics.recordWorkerCycleAgeSeconds(12.5);
         assertThat(registry.get("tandem.outbox.workers.cycle_age_seconds").gauge().value()).isEqualTo(12.5);

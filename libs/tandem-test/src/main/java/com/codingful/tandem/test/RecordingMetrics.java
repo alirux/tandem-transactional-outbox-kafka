@@ -34,6 +34,7 @@ public final class RecordingMetrics implements TandemMetrics {
     private final AtomicInteger activeWorkers = new AtomicInteger(-1);
     private final AtomicLong workerCycleAgeMillis = new AtomicLong(-1);
     private final AtomicInteger uncoveredBuckets = new AtomicInteger(-1);
+    private final AtomicInteger stoppedDestinations = new AtomicInteger(-1);
 
     @Override
     public boolean isEnabled() {
@@ -98,6 +99,11 @@ public final class RecordingMetrics implements TandemMetrics {
     @Override
     public void recordUncoveredBuckets(int n) {
         uncoveredBuckets.set(n);
+    }
+
+    @Override
+    public void recordStoppedDestinations(int n) {
+        stoppedDestinations.set(n);
     }
 
     @Override
@@ -167,5 +173,14 @@ public final class RecordingMetrics implements TandemMetrics {
     /** The latest uncovered-bucket count, or {@code -1} if the gauge was never recorded. */
     public int uncoveredBuckets() {
         return uncoveredBuckets.get();
+    }
+
+    /**
+     * The latest count of destinations that do not answer, or {@code -1} if the gauge was never recorded.
+     *
+     * @since 1.1
+     */
+    public int stoppedDestinations() {
+        return stoppedDestinations.get();
     }
 }
