@@ -39,12 +39,18 @@ Increment 3, [LLD-core §12.7](LLD-core.md).
 | 4 | Confirmed | A skip with no mark inserts one; a skip of an id already in the window does not repeat it. |
 | 5 | Confirmed | `Mark.recentIds` may be empty after a reset (LLD-core §12.1), instead of a window holding an id that was never applied. |
 | 6 | Confirmed | Every operation is recorded, a reset that changes nothing included; a bulk reset records its count, not each mark. |
-| 7 | Confirmed | Schema version 2 needed by both stores from this release ([LLD-jdbc §10.4](LLD-jdbc.md#104-schema-version-2)). |
+| 7 | Confirmed | One schema version needed by both stores, the operations' table included ([LLD-jdbc §10.4](LLD-jdbc.md#104-schema-version-2)). |
 | 8 | Open | `skipped` counted when the operation is made, not on commit. |
 | 9 | Open | `InboxSkipRecoverer` runs its delegate before the skip; an unreadable record is passed over with a `WARN` ([LLD-spring §8.2](LLD-spring.md#82-inboxskiprecoverer)). |
 | 10 | Open | `tandem.inbox.retry.skip-after-attempts` as the one property that turns on the recorded skip in the default error handler ([LLD-spring §8.3](LLD-spring.md#83-the-property)). |
 | 11 | Open | No list of the marks of a selector and no read of the operation records in the API: the table is plain SQL, and the REST layer will decide what it shows. |
 | 12 | Open | No change to the examples: the story stops at deduplication ([HLD-examples §3](HLD-examples.md#3-the-story)); the recovery chapter carries the operations. No benchmark scenario: the operations are not on the path of an event. |
+
+| 13 | Confirmed | A skip leaves the mark and records the id in `skipped_ids`, a column of its own instead of the last N ids ([HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)). |
+| 14 | Confirmed | A skip with no mark inserts one at 0, which stands for "nothing applied", or at the skipped id less one when that id is 0 or negative: `InboxEvent.id` stays any `long` (LLD-core §12.2). |
+| 15 | Confirmed | A reset also undoes the skips above its point, and counts the marks it changed, not only those it lowered. |
+| 16 | Confirmed | `skipped_ids` has no maximum: a limit would let a skipped event be applied. |
+| 17 | Confirmed | The skipped ids the mark has passed are left out when the row is read, by `Mark`, so every API shows the same list; the conditional write does no cleanup (LLD-core §2). |
 
 ## LLD-spring §6
 

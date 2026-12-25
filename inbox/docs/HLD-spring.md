@@ -55,7 +55,7 @@ a silent loss, and an ordering break for the aggregate.
   [HLD-modes §1](HLD-modes.md#1-inline-default). Only the partition of the failed record waits; the other
   partitions of the same thread keep moving ([LLD-spring §3.4](LLD-spring.md#34-the-wait-before-a-retry)).
 - Skipping after N attempts is opt-in, through an `InboxSkipRecoverer`: it performs the skip of
-  [HLD-recovery §2](HLD-recovery.md#2-operations) (mark raised, skip recorded) and can delegate to
+  [HLD-recovery §2](HLD-recovery.md#2-operations) (id refused from then on, skip recorded) and can delegate to
   Spring's `DeadLetterPublishingRecoverer`.
 - Non blocking retries (`@RetryableTopic`, retry topics) are not supported on a `@TransactionalInbox`
   listener: startup fails. The later events of the aggregate are applied on the main topic first, so

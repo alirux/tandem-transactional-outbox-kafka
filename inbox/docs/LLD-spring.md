@@ -330,7 +330,7 @@ With their status in [decisions.md](decisions.md#lld-spring-6).
 
 Its methods run in the caller's Spring transaction, as `Inbox.apply` does: an application's endpoint
 calls it from a `@Transactional` method or a `TransactionTemplate`. The startup check of §2.8 reads the
-schema version through `JdbcMarkStore.checkSchema()`, so a database below version 2 stops the context.
+schema version through `JdbcMarkStore.checkSchema()`, so a database below version 3 stops the context.
 
 ### 8.2 `InboxSkipRecoverer`
 
@@ -364,8 +364,8 @@ For each record the error handler gives up on, on the listener thread:
 
 - The delegate runs first: a dead letter record published and then a skip that fails gives a second
   dead letter record at the retry, never a skip without its dead letter record.
-- After the skip the record's mark is at or above its id, so the next record of its partition finds the
-  skip recorded and reports nothing ([LLD-core §12.5](LLD-core.md#125-how-the-operations-keep-the-diagnosis-right)).
+- After the skip the record's id is among the skipped ids of its mark, so the next record of its partition
+  finds the skip recorded and reports nothing ([LLD-core §12.5](LLD-core.md#125-how-the-operations-keep-the-diagnosis-right)).
 - A listener whose `@TransactionalInbox` sets a `stream` needs a recoverer built with the same stream:
   the recoverer does not see the annotation.
 
@@ -374,6 +374,10 @@ For each record the error handler gives up on, on the listener thread:
 | Property | Type | Default | Meaning |
 |---|---|---|---|
 | `tandem.inbox.retry.skip-after-attempts` | Integer | none | When set, the default error handler of §3.3 stops after that many attempts in all and performs the recorded skip with an `InboxSkipRecoverer` on the `InboxAdmin` bean, a `TransactionTemplate` on the application's transaction manager, the `EnvelopeReader` bean and the defaults of §8.2. Unset: retried without limit. At least 1. |
+
+Meant for the occasional poison event. A handler that fails on every event of an aggregate has them all skipped
+and recorded one by one, and the skipped ids of its mark grow with them
+([HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)).
 
 An application that wants the dead letter topic as well builds its own error handler with the
 recoverer and a delegate; its own handler is never replaced.

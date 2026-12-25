@@ -22,7 +22,10 @@ Status: draft. Part of the [HLD](HLD.md); decisions only, the reasoning is in
   aggregates then checks the invariants: no effect applied twice, none out of id order, every mark
   equal to the highest id applied, every window equal to the last N ids applied.
 - The operations keep the diagnosis right: after a recorded skip the retried record is an ordinary
-  duplicate, never an ordering violation; after a reset no id above the new mark stays in the window.
+  duplicate, never an ordering violation, for as long as its id is above the mark, however many events were
+  applied or skipped since; once the mark has passed it, it is judged like an applied event; the events of
+  the producer below a skipped id are applied; after a reset no id above the new mark stays in the window or
+  among the skipped ids.
 - Crash points are tested, not assumed: after the effect and before the commit, between the commit and
   the broker's acknowledgement, during a rebalance.
 

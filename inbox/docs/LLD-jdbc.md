@@ -52,7 +52,7 @@ MarkStore store = new JdbcMarkStore(connectionSource);
 - Every `SQLException` becomes a `MarkStoreException` with it as the cause.
 - **Schema check on first use.** The first `advance` or `find` of an instance reads `schema_version`
   from `tandem_inbox_meta` (§4.4) in the caller's transaction, once. A missing table or a version below
-  1 is an `IllegalStateException` naming the version found and the one needed, before any write.
+  the one needed is an `IllegalStateException` naming the version found and the one needed, before any write.
   ([Why](background.md#205-why-the-schema-is-checked-on-first-use))
 - Thread safe; one instance serves every consumer name on its database.
 - **The guarded form** of [HLD-data-model §5](HLD-data-model.md#5-open-questions) exists only behind a
@@ -78,8 +78,12 @@ ON CONFLICT (consumer, source, stream, aggregate_id) DO UPDATE
        last_offset = excluded.last_offset,
        updated_at = now()
  WHERE m.mark < excluded.mark
+   AND (excluded.mark = ANY(m.skipped_ids)) IS NOT TRUE
 RETURNING mark
 ```
+
+`IS NOT TRUE` because the comparison with a `NULL` array is `NULL`, and an aggregate with no skipped id is
+the normal case.
 
 Parameters: consumer, source, stream, aggregate id, id, id, partition (`NULL` as `INTEGER` when
 absent), offset (`NULL` as `BIGINT`), window.
@@ -88,13 +92,13 @@ absent), offset (`NULL` as `BIGINT`), window.
 
 ```sql
 WITH cur AS (
-  SELECT mark FROM tandem_inbox_mark
+  SELECT mark, skipped_ids FROM tandem_inbox_mark
    WHERE consumer = ? AND source = ? AND stream = ? AND aggregate_id = ?),
 up AS (
   INSERT INTO tandem_inbox_mark AS m
     (consumer, source, stream, aggregate_id, mark, recent_ids, last_partition, last_offset, updated_at)
   SELECT ?, ?, ?, ?, ?, ARRAY[?]::bigint[], ?, ?, now()
-   WHERE NOT EXISTS (SELECT 1 FROM cur WHERE mark >= ?)
+   WHERE NOT EXISTS (SELECT 1 FROM cur WHERE mark >= ? OR ? = ANY(skipped_ids))
   ON CONFLICT (consumer, source, stream, aggregate_id) DO UPDATE
      SET mark = excluded.mark,
          recent_ids = (excluded.recent_ids || m.recent_ids)[1:?],
@@ -102,6 +106,7 @@ up AS (
          last_offset = excluded.last_offset,
          updated_at = now()
    WHERE m.mark < excluded.mark
+     AND (excluded.mark = ANY(m.skipped_ids)) IS NOT TRUE
   RETURNING mark)
 SELECT mark FROM up
 ```
@@ -111,11 +116,11 @@ A duplicate takes no lock under this form, so its read (§4.3) is not under a lo
 ### 4.3 The read
 
 ```sql
-SELECT mark, recent_ids, last_partition, last_offset, updated_at FROM tandem_inbox_mark
+SELECT mark, recent_ids, skipped_ids, last_partition, last_offset, updated_at FROM tandem_inbox_mark
  WHERE consumer = ? AND source = ? AND stream = ? AND aggregate_id = ?
 ```
 
-`recent_ids` through `java.sql.Array` as `Long[]`; `updated_at` as `OffsetDateTime`, then `Instant`.
+`recent_ids` and `skipped_ids` through `java.sql.Array` as `Long[]`, a `NULL` `skipped_ids` as an empty list (`Mark` drops the ids the mark has passed); `updated_at` as `OffsetDateTime`, then `Instant`.
 
 ### 4.4 The schema version
 
@@ -123,7 +128,7 @@ SELECT mark, recent_ids, last_partition, last_offset, updated_at FROM tandem_inb
 SELECT value FROM tandem_inbox_meta WHERE key = 'schema_version'
 ```
 
-The version this release needs: 1 with increment 1, 2 from increment 3 (§10.4).
+The version this release needs: 3 (§10.6).
 
 ## 5. `JdbcTransactions`
 
@@ -251,17 +256,24 @@ InboxAdmin admin = MarkAdmin.builder(adminStore, transactions).build();
 
 ```sql
 INSERT INTO tandem_inbox_mark AS m
-  (consumer, source, stream, aggregate_id, mark, recent_ids, last_partition, last_offset, updated_at)
-VALUES (?, ?, ?, ?, ?, ARRAY[?]::bigint[], NULL, NULL, now())
+  (consumer, source, stream, aggregate_id, mark, recent_ids, skipped_ids, last_partition, last_offset, updated_at)
+VALUES (?, ?, ?, ?, ?, ARRAY[?]::bigint[], CASE WHEN ? > ? THEN ARRAY[?]::bigint[] END, NULL, NULL, now())
 ON CONFLICT (consumer, source, stream, aggregate_id) DO UPDATE
-   SET mark = GREATEST(m.mark, excluded.mark),
-       recent_ids = CASE WHEN excluded.mark = ANY(m.recent_ids) THEN m.recent_ids
+   SET recent_ids = CASE WHEN excluded.recent_ids[1] = ANY(m.recent_ids) THEN m.recent_ids
                          ELSE (excluded.recent_ids || m.recent_ids)[1:?] END,
+       skipped_ids = NULLIF(ARRAY(SELECT DISTINCT x FROM unnest(m.skipped_ids || excluded.recent_ids) x
+                                   WHERE x > m.mark ORDER BY x), '{}'),
        updated_at = now()
-RETURNING mark, recent_ids, last_partition, last_offset, updated_at
+RETURNING mark, recent_ids, skipped_ids, last_partition, last_offset, updated_at
 ```
 
-3. The record of §10.3, kind `SKIP`, with the marks before (`NULL` when there was none) and after.
+   The skipped id is read from `excluded.recent_ids`, which holds it alone: the row proposed for insertion has
+   the starting value as its mark. Parameters: consumer, source, stream, aggregate id, starting value, id, id,
+   starting value, id, window. The store computes the starting value ([LLD-core §12.2](LLD-core.md#122-inboxadmin-provided)).
+
+3. The record of §10.3, kind `SKIP`, with the marks before (`NULL` when there was none) and after: equal
+   when there was one, since a skip leaves it. A skip that waits for the insert of the aggregate's first event
+   records no mark before, since step 1 found no row to lock, and that event's mark after.
 
 ### 10.2 Reset and delete
 
@@ -270,17 +282,24 @@ stream, source):
 
 ```sql
 UPDATE tandem_inbox_mark
-   SET mark = ?,
+   SET mark = LEAST(mark, ?),
        recent_ids = ARRAY(SELECT x FROM unnest(recent_ids) WITH ORDINALITY u(x, o) WHERE x <= ? ORDER BY o),
-       last_partition = NULL, last_offset = NULL, updated_at = now()
- WHERE consumer = ? AND source = ? [AND stream = ? [AND aggregate_id = ?]] AND mark > ?
+       skipped_ids = NULLIF(ARRAY(SELECT x FROM unnest(skipped_ids) x WHERE x <= ? ORDER BY x), '{}'),
+       last_partition = CASE WHEN mark > ? THEN NULL ELSE last_partition END,
+       last_offset = CASE WHEN mark > ? THEN NULL ELSE last_offset END,
+       updated_at = now()
+ WHERE consumer = ? AND source = ? [AND stream = ? [AND aggregate_id = ?]]
+   AND (mark > ? OR ? < ANY(skipped_ids))
 ```
+
+Every parameter of the `SET` and of the last line is the new mark, `fromId - 1`.
 
 - For one aggregate, the read of §4.3 with `FOR UPDATE` comes first, for the mark before.
 - The dry run is `SELECT count(*)` with the same `WHERE`.
 - The delete is `DELETE FROM tandem_inbox_mark WHERE consumer = ?`; its dry run counts the same rows.
-- Each records its operation (§10.3): kind `RESET` with `fromId`, the new mark and the count, and the
-  mark before for one aggregate; kind `DELETE` with the count.
+- Each records its operation (§10.3): kind `RESET` with `fromId`, `fromId - 1` as the mark after and the
+  count; for one aggregate the mark before, and as the mark after the one the row has, which stays below
+  `fromId - 1` when the reset only undid skips; kind `DELETE` with the count.
 
 ### 10.3 The operation record
 
@@ -317,7 +336,7 @@ UPDATE tandem_inbox_meta SET value = '2', updated_at = now() WHERE key = 'schema
 
 - No index beyond the primary key and no retention: the table grows by one row per operation
   ([HLD-data-model §5](HLD-data-model.md#5-open-questions)).
-- Both stores need version 2 from this release: one number, checked at startup on Spring, so an
+- Both stores need the same version (§4.4): one number, checked at startup on Spring, so an
   application that upgrades without the migration fails when it starts, not when an operator needs the
   operations during an incident.
 
@@ -327,5 +346,19 @@ UPDATE tandem_inbox_meta SET value = '2', updated_at = now() WHERE key = 'schema
 |---|---|
 | `JdbcMarkAdminStoreContractIT` | `MarkAdminStoreContract` ([LLD-test §9](LLD-test.md#9-markadminstorecontract)) on `JdbcMarkAdminStore` and `JdbcTransactions`. |
 | `OperationRecordIT` | The row of §10.3 for each kind and selector, written in the operation's transaction and gone with its rollback. |
-| `ConditionalWriteConcurrencyIT` | The skip and the reset through the store; a skip that waits for an advance holding the row lock, then applies to the row that advance left. |
-| `SchemaIT` | The baseline at version 2; a database at version 1 refused by both stores. |
+| `ConditionalWriteConcurrencyIT` | The skip and the reset through the store; a skip that waits for an advance holding the row lock, then applies to the row that advance left; an advance of the same id that waits for a skip, then does not advance. With no row yet: an advance of a lower id that waits for a skip, then advances and keeps the skipped id; an advance of the skipped id that waits for a skip rolled back, then advances; a skip that waits for the first advance, then leaves its mark and adds the id. |
+| `SkippedIdsColumnIT` | The column itself, read with SQL, since `Mark` hides the ids the mark has passed: an advance leaves it as it is; the next skip above the mark removes the passed ids and keeps the others; a skip below the mark, with only passed ids left, and a reset that removes every id set it to `NULL`. |
+| `SchemaIT` | The baseline at version 3; a database at version 1 or 2 refused by both stores. |
+
+### 10.6 Schema version 3
+
+A new changeset file, `v3-skipped-ids.sql`, included after `v2-operation.sql`, which is not touched:
+
+```sql
+ALTER TABLE tandem_inbox_mark ADD COLUMN skipped_ids BIGINT[];   -- the ids skipped above the mark, ascending; NULL when none
+UPDATE tandem_inbox_meta SET value = '3', updated_at = now() WHERE key = 'schema_version';
+```
+
+- A nullable column with no default: the table is not rewritten, and the lock is held for an instant.
+- Both stores need version 3: the conditional write and the read name the column. The comments of `mark` and
+  `recent_ids` in the baseline say what each holds ([HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)).
