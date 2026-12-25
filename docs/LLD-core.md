@@ -213,11 +213,18 @@ public interface OutboxDispatcher {
     default OptionalLong deliveryTimeoutMillis() { return OptionalLong.empty(); }   // LLD-jdbc §3.5
     /** How long one dispatch call may hold the caller before the delivery timeout starts (since 1.1). */
     default OptionalLong maxBlockMillis() { return OptionalLong.empty(); }          // LLD-jdbc §3.5
-    /** How long the record's destination has not been answering, or empty if it answers or the
+    /** The record's destination and how long it has not been answering, or empty if it answers or the
         dispatcher cannot tell (since 1.1). Never blocks and never sends. */
-    default Optional<Duration> stoppedFor(OutboxRecord record) { return Optional.empty(); }  // LLD-jdbc §3.4
-    /** How many times a stopped destination has answered again (since 1.1): the rows put off then go out. */
-    default long recoveries() { return 0; }                                         // LLD-jdbc §3.6
+    default Optional<StoppedDestination> stopped(OutboxRecord record) { return Optional.empty(); }  // LLD-jdbc §3.4
+    /** Whether a destination that `stopped` named is still stopped (since 1.1): once it is not, the rows
+        put off for it go out. A dispatcher that does not say leaves them to their delay. */
+    default boolean isStopped(String destination) { return true; }                  // LLD-jdbc §3.6
+}
+
+/** A destination that does not answer (since 1.1): its name, opaque to the relay and never blank, and for how
+    long, never negative. In the `port` package, top level; a dispatcher builds one with `of` (HLD-api-stability §4.2). */
+public record StoppedDestination(String name, Duration duration) {
+    public static StoppedDestination of(String name, Duration duration) { … }
 }
 ```
 

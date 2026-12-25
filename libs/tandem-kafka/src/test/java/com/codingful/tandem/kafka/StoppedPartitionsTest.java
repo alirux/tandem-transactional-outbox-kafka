@@ -139,30 +139,49 @@ class StoppedPartitionsTest {
     }
 
     @Test
-    void GIVEN_stopped_partitions_WHEN_each_stop_ends_THEN_it_counts_once_as_a_recovery_and_a_failure_does_not() {
+    void GIVEN_a_silent_partition_WHEN_it_acknowledges_a_send_THEN_it_is_no_longer_stopped_and_silence_stops_it_again() {
         StoppedPartitions.Send unanswered = send(SILENT);
-        StoppedPartitions.Send behindIt = send(SILENT);
+        send(OTHER).settled(Outcome.ACKNOWLEDGED);
         pass(Duration.ofSeconds(2));
-        partitions.any();
+        assertThat(partitions.isStopped(SILENT)).as("Judged as it is, reported or not").isTrue();
+        assertThat(reported).isEmpty();
+        assertThat(partitions.isStopped(OTHER)).isFalse();
 
-        unanswered.settled(Outcome.FAILED_RETRIABLY);
-        assertThat(partitions.recoveries()).isZero();
+        send(SILENT);
+        unanswered.settled(Outcome.ACKNOWLEDGED);
+        assertThat(partitions.isStopped(SILENT)).isFalse();
 
-        behindIt.settled(Outcome.ACKNOWLEDGED);
-        send(SILENT).settled(Outcome.ACKNOWLEDGED);
-        assertThat(partitions.recoveries()).isEqualTo(1);
+        pass(Duration.ofSeconds(1));
+        assertThat(partitions.isStopped(SILENT)).isFalse();
+        pass(Duration.ofMillis(1));
+        assertThat(partitions.isStopped(SILENT)).as("The other send still has no answer").isTrue();
     }
 
     @Test
-    void GIVEN_rows_put_off_for_a_silent_partition_WHEN_its_only_event_is_rejected_for_good_THEN_they_need_not_wait_for_a_delivery() {
-        StoppedPartitions.Send rejected = send(SILENT);
-        pass(Duration.ofSeconds(2));
-        assertThat(partitions.stoppedFor(SILENT)).isPresent();
+    void GIVEN_a_stopped_partition_WHEN_its_sends_fail_or_are_rejected_for_good_THEN_only_an_acknowledgement_ends_the_stop() {
+        send(SILENT).settled(Outcome.FAILED_RETRIABLY);
+        assertThat(partitions.isStopped(SILENT)).as("No send waits, and none has answered").isTrue();
 
-        rejected.settled(Outcome.INCONCLUSIVE);
-        assertThat(partitions.recoveries()).as("Nothing else may ever be sent to it").isEqualTo(1);
+        send(SILENT).settled(Outcome.INCONCLUSIVE);
+        assertThat(partitions.isStopped(SILENT)).isTrue();
 
         send(SILENT).settled(Outcome.ACKNOWLEDGED);
-        assertThat(partitions.recoveries()).isEqualTo(1);
+        assertThat(partitions.isStopped(SILENT)).isFalse();
+    }
+
+    @Test
+    void GIVEN_rows_put_off_for_a_partition_that_was_only_silent_WHEN_its_last_event_is_rejected_for_good_THEN_they_need_not_wait_for_a_delivery() {
+        StoppedPartitions.Send rejected = send(SILENT);
+        pass(Duration.ofSeconds(2));
+        assertThat(partitions.isStopped(SILENT)).isTrue();
+
+        rejected.settled(Outcome.INCONCLUSIVE);
+
+        assertThat(partitions.isStopped(SILENT)).as("Nothing else may ever be sent to it").isFalse();
+    }
+
+    @Test
+    void GIVEN_a_partition_nothing_was_sent_to_WHEN_it_is_asked_about_THEN_it_counts_as_stopped() {
+        assertThat(partitions.isStopped(OTHER)).isTrue();
     }
 }

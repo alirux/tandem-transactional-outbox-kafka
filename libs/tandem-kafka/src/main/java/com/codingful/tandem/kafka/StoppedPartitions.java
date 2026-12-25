@@ -43,7 +43,6 @@ final class StoppedPartitions {
     private int probedLanes;   // failing, with a send waiting
     private long lastSearchAt;
     private boolean searchFoundOne;
-    private volatile long recoveries;   // written under the lock, read without it by every worker's cycle
 
     StoppedPartitions(LongSupplier nanoTime) {
         this(nanoTime, Change::log);
@@ -214,12 +213,11 @@ final class StoppedPartitions {
         return new Change(partition, true, silentMillis(lane, now));
     }
 
-    private Change endOf(TopicPartition partition, Lane lane, long now) {
+    private static Change endOf(TopicPartition partition, Lane lane, long now) {
         if (!lane.reported) {
             return null;
         }
         lane.reported = false;
-        recoveries++;
         return new Change(partition, false, silentMillis(lane, now));
     }
 
@@ -228,11 +226,20 @@ final class StoppedPartitions {
     }
 
     /**
-     * How many reported stops have ended, and a row is put off only once its partition's stop was reported. One that
-     * ends without an acknowledgement counts too: the rows put off may be all there is to try the partition with.
+     * Whether {@code partition} has yet to answer again after it stopped; also {@code true} for one never followed.
+     *
+     * <p>Unlike {@link #stoppedFor}, it stays so for a partition whose last outcome was a failure and on which nothing
+     * waits: the next row is its probe, and only an acknowledgement ends the stop. It judges the sends as they are now,
+     * whether or not the stop has been reported.
      */
-    long recoveries() {
-        return recoveries;
+    boolean isStopped(TopicPartition partition) {
+        lock.lock();
+        try {
+            Lane lane = lanes.get(partition);
+            return lane == null || lane.failing || lane.stopped(nanoTime.getAsLong());
+        } finally {
+            lock.unlock();
+        }
     }
 
     /**

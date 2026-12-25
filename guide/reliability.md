@@ -107,7 +107,7 @@ partitions: if those to a stopped partition kept their places, none would be lef
 - **Events for a partition that has stopped wait in the outbox** instead of being sent. They go back to
   `PENDING` with a later `nextAttemptAt` and **no attempt counted**, so a long outage uses up the attempts of
   the few events that test the partition, not those of every event behind it. The wait grows with the
-  outage, from 1 second to 5 minutes, and ends early when a partition answers again.
+  outage, from 1 second to 5 minutes, and ends early when that partition answers again.
 
 Order holds throughout: an event that waits still blocks the later events of its aggregate. Three things to
 know:
@@ -119,7 +119,7 @@ know:
   ([Performance and sizing](performance-and-sizing.md#6-what-quietly-costs-you-capacity)).
 - **The relay must be able to tell an event's partition.** With a `partitioner.class` of your own, or
   `partitioner.ignore.keys`, it cannot, and only the first rule applies. The same goes for
-  `tandem-rabbitmq` and for a dispatcher of yours that does not implement `stoppedFor`. The healthy
+  `tandem-rabbitmq` and for a dispatcher of yours that does not implement `stopped`. The healthy
   partitions then hold out for less: once the five batches are full, they wait too.
 
 There is nothing to configure. The relay logs `Kafka partition stopped answering` and

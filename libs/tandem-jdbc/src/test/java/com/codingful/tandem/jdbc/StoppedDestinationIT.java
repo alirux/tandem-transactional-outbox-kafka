@@ -2,12 +2,14 @@ package com.codingful.tandem.jdbc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.codingful.tandem.core.OutboxMessage;
 import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.OutboxStatus;
 import com.codingful.tandem.core.exception.OutboxDispatchException;
 import com.codingful.tandem.core.port.OutboxDispatcher;
+import com.codingful.tandem.core.port.StoppedDestination;
 import com.codingful.tandem.core.port.TandemMetrics;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -16,7 +18,6 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.OffsetDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -28,7 +29,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -54,12 +60,17 @@ class StoppedDestinationIT extends AbstractPostgresIT {
     private final Broker broker = new Broker();
     private Set<Integer> buckets = ALL_BUCKETS;   // those the worker may claim from
 
-    /** Holds every send until the test settles it, and says which aggregates' destinations have stopped, and since when. */
+    /**
+     * Holds every send until the test settles it, and says which destinations have stopped, and since when. An aggregate
+     * has a destination of its own, or the one its id names before a slash.
+     */
     private static class Broker implements OutboxDispatcher {
         final List<Long> sent = new ArrayList<>();
         final Map<Long, CompletableFuture<Void>> waiting = new LinkedHashMap<>();
         final Map<String, Duration> stopped = new LinkedHashMap<>();
-        long recoveries;
+        /** Those to try again although nothing has answered yet: the last attempt failed. */
+        final Set<String> failing = new HashSet<>();
+        final List<String> askedAbout = new ArrayList<>();
 
         @Override
         public CompletableFuture<Void> dispatch(OutboxRecord record) {
@@ -70,18 +81,25 @@ class StoppedDestinationIT extends AbstractPostgresIT {
         }
 
         @Override
-        public Optional<Duration> stoppedFor(OutboxRecord record) {
-            return Optional.ofNullable(stopped.get(record.aggregateId().value()));
+        public Optional<StoppedDestination> stopped(OutboxRecord record) {
+            String destination = record.aggregateId().value().split("/")[0];
+            return Optional.ofNullable(stopped.get(destination)).map(since -> StoppedDestination.of(destination, since));
         }
 
         @Override
-        public long recoveries() {
-            return recoveries;
+        public boolean isStopped(String destination) {
+            askedAbout.add(destination);
+            return stopped.containsKey(destination) || failing.contains(destination);
         }
 
-        void answersAgain(String aggregateId) {
-            stopped.remove(aggregateId);
-            recoveries++;
+        void failsItsProbe(String destination) {
+            stopped.remove(destination);
+            failing.add(destination);
+        }
+
+        void answersAgain(String destination) {
+            stopped.remove(destination);
+            failing.remove(destination);
         }
 
         void acknowledge(long id) {
@@ -378,106 +396,186 @@ class StoppedDestinationIT extends AbstractPostgresIT {
     }
 
     @Test
-    void GIVEN_a_failed_row_woken_and_sent_WHEN_it_fails_again_THEN_a_later_recovery_leaves_it_its_retry_delay() {
-        long row = insertChain(STOPPED, 1).get(0);
-        execute("UPDATE tandem_outbox SET attempts = 2 WHERE id = " + row);
-        broker.stopped.put(STOPPED, Duration.ofMinutes(5));
-        RelayWorker worker = worker(100);
-        cycle(worker);
-        broker.stopped.clear();
-        becomesDue(row);
-        cycle(worker);
-        broker.fail(row);
-        worker.flushFailures();
-        execute("UPDATE tandem_outbox SET next_attempt_at = now() + interval '1 hour'");
-
-        broker.answersAgain("another-aggregate");
-        worker.flushFailures();
-
-        assertThat(dueInMillis(row)).isGreaterThan(3_000_000L);
-    }
-
-    @Test
-    void GIVEN_two_stopped_destinations_WHEN_only_one_answers_again_THEN_the_rows_of_the_other_wait_unsent_again() {
+    void GIVEN_two_stopped_destinations_WHEN_only_one_answers_again_THEN_the_rows_of_the_other_are_not_touched() {
         String stillStopped = "order-on-another-stopped-destination";
         List<Long> back = insertChain(STOPPED, 1);
         long waiting = insertChain(stillStopped, 1).get(0);
-        broker.stopped.put(STOPPED, Duration.ofSeconds(40));
-        broker.stopped.put(stillStopped, Duration.ofSeconds(40));
+        broker.stopped.put(STOPPED, Duration.ofMinutes(5));
+        broker.stopped.put(stillStopped, Duration.ofMinutes(5));
         RelayWorker worker = worker(100);
         cycle(worker);
+        String asPutOff = stateOf(waiting);
 
         broker.answersAgain(STOPPED);
-        worker.flushFailures();
-        cycle(worker);
+        assertThat(worker.flushFailures()).isEqualTo(1);
+        assertThat(cycle(worker)).isEqualTo(1);
 
         assertThat(broker.sent).containsExactlyElementsOf(back);
-        assertThat(dueInMillis(waiting)).isPositive();
-        assertThat(queryLong("SELECT attempts FROM tandem_outbox WHERE id = " + waiting)).isZero();
+        assertThat(stateOf(waiting)).isEqualTo(asPutOff);
     }
 
     @Test
-    void GIVEN_destinations_that_come_back_one_after_another_WHEN_less_than_a_second_has_passed_THEN_the_rows_are_woken_once_more_only_after_it() {
+    void GIVEN_rows_put_off_WHEN_the_probe_of_their_destination_fails_THEN_they_keep_waiting_until_one_is_acknowledged() {
+        long waiting = insertChain(STOPPED, 1).get(0);
+        broker.stopped.put(STOPPED, Duration.ofMinutes(5));
+        RelayWorker worker = worker(100);
+        cycle(worker);
+
+        broker.failsItsProbe(STOPPED);
+        assertThat(worker.flushFailures()).isZero();
+        assertThat(dueInMillis(waiting)).isPositive();
+
+        broker.answersAgain(STOPPED);
+        assertThat(worker.flushFailures()).isEqualTo(1);
+        assertUntouchedAndPending(waiting);
+    }
+
+    /** One waiting row per aggregate, all on {@link #STOPPED}, already put off by the worker. */
+    private RelayWorker workerThatPutOff(int aggregates) {
+        execute("INSERT INTO tandem_outbox (aggregate_id, aggregate_type, bucket, seq, payload)"
+                + " SELECT '" + STOPPED + "/' || n, 'Order', n % " + BUCKETS + ", 1, '{}'"
+                + " FROM generate_series(1, " + aggregates + ") n");
+        broker.stopped.put(STOPPED, Duration.ofMinutes(5));
+        RelayWorker worker = worker(aggregates);
+        assertThat(cycle(worker)).isEqualTo(aggregates);
+        assertThat(stillWaiting()).isEqualTo(aggregates);
+        return worker;
+    }
+
+    private static long stillWaiting() {
+        return queryLong("SELECT count(*) FROM tandem_outbox WHERE next_attempt_at IS NOT NULL");
+    }
+
+    @Test
+    void GIVEN_thousands_of_rows_put_off_WHEN_their_destination_answers_again_THEN_they_are_freed_in_chunks_the_soonest_due_first() {
+        RelayWorker worker = workerThatPutOff(4_500);
+        String firstChunk = "SELECT count(*) FROM tandem_outbox WHERE next_attempt_at <= to_timestamp("
+                + queryLong("SELECT extract(epoch FROM next_attempt_at) * 1000000 FROM tandem_outbox"
+                        + " ORDER BY next_attempt_at OFFSET 1999 LIMIT 1") + " / 1000000.0)";
+        assertThat(queryLong(firstChunk)).isGreaterThanOrEqualTo(1_990);
+        broker.answersAgain(STOPPED);
+
+        assertThat(worker.flushFailures()).isEqualTo(2_000);
+        assertThat(stillWaiting()).isEqualTo(2_500);
+        assertThat(queryLong(firstChunk)).isLessThanOrEqualTo(10);
+
+        assertThat(worker.flushFailures()).isEqualTo(2_000);
+        assertThat(worker.flushFailures()).isEqualTo(500);
+        assertThat(stillWaiting()).isZero();
+        assertThat(worker.flushFailures()).as("Nothing is left").isZero();
+    }
+
+    @Test
+    void GIVEN_a_long_wake_under_way_WHEN_the_destination_goes_silent_again_THEN_the_rest_of_its_rows_wait_for_the_next_answer() {
+        RelayWorker worker = workerThatPutOff(4_500);
+        broker.answersAgain(STOPPED);
+        worker.flushFailures();
+
+        broker.stopped.put(STOPPED, Duration.ofSeconds(1));
+        assertThat(worker.flushFailures()).isZero();
+        assertThat(stillWaiting()).isEqualTo(2_500);
+
+        broker.answersAgain(STOPPED);
+        assertThat(worker.flushFailures()).isEqualTo(2_000);
+        assertThat(worker.flushFailures()).isEqualTo(500);
+        assertThat(stillWaiting()).isZero();
+    }
+
+    private static String stateOf(long id) {
+        try (Connection c = DATA_SOURCE.getConnection(); Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT concat_ws(',', status, attempts, next_attempt_at, locked_by,"
+                     + " locked_until, last_error) FROM tandem_outbox WHERE id = " + id)) {
+            rs.next();
+            return rs.getString(1);
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    void GIVEN_rows_put_off_that_have_moved_on_since_WHEN_their_destination_answers_again_THEN_only_the_one_still_waiting_is_woken() {
+        long claimed = insertChain(STOPPED + "/claimed", 1).get(0);
+        long retried = insertChain(STOPPED + "/retried", 1).get(0);
+        long putOffElsewhere = insertChain(STOPPED + "/put-off-by-another-worker", 1).get(0);
+        long discarded = insertChain(STOPPED + "/discarded", 1).get(0);
+        long replayed = insertChain(STOPPED + "/replayed", 1).get(0);
+        long stillWaiting = insertChain(STOPPED + "/still-waiting", 1).get(0);
+        broker.stopped.put(STOPPED, Duration.ofMinutes(5));
+        RelayWorker worker = worker(100);
+        assertThat(cycle(worker)).isEqualTo(6);
+
+        List.of(claimed, retried, putOffElsewhere).forEach(StoppedDestinationIT::becomesDue);
+        Map<Long, OutboxRecord> byAnother = store.claimRuns(ALL_BUCKETS, "worker-2", Duration.ofMinutes(1), 100, MAX_RUN)
+                .stream().collect(Collectors.toMap(OutboxRecord::id, row -> row));
+        assertThat(byAnother).containsOnlyKeys(claimed, retried, putOffElsewhere);
+        store.markForRetry(byAnother.get(retried), "not delivered in time", Duration.ofHours(1));
+        store.putOff(List.of(new JdbcOutboxStore.PutOff(byAnother.get(putOffElsewhere), Duration.ofHours(1), STOPPED)));
+        execute("UPDATE tandem_outbox SET status = " + OutboxStatus.DISCARDED.code() + " WHERE id = " + discarded);
+        execute("UPDATE tandem_outbox SET next_attempt_at = NULL, replays = 1 WHERE id = " + replayed);
+        List<Long> movedOn = List.of(claimed, retried, putOffElsewhere, discarded, replayed);
+        List<String> before = movedOn.stream().map(StoppedDestinationIT::stateOf).toList();
+
+        broker.answersAgain(STOPPED);
+        worker.flushFailures();
+
+        assertThat(movedOn.stream().map(StoppedDestinationIT::stateOf)).containsExactlyElementsOf(before);
+        assertUntouchedAndPending(stillWaiting);
+    }
+
+    @Test
+    void GIVEN_a_row_put_off_that_another_transaction_holds_WHEN_its_destination_answers_again_THEN_it_keeps_its_delay_and_blocks_nothing()
+            throws SQLException {
+        long held = insertChain(STOPPED + "/held", 1).get(0);
+        long free = insertChain(STOPPED + "/free", 1).get(0);
+        broker.stopped.put(STOPPED, Duration.ofMinutes(5));
+        RelayWorker worker = worker(100);
+        cycle(worker);
+        broker.answersAgain(STOPPED);
+
+        try (Connection other = DATA_SOURCE.getConnection(); Statement s = other.createStatement()) {
+            other.setAutoCommit(false);
+            s.execute("SELECT id FROM tandem_outbox WHERE id = " + held + " FOR UPDATE");
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () -> worker.flushFailures());
+            other.rollback();
+        }
+
+        assertUntouchedAndPending(free);
+        assertThat(dueInMillis(held)).isPositive();
+        assertThat(worker.flushFailures()).as("It is not tried again").isZero();
+    }
+
+    @Test
+    void GIVEN_a_destination_that_answers_again_WHEN_the_database_refuses_the_wake_once_THEN_the_next_cycle_wakes_the_rows() {
         long row = insertChain(STOPPED, 1).get(0);
         broker.stopped.put(STOPPED, Duration.ofMinutes(5));
         RelayWorker worker = worker(100);
-        broker.answersAgain("another-aggregate");
         cycle(worker);
-        assertThat(cycle(worker)).as("Woken at once, and put off again").isEqualTo(1);
-
         broker.answersAgain(STOPPED);
-        pass(Duration.ofMillis(999));
-        worker.flushFailures();
+
+        execute("ALTER TABLE tandem_outbox RENAME TO briefly_unreachable");
+        try {
+            assertThatThrownBy(worker::flushFailures).isInstanceOf(RuntimeException.class);
+        } finally {
+            execute("ALTER TABLE briefly_unreachable RENAME TO tandem_outbox");
+        }
         assertThat(dueInMillis(row)).isPositive();
 
-        pass(Duration.ofMillis(1));
-        worker.flushFailures();
+        assertThat(worker.flushFailures()).isEqualTo(1);
         assertUntouchedAndPending(row);
     }
 
     @Test
-    void GIVEN_more_rows_put_off_than_one_statement_wakes_WHEN_they_are_woken_in_chunks_THEN_each_is_woken_once_even_if_due_together() {
-        for (int i = 0; i < 5; i++) {
-            insertChain("order-" + i, 1);
-        }
-        execute("UPDATE tandem_outbox SET next_attempt_at = now() + interval '1 minute'");
-        OffsetDateTime from = OffsetDateTime.now().minusDays(1);
-
-        JdbcOutboxStore.Woken first = store.wake(ALL_BUCKETS, Set.of(), from, 3);
-        JdbcOutboxStore.Woken second = store.wake(ALL_BUCKETS, Set.of(), first.last(), 3);
-
-        assertThat(first.rows()).isEqualTo(3);
-        assertThat(second.rows()).isEqualTo(2);
-        assertThat(queryLong("SELECT count(*) FROM tandem_outbox WHERE next_attempt_at IS NULL")).isEqualTo(5);
-    }
-
-    @Test
-    void GIVEN_thousands_of_aggregates_put_off_WHEN_the_destination_answers_again_THEN_all_of_them_are_freed() {
-        execute("INSERT INTO tandem_outbox (aggregate_id, aggregate_type, bucket, seq, payload, next_attempt_at)"
-                + " SELECT 'order-' || n, 'Order', n % " + BUCKETS + ", 1, '{}', now() + n * interval '1 second'"
-                + " FROM generate_series(1, 4500) n");
+    void GIVEN_a_row_whose_delay_has_passed_WHEN_nothing_more_is_put_off_THEN_the_worker_no_longer_asks_about_its_destination() {
+        insertChain(STOPPED, 1);
+        broker.stopped.put(STOPPED, Duration.ofMinutes(5));
         RelayWorker worker = worker(100);
-        assertThat(cycle(worker)).isZero();
-        broker.answersAgain(STOPPED);
+        cycle(worker);
+        assertThat(broker.askedAbout).containsExactly(STOPPED);
 
-        assertThat(worker.flushFailures()).isPositive();
-        assertThat(worker.flushFailures()).isPositive();
-        assertThat(worker.flushFailures()).isPositive();
-        assertThat(worker.flushFailures()).as("Nothing is left").isZero();
+        pass(Duration.ofMinutes(5));
+        worker.flushFailures();
 
-        assertThat(queryLong("SELECT count(*) FROM tandem_outbox WHERE next_attempt_at IS NOT NULL")).isZero();
-    }
-
-    @Test
-    void GIVEN_a_bucket_of_another_worker_WHEN_a_destination_answers_again_THEN_its_rows_are_left_to_that_worker() {
-        long row = insertChain(STOPPED, 1).get(0);
-        execute("UPDATE tandem_outbox SET next_attempt_at = now() + interval '1 minute'");
-        Set<Integer> others = new HashSet<>(ALL_BUCKETS);
-        others.remove((int) queryLong("SELECT bucket FROM tandem_outbox WHERE id = " + row));
-
-        assertThat(store.wake(others, Set.of(), OffsetDateTime.now(), 10).rows()).isZero();
-
-        assertThat(dueInMillis(row)).isPositive();
+        assertThat(broker.askedAbout).hasSize(1);
     }
 
     @Test
@@ -490,91 +588,92 @@ class StoppedDestinationIT extends AbstractPostgresIT {
         buckets = Set.of();
         broker.answersAgain(STOPPED);
         cycle(worker);
-        pass(LONGER_THAN_A_SECOND);
-        cycle(worker);
-        assertThat(dueInMillis(chain.get(0))).isPositive();
+        assertThat(cycle(worker)).isZero();
+        assertThat(broker.sent).isEmpty();
 
         buckets = ALL_BUCKETS;
-        cycle(worker);
         assertThat(cycle(worker)).isEqualTo(2);
         assertThat(broker.sent).containsExactly(chain.get(0));
     }
 
     @Test
-    void GIVEN_one_paused_bucket_WHEN_the_destination_answers_again_meanwhile_THEN_its_rows_go_out_once_it_resumes_even_if_they_had_failed_before() {
-        long neverFailed = insertChain(STOPPED, 1).get(0);
-        execute("UPDATE tandem_outbox SET bucket = 7");
-        long failedBefore = insertChain("order-that-failed-before", 1).get(0);
-        execute("UPDATE tandem_outbox SET bucket = 7, attempts = 2 WHERE id = " + failedBefore);
-        long elsewhere = insertChain("order-in-another-bucket", 1).get(0);
-        execute("UPDATE tandem_outbox SET bucket = 8 WHERE id = " + elsewhere);
-        for (String aggregate : List.of(STOPPED, "order-that-failed-before", "order-in-another-bucket")) {
-            broker.stopped.put(aggregate, Duration.ofMinutes(5));
-        }
-        RelayWorker worker = worker(100);
-        assertThat(cycle(worker)).isEqualTo(3);
-
-        buckets = new HashSet<>(ALL_BUCKETS);
-        buckets.remove(7);
-        worker.cycle(true);
-        broker.stopped.clear();
-        broker.recoveries++;
-        worker.flushFailures();
-        assertThat(cycle(worker)).isEqualTo(1);
-        assertThat(broker.sent).containsExactly(elsewhere);
-
-        buckets = ALL_BUCKETS;
-        pass(LONGER_THAN_A_SECOND);
-        cycle(worker);
-        assertThat(cycle(worker)).isEqualTo(2);
-        assertThat(broker.sent).containsExactly(elsewhere, neverFailed, failedBefore);
-    }
-
-    @Test
-    void GIVEN_a_long_wake_under_way_WHEN_a_row_of_a_destination_still_stopped_is_put_off_again_THEN_the_rest_of_the_wake_leaves_it_waiting() {
-        long waiting = insertChain(STOPPED, 1).get(0);
-        broker.stopped.put(STOPPED, Duration.ofSeconds(40));
-        execute("INSERT INTO tandem_outbox (aggregate_id, aggregate_type, bucket, seq, payload, next_attempt_at)"
-                + " SELECT 'order-' || n, 'Order', n % " + BUCKETS + ", 1, '{}',"
-                + " now() + interval '10 seconds' + n * interval '1 millisecond' FROM generate_series(1, 6500) n");
-        execute("UPDATE tandem_outbox SET next_attempt_at = now() + interval '5 seconds' WHERE id = " + waiting);
-        RelayWorker worker = worker(10);
-        assertThat(cycle(worker)).isZero();
-
-        broker.answersAgain("another-aggregate");
-        worker.flushFailures();
-        assertThat(cycle(worker)).as("The row still stopped is among those claimed again").isPositive();
-        assertThat(broker.sent).doesNotContain(waiting);
-        while (worker.flushFailures() > 0) {
-            assertThat(broker.sent).doesNotContain(waiting);
-        }
-
-        assertThat(queryLong("SELECT count(*) FROM tandem_outbox WHERE next_attempt_at IS NOT NULL")).isOne();
-        assertThat(status(waiting)).isEqualTo(OutboxStatus.PENDING);
-        assertThat(dueInMillis(waiting)).isPositive();
-    }
-
-    @Test
-    void GIVEN_a_row_judged_during_a_long_wake_WHEN_its_destination_answers_again_THEN_it_does_not_wait_either() {
+    void GIVEN_a_relay_that_is_stopping_WHEN_a_destination_answers_again_THEN_the_rows_put_off_are_written_and_none_is_woken() {
         long row = insertChain(STOPPED, 1).get(0);
-        broker.stopped.put(STOPPED, Duration.ofSeconds(40));
-        execute("INSERT INTO tandem_outbox (aggregate_id, aggregate_type, bucket, seq, payload, next_attempt_at)"
-                + " SELECT 'order-' || n, 'Order', n % " + BUCKETS + ", 1, '{}', now() + interval '10 seconds'"
-                + " FROM generate_series(1, 4500) n");
-        execute("UPDATE tandem_outbox SET next_attempt_at = now() + interval '5 seconds' WHERE id = " + row);
-        RelayWorker worker = worker(10);
-        cycle(worker);
-        broker.answersAgain("another-aggregate");
-        worker.flushFailures();
+        broker.stopped.put(STOPPED, Duration.ofMinutes(5));
+        RelayWorker worker = worker(100);
         worker.cycle(true);
-
         broker.answersAgain(STOPPED);
-        pass(LONGER_THAN_A_SECOND);
-        while (worker.flushFailures() > 0) {
-            pass(Duration.ofMillis(1));
-        }
 
-        assertUntouchedAndPending(row);
+        worker.stopSending(Duration.ZERO);
+        worker.flushFailures();
+
+        assertThat(status(row)).isEqualTo(OutboxStatus.PENDING);
+        assertThat(dueInMillis(row)).isPositive();
+        assertThat(broker.askedAbout).isEmpty();
+    }
+
+    @Test
+    void GIVEN_a_dispatcher_that_fails_to_say_whether_one_destination_is_still_stopped_WHEN_the_relay_keeps_asking_THEN_it_does_so_once_a_second_and_the_others_are_woken() {
+        long unknown = insertChain(STOPPED, 1).get(0);
+        long back = insertChain(HEALTHY, 1).get(0);
+        AtomicBoolean broken = new AtomicBoolean(true);
+        Broker cannotTell = new Broker() {
+            @Override
+            public boolean isStopped(String destination) {
+                boolean stopped = super.isStopped(destination);
+                if (broken.get() && destination.equals(STOPPED)) {
+                    throw new IllegalStateException("not known");
+                }
+                return stopped;
+            }
+        };
+        cannotTell.stopped.put(STOPPED, Duration.ofMinutes(5));
+        cannotTell.stopped.put(HEALTHY, Duration.ofMinutes(5));
+        RelayWorker worker = worker(store, cannotTell, RelayConfig.builder().bucketCount(BUCKETS).build(), Runnable::run);
+        worker.cycle(true);
+        cannotTell.stopped.clear();
+
+        List<String> warnings = new ArrayList<>();
+        Handler capture = new Handler() {
+            @Override
+            public void publish(LogRecord line) {
+                if (line.getLevel() == Level.WARNING) {
+                    warnings.add(line.getMessage());
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        Logger workerLog = Logger.getLogger(RelayWorker.class.getName());
+        workerLog.addHandler(capture);
+        try {
+            for (int i = 0; i < 5; i++) {
+                worker.flushFailures();
+            }
+        } finally {
+            workerLog.removeHandler(capture);
+        }
+        assertThat(warnings).singleElement().asString()
+                .contains("workerId:" + WORKER, "destination:" + STOPPED);
+        assertUntouchedAndPending(back);
+        assertThat(dueInMillis(unknown)).isPositive();
+        assertThat(cannotTell.askedAbout).containsExactly(STOPPED, HEALTHY);
+
+        pass(Duration.ofSeconds(1));
+        worker.flushFailures();
+        worker.flushFailures();
+        assertThat(cannotTell.askedAbout).containsExactly(STOPPED, HEALTHY, STOPPED);
+
+        broken.set(false);
+        pass(Duration.ofSeconds(1));
+        assertThat(worker.flushFailures()).isEqualTo(1);
+        assertUntouchedAndPending(unknown);
     }
 
     @Test
@@ -584,9 +683,9 @@ class StoppedDestinationIT extends AbstractPostgresIT {
         List<Long> last = insertChain("order-behind-both", 1);
         Broker slowToAnswer = new Broker() {
             @Override
-            public Optional<Duration> stoppedFor(OutboxRecord record) {
+            public Optional<StoppedDestination> stopped(OutboxRecord record) {
                 pass(LONGER_THAN_A_SECOND);   // past the budget from the first row on
-                return super.stoppedFor(record);
+                return super.stopped(record);
             }
         };
         slowToAnswer.stopped.put(STOPPED, Duration.ofSeconds(40));
@@ -626,7 +725,7 @@ class StoppedDestinationIT extends AbstractPostgresIT {
         List<Long> failure = insertChain("order-2", 1);
         Broker broken = new Broker() {
             @Override
-            public Optional<Duration> stoppedFor(OutboxRecord record) {
+            public Optional<StoppedDestination> stopped(OutboxRecord record) {
                 if (record.id() == noAnswer.get(0)) {
                     return null;
                 }
@@ -646,7 +745,7 @@ class StoppedDestinationIT extends AbstractPostgresIT {
         LinkageError fatal = new LinkageError("a class of the broker's client failed to load");
         Broker broken = new Broker() {
             @Override
-            public Optional<Duration> stoppedFor(OutboxRecord record) {
+            public Optional<StoppedDestination> stopped(OutboxRecord record) {
                 if (record.id() == first) {
                     return Optional.empty();
                 }

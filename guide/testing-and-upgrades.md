@@ -233,8 +233,8 @@ first time Tandem adds one.
         whole outbox table and holds back writes to it meanwhile: on a large table, choose a quiet
         moment.
 
-        A dispatcher of yours that wraps another one should also delegate the new `stoppedFor` and
-        `recoveries` methods. Without them everything is delivered as before, but a stopped partition can
+        A dispatcher of yours that wraps another one should also delegate the new `stopped` and
+        `isStopped` methods. Without them everything is delivered as before, but a stopped partition can
         hold up the others ([Reliability](reliability.md#23-kafka-unavailable-for-a-while)).
 
     - With **Liquibase**, `update` applies the changesets you do not have yet. Each release only
