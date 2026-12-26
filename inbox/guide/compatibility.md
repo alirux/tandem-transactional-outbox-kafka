@@ -16,7 +16,7 @@ change; a version that is not in it is a claim, not a fact.
 |---|---|---|
 | Java | 17 | 17 (the build), and 25 (the unit and integration tests of every library) |
 | PostgreSQL | 14 | 14, 16 and 18 (the integration tests, with Testcontainers) |
-| Kafka client (`kafka-clients`) | 3.9 | 3.9 and 4.1.1 (the integration tests) |
+| Kafka client (`kafka-clients`) | 3.9 | 3.9 and 4.2.1 (the integration tests) |
 | Spring Boot | 3.3 | 3.3 (compiled against), the latest 3.5, and 4.1 (the unit tests of the Spring modules) |
 | Micrometer | 1.13 | 1.13 (what Spring Boot 3.3 manages) |
 | OpenTelemetry API | 1.38 | 1.38 (the API only, never the SDK) |
@@ -29,7 +29,7 @@ Notes on the rows:
   and their unit tests rerun on the latest 3.x line and on 4.x. Spring itself is never brought by the
   library: the application's own version is the one used.
 - **Kafka.** Your application brings `kafka-clients`; the library is built against 3.9 and tested with
-  4.1.1. A broker is only touched by your client, so any broker your client supports is fine. Share
+  4.2.1. A broker is only touched by your client, so any broker your client supports is fine. Share
   groups (KIP-932) are not supported at any version ([Prerequisites](prerequisites.md#3-one-consumer-at-a-time-per-aggregate)).
 - **PostgreSQL.** Any distribution of 14 or later, managed or self-hosted, is the same SQL as the
   matrix: the mark is one conditional `INSERT ... ON CONFLICT DO UPDATE` statement, with no extension and no
