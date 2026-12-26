@@ -262,7 +262,9 @@ the design but, at this release, tested only with JDBC.
 
 As in [the plain page](https://tandem-inbox.readthedocs.io/en/latest/getting-started/#7-check-it-works): apply some events, stop, move the group's
 offsets back, start again; every event is read again and none is applied twice. To prove it in a test,
-use [`Redelivery`](https://tandem-inbox.readthedocs.io/en/latest/testing/#5-the-redelivery-kit) with a Spring `TransactionTemplate`.
+publish the same events twice to [your real listener](https://tandem-inbox.readthedocs.io/en/latest/testing/#6-testing-that-your-consumer-uses-the-inbox).
+[`Redelivery`](https://tandem-inbox.readthedocs.io/en/latest/testing/#5-the-redelivery-kit) with a Spring `TransactionTemplate` then tries the effect
+alone through crashes and republishes.
 
 ## 11. Next
 

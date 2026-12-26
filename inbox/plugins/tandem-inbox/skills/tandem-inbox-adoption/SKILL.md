@@ -97,9 +97,16 @@ Write, in the idioms of the application, and only what the decisions require:
 
 ## Phase 5: verification
 
-- Add a test that proves the effect survives redelivery: the redelivery kit of `tandem-inbox-test`, or its
-  contract kits (references/testing.md). Use the in memory collaborators for a unit test, and
-  `TandemInboxTestContainer` only when Docker is available.
+- Always add a test that delivers the same events twice to the **real entry point** of the consumer (the
+  listener, or the method the poll loop calls) and asserts each effect once (references/testing.md,
+  section 6). It is the only one that fails when the inbox is not wired. Check it once: take the inbox out,
+  see it fail, put the inbox back. If it does not fail, fix the test.
+- Add the redelivery kit of `tandem-inbox-test` for the effect alone (references/testing.md, section 5). It
+  builds its own inbox, so it never replaces the test above. If the effect adds to the state instead of
+  setting it, leave `reset` out and tell the user what an operator's reset would do (section 5.4).
+- Both need Docker, for `TandemInboxTestContainer`; an application with its own migrations gets a database of
+  its own in it (references/testing.md, section 4). Without Docker, write the tests, say they were not run, and use the in
+  memory collaborators only for what they can show.
 - Run the application's own tests. Report failures; do not weaken a test to pass.
 - End with the checklist of references/prerequisites.md (section 5): each line done, not applicable, or
   left to the user. The producer's lines are always left to the user unless they were confirmed in phase 3.

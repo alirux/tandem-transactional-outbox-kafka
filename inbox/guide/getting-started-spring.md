@@ -260,7 +260,9 @@ the design but, at this release, tested only with JDBC.
 
 As in [the plain page](getting-started.md#7-check-it-works): apply some events, stop, move the group's
 offsets back, start again; every event is read again and none is applied twice. To prove it in a test,
-use [`Redelivery`](testing.md#5-the-redelivery-kit) with a Spring `TransactionTemplate`.
+publish the same events twice to [your real listener](testing.md#6-testing-that-your-consumer-uses-the-inbox).
+[`Redelivery`](testing.md#5-the-redelivery-kit) with a Spring `TransactionTemplate` then tries the effect
+alone through crashes and republishes.
 
 ## 11. Next
 

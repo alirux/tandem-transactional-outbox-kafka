@@ -65,8 +65,8 @@ decisions of the third.
 - The schema as a migration file in your own tool, ready for you to apply.
 - The listener or the call to `apply`, and the handler adapted to the [contract](handler-contract.md).
 - The error handler, kept as yours if you have one.
-- A test that applies an event twice, with the [redelivery kit](testing.md#5-the-redelivery-kit) or the
-  [contract kits](testing.md#3-the-contract-kits).
+- A test that delivers the same events twice to [your real consumer](testing.md#6-testing-that-your-consumer-uses-the-inbox),
+  and one that drives the effect alone with the [redelivery kit](testing.md#5-the-redelivery-kit).
 
 ## 3. The decisions it asks you for
 

@@ -112,7 +112,8 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
   deduplication, error handler, Tandem on the producer or not), classification (greenfield or brownfield),
   decisions (those of [HLD-documentation §4](HLD-documentation.md#4-adoption-skill), asked, never guessed),
   application (dependencies through the BOM, the schema through the application's migration tool, the
-  listener or the call, the error handler), verification (a test with `Redelivery` or the contract kit).
+  listener or the call, the error handler), verification (a test that delivers the same events
+  twice to the real entry point, which must fail with the inbox taken out, and one of the effect with `Redelivery`).
   Hard stops: no migration applied, no offset moved, no mark written, no connection to a database that is
   not a test container, no change to the application's own `CommonErrorHandler`. Every step points to a
   reference instead of restating it.

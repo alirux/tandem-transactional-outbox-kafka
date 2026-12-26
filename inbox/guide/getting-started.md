@@ -55,8 +55,8 @@ the `tandem-inbox-jdbc` jar into your migrations, in that order, under **your ow
 example `V12__tandem_inbox.sql`, `V13__tandem_inbox_operation.sql` and `V14__tandem_inbox_skipped_ids.sql`). Later schema
 versions arrive as new files; copy each one the same way, never edit one you have applied.
 
-**Plain SQL.** Run `tandem/inbox/schema/postgres/tandem-inbox-baseline.sql` (from the same jar) once on
-an empty schema.
+**Plain SQL.** Run `tandem/inbox/schema/postgres/tandem-inbox-baseline.sql` (from the same jar) once.
+The schema may hold your own tables, but not the ones of Tandem Inbox.
 
 If the tables are missing, or their version is older than the library needs, the first call of the store
 fails with an `IllegalStateException` that names both versions, before anything is written.
@@ -112,7 +112,7 @@ Read [The Handler Contract](handler-contract.md) before you write anything else 
 ## 6. The poll loop
 
 Read the records, apply each one in its own transaction, and commit the Kafka offsets **after** the
-transactions. If a record fails, go back to it and try it again before anything after it.
+transactions. If a record fails, go back to it and try it again, after a short pause, before anything after it.
 
 ```java
 import com.codingful.tandem.inbox.core.InboxEvent;
@@ -138,12 +138,14 @@ import org.apache.kafka.common.TopicPartition;
 public final class InvoiceConsumer {
 
     private static final System.Logger LOG = System.getLogger(InvoiceConsumer.class.getName());
+    private static final Duration RETRY_PAUSE = Duration.ofSeconds(1);
 
     private final Consumer<String, byte[]> consumer;   // enable.auto.commit=false
     private final JdbcTransactions transactions;
     private final Inbox inbox;
     private final EnvelopeReader reader = new CloudEventsReader();
     private final Invoices invoices;                   // your code
+    private final Map<TopicPartition, Long> paused = new HashMap<>();   // when each one failed
 
     public InvoiceConsumer(Consumer<String, byte[]> consumer, DataSource dataSource, Invoices invoices) {
         this.consumer = consumer;
@@ -155,6 +157,7 @@ public final class InvoiceConsumer {
     public void run() throws Exception {
         consumer.subscribe(List.of("invoices"));
         while (!Thread.currentThread().isInterrupted()) {
+            resumePaused();
             ConsumerRecords<String, byte[]> records = consumer.poll(Duration.ofSeconds(1));
             Map<TopicPartition, OffsetAndMetadata> done = new HashMap<>();
 
@@ -167,8 +170,10 @@ public final class InvoiceConsumer {
                         LOG.log(System.Logger.Level.WARNING,
                                 "record failed, retrying it in place: " + partition + "@" + record.offset(),
                                 failure);
-                        // Retry in place: the next poll starts again at this record.
+                        // Retry in place: this partition starts again at this record, after a pause.
                         consumer.seek(partition, record.offset());
+                        consumer.pause(List.of(partition));
+                        paused.put(partition, System.nanoTime());
                         break;   // never go past a failed record of this partition
                     }
                 }
@@ -180,6 +185,17 @@ public final class InvoiceConsumer {
                 consumer.commitSync(done);
             }
         }
+    }
+
+    private void resumePaused() {
+        paused.keySet().retainAll(consumer.assignment());   // a rebalance may have taken some away
+        paused.entrySet().removeIf(entry -> {
+            if (System.nanoTime() - entry.getValue() < RETRY_PAUSE.toNanos()) {
+                return false;
+            }
+            consumer.resume(List.of(entry.getKey()));
+            return true;
+        });
     }
 
     private void handle(ConsumerRecord<String, byte[]> record) throws Exception {
@@ -206,6 +222,9 @@ What the loop does, and why each part is there:
 - **A failure leaves the offset where it was.** The loop seeks the partition back to the failed record
   and commits only the records before it, so the failed record is retried before any later one of the
   same partition. Records of other partitions continue.
+- **The failed partition is paused, the thread is not.** Without the pause a record that keeps failing is
+  retried as fast as the loop turns. A sleep would hold back the healthy partitions too. The loop keeps
+  polling, so the consumer keeps its place in the group.
 - **The offset commit comes last.** If the process dies after a transaction commits and before the
   offsets are committed, the record is delivered again and the mark discards it.
 
@@ -221,7 +240,8 @@ What the loop does, and why each part is there:
 2. Stop it, move the group's offsets back (`kafka-consumer-groups.sh --reset-offsets`), start it again.
 3. Every event is read again, none is applied twice: your effect table is unchanged.
 
-[Testing](testing.md) shows how to prove the same thing in a test, with a real PostgreSQL.
+[Testing](testing.md#6-testing-that-your-consumer-uses-the-inbox) shows how to prove the same thing in a test, with a
+real PostgreSQL.
 
 ## 8. Next
 

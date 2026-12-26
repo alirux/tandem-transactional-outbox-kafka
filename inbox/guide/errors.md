@@ -24,7 +24,7 @@ and commits the offsets of the records before it, as in
 [Getting Started](getting-started.md#6-the-poll-loop). The next poll hands the same record again, and
 the mark, undone, lets the handler run again.
 
-Add a short pause before the retry so a failing record does not spin: `consumer.pause` for its partition,
+The loop pauses before the retry so a failing record does not spin: `consumer.pause` for its partition,
 and `consumer.resume` after a delay. Do not sleep: the thread serves all of its partitions, so a sleep holds
 back the healthy ones too, and one longer than `max.poll.interval.ms` costs the consumer its place in the
 group. A record that always fails keeps its partition stopped: that
