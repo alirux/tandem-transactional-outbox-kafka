@@ -158,8 +158,9 @@ tandem-inbox-cli marks get --consumer billing --source /orders --stream orders -
 ```
 
 On a terminal the frame is redrawn in place every `--interval` (default `2s`), with how far the
-mark moved since the watch started and, when there are any, its skipped ids. With `--output json` it writes one answer per line. A failed request is
-shown and the watch goes on.
+mark moved since the watch started and, when there are any, its skipped ids. A line wider than the terminal is
+cut and ends with `…`: widen the window, or run the command without `--watch`, to read it whole. With
+`--output json` it writes one answer per line. A failed request is shown and the watch goes on.
 
 When the server stops answering, the frame shows the error and when the watch gives up. If every reading
 fails for `--error-timeout`, `30s` by default, the watch ends with the last error and its exit code (8 when

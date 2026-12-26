@@ -63,7 +63,9 @@ failed for `--error-timeout` (default `30s`, `0` never, below zero a usage error
 error, with its exit code, wrapped in a message naming the flag. A reading that succeeds starts the count
 again. Ctrl+C stops it at any time, with exit code 0. A frame is written with the terminal's line
 wrap off (DECAWM), so a line wider than the terminal is cut at its edge and the count of newlines stays the
-count of lines to move up at the next redraw.
+count of lines to move up at the next redraw. A cut line ends with an ellipsis, so the part of an id left at
+the edge is not read as an id; the terminal itself decides it (write the ellipsis, step back, delete one
+character), with no need for its width nor for a library that reads it.
 
 The human frame: the mark, the number of ids applied since the watch started (the difference of marks, not a
 count of events), the last ids, the skipped ids when there are any, the position and the age of the last write. How a reprocessing is followed:
