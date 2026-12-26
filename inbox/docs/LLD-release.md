@@ -73,7 +73,7 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 | `build` | `./gradlew check` on JDK 17 (the libraries, the Boot matrix, the gates, the smoke of the benchmark on its own JDK 25 toolchain). |
 | `java-latest` | The unit and integration tests of the libraries on JDK 25: `-Ptandem.inbox.test.java=25` sets the launcher of every `Test` task. |
 | `postgres` | `./gradlew integrationTest` with `-Ptandem.inbox.test.postgres.image=` `postgres:14-alpine` and `postgres:18-alpine` (16 is the default of `build`). |
-| `kafka-latest` | The integration tests with `-Ptandem.inbox.test.kafka=4.1.1`: `kafka-clients` forced to that version on the test runtime classpaths. |
+| `kafka-latest` | The integration tests with `-Ptandem.inbox.test.kafka=4.2.1`: `kafka-clients` forced to the version Spring Boot 4 manages on the test runtime classpaths. |
 | `guide` | `mkdocs build --strict` with `guide/requirements.txt`. |
 | `cli` | Increment 12: the generated client and the guide's command reference regenerated without a difference, `make lint`, `make test` ([LLD-cli §10](LLD-cli.md#10-ci)). |
 | `cli-e2e` | Increment 12: the standalone server's image built from its jar, then the CLI's end to end test against it. |
