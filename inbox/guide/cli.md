@@ -128,7 +128,8 @@ orders  1          4200            0.0        4m20s ago
   says what to do. A skip does not count as applied: after `marks skip` the partition stays yellow until the
   consumer's next retry finds the record skipped and moves on.
 - **The interval is `5s` by default**: the server reads every mark of the consumer name for each frame (about a
-  quarter of a second per million marks). A frame shows at most 20 streams and 20 partitions: beyond that,
+  quarter of a second per million marks, so over two seconds for ten million). Each open dashboard repeats that
+  read: with many marks, raise `--interval` and keep few of them open. A frame shows at most 20 streams and 20 partitions: beyond that,
   the 20 most active, still in order of name, so a row does not jump at every frame. `--output json` writes
   every answer whole, one per line.
 

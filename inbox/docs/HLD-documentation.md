@@ -87,7 +87,5 @@ window, the skill for integrating. None of them repeats another; each links to t
 
 ## 5. Open questions
 
-- The Read the Docs project name and domain.
-- One marketplace for the Tandem and Tandem Inbox skills, or one each.
 - Seeding the marks from an existing processed table during a brownfield cutover: a skill step, or a
   library operation.

@@ -17,31 +17,34 @@ The steps a person runs for a release, in order. The design behind them is in
    break (declare it in step 4); an added line is a minor change and goes in the release notes. Without a
    baseline (the first release), read both files once as the contract being frozen.
 4. **`gradle/accepted-breaks.txt` becomes the release notes.** Each entry's last field is a line under
-   Breaking; copy them into the tag message (step 6). An entry that matches no break fails its gate: remove
+   Breaking; copy them into the tag message (step 7). An entry that matches no break fails its gate: remove
    it. For a first release the file holds no entry.
 5. **The versions of the skill are set.** `plugins/tandem-inbox/.claude-plugin/plugin.json` carries
    `<version>`, and the first lines of the adoption skill name the version it targets. The release workflow
    fails when the manifest differs from the tag. Regenerate the references
    (`./gradlew generateSkillReferences`) and commit them.
-6. **The annotated tag**: `git tag -a inbox-v<version>`. The first line of the message is the release title, the
+6. **The adoption skill is tried by hand** on the two examples, each with its inbox code removed: the skill asks
+   for the choices only the user can make, and what it writes compiles and passes the test it adds. A wrong
+   answer is fixed in the skill or in the guide page it copies, then step 5 is repeated.
+7. **The annotated tag**: `git tag -a inbox-v<version>`. The first line of the message is the release title, the
    rest the release notes (Breaking, Added, Fixed). A lightweight tag gives the GitHub release neither.
    Push the tag: `git push origin inbox-v<version>`.
 
 ## After the tag
 
-7. **The staged deployment is inspected.** The `Release` workflow uploads every module to the Central
+8. **The staged deployment is inspected.** The `Release` workflow uploads every module to the Central
    Portal and stops. Open <https://central.sonatype.com/publishing>, check the modules (the libraries and
    the BOM, nothing from `examples/` or `tools/`), the signatures, the POMs, the sources and javadoc jars,
    then publish. A released version can never be deleted or overwritten.
-8. **The baseline is moved**, in a commit of its own, once the release is on Maven Central: set
+9. **The baseline is moved**, in a commit of its own, once the release is on Maven Central: set
    `tandemInboxBaseline=<version>` in `gradle.properties`, empty `gradle/accepted-breaks.txt` and put the
    line `baseline <version>` in it. Run `./gradlew checkCompatibility`: every gate now compares with the
    release.
-9. **The Admin API server is checked.** The `Release` workflow pushes `ghcr.io/alirux/tandem-inbox-admin-server:<version>`
+10. **The Admin API server is checked.** The `Release` workflow pushes `ghcr.io/alirux/tandem-inbox-admin-server:<version>`
    (and `latest` for a final release) and attaches its jar to the GitHub release. Pull the image and start it
    on a database with the schema: the readiness probe on 8081 answers `UP`. Make the package public on GHCR
    the first time.
-10. **Read the Docs is built for the tag** (`https://tandem-inbox.readthedocs.io`, versioned by tag, `latest`
+11. **Read the Docs is built for the tag** (`https://tandem-inbox.readthedocs.io`, versioned by tag, `latest`
    following `main`); open the version and the troubleshooting and compatibility pages.
 
 ## The command line, on its own cadence
