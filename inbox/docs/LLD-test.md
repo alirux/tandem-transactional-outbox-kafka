@@ -97,7 +97,8 @@ report.assertCorrect();
 - `UnitOfWork` is its own functional interface, `void inTransaction(Runnable work) throws Exception`:
   runs `work` in a new transaction of the store (`InMemoryTransactions::run`, a `JdbcTransactions` unit
   of work, a Spring `TransactionTemplate`). A `MarkResetter` is `void reset(String consumer, MarkKey key,
-  long mark)`.
+  long mark) throws Exception`: a real reset is a transaction that can fail, and a checked exception stops
+  the run as the cause of an `IllegalStateException`.
 - It builds its own `MarkInbox` (consumer `redelivery`, the window 8, `RecordingMetrics`) on the given
   store and context, and runs the steps below in order, on one store. The handler's invocations are
   counted per event, and those whose transaction committed.
@@ -116,6 +117,11 @@ report.assertCorrect();
 - An invocation that did not commit (step 1) is the sign of an effect outside the transaction: the
   report counts it, and the guide says what it means
   ([HLD §4.2](HLD.md#42-three-rules-for-the-handler)). It is not a failure of `assertCorrect()`.
+- It tries the effect, not the wiring: the inbox is its own, so it passes for a consumer that never calls
+  one. The guide pairs it with a test that delivers the same records twice to the consumer's real entry
+  point.
+- Step 5 with `reset` fails for an effect that adds to the state instead of setting it: correct under
+  redelivery, not under a reset. The message says so, and such a handler runs without `reset`.
 - Framework skips are not driven by `Redelivery`: they are the framework's behaviour, not the
   handler's, and the integration tests of each tier cover them.
 
@@ -134,7 +140,7 @@ report.assertCorrect();
 `InMemoryMarkStoreContractTest` runs §3 on §1; `TandemInboxTestContainerIT` checks the schema version
 of the started database; `RedeliveryTest` runs §5 on the in memory store with a correct handler, one
 that increments without the inbox's protection on reset, and one with an effect outside the
-transaction. The kits are exercised by every adapter and reader that runs them.
+transaction, and with a reset that fails. The kits are exercised by every adapter and reader that runs them.
 
 ## 8. Open questions
 

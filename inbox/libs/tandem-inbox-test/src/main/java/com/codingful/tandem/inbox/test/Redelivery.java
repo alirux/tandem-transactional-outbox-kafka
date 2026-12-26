@@ -65,8 +65,9 @@ public final class Redelivery {
          * @param consumer the consumer name
          * @param key      the mark's key
          * @param mark     the new mark; the event ids above it are applied again
+         * @throws Exception when the mark cannot be lowered; the run stops
          */
-        void reset(String consumer, MarkKey key, long mark);
+        void reset(String consumer, MarkKey key, long mark) throws Exception;
     }
 
     /**
@@ -147,7 +148,7 @@ public final class Redelivery {
                         + " ordering violations, expected " + expectedViolations + " (step 4 only)");
             }
             if (!violations.isEmpty()) {
-                throw new AssertionError("redelivery: " + violations.size() + " departure(s) from LLD-test §5:\n  "
+                throw new AssertionError("redelivery: " + violations.size() + " departure(s) from what a correct handler does:\n  "
                         + String.join("\n  ", violations));
             }
         }
@@ -186,7 +187,8 @@ public final class Redelivery {
                 violations.add(at + "the state changed, expected it unchanged");
             }
             if (step.number() == 5 && step.stateDiffersFromStep1()) {
-                violations.add(at + "the state differs from the one after the first step, expected equal");
+                violations.add(at + "the state differs from the one after the first step, expected equal: a handler that"
+                        + " reads the current state and adds to it instead of setting it does this");
             }
         }
     }
@@ -260,7 +262,8 @@ public final class Redelivery {
      * Runs the five steps of LLD-test §5 in order.
      *
      * @return the report
-     * @throws IllegalStateException    when the handler or the events are missing
+     * @throws IllegalStateException    when the handler or the events are missing, or the unit of work or the
+     *                                  reset fails with a checked exception, which is its cause
      * @throws IllegalArgumentException when an event has no position, or an aggregate more events than
      *                                  the window
      */
@@ -306,10 +309,20 @@ public final class Redelivery {
         if (resetter == null) {
             steps.add(new Step(5, "reset and reprocess", false, List.of(), List.of(), false, false));
         } else {
-            byKey.forEach((key, list) -> resetter.reset(CONSUMER, key, list.get(0).id() - 1));
+            byKey.forEach((key, list) -> lower(key, list.get(0).id() - 1));
             steps.add(step(inbox, 5, "reset and reprocess", replayed, false, afterStep1));
         }
         return new Report(List.copyOf(steps), metrics);
+    }
+
+    private void lower(MarkKey key, long mark) {
+        try {
+            resetter.reset(CONSUMER, key, mark);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("the reset failed", e);
+        }
     }
 
     private static InboxEvent moved(InboxEvent event, long id, long offset) {

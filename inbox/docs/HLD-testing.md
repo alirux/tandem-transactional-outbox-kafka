@@ -39,7 +39,7 @@ A published module for applications and adapter authors, the counterpart of `tan
 | `RecordingMetrics` | Asserting on metrics without a registry. | 1 |
 | `MarkStoreContract` | The suite a store adapter runs, ours or a third party's: the conditional write, what it reports, and no write outside the caller's transaction ([HLD §5.1](HLD.md#51-ports)). | 1 |
 | `EnvelopeReaderContract` | The suite a custom envelope reader runs ([HLD §2.1](HLD.md#21-envelope-readers)). | 1 |
-| `Redelivery` | Drives a handler through duplicates, out of order events, crash points and framework skips, and reports how many times each effect was applied. | 2 |
+| `Redelivery` | Drives a handler through duplicates, out of order events, a crash before the commit and a reset, and reports how many times each effect was applied. | 2 |
 | A Testcontainers helper | PostgreSQL and Kafka with the schema applied. | 1 |
 
 - `Redelivery` answers the question an application cannot answer by reading its code: is my handler

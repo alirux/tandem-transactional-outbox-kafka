@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.Position;
 import com.codingful.tandem.inbox.core.port.InboxHandler;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -60,6 +61,7 @@ class RedeliveryTest {
         assertThatThrownBy(report::assertCorrect)
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining("step 5")
+                .hasMessageContaining("adds to it instead of setting it")
                 .hasMessageNotContaining("step 1")
                 .hasMessageNotContaining("step 2")
                 .hasMessageNotContaining("step 3")
@@ -84,5 +86,27 @@ class RedeliveryTest {
 
         assertThat(report.steps().get(4).ran()).isFalse();
         assertThatCode(report::assertCorrect).doesNotThrowAnyException();
+    }
+
+    @Test
+    void aResetThatFailsStopsTheRunWithItsCause() {
+        SQLException refused = new SQLException("connection refused");
+        Redelivery redelivery = redelivery(e -> () -> { }, new HashMap<>())
+                .reset((consumer, key, mark) -> {
+                    throw refused;
+                });
+
+        assertThatThrownBy(redelivery::run).isInstanceOf(IllegalStateException.class).hasCause(refused);
+    }
+
+    @Test
+    void aResetThatFailsUncheckedReachesTheCallerUnchanged() {
+        RuntimeException refused = new IllegalArgumentException("no such mark");
+        Redelivery redelivery = redelivery(e -> () -> { }, new HashMap<>())
+                .reset((consumer, key, mark) -> {
+                    throw refused;
+                });
+
+        assertThatThrownBy(redelivery::run).isSameAs(refused);
     }
 }
