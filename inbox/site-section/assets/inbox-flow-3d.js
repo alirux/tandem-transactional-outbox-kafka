@@ -4,7 +4,8 @@
  * Same chain, same failures and same operator's answers as the 2D panel: a duplicate published again by
  * the relay, transient errors and a permanent one in the relay, a poison event in the consumer, replay,
  * discard and marks skip; plus a human error, a test message the handler accepts, with an id the producer
- * never wrote. Past Tandem Inbox each partition becomes a track numbered with ce_ids and the flag on it is the mark of its aggregate: an
+ * never wrote. Past Tandem Inbox each partition becomes a track numbered with ce_ids and the flag on it is
+ * the mark of its aggregate: an
  * event that lands past the flag is applied and moves it, one that lands at or behind it is a duplicate.
  *
  * Self-contained custom element: markup, styles and behaviour live in a shadow root, and it reads the
@@ -167,12 +168,12 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
   <div class="controls">
     <div class="cards">
       <section class="card">
-        <h3>Duplicate</h3>
-        <p class="hint">The relay sends an event twice.</p>
+        <h3>Duplicate, foreign message</h3>
+        <p class="hint">The relay sends an event twice. Worse, a test message with a wrong id raises the mark.</p>
         <div class="acts"><button id="dup" type="button">Publish an event again</button></div>
         <div class="ops">
-          <span class="ops-l">Operator, by mistake</span>
-          <button id="mistake" class="op" type="button" title="A skip to an id the producer never wrote: every later event of order-7 is taken for a duplicate">Skip order-7 to 9000</button>
+          <span class="ops-l">Someone, by mistake</span>
+          <button id="mistake" class="op" type="button" title="A message for order-7 with an id the producer never wrote, which the handler accepts: every later event of order-7 falls below the mark">Send a test message, id 9000</button>
         </div>
       </section>
       <section class="card">
@@ -631,7 +632,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     // late: it waited for a new leader at the entrance of its partition, and goes on from there
     function publish(t, late) {
       const L = t.L, p = L.p;
-      t.off = ++L.logEnd; nPub++;
+      t.off = ++L.logEnd; nPub++; L.entering++;
       if (rblocked[p] === t) rblocked[p] = null;
       relaySay(`ce_id ${t.id}` + (t.dup ? ' again' : '')); relayFlash = 1; relayBad = false;
       if (late) log(t.id, 'ok', `relay: ${t.id} of <code>${L.name}</code> published as soon as P${p} has its new leader. It was late, not failed: still the first attempt`);
@@ -639,7 +640,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       t.tries = 0; t.replayed = false; t.state = null; relabel(t, String(t.id), t.poison);
       if (!t.dup && !t.poison) { published.push({ L, id: t.id }); if (published.length > 8) published.shift(); }
       laneStatus(L); stats(); updateButtons();
-      more(t, late ? { dur: 0.45, to: new V(X.t0, 1, L.z) } : { dur: 0.9, curve: laneCurve(L) }, { dur: 0, end: tk => { tk.mode = 'lane'; L.queue.push(tk); } });
+      more(t, late ? { dur: 0.45, to: new V(X.t0, 1, L.z) } : { dur: 0.9, curve: laneCurve(L) }, { dur: 0, end: tk => { L.entering--; tk.mode = 'lane'; L.queue.push(tk); } });
     }
     function transientFail(t) {
       const L = t.L, n = ++t.tries;
@@ -798,7 +799,9 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       t.g.position.set(X.t0 - 1.2, 3.4, L.z); t.g.scale.setScalar(0.01);
       log(FOREIGN_ID, 'bad', `someone sends a test message for <code>${L.name}</code> to the production topic by hand, with ${FOREIGN_ID} as its <code>ce_id</code>`);
       run(t, [{ dur: 0.5, scale: 1 },
-        { until: () => sim >= downUntil[L.p], dur: 0.8, to: new V(X.t0, 1, L.z), end: tk => {
+        { dur: 0.8, to: new V(X.t0, 1, L.z) },
+        // its offset is taken as it enters, behind the events the relay has already published
+        { until: () => sim >= downUntil[L.p] && !L.entering, dur: 0, end: tk => {
           tk.off = ++L.logEnd; nPub++; laneStatus(L); stats(); tk.mode = 'lane'; L.queue.push(tk);
         } }]);
       updateButtons();
@@ -882,7 +885,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       nextSpawn = 0.3; relayFreeAt = 0; lastSpawn = -1e9; mistakeDone = false;
       lanes.forEach(L => {
         L.queue = []; L.busy = null; L.held = null; L.skipped = new Set(); L.applied = new Set(); L.mark = L.shown = L.flagId = L.mark0; L.focus = L.mark0 + 1; L.origin = L.focus - 4;
-        L.logEnd = 0; L.committed = null; L.last = ''; L.sayUntil = 0; L.sayLabel.visible = false; L.hit = null;
+        L.logEnd = 0; L.entering = 0; L.committed = null; L.last = ''; L.sayUntil = 0; L.sayLabel.visible = false; L.hit = null;
         L.lagN = 0; L.lagLabel.visible = false; L.ringFlash = 0; L.ringColor = C.rail; L.tubeFlash = 0;
         flagText(L); laneStatus(L);
       });

@@ -4,7 +4,7 @@
  *
  * The reader can trigger the failures the chain survives: a duplicate published again by the relay,
  * transient errors and a permanent one (an event that cannot be encoded) in the relay, a poison event
- * in the consumer; and the operator's answers (replay, discard, marks skip), a wrong one included. Times are shortened.
+ * in the consumer; and the operator's answers (replay, discard, marks skip); a test message with an id the producer never wrote. Times are shortened.
  *
  * Self-contained custom element on the model of Tandem's <tandem-message-flow>: markup, styles and
  * behaviour live in a shadow root, no library, no build step. It reads the page's palette through the
@@ -251,7 +251,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
 
         <!-- discard -->
         <rect class="box" x="1075" y="455" width="150" height="58" rx="14" style="fill: var(--f-petal-2)"/>
-        <text class="t-sub" x="1150" y="478" text-anchor="middle">dropped duplicates</text>
+        <text class="t-sub" x="1150" y="478" text-anchor="middle">dropped by the inbox</text>
         <text id="binTxt" class="t-mono t-bad" x="1150" y="499" text-anchor="middle">0</text>
 
         <!-- dead letter topic -->
@@ -284,12 +284,12 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
   <div class="controls">
     <div class="cards">
       <section class="card">
-        <h3>Duplicate</h3>
-        <p class="hint">The relay sends an event twice.</p>
+        <h3>Duplicate, foreign message</h3>
+        <p class="hint">The relay sends an event twice. Worse, a test message with a wrong id raises the mark.</p>
         <div class="acts"><button id="dup" type="button">Publish an event again</button></div>
         <div class="ops">
-          <span class="ops-l">Operator, by mistake</span>
-          <button id="mistake" class="op" type="button" title="A skip to an id the producer never wrote: every later event of order-7 is taken for a duplicate">Skip order-7 to 9000</button>
+          <span class="ops-l">Someone, by mistake</span>
+          <button id="mistake" class="op" type="button" title="A message for order-7 with an id the producer never wrote, which the handler accepts: every later event of order-7 falls below the mark">Send a test message, id 9000</button>
         </div>
       </section>
       <section class="card">
@@ -337,7 +337,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     <span><span class="dot" style="background:var(--f-a2)"></span>order-7 (P1)</span>
     <span><span class="dot" style="background:var(--f-a3)"></span>order-131 (P2)</span>
     <span><span class="ring"></span>event published again by the relay</span>
-    <span><span class="dot" style="background:var(--f-a2); box-shadow: 0 0 0 3px var(--f-bad)"></span>poison pill (×N = attempts)</span>
+    <span><span class="dot" style="background:var(--f-a2); box-shadow: 0 0 0 3px var(--f-bad)"></span>poison pill (×N = attempts) or foreign message</span>
     <span><span class="small"></span>offset commit</span>
   </div>
 
@@ -349,6 +349,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
         <div class="stat"><b id="sPub">0</b><span>records on Kafka</span></div>
         <div class="stat"><b id="sApp">0</b><span>applied</span></div>
         <div class="stat"><b id="sDup">0</b><span>dropped duplicates</span></div>
+        <div class="stat"><b id="sViol">0</b><span>ordering violations</span></div>
         <div class="stat"><b id="sRetry">0</b><span>failed sends retried</span></div>
         <div class="stat"><b id="sFail">0</b><span>FAILED rows in the relay</span></div>
         <div class="stat"><b id="sSkip">0</b><span>events skipped by the inbox</span></div>
@@ -382,6 +383,9 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
   ];
   // the ids skipped beside each mark: a skip refuses one id and leaves the mark where it is
   const skippedIds = { 'order-12': new Set(), 'order-7': new Set(), 'order-131': new Set() };
+  // the ids each aggregate applied: an event below the mark that is not here is an ordering violation
+  const applied = { 'order-12': new Set(), 'order-7': new Set(), 'order-131': new Set() };
+  const FOREIGN_ID = 9000;   // the id of the test message, which the producer never wrote
   const marks = { 'order-12': 1038, 'order-7': 1040, 'order-131': 1039 };
   const lastOutcome = { 'order-12': '', 'order-7': '', 'order-131': '' };
   const logEnd = [0, 0, 0], committed = [null, null, null];
@@ -434,7 +438,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     const s1 = document.createElementNS(NS, 'tspan'); s1.textContent = a; t.appendChild(s1);
     if (b) { const s2 = document.createElementNS(NS, 'tspan'); s2.setAttribute('dx', '6'); s2.setAttribute('class', cls || ''); s2.textContent = b; t.appendChild(s2); }
   }
-  let seq = 1040, nOut = 0, nPub = 0, nApp = 0, nDup = 0, nSkip = 0, nDlt = 0, invoices = 0;
+  let seq = 1040, nOut = 0, nPub = 0, nApp = 0, nDup = 0, nViol = 0, nSkip = 0, nDlt = 0, invoices = 0;
   let sim = 0, speed = 1, playing = true, nextSpawn = 0, tokens = [], warm = true, lastSpawn = -1e9;
   const asked = [];
 
@@ -447,15 +451,15 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
   function renderMarks() {
     $('marks').innerHTML = AGGS.map(a =>
       `<tr><td><span class="sw" style="background:var(--f-${a.cls})"></span><code>${a.name}</code></td><td>P${a.p}</td>` +
-      `<td class="mark${marks[a.name] >= 9000 ? ' wrong' : ''}" id="m-${a.name}">${marks[a.name]}</td><td>${lastOutcome[a.name] || '<span class="n">none</span>'}</td></tr>`).join('');
+      `<td class="mark${marks[a.name] >= FOREIGN_ID ? ' wrong' : ''}" id="m-${a.name}">${marks[a.name]}</td><td>${lastOutcome[a.name] || '<span class="n">none</span>'}</td></tr>`).join('');
   }
   function flash(a) {
     const td = $('m-' + a);
     if (td) { td.classList.add('flash'); setTimeout(() => td.classList.remove('flash'), 700); }
   }
   function stats() {
-    set('sOut', nOut); set('sPub', nPub); set('sApp', nApp); set('sDup', nDup); set('sSkip', nSkip); set('sFail', nFailed); set('sRetry', nRetry);
-    set('binTxt', nDup); set('dltTxt', nDlt); set('invTxt', invoices + ' rows');
+    set('sOut', nOut); set('sPub', nPub); set('sApp', nApp); set('sDup', nDup); set('sViol', nViol); set('sSkip', nSkip); set('sFail', nFailed); set('sRetry', nRetry);
+    set('binTxt', nDup + nViol); set('dltTxt', nDlt); set('invTxt', invoices + ' rows');
   }
   function log(k, cls, html) {
     if (warm) return;
@@ -497,6 +501,13 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
           stats();
         } },
       ...(late ? [] : [{ to: RELAY_OUT, dur: 150, on: () => { if (rslot === tk) rslot = null; } }]),
+      ...laneSteps(tk, from),
+    ];
+  }
+
+  // from its partition on Kafka to the inbox
+  function laneSteps(tk, from) {
+    return [
       { path: 'C' + tk.agg.p, dur: 1800, lane: true, L0: from },
       { gate: true },
       { path: 'C' + tk.agg.p, fromLane: true, dur: 300 },
@@ -513,20 +524,25 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       if (tk.poison) return fail(tk);
       rowText(tk, p, `${tk.id} > ${m}`, 'apply', 't-' + tk.agg.cls);
       tk.steps.push(...exitRow(p, OUT_E(p), 400), { path: 'E' + p, dur: 450 }, { dur: 450, on: () => {
-        marks[a] = Math.max(marks[a], tk.id);   // a skip may have raised it meanwhile, and a mark never goes down
+        marks[a] = tk.id; applied[a].add(tk.id);
         invoices++; nApp++; busy[p] = null; clearRow(tk, p);
         lastOutcome[a] = `<span class="ok">applied ${tk.id}</span>`;
         set('mkTxt', `${a} = ${marks[a]}`); renderMarks(); flash(a); stats();
-        log(tk.id, 'ok', `<code>${a}</code> P${p}@${tk.off}: applied, mark ${m} → ${tk.id}`);
+        log(tk.id, tk.foreign ? 'bad' : 'ok', `<code>${a}</code> P${p}@${tk.off}: applied, mark ${m} → ${tk.id}` + (tk.foreign ? `. The handler accepted an id the producer never wrote: every later event of <code>${a}</code> falls below the mark until an operator resets it` : ''));
       } }, { to: CONS_IN(p), dur: 600, on: () => commit(tk), fade: true });
       return;
     }
-    rowText(tk, p, skipped ? `${tk.id} skipped` : `${tk.id} ≤ ${m}`, 'duplicate', 't-bad');
+    // below the mark and never applied: not a duplicate, an ordering violation (the discard policy drops it)
+    const violation = !skipped && !applied[a].has(tk.id);
+    rowText(tk, p, skipped ? `${tk.id} skipped` : `${tk.id} ≤ ${m}`, violation ? 'violation' : 'duplicate', 't-bad');
     const wasPoison = tk.poison && poisoned[p] === tk;
     if (wasPoison) { poisoned[p] = null; laneStatus(p); updateSkipBtn(); }
     tk.steps.push(takeChan(p), { to: CHAN(p), dur: 350 }, { dur: 1, on: () => { if (busy[p] === tk) busy[p] = null; } }, { to: DOWN, dur: downDur(p) }, { path: 'X', dur: 700, on: () => {
       if (wasPoison) {
         log(tk.id, 'n', `<code>${a}</code> P${p}@${tk.off}: new attempt, ${tk.id} is among the skipped ids, so it is refused as a duplicate. The mark stays at ${m} and P${p} moves on`);
+      } else if (violation) {
+        nViol++; lastOutcome[a] = `<span class="bad">violation, discarded ${tk.id}</span>`; renderMarks();
+        log(tk.id, 'bad', `<code>${a}</code> P${p}@${tk.off}: ${tk.id} ≤ mark ${m} and never applied, ordering violation: counted, logged at ERROR and discarded`);
       } else {
         nDup++; lastOutcome[a] = `<span class="bad">dropped ${tk.id}</span>`; renderMarks();
         log(tk.id, 'bad', `<code>${a}</code> P${p}@${tk.off}: ${tk.id} ≤ mark ${m}, duplicate dropped` + (tk.dup ? ' (published again by the relay)' : ''));
@@ -584,14 +600,20 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     if (tk.wait && tk.steps[tk.i] === tk.wait) tk.wait.dur = Math.max(0, sim - tk.wait.t0) + 300;
   }
 
-  // a skip to an id the producer never wrote: every later event of the aggregate is taken for a duplicate
+  // written by hand on the topic: it passes neither the outbox nor the relay
   function humanError() {
-    const a = 'order-7', before = marks[a];
+    const agg = AGGS[1], p = agg.p, from = lens['C' + p] * .2;
     $('mistake').disabled = true;
-    marks[a] = Math.max(before, 9000); nSkip++;
-    lastOutcome[a] = '<span class="bad">skipped to 9000 by mistake</span>';
-    renderMarks(); flash(a); stats();
-    log(9000, 'bad', `operator: <code>tandem-inbox-cli marks skip</code> on <code>${a}</code> with 9000 instead of ${before + 1}, mark ${before} → 9000. Every later event of <code>${a}</code> is now a duplicate, and nothing reports an error`);
+    const tk = token(agg, FOREIGN_ID, agg.cls + ' poison');
+    const entry = paths['C' + p].getPointAtLength(from);
+    tk.foreign = true; tk.pos = { x: entry.x, y: 128 };
+    log(FOREIGN_ID, 'bad', `someone sends a test message for <code>${agg.name}</code> to the production topic by hand, with ${FOREIGN_ID} as its <code>ce_id</code>`);
+    tk.steps.push(
+      { dur: 500 },
+      { hold: () => !isDown(p) },
+      { to: { x: entry.x, y: entry.y }, dur: 700 },
+      { dur: 1, on: () => { tk.off = ++logEnd[p]; nPub++; tk.laneLen = from; tk.pubSeq = ++pubSeq; laneHead(p); stats(); } },
+      ...laneSteps(tk, from));
   }
 
   // the offset is committed only after the transaction: the trail lights up behind the commit as it travels
