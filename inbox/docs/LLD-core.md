@@ -456,11 +456,11 @@ InboxAdmin admin = MarkAdmin.builder(markAdminStore, transactionContext)
 ```
 
 - `requireActive()`, then the validation of the arguments, then the store, then the log; `skip`
-  also calls `skipped(consumer, source)` on the metrics.
+  also calls `skipped(consumer, source)` on the metrics once the transaction has committed.
 - `InboxMetrics` gains `default void skipped(String consumer, String source)`: an event skipped by an
-  operator ([HLD-observability §1](HLD-observability.md#1-metrics)). Counted when the operation is
-  made, not on commit: the operation is rare and synchronous, and a rolled back skip surfaces as an
-  exception to its caller.
+  operator ([HLD-observability §1](HLD-observability.md#1-metrics)). Counted on commit,
+  through `afterCompletion`, as the counters of the events are: a skip rolled back with its caller's
+  transaction is not counted.
 
 ### 12.5 How the operations keep the diagnosis right
 

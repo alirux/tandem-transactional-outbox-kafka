@@ -63,7 +63,11 @@ public final class MarkAdmin implements InboxAdmin {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(audit, "audit");
         Mark after = write(() -> store.skip(consumer, key, id, window, audit));
-        metrics.skipped(consumer, key.source());
+        transactions.afterCompletion(committed -> {
+            if (committed) {
+                metrics.skipped(consumer, key.source());
+            }
+        });
         LOG.log(Level.INFO, () -> "skip: consumer=" + consumer + " source=" + key.source() + " stream="
                 + key.stream() + " subject=" + key.aggregateId() + " id=" + id + " mark=" + after.mark()
                 + audit(audit));

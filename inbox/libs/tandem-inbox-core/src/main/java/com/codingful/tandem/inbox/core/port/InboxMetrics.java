@@ -93,7 +93,7 @@ public interface InboxMetrics {
     }
 
     /**
-     * An event skipped by an operator (HLD-recovery §2), counted when the operation is made.
+     * An event skipped by an operator (HLD-recovery §2), counted when its transaction commits.
      *
      * @param consumer the consumer name
      * @param source   the producer of the skipped event

@@ -141,6 +141,17 @@ class MarkAdminTest {
     }
 
     @Test
+    void GIVEN_a_skip_in_a_larger_transaction_WHEN_it_rolls_back_THEN_no_skip_is_counted() {
+        assertThatThrownBy(() -> rig.transactions.run(() -> {
+            admin.skip(CONSUMER, key("A"), 5, AUDIT);
+            throw new IllegalStateException("the caller's own failure");
+        })).hasMessage("the caller's own failure");
+
+        assertThat(rig.store.operations()).isEmpty();
+        assertThat(rig.metrics.skipped()).isZero();
+    }
+
+    @Test
     void resetLowersBelowFromIdAndItsDryRunWritesNothing() {
         applyAll("A", 1, 2, 3, 4);
         applyAll("B", 1);
