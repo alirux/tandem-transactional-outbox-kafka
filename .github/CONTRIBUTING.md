@@ -67,6 +67,9 @@ To also produce the aggregated coverage report CI publishes to Codecov:
 ./gradlew check :tandem-coverage:aggregatedCoverageReport
 ```
 
+It lands in `tools/tandem-coverage/build/reports/jacoco/aggregated/` (HTML and XML), and credits each line to
+the module that owns it, whichever module's test ran it.
+
 Mutation testing with [PIT](https://pitest.org/) is an occasional audit, not part of `check` or CI.
 Run it when you write or rework pure logic in `tandem-core`, `tandem-jdbc` (the relay engine) or
 `tandem-test`; the init script that applies it lives outside the build:

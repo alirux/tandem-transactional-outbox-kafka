@@ -26,8 +26,7 @@ Tandem publishes can be read by any Kafka consumer, as [Consuming Events](consum
 It runs on the database and the broker you already have: no change data capture, no Kafka Connect,
 no two-phase commit, and no process to operate beyond your own application.
 
-These pages cover what you have to **do**. For what the library *is*, with the code shape of each
-API tier, start from the
+These pages cover what you have to **do**. For what the library *is*, start from the
 [README](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md); for
 *why* it is built this way, read the
 [design documents](https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/docs).
@@ -99,6 +98,7 @@ Look-up pages.
 |---|---|
 | [Configuration Reference](configuration.md) | Every `tandem.*` property with its default, its meaning, which side reads it and its plain Java equivalent, and the settings that must agree. |
 | [Database Compatibility](compatibility.md) | What Tandem requires of an engine, PostgreSQL versions, managed and PostgreSQL-derived engines, connection poolers, what is out of scope and why, checking your own engine. |
+| [Known Limitations](known-limitations.md) | What Tandem does not do, or does differently from what you might expect: a failed event and its aggregate, what order it can and cannot promise, polling, settings that cannot change, what has not been measured. |
 
 Every chapter stands on its own and numbers its own sections, so it can be read, bookmarked and
 cited without the rest of the guide.

@@ -434,8 +434,8 @@ LIMIT 10;
   `ce_partitionkey` and `content-type`, and any header you added yourself.
 
 If the row stays `PENDING`, the relay is not running or cannot reach Kafka, and its log says why.
-How to route Tandem's logs to your backend is in the
-[README](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#logging).
+How to route Tandem's logs to your backend is in
+[Observability](observability.md#21-where-the-logs-go).
 
 ---
 
@@ -528,3 +528,4 @@ explains each rule.
 - [Adoption Guide](adoption.md): fitting Tandem into an existing domain model and an existing
   Kafka producer.
 - [Database Compatibility](compatibility.md): which engines and versions are covered.
+- [Known Limitations](known-limitations.md): what can surprise you, before it does.

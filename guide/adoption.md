@@ -318,7 +318,7 @@ flowchart TD
 
 - **`bucketCount` (default 256) is fine unless you're running a genuinely large fleet of relay
   workers.** It's fixed for the life of the deployment
-  ([Known issues](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#known-issues--limitations)),
+  ([Known Limitations](known-limitations.md#21-the-bucket-count-never-changes)),
   so pick it once deliberately, but the default serves almost every adopter.
 - **Count relay instances, not application replicas.** With the relay embedded (the default),
   every replica of your application hosts one, so an application running several replicas needs
@@ -329,7 +329,7 @@ flowchart TD
 - **You don't need `tandem-kafka` at all on the write side.** `tandem-jdbc` alone (the write-side
   insert) has no broker dependency; only wherever the relay runs needs a transport adapter,
   `tandem-kafka` or, for RabbitMQ, `tandem-rabbitmq`
-  ([README: Add the dependency](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#add-the-dependency)).
+  ([Getting Started](getting-started.md#3-step-1-add-the-dependencies)).
 - **You don't need to turn off virtual threads.** If your application runs on them, the outbox
   insert runs on a virtual thread and never pins a carrier: Tandem's write path contains no
   `synchronized` at all. The relay is unaffected either way, since it creates its own platform
@@ -349,7 +349,7 @@ flowchart TD
 3. Pick a tier (§3.1) and add the insert to the transaction that already mutates this aggregate.
    Nothing publishes yet, because the relay isn't running.
 4. Wire the relay (`tandem-spring-relay`, or the manual `WorkerPool` wiring in
-   [README: Usage](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#usage)) against staging,
+   [Getting Started](getting-started.md#6-step-4-start-the-relay)) against staging,
    pointed at a scratch topic.
 5. Run the two-writer ordering test from §1 against staging, not just a single-writer smoke test.
 6. Deliberately fail one message (a malformed payload, a topic the producer can't reach) and
@@ -392,7 +392,8 @@ stuck row is a visible, fixable problem; a silently reordered aggregate is not.
 
 - [Database compatibility](compatibility.md) to confirm the engine you run, managed or
   self-hosted, is one Tandem supports, and what the operational caveats are.
-- [README: Usage](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#usage) for the exact code
+- [Getting Started](getting-started.md#5-step-3-write-an-event) and
+  [Advanced Integration](advanced-integration.md#4-the-other-ways-to-write-an-event) for the exact code
   shape of each tier.
-- [README: Known issues & limitations](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#known-issues--limitations)
+- [Known Limitations](known-limitations.md)
   for what's true of every deployment, brownfield or not.

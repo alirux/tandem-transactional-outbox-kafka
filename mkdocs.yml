@@ -91,3 +91,4 @@ nav:
   - Reference:
       - Configuration Reference: configuration.md
       - Database Compatibility: compatibility.md
+      - Known Limitations: known-limitations.md

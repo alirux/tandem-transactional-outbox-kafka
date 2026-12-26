@@ -269,12 +269,27 @@ down-migrations, so a migration itself is not reverted; with an additive schema 
 ### 2.5 Spring Boot generations
 
 `tandem-spring-producer` and `tandem-spring-relay` are one artifact for Spring Boot 3.x and 4.x. Moving
-your application from Boot 3 to Boot 4 does not require a different Tandem artifact. The versions
-Tandem is built and tested against are in the
-[README](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/README.md#spring-boot-compatibility).
+your application from Boot 3 to Boot 4 does not require a different Tandem artifact. Spring itself is never brought
+by Tandem: your application's own versions are the ones used. CI tests exactly these:
+
+| | Spring Boot | Spring Framework |
+|---|---|---|
+| Compiled against, the oldest supported | 3.3.x | 6.1.x |
+| Latest 3.x line tested | 3.5.x | 6.2.x |
+| 4.x line tested | 4.1.x | 7.0.x |
+
+Any 3.x from the first row up, and any 4.x from the last row up, is expected to work; the releases in between are not
+tested one by one. `tandem-spring-modulith` is the exception: it needs Spring Boot 4, because the Spring Modulith
+version it builds on does.
+
 One thing does change between the generations, and it is not Tandem's: Boot 4 ships Jackson 3 by
-default. The Admin API renders through whichever binding your application has, but the object-payload
-serializer needs Jackson 2 (see [Advanced Integration](advanced-integration.md#5-object-payloads-and-the-serializer)).
+default. Both modules that handle JSON work with either binding:
+
+- **The Admin API** (`tandem-admin`) renders through the one your application has. It is tested with Jackson 3 on
+  Boot 4.1.x, was checked by hand on 4.0.x, and is tested with Jackson 2 on Boot 4 for applications that opt back
+  into it with `spring-boot-jackson2`.
+- **The object-payload serializer** uses the mapper your application renders HTTP with, of either generation (see
+  [Advanced Integration](advanced-integration.md#5-object-payloads-and-the-serializer)).
 
 ### 2.6 The CLI
 
