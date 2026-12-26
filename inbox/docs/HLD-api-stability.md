@@ -68,6 +68,6 @@ The guide's compatibility chapter states the matrix and is updated in the same c
 
 ## 5. Versioning
 
-Tandem Inbox is versioned on its own, independently of Tandem: tags `vX.Y.Z`. Its compatibility with
+Tandem Inbox is versioned on its own, independently of Tandem: tags `inbox-vX.Y.Z`. Its compatibility with
 Tandem is stated as a range of Tandem versions, through the message contract Tandem freezes, never
 through Tandem's classes.

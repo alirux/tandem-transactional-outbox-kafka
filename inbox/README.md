@@ -95,8 +95,7 @@ outside the Gradle build: `make -C apps/tandem-inbox-cli build test`.
 ## Documentation and adoption
 
 The user guide is in [guide/](guide/index.md): getting started, the handler contract, errors, recovery, the
-Admin API and the command line, observability, troubleshooting, compatibility and performance. It goes on Read
-the Docs with the first release. The design is in [docs/](docs/HLD.md).
+Admin API and the command line, observability, troubleshooting, compatibility and performance. The design is in [docs/](docs/HLD.md).
 
 A Claude Code skill adds Tandem Inbox to a consumer: it inspects the application, asks for the decisions
 only you can take, and writes the integration and a test. This repository is its marketplace:
@@ -113,9 +112,10 @@ What it does and never does is in the [guide](guide/adoption.md).
 Increments 1 to 5 are implemented: the plain tier on PostgreSQL, the Spring Kafka tier, the operations on
 the marks (skip, reset, delete, each recorded), the observability adapters (Micrometer, OpenTelemetry, the
 MDC), and the first release. Increment 12 adds the REST Admin API, its standalone server and the command
-line. The first release is prepared as version `0.1.0` and is not yet on
-Maven Central; before 1.0.0 a minor version may change what an application relies on
-([Compatibility](guide/compatibility.md#3-what-100-freezes)); the [guide](guide/index.md#adding-it-to-your-build) has the coordinates.
+line. The released versions are on
+[Maven Central](https://central.sonatype.com/artifact/com.codingful/tandem-inbox-bom), and the
+[guide](guide/index.md#adding-it-to-your-build) has the coordinates. Before 1.0.0 a minor version may change what
+an application relies on ([Compatibility](guide/compatibility.md#3-what-100-freezes)).
 
 ## License
 

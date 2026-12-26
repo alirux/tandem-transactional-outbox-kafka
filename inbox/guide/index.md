@@ -79,6 +79,7 @@ together:
     </dependencyManagement>
     ```
 
-`0.1.0` is the first release. At the time of writing it is not yet on Maven Central: until it is,
-build the repository and publish it to your local Maven repository. The modules to declare are on each
+The released versions are listed on
+[Maven Central](https://central.sonatype.com/artifact/com.codingful/tandem-inbox-bom). To try one that is not
+there, build the repository and publish it to your local Maven repository. The modules to declare are on each
 getting started page, and what a version promises is in [Compatibility](compatibility.md).

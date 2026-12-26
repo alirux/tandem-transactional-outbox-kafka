@@ -114,6 +114,6 @@ What to do on your side:
 
 ## 5. Versioning
 
-Tandem Inbox has its own version, independent of Tandem's, from the tag `vX.Y.Z` of its repository. The
-first release is `0.1.0`. `1.0.0` comes, through release candidates, once applications have used the contracts
+Tandem Inbox has its own version, independent of Tandem's, and its own tags,
+`inbox-vX.Y.Z`, in the repository it shares with Tandem. The first release is `0.1.0`. `1.0.0` comes, through release candidates, once applications have used the contracts
 above and these no longer need to change.
