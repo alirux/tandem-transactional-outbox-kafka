@@ -154,6 +154,34 @@ class SpringKafkaEndToEndIT {
         }
     }
 
+    /** A listener whose marks are neither under its group nor under its topic. */
+    @Configuration(proxyBeanMethods = false)
+    static class RenamedMarks {
+        @Bean
+        RenamedListener renamedListener(JdbcTemplate jdbc, Faults faults) {
+            return new RenamedListener(jdbc, faults);
+        }
+    }
+
+    static class RenamedListener {
+        static final String TIER = "renamed";
+        static final String STREAM = "logical-stream";
+        private final JdbcTemplate jdbc;
+        private final Faults faults;
+
+        RenamedListener(JdbcTemplate jdbc, Faults faults) {
+            this.jdbc = jdbc;
+            this.faults = faults;
+        }
+
+        @KafkaListener(topics = "${e2e.renamed}", groupId = "${e2e.group}-renamed")
+        @TransactionalInbox(consumer = "${e2e.group}-own-name", stream = STREAM)
+        public void on(ConsumerRecord<String, byte[]> record) throws Exception {
+            effect(jdbc, TIER, record);
+            faults.check(TIER, record);
+        }
+    }
+
     /** An observation registry that keeps every observation it saw stop, for Spring Kafka's listener observation. */
     @Configuration(proxyBeanMethods = false)
     static class Observed {
@@ -407,6 +435,44 @@ class SpringKafkaEndToEndIT {
     }
 
     @Test
+    void GIVEN_marks_under_a_name_and_a_stream_of_their_own_WHEN_a_poison_event_is_skipped_THEN_the_skip_is_recorded_on_those_marks() throws Exception {
+        try (Scenario run = new Scenario("renamed-skip", List.of("tandem.inbox.retry.skip-after-attempts=2"),
+                RenamedMarks.class)) {
+            String aggregate = run.prefix + "x";
+            run.faults().failAlways(record -> aggregate.equals(record.key()) && ceId(record) == 2);
+            for (long id = 1; id <= 3; id++) {
+                run.publish(run.renamed, aggregate, id, null);
+            }
+            run.await(() -> run.metrics.applied() >= 2);
+
+            assertThat(run.metrics.skipped()).isEqualTo(1);
+            assertThat(run.metrics.unrecordedSkips()).isZero();
+            assertThat(run.effects().get(RenamedListener.TIER)).containsEntry(aggregate, List.of(1L, 3L));
+            assertThat(run.jdbc.queryForList("SELECT stream FROM tandem_inbox_operation"
+                    + " WHERE kind = 'SKIP' AND consumer = ? AND event_id = 2", String.class, run.group + "-own-name"))
+                    .containsExactly(RenamedListener.STREAM);
+        }
+    }
+
+    @Test
+    void GIVEN_ordering_violations_that_stop_the_partition_WHEN_the_attempts_before_a_skip_are_over_THEN_the_event_is_still_held() throws Exception {
+        try (Scenario run = new Scenario("held", List.of("tandem.inbox.retry.skip-after-attempts=2",
+                "tandem.inbox.order-violation-policy=fail"))) {
+            String aggregate = run.prefix + "x";
+            for (long id : new long[] {10, 5, 11}) {
+                run.publish(run.topic, aggregate, id, null);
+            }
+            run.await(() -> run.metrics.orderViolations() >= 2 * 4);   // two tiers, twice the attempts before a skip
+
+            assertThat(run.metrics.skipped()).isZero();
+            assertThat(run.metrics.unrecordedSkips()).isZero();
+            for (String tier : TIERS) {
+                assertThat(run.effects().get(tier)).as(tier).containsEntry(aggregate, List.of(10L));
+            }
+        }
+    }
+
+    @Test
     void GIVEN_springs_listener_observation_WHEN_consumed_THEN_it_carries_the_outcome_and_the_handler_logs_with_the_ids() throws Exception {
         try (Scenario run = new Scenario("observed", List.of("spring.kafka.listener.observation-enabled=true"),
                 Observed.class); Scenario.Relay relay = run.produce()) {
@@ -437,6 +503,7 @@ class SpringKafkaEndToEndIT {
         final String topic;
         final String dlt;
         final String group;
+        final String renamed;
         final String prefix;
         final ConfigurableApplicationContext context;
         final RecordingMetrics metrics;
@@ -451,6 +518,7 @@ class SpringKafkaEndToEndIT {
             String id = UUID.randomUUID().toString().substring(0, 8);
             this.topic = name + "-" + id;
             this.dlt = name + "-" + id + "-dlt";
+            this.renamed = name + "-" + id + "-renamed";
             this.group = "group-" + name + "-" + id;
             this.prefix = name + "-" + id + "-";
             createTopics();
@@ -464,7 +532,7 @@ class SpringKafkaEndToEndIT {
                             "spring.kafka.consumer.enable-auto-commit=false",
                             "spring.kafka.consumer.key-deserializer=org.apache.kafka.common.serialization.StringDeserializer",
                             "spring.kafka.consumer.value-deserializer=org.apache.kafka.common.serialization.ByteArrayDeserializer",
-                            "e2e.topic=" + topic, "e2e.dlt=" + dlt, "e2e.group=" + group,
+                            "e2e.topic=" + topic, "e2e.dlt=" + dlt, "e2e.renamed=" + renamed, "e2e.group=" + group,
                             "tandem.inbox.consumer=" + group + "-plain",
                             "tandem.inbox.retry.initial-interval=100ms", "tandem.inbox.retry.max-interval=500ms")
                     .properties(properties.toArray(String[]::new))
@@ -481,7 +549,7 @@ class SpringKafkaEndToEndIT {
             try (Admin admin = Admin.create(Map.of(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers))) {
                 Set<String> existing = admin.listTopics().names().get();
                 List<NewTopic> topics = new ArrayList<>();
-                for (String name : List.of(topic, dlt)) {
+                for (String name : List.of(topic, dlt, renamed)) {
                     if (!existing.contains(name)) {
                         topics.add(new NewTopic(name, 3, (short) 1));
                     }

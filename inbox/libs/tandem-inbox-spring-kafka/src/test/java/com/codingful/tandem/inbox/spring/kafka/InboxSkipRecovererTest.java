@@ -3,11 +3,18 @@ package com.codingful.tandem.inbox.spring.kafka;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.codingful.tandem.inbox.core.InboxEvent;
+import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkAdmin;
+import com.codingful.tandem.inbox.core.MarkInbox;
 import com.codingful.tandem.inbox.core.MarkKey;
+import com.codingful.tandem.inbox.core.OrderViolationException;
+import com.codingful.tandem.inbox.core.envelope.CloudEventsReader;
+import com.codingful.tandem.inbox.core.port.Inbox;
 import com.codingful.tandem.inbox.test.InMemoryMarkStore;
 import com.codingful.tandem.inbox.test.InMemoryTransactions;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -87,6 +94,68 @@ class InboxSkipRecovererTest {
 
         assertThat(store.marks()).containsOnlyKeys(
                 new InMemoryMarkStore.Key("billing", new MarkKey("orders-service", "orders", "order-1")));
+    }
+
+    @Test
+    void GIVEN_a_poison_event_WHEN_skipped_THEN_it_is_skipped_under_the_consumer_and_the_stream_its_inbox_used() {
+        KafkaUtils.setConsumerGroupId("the-group");
+        ConsumerRecord<String, byte[]> poison = record("orders", null, "7");
+        failedAttempt("billing", "logical", poison);
+
+        InboxSkipRecoverer.builder(admin, newTransaction).build().accept(poison, failure());
+
+        assertThat(store.marks()).containsOnlyKeys(
+                new InMemoryMarkStore.Key("billing", new MarkKey("orders-service", "logical", "order-1")));
+    }
+
+    @Test
+    void GIVEN_a_configured_consumer_and_stream_WHEN_the_inbox_used_others_THEN_the_configured_ones_win() {
+        ConsumerRecord<String, byte[]> poison = record("orders", null, "7");
+        failedAttempt("billing", "logical", poison);
+
+        InboxSkipRecoverer.builder(admin, newTransaction).consumer("chosen").stream("chosen-stream").build()
+                .accept(poison, failure());
+
+        assertThat(store.marks()).containsOnlyKeys(
+                new InMemoryMarkStore.Key("chosen", new MarkKey("orders-service", "chosen-stream", "order-1")));
+    }
+
+    @Test
+    void GIVEN_another_event_seen_last_by_the_inbox_WHEN_an_event_is_skipped_THEN_the_defaults_are_used() {
+        KafkaUtils.setConsumerGroupId("the-group");
+        failedAttempt("billing", "logical", record("orders", null, "6"));
+
+        InboxSkipRecoverer.builder(admin, newTransaction).build().accept(record("orders", null, "7"), failure());
+
+        assertThat(store.marks()).containsOnlyKeys(
+                new InMemoryMarkStore.Key("the-group", new MarkKey("orders-service", "orders", "order-1")));
+    }
+
+    @Test
+    void GIVEN_an_event_held_for_an_ordering_violation_WHEN_the_attempts_are_over_THEN_it_is_neither_published_nor_skipped() {
+        InboxEvent held = new CloudEventsReader().read(SpringKafkaDelivery.of(record("orders", null, "7")));
+        OrderViolationException violation = new OrderViolationException(held,
+                new Mark(9, List.of(9L), List.of(), null, Instant.EPOCH));
+        List<String> published = new ArrayList<>();
+        InboxSkipRecoverer recoverer = InboxSkipRecoverer.builder(admin, newTransaction).consumer("billing")
+                .delegate((record, exception) -> published.add("published")).build();
+
+        assertThatThrownBy(() -> recoverer.accept(record("orders", null, "7"),
+                new ListenerExecutionFailedException("listener failed", violation)))
+                .isInstanceOf(IllegalStateException.class).hasCause(violation);
+
+        assertThat(published).isEmpty();
+        assertThat(store.marks()).isEmpty();
+        assertThat(store.operations()).isEmpty();
+    }
+
+    /** An attempt of the record through an inbox of that name and stream, with the recorder of the autoconfiguration. */
+    private void failedAttempt(String consumer, String stream, ConsumerRecord<String, byte[]> record) {
+        Inbox inbox = MarkInbox.builder(consumer, store, transactions).spans(new LastAttempt()).build();
+        InboxEvent event = new CloudEventsReader().read(SpringKafkaDelivery.of(record, stream));
+        assertThatThrownBy(() -> transactions.run(() -> inbox.apply(event, () -> {
+            throw new IllegalArgumentException("poison");
+        }))).hasMessage("poison");
     }
 
     @Test

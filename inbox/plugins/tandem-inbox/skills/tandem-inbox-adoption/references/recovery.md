@@ -125,6 +125,14 @@ recorded skip through an `InboxSkipRecoverer`: operator `InboxSkipRecoverer`, re
 `skipped after failed attempts: <exception class>`. It is still a decision: you took it once, for every
 record, so alert on `tandem.inbox.skipped`.
 
+**A service that is down has its events skipped too.** The attempts end by count, whatever the cause. With the
+default back off, 5 attempts last about 15 seconds (1, 2, 4 and 8 seconds of pauses): if the handler calls a
+service that stays down for longer, every event read meanwhile is skipped, one after another, until someone
+notices. Choose the attempts so that they outlast the outages you expect, or do not set the property.
+
+**An ordering violation is never skipped.** Under `OrderViolationPolicy.FAIL` the held event is retried without
+limit, whatever the number of attempts: [section 4](#4-runbook-an-event-held-by-the-fail-policy) is the way out.
+
 It is meant for the occasional poison event. A handler that fails on every event of an aggregate has them all
 skipped, one by one, and the skipped ids of its mark grow with them: a steady rise of `tandem.inbox.skipped` is a
 handler to fix.
@@ -146,8 +154,10 @@ CommonErrorHandler errorHandler(InboxAdmin admin, PlatformTransactionManager tra
 Between the attempts this handler puts the thread to sleep, so the other partitions of that thread wait too
 ([Errors](https://tandem-inbox.readthedocs.io/en/latest/errors/#9-spring-kafka)): keep its pauses and its attempts few.
 
-A listener whose `@TransactionalInbox` sets a `stream` needs a recoverer built with `.stream(...)`, the
-same name: the recoverer reads the record, not the annotation. A record whose envelope cannot be read names
+The skip goes on the mark of the inbox that failed on the event, under its consumer name and stream, also when the
+listener sets its own. Only an inbox you build yourself with `MarkInbox.builder` needs both on the recoverer:
+`.consumer(...)` and `.stream(...)`, the same names. An event held by the `FAIL` policy is never given to the
+delegate nor skipped: the recoverer throws, and the record is retried. A record whose envelope cannot be read names
 no id to skip: the recoverer logs it at `WARN` and passes over it.
 
 ### 3.2 A skip of the wrong id, or one to take back

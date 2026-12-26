@@ -176,7 +176,7 @@ An application with several `DataSource`s defines its own `SpringTransactions` a
   bypassed in silence;
 - its return type is a primitive other than `void`;
 - no `ListenerBinder` recognises it, or the one that does refuses it (§3.2);
-- the schema is missing or older than this release needs: `JdbcMarkStore.checkSchema()` (added,
+- on both tiers, with or without a `@TransactionalInbox` method, the schema is missing or older than this release needs: `JdbcMarkStore.checkSchema()` (added,
   public) in a transaction of the `TransactionTemplate` on the `DataSource`'s transaction manager. A
   database that cannot be reached is logged at `WARN` and left to the first use.
 
@@ -227,6 +227,7 @@ Kafka autoconfiguration (both generations by name), when `KafkaTemplate` is on t
 | Bean | Condition | Built from |
 |---|---|---|
 | `KafkaListenerBinder` | Missing bean | The bean factory, to read container factories. |
+| `LastAttempt` | Always | An `InboxSpanRecorder` that keeps, per thread, the consumer name and the event of the last `apply`, for the recoverer of §8.2. |
 | `CommonErrorHandler` | `@ConditionalOnMissingBean(CommonErrorHandler.class)` | A `PartitionRetryErrorHandler` (§3.4), a `DefaultErrorHandler`, with an `ExponentialBackOff` from `tandem.inbox.retry.*`, no limit on attempts or elapsed time, every exception retryable (`setClassifications(Map.of(), true)`). Spring Boot sets it on its `kafkaListenerContainerFactory`. |
 
 - The error handler applies to every listener of that factory, with the inbox or not: in the inline
@@ -341,8 +342,8 @@ of [HLD-recovery §2](HLD-recovery.md#2-operations) when the error handler gives
 ```java
 ConsumerRecordRecoverer recoverer = InboxSkipRecoverer.builder(inboxAdmin, transactionOperations)
         .reader(envelopeReader)                 // default: new CloudEventsReader()
-        .consumer("billing")                    // default: the group of the listener thread
-        .stream("orders")                       // default: the record's topic, or its origin topic
+        .consumer("billing")                    // default: the refusing inbox's, else the group
+        .stream("orders")                       // default: the refusing inbox's, else the record's
         .operator("billing-error-handler")      // default: "InboxSkipRecoverer"
         .delegate(deadLetterPublishingRecoverer) // optional, runs before the skip
         .build();
@@ -351,14 +352,18 @@ new DefaultErrorHandler(recoverer, backOff);
 
 For each record the error handler gives up on, on the listener thread:
 
-1. The delegate, when there is one. It fails: the exception propagates, nothing is skipped, and the
+1. An event held by `OrderViolationPolicy.FAIL` (an `OrderViolationException` among the causes) is refused with
+   an `IllegalStateException`: nothing is published or skipped, and the error handler retries the record. That
+   policy stops the partition for a person to decide, and a number of attempts is no decision.
+2. The delegate, when there is one. It fails: the exception propagates, nothing is skipped, and the
    error handler retries the record.
-2. The event, read with `SpringKafkaDelivery.of(record, stream)` and the reader. An unreadable record
+3. The event, read with `SpringKafkaDelivery.of(record, stream)` and the reader. An unreadable record
    (`EnvelopeException`) has no mark to raise: it is logged at `WARN` with its topic, partition and
    offset, and passed over.
-3. The consumer: the configured one, else `KafkaUtils.getConsumerGroupId()`; none is an
-   `IllegalStateException`.
-4. `admin.skip(consumer, event.key(), event.id(), audit)` in a new transaction of
+4. The mark: the configured consumer and stream; for one not configured, that of the last `apply` of this thread
+   when it was of the same event (`LastAttempt`, §3.3); else `KafkaUtils.getConsumerGroupId()` and the stream
+   of step 3. No consumer name is an `IllegalStateException`.
+5. `admin.skip(consumer, key, event.id(), audit)` in a new transaction of
    `transactionOperations`, the audit's reason `skipped after failed attempts: <exception class>`, the
    class of the cause the listener threw, never a message.
 
@@ -366,8 +371,10 @@ For each record the error handler gives up on, on the listener thread:
   dead letter record at the retry, never a skip without its dead letter record.
 - After the skip the record's id is among the skipped ids of its mark, so the next record of its partition
   finds the skip recorded and reports nothing ([LLD-core §12.5](LLD-core.md#125-how-the-operations-keep-the-diagnosis-right)).
-- A listener whose `@TransactionalInbox` sets a `stream` needs a recoverer built with the same stream:
-  the recoverer does not see the annotation.
+- The names a listener gave its inbox (`consumer` and `stream` of `@TransactionalInbox`, `tandem.inbox.consumer`,
+  `Inboxes.named`) are not in the record, so the recoverer takes them from the inbox itself: a skip on another
+  mark would leave the event refused by nobody and be reported as an unrecorded skip. An inbox built without the
+  span recorders of the application reports none, and needs both set on the recoverer.
 
 ### 8.3 The property
 
@@ -375,7 +382,10 @@ For each record the error handler gives up on, on the listener thread:
 |---|---|---|---|
 | `tandem.inbox.retry.skip-after-attempts` | Integer | none | When set, the default error handler of §3.3 stops after that many attempts in all and performs the recorded skip with an `InboxSkipRecoverer` on the `InboxAdmin` bean, a `TransactionTemplate` on the application's transaction manager, the `EnvelopeReader` bean and the defaults of §8.2. Unset: retried without limit. At least 1. |
 
-Meant for the occasional poison event. A handler that fails on every event of an aggregate has them all skipped
+An event held by `OrderViolationPolicy.FAIL` keeps the back off without a limit: its attempts never end.
+
+Meant for the occasional poison event: a service the handler needs, down for longer than the attempts last,
+has its events skipped one after another. A handler that fails on every event of an aggregate has them all skipped
 and recorded one by one, and the skipped ids of its mark grow with them
 ([HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)).
 
@@ -387,6 +397,6 @@ recoverer and a delegate; its own handler is never replaced.
 | Module | Class | Covers |
 |---|---|---|
 | spring | `TandemInboxAutoConfigurationTest` | The two beans of §8.1, each replaceable. |
-| spring-kafka | `InboxSkipRecovererTest` | Each step of §8.2 on `InMemoryMarkStore`: the skip recorded under the group of the thread or the configured consumer, the stream given or the origin topic's, the delegate first and a failing delegate leaving no skip, an unreadable record passed over, no consumer refused. |
+| spring-kafka | `InboxSkipRecovererTest` | Each step of §8.2 on `InMemoryMarkStore`: the skip recorded under the group of the thread or the configured consumer, the stream given or the origin topic's, the delegate first and a failing delegate leaving no skip, an unreadable record passed over, no consumer refused, the names of the refusing inbox taken when none is configured, an ordering violation neither published nor skipped. |
 | spring-kafka | `TandemInboxKafkaAutoConfigurationTest` | The handler with the recoverer and the attempts of §8.3, and without it when unset. |
-| spring-kafka | `SpringKafkaEndToEndIT` | A poison record with `skip-after-attempts`: skipped and recorded after the attempts, no unrecorded skip, the later records of its partition applied. |
+| spring-kafka | `SpringKafkaEndToEndIT` | A poison record with `skip-after-attempts`: skipped and recorded after the attempts, no unrecorded skip, the later records of its partition applied; the same under a consumer name and a stream of the listener's own; an ordering violation under `fail` held past the attempts. |
