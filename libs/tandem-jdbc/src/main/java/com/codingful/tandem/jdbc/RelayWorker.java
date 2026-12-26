@@ -80,7 +80,10 @@ final class RelayWorker {
     /** The rows put off that a worker remembers, to wake them: a few MB. */
     private static final int MOST_REMEMBERED = 50_000;
 
-    /** How long a destination is not asked about after asking failed: the loop would otherwise log it at every cycle. */
+    /**
+     * How long a destination is not asked about after asking failed: the loop would otherwise log it at every cycle.
+     * Also how often the database is asked whether some row is put off.
+     */
     private static final long ASK_AGAIN_NANOS = Duration.ofSeconds(1).toNanos();
 
     private final OutboxStore store;
@@ -110,6 +113,14 @@ final class RelayWorker {
 
     // Those written, to wake them once their destination answers again (§3.6). Worker-thread only.
     private final RowsPutOff rowsPutOff;
+
+    // Places claimed and not yet counted in a share of the rows put off, in fifths of a row. Worker-thread only.
+    private int putOffPlacesOwed;
+
+    // Whether some row is put off, as last seen, and when the database was last asked. Worker-thread only.
+    private boolean someRowPutOff;
+    private long askedForRowsPutOffAt;
+    private boolean askedForRowsPutOff;
 
     // The destinations of those rows, for the metrics thread to read: replaced by the worker, never changed in place.
     private volatile Set<String> heldBackDestinations = Set.of();
@@ -240,7 +251,7 @@ final class RelayWorker {
             return new Cycle(batch.size(), capacity, written);
         }
         List<OutboxRecord> batch = jdbcStore.markDoneAndClaim(unwrittenDone, buckets, workerId, cfg.rowLease(), capacity,
-                maxRun);
+                maxRun, someRowPutOff(jdbcStore, start) ? putOffShare(capacity) : JdbcOutboxStore.ONE_GROUP);
         int written = unwrittenDone.size();
         List<OutboxRecord> suspected = written();
         dispatch(batch, start);
@@ -255,6 +266,33 @@ final class RelayWorker {
     private int capacity(int busy) {
         long ceiling = (long) MAX_WINDOWS_IN_FLIGHT * cfg.batchSize();
         return (int) Math.min(cfg.batchSize() - busy, ceiling - inFlight.get());
+    }
+
+    /**
+     * Whether the claim must tell the rows put off from the others, which costs more than taking them in one group. The
+     * database is asked once a second, because the rows may have been put off by another worker, or by this one before a
+     * restart; a row this worker puts off counts at once. An answer out of date changes which rows a claim takes first,
+     * never their order within an aggregate.
+     */
+    private boolean someRowPutOff(JdbcOutboxStore jdbcStore, long now) {
+        if (!askedForRowsPutOff || now - askedForRowsPutOffAt >= ASK_AGAIN_NANOS) {
+            someRowPutOff = jdbcStore.anyRowPutOff();
+            askedForRowsPutOffAt = now;
+            askedForRowsPutOff = true;
+        }
+        return someRowPutOff;
+    }
+
+    /**
+     * How many of the places being claimed the rows put off have before the others: one in
+     * {@link JdbcOutboxStore#PUT_OFF_PART}. The acks come back a few at a time, so most claims have fewer places than
+     * that: what a claim is too small to give is carried to the next ones, or one of the two groups would get nothing.
+     */
+    private int putOffShare(int capacity) {
+        putOffPlacesOwed += capacity;
+        int share = putOffPlacesOwed / JdbcOutboxStore.PUT_OFF_PART;
+        putOffPlacesOwed %= JdbcOutboxStore.PUT_OFF_PART;
+        return share;
     }
 
     /**
@@ -830,6 +868,7 @@ final class RelayWorker {
         }
         JdbcOutboxStore.PutOffRows written = ((JdbcOutboxStore) store).putOff(putOff);   // as in wakeOneChunk
         if (!written.rows().isEmpty()) {
+            someRowPutOff = true;
             Map<Long, String> destinations = new HashMap<>();
             putOff.forEach(row -> destinations.put(row.claimed().id(), row.destination()));
             rowsPutOff.databaseTimeIs(written.nowMicros());

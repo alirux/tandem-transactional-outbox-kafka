@@ -329,3 +329,16 @@ CREATE INDEX idx_tandem_outbox_backoff
     ON tandem_outbox (next_attempt_at)
     WHERE status = 0 AND next_attempt_at IS NOT NULL;
 
+-- Changeset v8-claim-new-rows-first.sql::v8-create-index-fresh::tandem
+-- While part of a broker does not answer, the relay puts the rows of the stopped partitions off, without
+-- counting an attempt, and they pile up: they are the oldest PENDING rows, and the claim takes the oldest
+-- first. This index holds the PENDING rows without them, in `id` order, so the claim reaches the events
+-- of the healthy partitions without crossing the others. A row that waits for its retry has an attempt,
+-- and stays in this index.
+--
+-- `idx_tandem_outbox_pending_id` (v5) covers the same rows and more, and it stays: the relay claims by it
+-- whenever no row is put off, and a 1.0 relay always does.
+CREATE INDEX idx_tandem_outbox_fresh
+    ON tandem_outbox (id)
+    WHERE status = 0 AND (next_attempt_at IS NULL OR attempts > 0);
+

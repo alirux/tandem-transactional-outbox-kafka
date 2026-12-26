@@ -165,6 +165,14 @@ class StoppedDestinationIT extends AbstractPostgresIT {
                 + " AND next_attempt_at IS NULL AND locked_by IS NULL AND locked_until IS NULL AND id = " + id)).isOne();
     }
 
+    /** Free to be claimed at once, although it was put off: no attempt was counted, and no other row put off is due before it. */
+    private static void assertWoken(long id) {
+        assertThat(status(id)).isEqualTo(OutboxStatus.PENDING);
+        assertThat(queryLong("SELECT count(*) FROM tandem_outbox WHERE attempts = 0 AND last_error IS NULL"
+                + " AND next_attempt_at < now() - interval '23 hours' AND locked_by IS NULL AND locked_until IS NULL"
+                + " AND id = " + id)).isOne();
+    }
+
     private static long dueInMillis(long id) {
         return queryLong("SELECT extract(epoch FROM next_attempt_at - now()) * 1000 FROM tandem_outbox WHERE id = " + id);
     }
@@ -310,8 +318,11 @@ class StoppedDestinationIT extends AbstractPostgresIT {
         broker.stopped.clear();
         becomesDue(chain.get(0));
 
-        assertThat(cycle(worker)).isEqualTo(3);
-        chain.forEach(broker::acknowledge);
+        assertThat(cycle(worker)).as("The row put off goes alone").isOne();
+        broker.acknowledge(chain.get(0));
+        assertThat(cycle(worker)).as("Then the rows behind it, as a run").isEqualTo(2);
+        broker.acknowledge(chain.get(1));
+        broker.acknowledge(chain.get(2));
         cycle(worker);
 
         assertThat(broker.sent).containsExactlyElementsOf(chain);
@@ -358,9 +369,12 @@ class StoppedDestinationIT extends AbstractPostgresIT {
         broker.answersAgain(STOPPED);
         assertThat(worker.flushFailures()).as("Work was freed, so the next claim is due").isEqualTo(1);
 
-        assertUntouchedAndPending(chain.get(0));
-        assertThat(cycle(worker)).isEqualTo(3);
-        chain.forEach(broker::acknowledge);
+        assertWoken(chain.get(0));
+        assertThat(cycle(worker)).isOne();
+        broker.acknowledge(chain.get(0));
+        assertThat(cycle(worker)).isEqualTo(2);
+        broker.acknowledge(chain.get(1));
+        broker.acknowledge(chain.get(2));
         assertThat(broker.sent).containsExactlyElementsOf(chain);
     }
 
@@ -374,7 +388,7 @@ class StoppedDestinationIT extends AbstractPostgresIT {
         broker.answersAgain(STOPPED);
         worker.flushFailures();
 
-        assertUntouchedAndPending(row);
+        assertWoken(row);
     }
 
     @Test
@@ -429,7 +443,7 @@ class StoppedDestinationIT extends AbstractPostgresIT {
 
         broker.answersAgain(STOPPED);
         assertThat(worker.flushFailures()).isEqualTo(1);
-        assertUntouchedAndPending(waiting);
+        assertWoken(waiting);
     }
 
     /** One waiting row per aggregate, all on {@link #STOPPED}, already put off by the worker. */
@@ -445,13 +459,13 @@ class StoppedDestinationIT extends AbstractPostgresIT {
     }
 
     private static long stillWaiting() {
-        return queryLong("SELECT count(*) FROM tandem_outbox WHERE next_attempt_at IS NOT NULL");
+        return queryLong("SELECT count(*) FROM tandem_outbox WHERE next_attempt_at > now()");
     }
 
     @Test
     void GIVEN_thousands_of_rows_put_off_WHEN_their_destination_answers_again_THEN_they_are_freed_in_chunks_the_soonest_due_first() {
         RelayWorker worker = workerThatPutOff(4_500);
-        String firstChunk = "SELECT count(*) FROM tandem_outbox WHERE next_attempt_at <= to_timestamp("
+        String firstChunk = "SELECT count(*) FROM tandem_outbox WHERE next_attempt_at > now() AND next_attempt_at <= to_timestamp("
                 + queryLong("SELECT extract(epoch FROM next_attempt_at) * 1000000 FROM tandem_outbox"
                         + " ORDER BY next_attempt_at OFFSET 1999 LIMIT 1") + " / 1000000.0)";
         assertThat(queryLong(firstChunk)).isGreaterThanOrEqualTo(1_990);
@@ -495,6 +509,28 @@ class StoppedDestinationIT extends AbstractPostgresIT {
     }
 
     @Test
+    void GIVEN_a_destination_that_comes_and_goes_WHEN_its_rows_are_woken_THEN_they_go_ahead_of_the_other_rows_put_off_but_not_of_new_events() {
+        List<Long> stillStopped = insertChain("silent/1", 1);
+        List<Long> back = insertChain(STOPPED + "/1", 1);
+        broker.stopped.put("silent", Duration.ofMinutes(1));
+        broker.stopped.put(STOPPED, Duration.ofMinutes(1));
+        RelayWorker worker = worker(10);
+        cycle(worker);
+        execute("UPDATE tandem_outbox SET next_attempt_at = now() - interval '10 minutes' WHERE id = " + stillStopped.get(0));
+        broker.answersAgain(STOPPED);
+        worker.flushFailures();
+        List<Long> fresh = insertChain(HEALTHY, 1);
+
+        assertThat(claimOne(0)).isEqualTo(fresh.get(0));
+        assertThat(claimOne(1)).isEqualTo(back.get(0));
+        assertThat(claimOne(1)).isEqualTo(stillStopped.get(0));
+    }
+
+    private long claimOne(int putOffShare) {
+        return store.claimRuns(ALL_BUCKETS, "worker-2", Duration.ofMinutes(1), 1, 1, putOffShare).get(0).id();
+    }
+
+    @Test
     void GIVEN_rows_put_off_that_have_moved_on_since_WHEN_their_destination_answers_again_THEN_only_the_one_still_waiting_is_woken() {
         long claimed = insertChain(STOPPED + "/claimed", 1).get(0);
         long retried = insertChain(STOPPED + "/retried", 1).get(0);
@@ -521,7 +557,7 @@ class StoppedDestinationIT extends AbstractPostgresIT {
         worker.flushFailures();
 
         assertThat(movedOn.stream().map(StoppedDestinationIT::stateOf)).containsExactlyElementsOf(before);
-        assertUntouchedAndPending(stillWaiting);
+        assertWoken(stillWaiting);
     }
 
     @Test
@@ -541,7 +577,7 @@ class StoppedDestinationIT extends AbstractPostgresIT {
             other.rollback();
         }
 
-        assertUntouchedAndPending(free);
+        assertWoken(free);
         assertThat(dueInMillis(held)).isPositive();
         assertThat(worker.flushFailures()).as("It is not tried again").isZero();
     }
@@ -563,7 +599,7 @@ class StoppedDestinationIT extends AbstractPostgresIT {
         assertThat(dueInMillis(row)).isPositive();
 
         assertThat(worker.flushFailures()).isEqualTo(1);
-        assertUntouchedAndPending(row);
+        assertWoken(row);
     }
 
     @Test
@@ -594,7 +630,7 @@ class StoppedDestinationIT extends AbstractPostgresIT {
         assertThat(broker.sent).isEmpty();
 
         buckets = ALL_BUCKETS;
-        assertThat(cycle(worker)).isEqualTo(2);
+        assertThat(cycle(worker)).isOne();
         assertThat(broker.sent).containsExactly(chain.get(0));
     }
 
@@ -663,7 +699,7 @@ class StoppedDestinationIT extends AbstractPostgresIT {
         }
         assertThat(warnings).singleElement().asString()
                 .contains("workerId:" + WORKER, "destination:" + STOPPED);
-        assertUntouchedAndPending(back);
+        assertWoken(back);
         assertThat(dueInMillis(unknown)).isPositive();
         assertThat(cannotTell.askedAbout).containsExactly(STOPPED, HEALTHY);
 
@@ -675,7 +711,7 @@ class StoppedDestinationIT extends AbstractPostgresIT {
         broken.set(false);
         pass(Duration.ofSeconds(1));
         assertThat(worker.flushFailures()).isEqualTo(1);
-        assertUntouchedAndPending(unknown);
+        assertWoken(unknown);
     }
 
     @Test

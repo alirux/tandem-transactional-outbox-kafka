@@ -5,6 +5,8 @@ import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.port.OutboxStore;
 import java.math.BigDecimal;
 import java.sql.Array;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.Types;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,41 +32,31 @@ import javax.sql.DataSource;
  */
 public final class JdbcOutboxStore implements OutboxStore {
 
-    // The claim (§3.3), one statement in two parts. The first, the CTE "claimed" in CLAIM_SQL, locks the heads: the
-    // PENDING and due rows of the worker's buckets with no earlier unfinished (0/1/3) row of their aggregate, oldest
-    // first, with SKIP LOCKED. The second, RUN_TAIL, gives each head up to "rows after the head" rows that follow it in
-    // its aggregate's chain, in id order, while they are PENDING and due, stopping at the first row that is not
-    // (IN_FLIGHT, FAILED, PENDING but not due). The chain is the aggregate's unfinished rows, the same rows the head
-    // gate looks at, so a run never skips a row the gate would wait for. A head's following rows need no lock of their
-    // own: no other claim can take them while their head is PENDING or IN_FLIGHT, and the UPDATE below locks them.
-    // "picked" keeps the whole claim within its capacity breadth first (every head, then every run's second row, and
-    // so on), so each aggregate gets a prefix of its run. With no rows after the head the claim takes the heads alone,
-    // one row per aggregate. The run length is RelayConfig.maxRowsPerAggregate, sized in LLD-jdbc §3.3.
-    // Parameters: buckets three times (the claimable rows, the IN_FLIGHT and the waiting heads of BLOCKED_AGGREGATES),
-    // heads limit, rows after the head, total limit, workerId, leaseMs.
-    private static final String RUN_TAIL =
-            " runs AS ("
-                    + "  SELECT c.id AS head_id, 0::bigint AS pos, c.id FROM claimed c"
-                    + "  UNION ALL"
-                    + "  SELECT c.id, r.pos, r.id"
-                    + "    FROM claimed c"
-                    + "    CROSS JOIN LATERAL ("
-                    + "      SELECT q.id, q.pos FROM ("
-                    + "        SELECT n.id, row_number() OVER w AS pos,"
-                    + "               bool_and(n.aggregate_id = c.aggregate_id AND n.status = 0"
-                    + "                        AND (n.next_attempt_at IS NULL OR n.next_attempt_at <= now()))"
-                    + "                 OVER w AS unbroken"
-                    + "          FROM (SELECT t.aggregate_id, t.id, t.status, t.next_attempt_at FROM tandem_outbox t"
-                    + "                 WHERE t.status IN (0, 1, 3) AND (t.aggregate_id, t.id) > (c.aggregate_id, c.id)"
-                    + "                 ORDER BY t.aggregate_id, t.id LIMIT ?) n"
-                    + "        WINDOW w AS (ORDER BY n.aggregate_id, n.id)) q"
-                    + "       WHERE q.unbroken) r),"
-                    + " picked AS (SELECT id FROM runs ORDER BY pos, head_id LIMIT ?)"
-                    + " UPDATE tandem_outbox o"
-                    + "    SET status = 1, locked_by = ?, locked_until = now() + (? * interval '1 millisecond')"
-                    + "   FROM picked p"
-                    + "  WHERE o.id = p.id"
-                    + " RETURNING " + OutboxRowMapper.COLUMNS;
+    // The claim (§3.3), one statement. It takes only heads: PENDING and due rows of the worker's buckets with no earlier
+    // unfinished (0/1/3) row of their aggregate, locked with SKIP LOCKED. It has two forms, with the same gate:
+    //   - CLAIM_SQL takes the heads in id order. It stops at the last head it needs, so it is the cheaper one, and the
+    //     worker uses it while no row is put off;
+    //   - CLAIM_TWO_GROUPS_SQL is for a partial outage, when the rows put off are the oldest and would take the places
+    //     of the events for the destinations that answer.
+    // Each head may also bring up to "rows after the head" rows that follow it in its aggregate's chain, its run.
+
+    // The head gate looks backwards: o is a head when the unfinished row just before it in (aggregate_id, id) order
+    // belongs to another aggregate, or there is none. A descending scan of idx_tandem_outbox_aggregate from
+    // (o.aggregate_id, o.id) finds that row: for a row behind its head it is the previous row of its chain, one entry
+    // away. A NOT EXISTS gate would scan the aggregate's range upwards from its first entry instead, through every
+    // entry of a row already DONE that vacuum has not removed yet, once per PENDING row. Both probes, here and in
+    // the run, are written as row comparisons so that only that index can serve them: with statistics taken before an
+    // aggregate turned hot the planner estimated one row for it and chose the unique (aggregate_id, seq) index and a
+    // sort, reading the whole aggregate, DONE rows included, once per probe (15 s for one claim in a benchmark run,
+    // 21 million buffers).
+    private static final String IS_HEAD = isHead("o");
+
+    private static String isHead(String row) {
+        return "(SELECT e.aggregate_id FROM tandem_outbox e"
+                + "   WHERE e.status IN (0, 1, 3) AND (e.aggregate_id, e.id) < (" + row
+                + ".aggregate_id, " + row + ".id)"
+                + "   ORDER BY e.aggregate_id DESC, e.id DESC LIMIT 1) IS DISTINCT FROM " + row + ".aggregate_id";
+    }
 
     // The aggregates whose head cannot move: IN_FLIGHT, FAILED, or waiting for its next attempt. The claim skips their
     // rows before the head gate probes them one by one, which is the claim's whole cost when most of the backlog waits
@@ -72,7 +64,7 @@ public final class JdbcOutboxStore implements OutboxStore {
     // incomplete: the limits keep the planner's estimate small enough to hash it. Only the head of a chain puts its
     // aggregate on the list: a replayed row that precedes a FAILED one of its aggregate must stay claimable.
     private static final String BLOCKED_AGGREGATES =
-            "SELECT h.aggregate_id FROM ("
+            "SELECT o.aggregate_id FROM ("
                     + "   (SELECT i.aggregate_id, i.id FROM tandem_outbox i"
                     + "     WHERE i.status = 1 AND i.bucket = ANY(?) LIMIT 2000)"
                     + "   UNION ALL"
@@ -80,21 +72,43 @@ public final class JdbcOutboxStore implements OutboxStore {
                     + "   UNION ALL"
                     + "   (SELECT b.aggregate_id, b.id FROM tandem_outbox b"
                     + "     WHERE b.status = 0 AND b.next_attempt_at IS NOT NULL AND b.next_attempt_at > now()"
-                    + "       AND b.bucket = ANY(?) LIMIT 4000)) h"
-                    + " WHERE (SELECT p.aggregate_id FROM tandem_outbox p"
-                    + "         WHERE p.status IN (0, 1, 3)"
-                    + "           AND (p.aggregate_id, p.id) < (h.aggregate_id, h.id)"
-                    + "         ORDER BY p.aggregate_id DESC, p.id DESC LIMIT 1) IS DISTINCT FROM h.aggregate_id";
+                    + "       AND b.bucket = ANY(?) LIMIT 4000)) o"
+                    + " WHERE " + IS_HEAD;
 
-    // The heads in id order. The head gate looks backwards: o is a head when the unfinished row just before it in
-    // (aggregate_id, id) order belongs to another aggregate, or there is none. A descending scan of
-    // idx_tandem_outbox_aggregate from (o.aggregate_id, o.id) finds that row: for a row behind its head it is the
-    // previous row of its chain, one entry away. A NOT EXISTS gate would scan the aggregate's range upwards from its
-    // first entry instead, through every entry of a row already DONE that vacuum has not removed yet, once per PENDING row. Both
-    // probes, here and in RUN_TAIL, are written as row comparisons so that only that index can serve them: with
-    // statistics taken before an aggregate turned hot the planner estimated one row for it and chose the unique
-    // (aggregate_id, seq) index and a sort, reading the whole aggregate, DONE rows included, once per probe (15 s for
-    // one claim in a benchmark run, 21 million buffers).
+    // A run is the head's following rows in its chain, in id order, while they are PENDING and due, stopping at the
+    // first row that is not (IN_FLIGHT, FAILED, PENDING but not due). The chain is the aggregate's unfinished rows, the
+    // same rows the head gate looks at, so a run never skips a row the gate would wait for. A head's following rows need
+    // no lock of their own: no other claim can take them while their head is PENDING or IN_FLIGHT, and the UPDATE below
+    // locks them.
+    private static String runsOf(String heads) {
+        return "  SELECT c.id, r.pos, r.id"
+                + "    FROM " + heads + " c"
+                + "    CROSS JOIN LATERAL ("
+                + "      SELECT q.id, q.pos FROM ("
+                + "        SELECT n.id, row_number() OVER w AS pos,"
+                + "               bool_and(n.aggregate_id = c.aggregate_id AND n.status = 0"
+                + "                        AND (n.next_attempt_at IS NULL OR n.next_attempt_at <= now()))"
+                + "                 OVER w AS unbroken"
+                + "          FROM (SELECT t.aggregate_id, t.id, t.status, t.next_attempt_at FROM tandem_outbox t"
+                + "                 WHERE t.status IN (0, 1, 3) AND (t.aggregate_id, t.id) > (c.aggregate_id, c.id)"
+                + "                 ORDER BY t.aggregate_id, t.id LIMIT ?) n"
+                + "        WINDOW w AS (ORDER BY n.aggregate_id, n.id)) q"
+                + "       WHERE q.unbroken) r";
+    }
+
+    // "picked" keeps the whole claim within its capacity, breadth first: every head, then every run's second row, and so
+    // on, so each aggregate gets a prefix of its run.
+    private static final String PICK_BREADTH_FIRST = " picked AS (SELECT id FROM runs ORDER BY pos, head_id LIMIT ?)";
+
+    private static final String LEASE_THE_PICKED =
+            " UPDATE tandem_outbox o"
+                    + "    SET status = 1, locked_by = ?, locked_until = now() + (? * interval '1 millisecond')"
+                    + "   FROM picked p"
+                    + "  WHERE o.id = p.id"
+                    + " RETURNING " + OutboxRowMapper.COLUMNS;
+
+    // Parameters: buckets three times (the claimable rows and the two lists by bucket of BLOCKED_AGGREGATES), heads
+    // limit, rows after the head, total limit, workerId, leaseMs.
     private static final String CLAIM_SQL =
             "WITH claimed AS ("
                     + "  SELECT o.id, o.aggregate_id FROM tandem_outbox o"
@@ -102,14 +116,102 @@ public final class JdbcOutboxStore implements OutboxStore {
                     + "     AND o.status = 0"
                     + "     AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= now())"
                     + "     AND o.aggregate_id NOT IN (" + BLOCKED_AGGREGATES + ")"
-                    + "     AND (SELECT e.aggregate_id FROM tandem_outbox e"
-                    + "           WHERE e.status IN (0, 1, 3)"
-                    + "             AND (e.aggregate_id, e.id) < (o.aggregate_id, o.id)"
-                    + "           ORDER BY e.aggregate_id DESC, e.id DESC LIMIT 1) IS DISTINCT FROM o.aggregate_id"
+                    + "     AND " + IS_HEAD
                     + "   ORDER BY o.id"
                     + "   FOR UPDATE SKIP LOCKED"
                     + "   LIMIT ?),"
-                    + RUN_TAIL;
+                    + " runs AS (SELECT id AS head_id, 0::bigint AS pos, id FROM claimed UNION ALL"
+                    + runsOf("claimed") + "),"
+                    + PICK_BREADTH_FIRST
+                    + LEASE_THE_PICKED;
+
+    // Whether any row is put off, whoever put it off. The order makes idx_tandem_outbox_backoff serve it, which holds
+    // only the rows with a due time.
+    private static final String ANY_ROW_PUT_OFF_SQL =
+            "SELECT 1 FROM tandem_outbox o"
+                    + " WHERE o.status = 0 AND o.next_attempt_at IS NOT NULL AND o.attempts = 0"
+                    + " ORDER BY o.next_attempt_at LIMIT 1";
+
+    // The two groups of CLAIM_TWO_GROUPS_SQL:
+    //   - "again": rows put off, due by now, the one due soonest first, up to a share of the capacity the worker gives;
+    //   - "fresh": every other row, in id order, in the capacity left, with its run.
+    // The places neither fills go to more rows put off ("more"). A row put off has a due time and no failed attempt; one
+    // that waits for its retry has an attempt, and is fresh: the wait for a stopped destination must not delay it.
+
+    private static final String FRESH = "o.status = 0 AND (o.next_attempt_at IS NULL OR o.attempts > 0)"
+            + " AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= now())";
+
+    private static final String PUT_OFF_AND_DUE =
+            "o.status = 0 AND o.next_attempt_at IS NOT NULL AND o.next_attempt_at <= now() AND o.attempts = 0";
+
+    /** The rows put off have one place in this many while other rows want the rest. */
+    static final int PUT_OFF_PART = 5;
+
+    /** In place of a share: a claim that does not tell the rows put off from the others. */
+    static final int ONE_GROUP = -1;
+
+    // How many fresh rows the claim looks at before it pays for BLOCKED_AGGREGATES: three times the rows it wants, so
+    // that a window with nothing blocked fills the claim, and never fewer than this. A claim reads the whole window
+    // however few rows it wants, and most want a few: the acks come back a few at a time.
+    private static final int SMALLEST_WINDOW = 100;
+    private static final int WINDOW_PER_ROW = 3;
+
+    // The fresh heads are looked for in two steps. "near" looks at the oldest rows ("near_rows", a window of
+    // a few hundred) and probes the first one of each aggregate, since no other can be the head; the gate is written on
+    // the window's rows, or the planner may apply it to the whole table before the join. Only when the window was full
+    // and gave too few heads does "far" go past it, and only then is the list of the blocked aggregates built: it costs
+    // up to 6 500 probes, which skip nothing when the waiting aggregates have one row each. Beyond the window every row
+    // of an aggregate seen in it is behind that row, so it cannot be a head, whatever the list says.
+    //
+    // A row put off is claimed alone: its destination may still be stopped, and then its run would only be handed back.
+    // The runs are cut to the capacity before "more" is looked for, so that it takes, and locks, exactly the places left,
+    // the rows due soonest first. Its inner limit is the claim's whole capacity: the planner does not know how many places
+    // are left, and without a limit it can see it may sort every row put off of the worker's buckets.
+    // Parameters: see claimTwoGroups.
+    private static final String CLAIM_TWO_GROUPS_SQL =
+            "WITH again AS MATERIALIZED ("
+                    + "  SELECT o.id FROM tandem_outbox o"
+                    + "   WHERE o.bucket = ANY(?) AND " + PUT_OFF_AND_DUE + " AND " + IS_HEAD
+                    + "   ORDER BY o.next_attempt_at FOR UPDATE SKIP LOCKED LIMIT ?),"
+                    + " room AS MATERIALIZED (SELECT ? - count(*) AS n FROM again),"
+                    + " near_rows AS MATERIALIZED ("
+                    + "  SELECT o.id, o.aggregate_id FROM tandem_outbox o"
+                    + "   WHERE o.bucket = ANY(?) AND " + FRESH
+                    + "   ORDER BY o.id LIMIT ?),"
+                    + " near AS MATERIALIZED ("
+                    + "  SELECT o.id, o.aggregate_id FROM (SELECT min(id) AS id, aggregate_id FROM near_rows"
+                    + "         GROUP BY aggregate_id ORDER BY 1) w"
+                    + "    JOIN tandem_outbox o ON o.id = w.id"
+                    + "   WHERE " + FRESH + " AND " + isHead("w")
+                    + "   ORDER BY w.id FOR UPDATE OF o SKIP LOCKED LIMIT (SELECT n FROM room)),"
+                    + " far AS MATERIALIZED ("
+                    + "  SELECT o.id, o.aggregate_id FROM tandem_outbox o"
+                    + "   WHERE o.bucket = ANY(?) AND " + FRESH
+                    + "     AND o.id > (SELECT max(id) FROM near_rows)"
+                    + "     AND o.aggregate_id NOT IN (SELECT aggregate_id FROM near_rows)"
+                    + "     AND o.aggregate_id NOT IN (" + BLOCKED_AGGREGATES + ")"
+                    + "     AND " + IS_HEAD
+                    + "   ORDER BY o.id FOR UPDATE SKIP LOCKED"
+                    + "   LIMIT (SELECT CASE WHEN (SELECT count(*) FROM near_rows) = ?"
+                    + "                      THEN n - (SELECT count(*) FROM near) ELSE 0 END FROM room)),"
+                    + " fresh AS MATERIALIZED (SELECT * FROM near UNION ALL SELECT * FROM far),"
+                    + " fresh_runs AS MATERIALIZED ("
+                    + "  SELECT id FROM (SELECT id AS head_id, 0::bigint AS pos, id FROM fresh UNION ALL"
+                    + runsOf("fresh") + ") r"
+                    + "   ORDER BY pos, head_id LIMIT (SELECT n FROM room)),"
+                    + " more AS MATERIALIZED ("
+                    + "  SELECT id FROM (SELECT o.id FROM tandem_outbox o"
+                    + "   WHERE o.bucket = ANY(?) AND " + PUT_OFF_AND_DUE + " AND " + IS_HEAD
+                    + "     AND o.id NOT IN (SELECT id FROM again)"
+                    + "   ORDER BY o.next_attempt_at FOR UPDATE SKIP LOCKED LIMIT ?) m"
+                    + "   LIMIT (SELECT n - (SELECT count(*) FROM fresh_runs) FROM room)),"
+                    + " picked AS (SELECT id FROM again UNION ALL SELECT id FROM fresh_runs UNION ALL SELECT id FROM more)"
+                    + LEASE_THE_PICKED;
+
+    // With many rows put off the planner's estimate for the claim above passes jit_above_cost, whatever the claim really
+    // costs, and PostgreSQL then compiles it at every execution: about 0.3 s for a claim of a few milliseconds. For the
+    // claim's transaction only: the connection may be the application's.
+    private static final String NO_JIT_SQL = "SET LOCAL jit = off";
 
     // The rows of a run that were never sent go back to PENDING as they were claimed, without an attempt and without a
     // retry delay: no publish of theirs failed. Fenced to their claim's lease like every other way out of IN_FLIGHT, so
@@ -130,14 +232,17 @@ public final class JdbcOutboxStore implements OutboxStore {
 
     // Fenced to the wait: the due time a row was put off to identifies it, so a row claimed since, waiting for a retry,
     // replayed or discarded is left alone. Locked in id order, skipping the rows another transaction holds, so it can
-    // neither wait for one nor deadlock with it.
+    // neither wait for one nor deadlock with it. The new due time is a day in the past, not NULL and not now(): the row
+    // stays among the rows put off, where it cannot take the places of the fresh ones, and goes ahead of those whose
+    // destination is still stopped, in the order the rows woken had.
     private static final String WAKE_SQL =
             "WITH waiting AS ("
                     + "SELECT o.id FROM tandem_outbox o"
                     + "  JOIN unnest(?::bigint[], ?::timestamptz[]) AS put_off(id, due) ON o.id = put_off.id"
                     + " WHERE o.status = 0 AND o.next_attempt_at = put_off.due"
                     + " ORDER BY o.id FOR UPDATE OF o SKIP LOCKED)"
-                    + " UPDATE tandem_outbox o SET next_attempt_at = NULL FROM waiting WHERE o.id = waiting.id";
+                    + " UPDATE tandem_outbox o SET next_attempt_at = o.next_attempt_at - interval '1 day'"
+                    + "  FROM waiting WHERE o.id = waiting.id";
 
     // Also clears the lease columns: a DONE row keeping a stale locked_by/locked_until would read as
     // still-owned in the table (and later in the Admin API), and clearing keeps parity with InMemoryOutbox.
@@ -264,20 +369,35 @@ public final class JdbcOutboxStore implements OutboxStore {
 
     /**
      * The head-of-chain claim where each head also brings up to {@code maxRun - 1} rows that follow it in its
-     * aggregate's chain (see {@code RUN_TAIL}), all leased to {@code workerId} with the same lease. At most
+     * aggregate's chain (see {@code CLAIM_SQL}), all leased to {@code workerId} with the same lease. At most
      * {@code batchSize} rows in all, every head first. The rows come back in no particular order; within an aggregate
      * their {@code id} order is the order they must be sent in.
      *
      * @param maxRun the longest run, head included; 1 claims the heads alone
      */
     List<OutboxRecord> claimRuns(Set<Integer> buckets, String workerId, Duration lease, int batchSize, int maxRun) {
+        return claimRuns(buckets, workerId, lease, batchSize, maxRun, ONE_GROUP);
+    }
+
+    /**
+     * As above, for a caller that decides how many places the rows put off have before the others.
+     *
+     * @param putOffShare the most rows put off to claim while other rows could take their place, at most
+     *                    {@code batchSize}; they also take every place the others leave free. {@link #ONE_GROUP} takes
+     *                    every row in id order instead, whether it was put off or not
+     */
+    List<OutboxRecord> claimRuns(Set<Integer> buckets, String workerId, Duration lease, int batchSize, int maxRun,
+                                 int putOffShare) {
         Objects.requireNonNull(buckets, "buckets");
         Objects.requireNonNull(workerId, "workerId");
         if (buckets.isEmpty() || batchSize <= 0) {
             return List.of();
         }
-        return Jdbc.runCommitted(dataSource, "claimBatch failed",
-                conn -> claimOn(conn, buckets, workerId, lease, batchSize, maxRun));
+        Jdbc.SqlOperation<List<OutboxRecord>> claim =
+                conn -> claimOn(conn, buckets, workerId, lease, batchSize, maxRun, putOffShare);
+        return putOffShare == ONE_GROUP
+                ? Jdbc.runCommitted(dataSource, "claimBatch failed", claim)
+                : Jdbc.runInTransaction(dataSource, "claimBatch failed", claim);   // two statements: NO_JIT_SQL
     }
 
     /**
@@ -291,9 +411,9 @@ public final class JdbcOutboxStore implements OutboxStore {
      * claim alone, in a transaction of its own.
      */
     List<OutboxRecord> markDoneAndClaim(Collection<OutboxRecord> done, Set<Integer> buckets, String workerId,
-                                        Duration lease, int batchSize, int maxRun) {
+                                        Duration lease, int batchSize, int maxRun, int putOffShare) {
         if (done.isEmpty()) {
-            return claimRuns(buckets, workerId, lease, batchSize, maxRun);
+            return claimRuns(buckets, workerId, lease, batchSize, maxRun, putOffShare);
         }
         Object[] ids = done.stream().map(OutboxRecord::id).toArray();
         Object[] leases = done.stream().map(JdbcOutboxStore::leaseOf).toArray();
@@ -303,30 +423,74 @@ public final class JdbcOutboxStore implements OutboxStore {
                 ps.setArray(2, conn.createArrayOf("timestamptz", leases));
                 ps.executeUpdate();
             });
-            return claimOn(conn, buckets, workerId, lease, batchSize, maxRun);
+            return claimOn(conn, buckets, workerId, lease, batchSize, maxRun, putOffShare);
         });
     }
 
+    /** Whether any row of the outbox is put off, by this relay or another one: the claim then needs its two groups. */
+    boolean anyRowPutOff() {
+        return Jdbc.runCommitted(dataSource, "anyRowPutOff failed", conn ->
+                Jdbc.withStatement(conn, ANY_ROW_PUT_OFF_SQL, ps -> Jdbc.withResultSet(ps, ResultSet::next)));
+    }
+
     private static List<OutboxRecord> claimOn(java.sql.Connection conn, Set<Integer> buckets, String workerId,
-                                              Duration lease, int batchSize, int maxRun) throws java.sql.SQLException {
+                                              Duration lease, int batchSize, int maxRun, int putOffShare)
+            throws java.sql.SQLException {
+        return putOffShare == ONE_GROUP
+                ? claimOneGroup(conn, buckets, workerId, lease, batchSize, maxRun)
+                : claimTwoGroups(conn, buckets, workerId, lease, batchSize, maxRun, putOffShare);
+    }
+
+    private static List<OutboxRecord> claimOneGroup(java.sql.Connection conn, Set<Integer> buckets, String workerId,
+                                                    Duration lease, int batchSize, int maxRun)
+            throws java.sql.SQLException {
         return Jdbc.withStatement(conn, CLAIM_SQL, ps -> {
+            Array owned = conn.createArrayOf("integer", buckets.toArray());
+            ps.setArray(1, owned);
+            ps.setArray(2, owned);
+            ps.setArray(3, owned);
+            ps.setInt(4, batchSize);
+            ps.setInt(5, maxRun - 1);
+            ps.setInt(6, batchSize);
+            ps.setString(7, workerId);
+            ps.setLong(8, lease.toMillis());
+            return claimed(ps);
+        });
+    }
+
+    private static List<OutboxRecord> claimTwoGroups(java.sql.Connection conn, Set<Integer> buckets, String workerId,
+                                                     Duration lease, int batchSize, int maxRun, int putOffShare)
+            throws java.sql.SQLException {
+        Jdbc.exec(conn, NO_JIT_SQL, ps -> ps.execute());
+        return Jdbc.withStatement(conn, CLAIM_TWO_GROUPS_SQL, ps -> {
             int i = 1;
             Array owned = conn.createArrayOf("integer", buckets.toArray());
+            ps.setArray(i++, owned);        // again
+            ps.setInt(i++, putOffShare);
+            ps.setInt(i++, batchSize);      // room
+            int window = Math.max(SMALLEST_WINDOW, WINDOW_PER_ROW * batchSize);
+            ps.setArray(i++, owned);        // near_rows
+            ps.setInt(i++, window);
+            ps.setArray(i++, owned);        // far, and its two lists by bucket
             ps.setArray(i++, owned);
             ps.setArray(i++, owned);
-            ps.setArray(i++, owned);
-            ps.setInt(i++, batchSize);
-            ps.setInt(i++, maxRun - 1);
+            ps.setInt(i++, window);
+            ps.setInt(i++, maxRun - 1);     // fresh_runs
+            ps.setArray(i++, owned);        // more
             ps.setInt(i++, batchSize);
             ps.setString(i++, workerId);
             ps.setLong(i, lease.toMillis());
-            return Jdbc.withResultSet(ps, rs -> {
-                List<OutboxRecord> claimed = new ArrayList<>();
-                while (rs.next()) {
-                    claimed.add(OutboxRowMapper.map(rs));
-                }
-                return claimed;
-            });
+            return claimed(ps);
+        });
+    }
+
+    private static List<OutboxRecord> claimed(PreparedStatement ps) throws java.sql.SQLException {
+        return Jdbc.withResultSet(ps, rs -> {
+            List<OutboxRecord> claimed = new ArrayList<>();
+            while (rs.next()) {
+                claimed.add(OutboxRowMapper.map(rs));
+            }
+            return claimed;
         });
     }
 
