@@ -227,11 +227,11 @@ first time Tandem adds one.
         set `tandem.relay.workers-per-instance` to the number it runs today, then lower it while you
         watch `lag.age_seconds` ([Performance and sizing](performance-and-sizing.md#4-when-you-need-more-throughput)).
 
-        Apply **schema v7** before you start a 1.1 relay. It adds one index,
-        `idx_tandem_outbox_backoff`, that keeps the relay's claims cheap while many events wait for a
-        Kafka partition that has stopped. A 1.0 relay runs on it unchanged. Creating the index reads the
-        whole outbox table and holds back writes to it meanwhile: on a large table, choose a quiet
-        moment.
+        Apply **schema v7 and v8** before you start a 1.1 relay. They add one index each,
+        `idx_tandem_outbox_backoff` and `idx_tandem_outbox_fresh`, that keep the relay's claims cheap
+        while many events wait for a Kafka partition that has stopped. A 1.0 relay runs on them unchanged.
+        Creating an index reads the whole outbox table and holds back writes to it meanwhile: on a large
+        table, choose a quiet moment.
 
         A dispatcher of yours that wraps another one should also delegate the new `stopped` and
         `isStopped` methods. Without them everything is delivered as before, but a stopped partition can

@@ -68,7 +68,7 @@ class MarkDoneAndClaimIT extends AbstractPostgresIT {
         List<OutboxRecord> head = store.claimBatch(allBuckets(), WORKER, LEASE, 10);
         assertThat(head).extracting(OutboxRecord::seq).containsExactly(1L);
 
-        List<OutboxRecord> next = store.markDoneAndClaim(head, allBuckets(), WORKER, LEASE, 10, 1);
+        List<OutboxRecord> next = store.markDoneAndClaim(head, allBuckets(), WORKER, LEASE, 10, 1, 2);
 
         assertThat(next).extracting(OutboxRecord::seq).containsExactly(2L);
         assertThat(status(head.get(0).id())).isEqualTo(2);
@@ -85,7 +85,7 @@ class MarkDoneAndClaimIT extends AbstractPostgresIT {
         List<OutboxRecord> reclaimed = store.claimBatch(allBuckets(), "worker-2", LEASE, 10);
         assertThat(reclaimed).extracting(OutboxRecord::id).containsExactly(stale.get(0).id());
 
-        List<OutboxRecord> next = store.markDoneAndClaim(stale, allBuckets(), WORKER, LEASE, 10, 1);
+        List<OutboxRecord> next = store.markDoneAndClaim(stale, allBuckets(), WORKER, LEASE, 10, 1, 2);
 
         assertThat(next).isEmpty();
         assertThat(status(stale.get(0).id())).isEqualTo(1);
@@ -123,11 +123,11 @@ class MarkDoneAndClaimIT extends AbstractPostgresIT {
         insert(HOT, 2);
         List<OutboxRecord> head = store.claimBatch(allBuckets(), WORKER, LEASE, 10);
 
-        assertThatThrownBy(() -> store.markDoneAndClaim(head, allBuckets(), WORKER, UNREPRESENTABLE_LEASE, 10, 1))
+        assertThatThrownBy(() -> store.markDoneAndClaim(head, allBuckets(), WORKER, UNREPRESENTABLE_LEASE, 10, 1, 2))
                 .isInstanceOf(TandemException.class);
 
         assertThat(status(head.get(0).id())).isEqualTo(1);
-        assertThat(store.markDoneAndClaim(head, allBuckets(), WORKER, LEASE, 10, 1))
+        assertThat(store.markDoneAndClaim(head, allBuckets(), WORKER, LEASE, 10, 1, 2))
                 .extracting(OutboxRecord::seq).containsExactly(2L);
     }
 

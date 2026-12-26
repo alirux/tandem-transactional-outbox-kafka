@@ -11,6 +11,8 @@ import com.codingful.tandem.core.port.OutboxDispatcher;
 import com.codingful.tandem.core.port.TandemMetrics;
 import com.codingful.tandem.test.RecordingDispatcher;
 import com.codingful.tandem.test.RecordingMetrics;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -29,9 +31,13 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -100,200 +106,478 @@ class RunClaimIT extends AbstractPostgresIT {
 
     // --- the claim ---
 
-    @Test
-    void GIVEN_a_long_chain_WHEN_a_run_is_claimed_THEN_it_holds_the_head_and_the_rows_after_it_up_to_the_run_length() {
-        List<Long> chain = insertChain(HOT, 5);
+    /** What holds for both forms of the claim. */
+    @Nested
+    @ParameterizedClass(name = "the claim tells the rows put off from the others: {0}")
+    @ValueSource(booleans = {false, true})
+    class TheClaim {
 
-        List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, 3);
+        @Parameter
+        boolean twoGroups;
 
-        assertThat(ids(run)).containsExactlyElementsOf(chain.subList(0, 3));
-        assertThat(RelayWorker.runsOf(run)).singleElement().extracting(r -> r.stream().map(OutboxRecord::seq).toList())
-                .isEqualTo(List.of(1L, 2L, 3L));
-        assertThat(chain.subList(0, 3)).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.IN_FLIGHT.code()));
-        assertThat(chain.subList(3, 5)).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code()));
-        assertThat(run).extracting(OutboxRecord::lockedUntil).containsOnly(run.get(0).lockedUntil());
+        private int share(int batchSize) {
+            return twoGroups ? batchSize / JdbcOutboxStore.PUT_OFF_PART : JdbcOutboxStore.ONE_GROUP;
+        }
+
+        @Test
+        void GIVEN_a_long_chain_WHEN_a_run_is_claimed_THEN_it_holds_the_head_and_the_rows_after_it_up_to_the_run_length() {
+            List<Long> chain = insertChain(HOT, 5);
+
+            List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, 3, share(100));
+
+            assertThat(ids(run)).containsExactlyElementsOf(chain.subList(0, 3));
+            assertThat(RelayWorker.runsOf(run)).singleElement().extracting(r -> r.stream().map(OutboxRecord::seq).toList())
+                    .isEqualTo(List.of(1L, 2L, 3L));
+            assertThat(chain.subList(0, 3)).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.IN_FLIGHT.code()));
+            assertThat(chain.subList(3, 5)).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code()));
+            assertThat(run).extracting(OutboxRecord::lockedUntil).containsOnly(run.get(0).lockedUntil());
+        }
+
+        @Test
+        void GIVEN_a_row_of_the_chain_not_due_yet_WHEN_a_run_is_claimed_THEN_the_run_stops_before_it() {
+            List<Long> chain = insertChain(HOT, 5);
+            execute("UPDATE tandem_outbox SET next_attempt_at = now() + interval '1 hour' WHERE id = " + chain.get(2));
+
+            List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN, share(100));
+
+            assertThat(ids(run)).containsExactlyElementsOf(chain.subList(0, 2));
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {1, 3})
+        void GIVEN_a_row_of_the_chain_in_flight_or_failed_WHEN_a_run_is_claimed_THEN_the_run_stops_before_it(int status) {
+            List<Long> chain = insertChain(HOT, 5);
+            execute("UPDATE tandem_outbox SET status = " + status + ", locked_until = now() + interval '1 hour' WHERE id = "
+                    + chain.get(2));
+
+            List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN, share(100));
+
+            assertThat(ids(run)).containsExactlyElementsOf(chain.subList(0, 2));
+        }
+
+        @Test
+        void GIVEN_a_delivered_row_between_two_pending_ones_WHEN_a_run_is_claimed_THEN_the_run_goes_on_past_it_as_the_head_gate_does() {
+            List<Long> chain = insertChain(HOT, 3);
+            execute("UPDATE tandem_outbox SET status = 2 WHERE id = " + chain.get(1));
+
+            List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN, share(100));
+
+            assertThat(ids(run)).containsExactly(chain.get(0), chain.get(2));
+        }
+
+        @Test
+        void GIVEN_two_long_chains_WHEN_the_claim_has_less_room_than_both_runs_THEN_it_stays_within_the_batch_size_with_every_head_first() {
+            List<Long> hot = insertChain(HOT, 5);
+            List<Long> cold = insertChain(COLD, 5);
+
+            List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 5, MAX_RUN, share(5));
+
+            // Both heads, both second rows, then the third row of the run whose head is older.
+            assertThat(ids(claimed)).containsExactly(hot.get(0), hot.get(1), hot.get(2), cold.get(0), cold.get(1));
+        }
+
+        @Test
+        void GIVEN_chains_in_two_buckets_WHEN_a_worker_owns_one_bucket_THEN_it_claims_only_that_bucket_s_run() {
+            insertChain(HOT, 3);
+            List<Long> cold = insertChain(COLD, 3);
+            assertThat(BucketHash.bucketFor(COLD, BUCKETS)).isNotEqualTo(BucketHash.bucketFor(HOT, BUCKETS));
+
+            List<OutboxRecord> run = store()
+                    .claimRuns(Set.of(BucketHash.bucketFor(COLD, BUCKETS)), WORKER, LEASE, 100, MAX_RUN, share(100));
+
+            assertThat(ids(run)).containsExactlyElementsOf(cold);
+        }
+
+        @Test
+        void GIVEN_a_run_held_by_one_worker_WHEN_another_worker_claims_THEN_it_gets_no_row_of_that_aggregate_until_the_run_is_done() {
+            JdbcOutboxStore store = store();
+            List<Long> chain = insertChain(HOT, 5);
+            List<OutboxRecord> run = store.claimRuns(allBuckets(), WORKER, LEASE, 100, 3, share(100));
+
+            assertThat(store.claimRuns(allBuckets(), OTHER_WORKER, LEASE, 100, MAX_RUN, share(100))).isEmpty();
+            assertThat(store.claimBatch(allBuckets(), OTHER_WORKER, LEASE, 100)).isEmpty();
+            store.markDoneBatch(run.stream().filter(r -> r.seq() == 1L).toList());
+            assertThat(store.claimRuns(allBuckets(), OTHER_WORKER, LEASE, 100, MAX_RUN, share(100)))
+                    .as("The run's later rows are still in flight").isEmpty();
+
+            store.markDoneBatch(run);
+            assertThat(ids(store.claimRuns(allBuckets(), OTHER_WORKER, LEASE, 100, MAX_RUN, share(100))))
+                    .containsExactlyElementsOf(chain.subList(3, 5));
+        }
+
+        @Test
+        void GIVEN_a_run_length_of_one_WHEN_a_run_is_claimed_THEN_it_returns_the_heads_the_head_of_chain_claim_returns() {
+            List<Long> hot = insertChain(HOT, 3);
+            List<Long> cold = insertChain(COLD, 3);
+
+            List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, 1, share(100));
+
+            assertThat(ids(run)).containsExactly(hot.get(0), cold.get(0));
+        }
+
+        @Test
+        void GIVEN_an_acked_run_WHEN_its_mark_done_and_the_next_run_claim_share_a_transaction_THEN_the_claim_returns_the_next_run() {
+            JdbcOutboxStore store = store();
+            List<Long> chain = insertChain(HOT, 6);
+            List<OutboxRecord> run = store.claimRuns(allBuckets(), WORKER, LEASE, 100, 3, share(100));
+
+            List<OutboxRecord> next = store.markDoneAndClaim(run, allBuckets(), WORKER, LEASE, 100, 3, share(100));
+
+            assertThat(chain.subList(0, 3)).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.DONE.code()));
+            assertThat(ids(next)).containsExactlyElementsOf(chain.subList(3, 6));
+        }
+
+        @Test
+        void GIVEN_claimed_rows_never_sent_WHEN_they_are_released_THEN_they_are_pending_again_with_no_attempt_counted() {
+            JdbcOutboxStore store = store();
+            List<Long> chain = insertChain(HOT, 3);
+            List<OutboxRecord> run = store.claimRuns(allBuckets(), WORKER, LEASE, 100, 3, share(100));
+
+            assertThat(store.releaseUnsent(run)).isEqualTo(3);
+
+            assertThat(chain).allSatisfy(id -> {
+                assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
+                assertThat(attempts(id)).isZero();
+                assertThat(dueLater(id)).isFalse();
+            });
+            assertThat(queryLong("SELECT count(*) FROM tandem_outbox WHERE locked_by IS NOT NULL")).isZero();
+        }
+
+        @Test
+        void GIVEN_a_run_whose_lease_was_reclaimed_and_claimed_again_WHEN_the_old_release_arrives_THEN_it_changes_nothing() {
+            JdbcOutboxStore store = store();
+            List<Long> chain = insertChain(HOT, 3);
+            List<OutboxRecord> old = store.claimRuns(allBuckets(), WORKER, LEASE, 100, 3, share(100));
+            execute("UPDATE tandem_outbox SET locked_until = now() - interval '1 second'");
+            assertThat(store.reclaimExpiredLeases()).isEqualTo(3);
+            assertThat(store.claimRuns(allBuckets(), OTHER_WORKER, LEASE, 100, 3, share(100))).hasSize(3);
+
+            assertThat(store.releaseUnsent(old)).isZero();
+
+            assertThat(chain).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.IN_FLIGHT.code()));
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {1, 3})
+        void GIVEN_a_head_in_flight_or_failed_WHEN_the_relay_claims_THEN_it_takes_the_other_aggregates_and_nothing_behind_that_head(
+                int status) {
+            List<Long> blocked = insertChain(HOT, 3);
+            List<Long> free = insertChain(COLD, 2);
+            execute("UPDATE tandem_outbox SET status = " + status + ", locked_until = now() + interval '1 hour' WHERE id = "
+                    + blocked.get(0));
+
+            List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN, share(100));
+
+            assertThat(ids(claimed)).containsExactlyElementsOf(free);
+        }
+
+        @Test
+        void GIVEN_a_head_waiting_for_its_next_attempt_WHEN_it_becomes_due_THEN_its_whole_chain_is_claimable_again() {
+            List<Long> waiting = insertChain(HOT, 3);
+            List<Long> free = insertChain(COLD, 2);
+            execute("UPDATE tandem_outbox SET attempts = 1, next_attempt_at = now() + interval '1 hour' WHERE id = "
+                    + waiting.get(0));
+
+            assertThat(ids(store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN, share(100)))).containsExactlyElementsOf(free);
+
+            execute("UPDATE tandem_outbox SET next_attempt_at = now() - interval '1 second' WHERE id = " + waiting.get(0));
+            assertThat(ids(store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN, share(100)))).containsExactlyElementsOf(waiting);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"status = 3", "status = 1", "next_attempt_at = now() + interval '1 hour'"})
+        void GIVEN_a_replayed_event_ahead_of_one_that_cannot_move_WHEN_the_relay_claims_THEN_the_replayed_event_goes_out(
+                String cannotMove) {
+            List<Long> chain = insertChain(HOT, 3);
+            // The first event was delivered and an operator replayed it: it heads the chain again, before the blocked one.
+            execute("UPDATE tandem_outbox SET " + cannotMove + " WHERE id = " + chain.get(1));
+
+            List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN, share(100));
+
+            assertThat(ids(claimed)).containsExactly(chain.get(0));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"status = 3", "status = 1", "next_attempt_at = now() + interval '1 hour'"})
+        void GIVEN_a_long_queue_behind_a_head_that_cannot_move_WHEN_the_relay_claims_THEN_it_does_not_examine_the_queue_row_by_row(
+                String cannotMove) {
+            int queued = 2_000;
+            execute("INSERT INTO tandem_outbox (aggregate_id, aggregate_type, bucket, payload)"
+                            + " SELECT '" + HOT + "', 'Order', " + BucketHash.bucketFor(HOT, BUCKETS) + ", '{}'"
+                            + " FROM generate_series(1, " + queued + ")",
+                    "UPDATE tandem_outbox SET " + cannotMove + " WHERE id = (SELECT min(id) FROM tandem_outbox)",
+                    "ANALYZE tandem_outbox");
+            List<Long> free = insertChain(COLD, 1);
+            long before = chainLookups();
+
+            assertThat(ids(store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN, share(100)))).containsExactlyElementsOf(free);
+
+            // One lookup for the blocked head, and a few for the head claimed and its run.
+            assertThat(chainLookups() - before).isLessThan(20);
+        }
     }
 
-    @Test
-    void GIVEN_a_row_of_the_chain_not_due_yet_WHEN_a_run_is_claimed_THEN_the_run_stops_before_it() {
-        List<Long> chain = insertChain(HOT, 5);
-        execute("UPDATE tandem_outbox SET next_attempt_at = now() + interval '1 hour' WHERE id = " + chain.get(2));
+    // --- the rows put off for a stopped destination, and the others ---
 
-        List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN);
-
-        assertThat(ids(run)).containsExactlyElementsOf(chain.subList(0, 2));
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {1, 3})
-    void GIVEN_a_row_of_the_chain_in_flight_or_failed_WHEN_a_run_is_claimed_THEN_the_run_stops_before_it(int status) {
-        List<Long> chain = insertChain(HOT, 5);
-        execute("UPDATE tandem_outbox SET status = " + status + ", locked_until = now() + interval '1 hour' WHERE id = "
-                + chain.get(2));
-
-        List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN);
-
-        assertThat(ids(run)).containsExactlyElementsOf(chain.subList(0, 2));
-    }
-
-    @Test
-    void GIVEN_a_delivered_row_between_two_pending_ones_WHEN_a_run_is_claimed_THEN_the_run_goes_on_past_it_as_the_head_gate_does() {
-        List<Long> chain = insertChain(HOT, 3);
-        execute("UPDATE tandem_outbox SET status = 2 WHERE id = " + chain.get(1));
-
-        List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN);
-
-        assertThat(ids(run)).containsExactly(chain.get(0), chain.get(2));
-    }
-
-    @Test
-    void GIVEN_two_long_chains_WHEN_the_claim_has_less_room_than_both_runs_THEN_it_stays_within_the_batch_size_with_every_head_first() {
-        List<Long> hot = insertChain(HOT, 5);
-        List<Long> cold = insertChain(COLD, 5);
-
-        List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 5, MAX_RUN);
-
-        // Both heads, both second rows, then the third row of the run whose head is older.
-        assertThat(ids(claimed)).containsExactly(hot.get(0), hot.get(1), hot.get(2), cold.get(0), cold.get(1));
-    }
-
-    @Test
-    void GIVEN_chains_in_two_buckets_WHEN_a_worker_owns_one_bucket_THEN_it_claims_only_that_bucket_s_run() {
-        insertChain(HOT, 3);
-        List<Long> cold = insertChain(COLD, 3);
-        assertThat(BucketHash.bucketFor(COLD, BUCKETS)).isNotEqualTo(BucketHash.bucketFor(HOT, BUCKETS));
-
-        List<OutboxRecord> run = store()
-                .claimRuns(Set.of(BucketHash.bucketFor(COLD, BUCKETS)), WORKER, LEASE, 100, MAX_RUN);
-
-        assertThat(ids(run)).containsExactlyElementsOf(cold);
-    }
-
-    @Test
-    void GIVEN_a_run_held_by_one_worker_WHEN_another_worker_claims_THEN_it_gets_no_row_of_that_aggregate_until_the_run_is_done() {
-        JdbcOutboxStore store = store();
-        List<Long> chain = insertChain(HOT, 5);
-        List<OutboxRecord> run = store.claimRuns(allBuckets(), WORKER, LEASE, 100, 3);
-
-        assertThat(store.claimRuns(allBuckets(), OTHER_WORKER, LEASE, 100, MAX_RUN)).isEmpty();
-        assertThat(store.claimBatch(allBuckets(), OTHER_WORKER, LEASE, 100)).isEmpty();
-        store.markDoneBatch(run.stream().filter(r -> r.seq() == 1L).toList());
-        assertThat(store.claimRuns(allBuckets(), OTHER_WORKER, LEASE, 100, MAX_RUN))
-                .as("The run's later rows are still in flight").isEmpty();
-
-        store.markDoneBatch(run);
-        assertThat(ids(store.claimRuns(allBuckets(), OTHER_WORKER, LEASE, 100, MAX_RUN)))
-                .containsExactlyElementsOf(chain.subList(3, 5));
-    }
-
-    @Test
-    void GIVEN_a_run_length_of_one_WHEN_a_run_is_claimed_THEN_it_returns_the_heads_the_head_of_chain_claim_returns() {
-        List<Long> hot = insertChain(HOT, 3);
-        List<Long> cold = insertChain(COLD, 3);
-
-        List<OutboxRecord> run = store().claimRuns(allBuckets(), WORKER, LEASE, 100, 1);
-
-        assertThat(ids(run)).containsExactly(hot.get(0), cold.get(0));
-    }
-
-    @Test
-    void GIVEN_an_acked_run_WHEN_its_mark_done_and_the_next_run_claim_share_a_transaction_THEN_the_claim_returns_the_next_run() {
-        JdbcOutboxStore store = store();
-        List<Long> chain = insertChain(HOT, 6);
-        List<OutboxRecord> run = store.claimRuns(allBuckets(), WORKER, LEASE, 100, 3);
-
-        List<OutboxRecord> next = store.markDoneAndClaim(run, allBuckets(), WORKER, LEASE, 100, 3);
-
-        assertThat(chain.subList(0, 3)).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.DONE.code()));
-        assertThat(ids(next)).containsExactlyElementsOf(chain.subList(3, 6));
-    }
-
-    @Test
-    void GIVEN_claimed_rows_never_sent_WHEN_they_are_released_THEN_they_are_pending_again_with_no_attempt_counted() {
-        JdbcOutboxStore store = store();
-        List<Long> chain = insertChain(HOT, 3);
-        List<OutboxRecord> run = store.claimRuns(allBuckets(), WORKER, LEASE, 100, 3);
-
-        assertThat(store.releaseUnsent(run)).isEqualTo(3);
-
-        assertThat(chain).allSatisfy(id -> {
-            assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
-            assertThat(attempts(id)).isZero();
-            assertThat(dueLater(id)).isFalse();
-        });
-        assertThat(queryLong("SELECT count(*) FROM tandem_outbox WHERE locked_by IS NOT NULL")).isZero();
-    }
-
-    @Test
-    void GIVEN_a_run_whose_lease_was_reclaimed_and_claimed_again_WHEN_the_old_release_arrives_THEN_it_changes_nothing() {
-        JdbcOutboxStore store = store();
-        List<Long> chain = insertChain(HOT, 3);
-        List<OutboxRecord> old = store.claimRuns(allBuckets(), WORKER, LEASE, 100, 3);
-        execute("UPDATE tandem_outbox SET locked_until = now() - interval '1 second'");
-        assertThat(store.reclaimExpiredLeases()).isEqualTo(3);
-        assertThat(store.claimRuns(allBuckets(), OTHER_WORKER, LEASE, 100, 3)).hasSize(3);
-
-        assertThat(store.releaseUnsent(old)).isZero();
-
-        assertThat(chain).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.IN_FLIGHT.code()));
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {1, 3})
-    void GIVEN_a_head_in_flight_or_failed_WHEN_the_relay_claims_THEN_it_takes_the_other_aggregates_and_nothing_behind_that_head(
-            int status) {
-        List<Long> blocked = insertChain(HOT, 3);
-        List<Long> free = insertChain(COLD, 2);
-        execute("UPDATE tandem_outbox SET status = " + status + ", locked_until = now() + interval '1 hour' WHERE id = "
-                + blocked.get(0));
-
-        List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN);
-
-        assertThat(ids(claimed)).containsExactlyElementsOf(free);
-    }
-
-    @Test
-    void GIVEN_a_head_waiting_for_its_next_attempt_WHEN_it_becomes_due_THEN_its_whole_chain_is_claimable_again() {
-        List<Long> waiting = insertChain(HOT, 3);
-        List<Long> free = insertChain(COLD, 2);
-        execute("UPDATE tandem_outbox SET next_attempt_at = now() + interval '1 hour' WHERE id = " + waiting.get(0));
-
-        assertThat(ids(store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN))).containsExactlyElementsOf(free);
-
-        execute("UPDATE tandem_outbox SET next_attempt_at = now() - interval '1 second' WHERE id = " + waiting.get(0));
-        assertThat(ids(store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN))).containsExactlyElementsOf(waiting);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"status = 3", "status = 1", "next_attempt_at = now() + interval '1 hour'"})
-    void GIVEN_a_replayed_event_ahead_of_one_that_cannot_move_WHEN_the_relay_claims_THEN_the_replayed_event_goes_out(
-            String cannotMove) {
-        List<Long> chain = insertChain(HOT, 3);
-        // The first event was delivered and an operator replayed it: it heads the chain again, before the blocked one.
-        execute("UPDATE tandem_outbox SET " + cannotMove + " WHERE id = " + chain.get(1));
-
-        List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN);
-
-        assertThat(ids(claimed)).containsExactly(chain.get(0));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"status = 3", "status = 1", "next_attempt_at = now() + interval '1 hour'"})
-    void GIVEN_a_long_queue_behind_a_head_that_cannot_move_WHEN_the_relay_claims_THEN_it_does_not_examine_the_queue_row_by_row(
-            String cannotMove) {
-        int queued = 2_000;
+    /** One event for each of {@code count} aggregates, in {@code id} order. */
+    private static List<Long> insertSingles(String prefix, int count) {
         execute("INSERT INTO tandem_outbox (aggregate_id, aggregate_type, bucket, payload)"
-                        + " SELECT '" + HOT + "', 'Order', " + BucketHash.bucketFor(HOT, BUCKETS) + ", '{}'"
-                        + " FROM generate_series(1, " + queued + ")",
-                "UPDATE tandem_outbox SET " + cannotMove + " WHERE id = (SELECT min(id) FROM tandem_outbox)",
-                "ANALYZE tandem_outbox");
-        List<Long> free = insertChain(COLD, 1);
+                + " SELECT '" + prefix + "-' || i, 'Order', i % " + BUCKETS + ", '{}' FROM generate_series(1, " + count
+                + ") i ORDER BY i");
+        return idsWhere("aggregate_id LIKE '" + prefix + "-%'");
+    }
+
+    private static List<Long> idsWhere(String condition) {
+        try (Connection c = DATA_SOURCE.getConnection(); Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT id FROM tandem_outbox WHERE " + condition + " ORDER BY id")) {
+            List<Long> ids = new ArrayList<>();
+            while (rs.next()) {
+                ids.add(rs.getLong(1));
+            }
+            return ids;
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void putOffAndDue(List<Long> ids) {
+        // The higher the id, the longer it has been due.
+        execute("UPDATE tandem_outbox SET next_attempt_at = now() - id * interval '1 second' WHERE id BETWEEN "
+                + ids.get(0) + " AND " + ids.get(ids.size() - 1));
+    }
+
+    @Test
+    void GIVEN_many_older_rows_put_off_and_due_WHEN_the_relay_claims_THEN_new_events_get_every_place_but_their_share() {
+        List<Long> putOff = insertSingles("put-off", 50);
+        List<Long> fresh = insertSingles("new", 50);
+        putOffAndDue(putOff);
+
+        List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 10, MAX_RUN, 2);
+
+        List<Long> expected = new ArrayList<>(putOff.subList(48, 50));   // those due for longest
+        expected.addAll(fresh.subList(0, 8));                            // the oldest
+        assertThat(ids(claimed)).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void GIVEN_few_new_events_WHEN_the_relay_claims_THEN_the_rows_put_off_take_the_places_left_free() {
+        List<Long> putOff = insertSingles("put-off", 50);
+        List<Long> fresh = insertSingles("new", 3);
+        putOffAndDue(putOff);
+
+        List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 10, MAX_RUN, 2);
+
+        List<Long> expected = new ArrayList<>(putOff.subList(43, 50));
+        expected.addAll(fresh);
+        assertThat(ids(claimed)).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void GIVEN_few_rows_put_off_WHEN_the_relay_claims_THEN_new_events_take_the_rest_of_their_share() {
+        List<Long> putOff = insertSingles("put-off", 1);
+        List<Long> fresh = insertSingles("new", 50);
+        putOffAndDue(putOff);
+
+        List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 10, MAX_RUN, 5);
+
+        assertThat(claimed).hasSize(10);
+        assertThat(ids(claimed)).containsAll(putOff).containsAll(fresh.subList(0, 9));
+    }
+
+    @Test
+    void GIVEN_a_row_put_off_behind_a_failed_event_WHEN_the_relay_claims_THEN_its_place_goes_to_a_new_event() {
+        List<Long> blocked = insertChain(HOT, 2);
+        List<Long> fresh = insertSingles("new", 20);
+        execute("UPDATE tandem_outbox SET status = 3 WHERE id = " + blocked.get(0));
+        putOffAndDue(blocked.subList(1, 2));
+
+        List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 10, MAX_RUN, 2);
+
+        assertThat(ids(claimed)).containsExactlyElementsOf(fresh.subList(0, 10));
+    }
+
+    @Test
+    void GIVEN_a_retry_due_after_many_rows_put_off_WHEN_the_relay_claims_THEN_the_retry_goes_out_with_the_new_events() {
+        List<Long> putOff = insertSingles("put-off", 50);
+        List<Long> retry = insertSingles("retry", 1);
+        List<Long> fresh = insertSingles("new", 50);
+        putOffAndDue(putOff);
+        execute("UPDATE tandem_outbox SET attempts = 1, next_attempt_at = now() WHERE id = " + retry.get(0));
+
+        List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 10, MAX_RUN, 0);
+
+        List<Long> expected = new ArrayList<>(retry);
+        expected.addAll(fresh.subList(0, 9));
+        assertThat(ids(claimed)).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void GIVEN_a_busy_healthy_aggregate_and_many_rows_put_off_WHEN_the_relay_claims_THEN_its_run_comes_before_the_places_left_free() {
+        List<Long> putOff = insertSingles("put-off", 50);
+        List<Long> chain = insertChain(HOT, 5);
+        putOffAndDue(putOff);
+
+        List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 10, MAX_RUN, 2);
+
+        List<Long> expected = new ArrayList<>(putOff.subList(45, 50));   // those due for longest
+        expected.addAll(chain);
+        assertThat(ids(claimed)).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void GIVEN_a_row_put_off_with_events_behind_it_WHEN_it_is_claimed_THEN_it_goes_alone() {
+        List<Long> chain = insertChain(HOT, 5);
+        putOffAndDue(chain.subList(0, 1));
+
+        assertThat(ids(store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN, 20))).containsExactly(chain.get(0));
+    }
+
+    @Test
+    void GIVEN_more_blocked_events_than_the_claim_looks_at_first_WHEN_the_relay_claims_THEN_it_still_reaches_the_new_ones_behind_them() {
+        List<Long> heads = insertSingles("blocked", 30);
+        execute("UPDATE tandem_outbox SET next_attempt_at = now() + interval '1 hour'");
+        execute("INSERT INTO tandem_outbox (aggregate_id, aggregate_type, bucket, payload)"
+                + " SELECT 'blocked-' || (1 + i % 30), 'Order', (1 + i % 30), '{}' FROM generate_series(1, 3000) i");
+        List<Long> fresh = insertSingles("new", 20);
+
+        List<OutboxRecord> claimed = store().claimRuns(allBuckets(), WORKER, LEASE, 10, 1, 2);
+
+        assertThat(heads).hasSize(30);
+        assertThat(ids(claimed)).containsExactlyElementsOf(fresh.subList(0, 10));
+    }
+
+    @Test
+    void GIVEN_rows_put_off_WHEN_the_relay_claims_THEN_the_database_does_not_compile_the_claim_and_the_connection_is_left_as_it_was()
+            throws SQLException {
+        putOffAndDue(insertSingles("put-off", 1));
+        recordTheJitSettingOfEachUpdate();
+        HikariConfig config = new HikariConfig();
+        config.setDataSource(DATA_SOURCE);
+        config.setMaximumPoolSize(1);
+        try (HikariDataSource pool = new HikariDataSource(config)) {
+            assertThat(new JdbcOutboxStore(pool, 10).claimRuns(allBuckets(), WORKER, LEASE, 10, MAX_RUN, 2)).hasSize(1);
+
+            assertThat(settings(DATA_SOURCE, "SELECT jit FROM claim_settings")).containsExactly("off");
+            assertThat(settings(pool, "SHOW jit")).as("the same connection, after the claim")
+                    .isEqualTo(settings(DATA_SOURCE, "SHOW jit")).containsExactly("on");
+        } finally {
+            stopRecordingTheJitSetting();
+        }
+    }
+
+    private static void recordTheJitSettingOfEachUpdate() {
+        execute("CREATE TABLE claim_settings (jit text)",
+                "CREATE FUNCTION record_jit() RETURNS trigger LANGUAGE plpgsql AS"
+                        + " $$BEGIN INSERT INTO claim_settings VALUES (current_setting('jit')); RETURN NULL; END$$",
+                "CREATE TRIGGER record_jit AFTER UPDATE ON tandem_outbox FOR EACH STATEMENT EXECUTE FUNCTION record_jit()");
+    }
+
+    private static void stopRecordingTheJitSetting() {
+        execute("DROP TRIGGER record_jit ON tandem_outbox", "DROP FUNCTION record_jit()", "DROP TABLE claim_settings");
+    }
+
+    @Test
+    void GIVEN_a_large_backlog_of_rows_put_off_and_due_WHEN_a_worker_of_few_buckets_claims_THEN_it_examines_only_the_few_it_takes() {
+        execute("INSERT INTO tandem_outbox (aggregate_id, aggregate_type, bucket, payload)"
+                        + " SELECT 'put-off-' || i, 'Order', i % " + BUCKETS + ", '{}' FROM generate_series(1, 60000) i",
+                "UPDATE tandem_outbox SET next_attempt_at = now() - id * interval '1 millisecond'",
+                "VACUUM ANALYZE tandem_outbox");
         long before = chainLookups();
 
-        assertThat(ids(store().claimRuns(allBuckets(), WORKER, LEASE, 100, MAX_RUN))).containsExactlyElementsOf(free);
+        assertThat(store().claimRuns(Set.of(0, 1, 2, 3, 4, 5, 6, 7), WORKER, LEASE, 20, MAX_RUN, 4)).hasSize(20);
 
-        // One lookup for the blocked head, and a few for the head claimed and its run.
-        assertThat(chainLookups() - before).isLessThan(20);
+        // One lookup for each row taken, against the 1 875 of these buckets.
+        assertThat(chainLookups() - before).isLessThan(100);
+    }
+
+    @Test
+    void GIVEN_events_waiting_WHEN_the_relay_asks_whether_some_were_put_off_THEN_those_waiting_for_a_retry_do_not_count() {
+        long waiting = insertSingles("waiting", 1).get(0);
+        assertThat(store().anyRowPutOff()).as("a new event").isFalse();
+
+        execute("UPDATE tandem_outbox SET attempts = 1, next_attempt_at = now() + interval '1 minute' WHERE id = " + waiting);
+        assertThat(store().anyRowPutOff()).as("an event waiting for its retry").isFalse();
+
+        execute("UPDATE tandem_outbox SET attempts = 0 WHERE id = " + waiting);
+        assertThat(store().anyRowPutOff()).as("an event put off").isTrue();
+    }
+
+    @Test
+    void GIVEN_the_last_row_put_off_delivered_WHEN_a_second_has_passed_THEN_the_relay_no_longer_tells_the_two_groups_apart()
+            throws SQLException {
+        putOffAndDue(insertSingles("put-off", 1));
+        AtomicLong nanos = new AtomicLong();
+        RelayWorker worker = new RelayWorker(store(), record -> CompletableFuture.completedFuture(null),
+                RelayConfig.builder().bucketCount(BUCKETS).batchSize(10).build(), attempts -> Duration.ZERO,
+                TandemMetrics.NOOP, Clock.systemUTC(), WORKER, RunClaimIT::allBuckets, nanos::get);
+        recordTheJitSettingOfEachUpdate();
+        try {
+            worker.cycle(true);
+            assertThat(settings(DATA_SOURCE, "SELECT jit FROM claim_settings")).as("the form with two groups").contains("off");
+
+            nanos.addAndGet(Duration.ofSeconds(1).toNanos());
+            execute("TRUNCATE claim_settings");
+            worker.cycle(true);
+
+            assertThat(settings(DATA_SOURCE, "SELECT jit FROM claim_settings")).as("the simple form").isNotEmpty()
+                    .containsOnly("on");
+        } finally {
+            stopRecordingTheJitSetting();
+        }
+    }
+
+    private static List<String> settings(DataSource dataSource, String sql) throws SQLException {
+        try (Connection c = dataSource.getConnection(); Statement s = c.createStatement(); ResultSet rs = s.executeQuery(sql)) {
+            List<String> values = new ArrayList<>();
+            while (rs.next()) {
+                values.add(rs.getString(1));
+            }
+            return values;
+        }
+    }
+
+    @Test
+    void GIVEN_a_few_places_at_a_time_WHEN_the_worker_keeps_claiming_THEN_one_in_five_goes_to_the_rows_put_off() {
+        List<Long> putOff = insertSingles("put-off", 50);
+        insertSingles("new", 50);
+        putOffAndDue(putOff);
+        Set<Long> sent = new HashSet<>();
+        // One place per claim: the window holds one row, and each is acknowledged before the next claim.
+        RelayWorker worker = new RelayWorker(store(), record -> {
+            sent.add(record.id());
+            return CompletableFuture.completedFuture(null);
+        }, RelayConfig.builder().bucketCount(BUCKETS).batchSize(1).build(), attempts -> Duration.ZERO, TandemMetrics.NOOP,
+                Clock.systemUTC(), WORKER, RunClaimIT::allBuckets);
+
+        for (int i = 0; i < 20; i++) {
+            worker.cycle(true);
+        }
+
+        assertThat(sent).hasSize(20);
+        assertThat(sent.stream().filter(putOff::contains)).hasSize(4);
+    }
+
+    @Test
+    void GIVEN_no_row_put_off_WHEN_another_relay_puts_some_off_THEN_within_a_second_they_no_longer_take_the_places_of_new_events() {
+        List<Long> old = insertSingles("put-off", 40);
+        List<Long> fresh = insertSingles("new", 40);
+        AtomicLong nanos = new AtomicLong();
+        List<Long> sent = new ArrayList<>();
+        RelayWorker worker = new RelayWorker(store(), record -> {
+            sent.add(record.id());
+            return CompletableFuture.completedFuture(null);
+        }, RelayConfig.builder().bucketCount(BUCKETS).batchSize(10).build(), attempts -> Duration.ZERO,
+                TandemMetrics.NOOP, Clock.systemUTC(), WORKER, RunClaimIT::allBuckets, nanos::get);
+        worker.cycle(true);
+        assertThat(sent).containsExactlyInAnyOrderElementsOf(old.subList(0, 10));
+
+        putOffAndDue(old.subList(10, 40));
+        nanos.addAndGet(Duration.ofSeconds(1).toNanos());
+        sent.clear();
+        worker.cycle(true);
+
+        assertThat(sent).hasSize(10);
+        assertThat(sent.stream().filter(fresh::contains)).hasSize(8);
     }
 
     /** How many times the index that finds a row's place in its aggregate's chain was searched so far. */

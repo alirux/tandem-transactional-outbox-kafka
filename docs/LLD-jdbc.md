@@ -94,9 +94,10 @@ status keeps it small even as `DONE` rows accumulate between cleanup passes.
 | Index | Serves | Restricted to |
 |---|---|---|
 | `idx_tandem_outbox_dispatch` | the bucket poll, by bucket then id | `PENDING` |
-| `idx_tandem_outbox_pending_id` | the claim's `ORDER BY id`, without the delivered rows the primary key carries | `PENDING` |
+| `idx_tandem_outbox_pending_id` | the simple form of the claim (§3.3), and a 1.0 relay's: their `ORDER BY id`, without the delivered rows the primary key carries. `idx_tandem_outbox_fresh` cannot serve it: the simple form also takes the rows put off | `PENDING` |
 | `idx_tandem_outbox_aggregate` | the head-of-chain / poison check per aggregate ([HLD-relay-engine.md](HLD-relay-engine.md) §3, E2) | `PENDING`, `IN_FLIGHT`, `FAILED` |
-| `idx_tandem_outbox_backoff` on `(next_attempt_at)` (v7, since 1.1) | the claim's list of aggregates whose head waits for its next attempt (§3.3) | `PENDING` with a `next_attempt_at`, so a row that never waited has no entry |
+| `idx_tandem_outbox_backoff` on `(next_attempt_at)` (v7, since 1.1) | the claim's rows put off that are due, and its list of aggregates whose head waits for its next attempt (§3.3) | `PENDING` with a `next_attempt_at`, so a row that never waited has no entry |
+| `idx_tandem_outbox_fresh` on `(id)` (v8, since 1.1) | the claim's rows other than those put off, in `id` order (§3.3) | `PENDING` without a `next_attempt_at`, or with a failed attempt |
 | `idx_tandem_outbox_inflight` | the ~5 s lease-reclaim over expired leases | `IN_FLIGHT` |
 | `idx_tandem_outbox_failed` | the metrics tick's `failed.count` and `blocked.count` readings | `FAILED` |
 | `idx_tandem_outbox_correlation` | the Admin API's incident-time search by correlation id | *(not partial, see above)* |
@@ -119,7 +120,7 @@ status keeps it small even as `DONE` rows accumulate between cleanup passes.
 | `attempts` | Publish attempts in the **current** delivery round; used for backoff and max-retry threshold. Reset by a replay; for the lifetime count of operator replays see `replays` |
 | `replays` | How many times an operator has replayed this row, `0` if never. Survives a replay (unlike `attempts`), giving the audit trail on the row ([HLD-admin-api.md](HLD-admin-api.md) §3) and letting the relay tell a replay from a write-side ordering violation ([HLD-seq.md](HLD-seq.md) §6.2) |
 | `last_error` | Error message from the last failed attempt; operational diagnostics. Read by nothing functional, only by the operator through the Admin API, which is why a replay keeps it ([HLD-admin-api.md](HLD-admin-api.md) §6.1) |
-| `next_attempt_at` | Earliest timestamp for the next retry (exponential backoff) |
+| `next_attempt_at` | Earliest timestamp for the next attempt: a retry (exponential backoff), or a row put off because its destination had stopped, with `attempts` still 0. A row woken when that destination answered again has it one day earlier than it was (§3.6), so before `created_at` for a recent one. Delivery leaves it as it is, and the Admin API shows it so |
 | `created_at` | Insertion timestamp; used for lag age metrics and the retention cleanup (HLD §4.7) |
 | `discard_reason` | Operator-supplied reason recorded when the Admin API discards a `FAILED` row (HLD-admin-api §6.1). Distinct from `last_error`, which stays the original delivery failure: the two answer different questions and neither overwrites the other |
 | `correlation_id` | Searchable copy of `headers['correlation-id']`, in its own indexed column so the list view can return it without reading the JSONB (HLD-tracing §4). `headers` stays the source of truth for what reaches Kafka. `NULL` for rows written with tracing off. Bounded length on purpose: the value typically arrives from outside the application, so it is untrusted input and must not widen an index without limit |
@@ -518,53 +519,102 @@ interface BucketSource {
 
 ### 3.3 Poll & claim (`OutboxStore.claimBatch`) — Q9 tx1, Q11, E2
 
-One statement, in its own short transaction: select the **head of each aggregate's pending chain** in
-the worker's buckets, extend each head with a **run** of the rows that follow it in its chain, and mark
+One statement, in its own short transaction: select the **heads of the aggregates' pending chains** in
+the worker's buckets, extend them with a **run** of the rows that follow each in its chain, and mark
 them all `IN_FLIGHT`. The head-of-chain predicate subsumes the poison gate and prevents backoff
 leapfrog (E2).
 
+The claim has **two forms**, with the same gate. The simple one takes the heads in `id` order, skipping the rows
+behind a head that cannot move, and stops at the last one it needs. The other is for a partial outage, and takes the
+heads from **two groups**: the rows put off because their destination had stopped (§3.4), which have a due time and no
+failed attempt, and every other row, called fresh here (never put off, or waiting for a retry). The form with two
+groups:
+
 ```sql
--- tx1 (claim): runs in its own short transaction, then COMMIT
-WITH claimed AS (                                       -- the heads
-  SELECT o.id, o.aggregate_id
-    FROM tandem_outbox o
-   WHERE o.bucket IN (:my_buckets)
-     AND o.status = 0                                   -- PENDING
-     AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= now())
-     AND o.aggregate_id NOT IN (                        -- skip the rows behind a head that cannot move
-       SELECT h.aggregate_id FROM (
-         (SELECT aggregate_id, id FROM tandem_outbox
-           WHERE status = 1 AND bucket IN (:my_buckets) LIMIT 2000)            -- IN_FLIGHT
-         UNION ALL
-         (SELECT aggregate_id, id FROM tandem_outbox WHERE status = 3 LIMIT 500)        -- FAILED
-         UNION ALL
-         (SELECT aggregate_id, id FROM tandem_outbox
-           WHERE status = 0 AND next_attempt_at IS NOT NULL AND next_attempt_at > now()
-             AND bucket IN (:my_buckets) LIMIT 4000)                           -- waiting
-       ) h WHERE /* h is the head of its chain: the gate below, applied to h */)
-     AND (SELECT e.aggregate_id FROM tandem_outbox e    -- the unfinished row just before o, in
-           WHERE e.status IN (0, 1, 3)                  -- (aggregate_id, id) order, is another
-             AND (e.aggregate_id, e.id) < (o.aggregate_id, o.id)   -- aggregate's, or there is none
-           ORDER BY e.aggregate_id DESC, e.id DESC LIMIT 1) IS DISTINCT FROM o.aggregate_id
-   ORDER BY o.id
-   FOR UPDATE SKIP LOCKED
-   LIMIT :batch_size
+-- tx1 (claim): runs in its own short transaction, then COMMIT. Every group below has these conditions:
+--   status = 0, bucket IN (:my_buckets), due, FOR UPDATE SKIP LOCKED, and is_head(o):
+--     (SELECT e.aggregate_id FROM tandem_outbox e         -- the unfinished row just before o, in
+--       WHERE e.status IN (0, 1, 3)                       -- (aggregate_id, id) order, is another
+--         AND (e.aggregate_id, e.id) < (o.aggregate_id, o.id)      -- aggregate's, or there is none
+--       ORDER BY e.aggregate_id DESC, e.id DESC LIMIT 1) IS DISTINCT FROM o.aggregate_id
+WITH again AS (     -- rows put off, within their share
+  ... WHERE next_attempt_at <= now() AND attempts = 0  ORDER BY next_attempt_at  LIMIT :put_off_share
 ),
-runs AS (                                               -- each head, then up to :run - 1 rows after it
-  SELECT c.id AS head_id, 0 AS pos, c.id FROM claimed c
-  UNION ALL
-  SELECT c.id, r.pos, r.id FROM claimed c CROSS JOIN LATERAL (
-    -- the next :run - 1 unfinished rows after the head in (aggregate_id, id) order, kept while
-    -- every one so far is the head's aggregate, PENDING and due
-  ) r
+near_rows AS (      -- the oldest fresh rows, heads or not: 3 x batch_size, at least 100
+  ... WHERE next_attempt_at IS NULL OR attempts > 0    ORDER BY id  LIMIT :window
 ),
-picked AS (SELECT id FROM runs ORDER BY pos, head_id LIMIT :batch_size)
+near AS (           -- the heads among them: only the first row of each aggregate is probed
+  ... LIMIT :batch_size - count(again)
+),
+far AS (            -- past the window, only if it was full and gave too few heads
+  ... AND id > (SELECT max(id) FROM near_rows)
+      AND aggregate_id NOT IN (SELECT aggregate_id FROM near_rows)
+      AND aggregate_id NOT IN (                          -- skip the rows behind a head that cannot move
+        SELECT h.aggregate_id FROM (
+          (SELECT aggregate_id, id FROM tandem_outbox
+            WHERE status = 1 AND bucket IN (:my_buckets) LIMIT 2000)            -- IN_FLIGHT
+          UNION ALL
+          (SELECT aggregate_id, id FROM tandem_outbox WHERE status = 3 LIMIT 500)        -- FAILED
+          UNION ALL
+          (SELECT aggregate_id, id FROM tandem_outbox
+            WHERE status = 0 AND next_attempt_at IS NOT NULL AND next_attempt_at > now()
+              AND bucket IN (:my_buckets) LIMIT 4000)                           -- waiting
+        ) h WHERE is_head(h))
+  ORDER BY id LIMIT :what_is_left
+),
+fresh_runs AS (
+  -- pos 0: near and far; pos 1 to :run - 1: the next unfinished rows after each of those heads
+  -- in (aggregate_id, id) order, kept while every one so far is the head's aggregate, PENDING and due
+  ... ORDER BY pos, head_id  LIMIT :batch_size - count(again)
+),
+more AS (           -- more rows put off, in the places nobody took
+  SELECT id FROM (... AND id NOT IN (SELECT id FROM again)  ORDER BY next_attempt_at  LIMIT :batch_size)
+  LIMIT :batch_size - count(again) - count(fresh_runs)
+),
+picked AS (again, fresh_runs and more)
 UPDATE tandem_outbox o
    SET status = 1, locked_by = :me, locked_until = now() + :row_lease
   FROM picked p
  WHERE o.id = p.id
 RETURNING o.*;                                          -- the claimed OutboxRecords
 ```
+- **The two groups are used only while some row is put off.** The worker asks the database once a second, since the
+  rows may have been put off by another worker, or before a restart, and a row it puts off itself counts at once. An
+  answer out of date changes which rows a claim takes first, never the order within an aggregate. The simple form is
+  the cheaper one because it reads no more than it needs, and under a backlog most claims want a few rows, the acks
+  coming back a few at a time: with two groups at every claim, four workers draining 48 000 rows took 3.5 to 4.5 ms per
+  cycle of 10 rows instead of 2.9 to 3.2. With the simple form a relay recovers from an outage of its own as fast as
+  with a claim that has no groups at all: on the reference host of LLD-benchmark, 4 557 rows/s against 4 226 on average
+  over six runs each, a difference within their spread.
+- **The two groups run with JIT compilation off**, by `SET LOCAL jit = off` in the claim's own transaction. With many
+  rows put off the planner's estimate passes `jit_above_cost` whatever the claim really costs, and PostgreSQL then
+  compiles the statement at every execution: with about 325 000 rows waiting, a claim went from a few milliseconds to
+  over 0.3 s. It is set for the transaction and never for the session, since the connection may be the
+  application's.
+- **The rows put off never take the places of the others.** They are the oldest rows, so in one group ordered by
+  `id` they fill the claim as soon as they are due, only to be put off again if their destination is still stopped:
+  after 13 minutes of the outage of LLD-benchmark §8.6 they were 96% of the rows claimed, and the healthy
+  partition got 8 events/s out of 100. They have **one place in five** while fresh rows want the rest, and
+  either group takes every place the other leaves free, in the same claim. The share is not configurable.
+  - **The worker counts the share across claims**, carrying what a claim is too small to give: acks come back a few
+    at a time, so most claims under load have fewer than five places, and rounding either way would leave one of
+    the groups with nothing.
+  - **A row waiting for its retry is fresh.** It is recognised by `attempts > 0`. Among the rows put off it would wait
+    behind every one due before it, for as long as the outage lasts, and hold its aggregate, on a destination
+    that may be answering. The rows that probe a stopped destination and fail are fresh for the same reason; they are few.
+  - **A row put off is claimed without its run.** If its destination is still stopped the run would only be handed
+    back. If it answers, the rows behind it are fresh, and the next claim takes them as a run.
+  - **The places left are counted after the runs**, so `more` takes and locks exactly those, the rows due soonest
+    first: a row just woken goes before one whose destination is still stopped. The planner cannot know how many
+    places are left, so an inner limit gives it a bound. Without that a worker with few of the buckets sorts all its
+    rows put off: with 200 000 of them due, a claim of 20 by a worker with 8 buckets of 256 took 66 ms, against 2.
+  - **Order within an aggregate does not depend on the groups**: every row claimed passes the same head gate.
+  - **Rejected:** *workers of their own for the rows put off*, two workers on one bucket for what a share does in one;
+    *a share that shrinks while the rows keep being put off*, which saves some of their claims but is one more
+    behaviour to tune, and delays the discovery of a recovery when no fresh row probes the destination.
+- **`idx_tandem_outbox_fresh (id) WHERE status = 0 AND (next_attempt_at IS NULL OR attempts > 0)` (v8)** holds the fresh
+  rows in `id` order, so the claim reaches them without crossing the rows put off. Without it the claim crosses them
+  all, or sorts. An `INCLUDE (bucket)` does not help: a locking scan reads the row anyway.
 - `FOR UPDATE SKIP LOCKED` guards the brief membership-change window (§3.2).
 - **Which index drives the scan depends on how far behind the outbox is**, and the `ORDER BY o.id` is
   what decides it. `idx_tandem_outbox_dispatch (bucket, id) WHERE status=0` can seek straight to the
@@ -585,12 +635,11 @@ RETURNING o.*;                                          -- the claimed OutboxRec
   row comparisons on `(aggregate_id, id)` so that only that index can serve them; with statistics taken
   before an aggregate turned hot, a plain equality let the planner pick the unique `(aggregate_id, seq)`
   index and a sort, reading the whole aggregate once per probe.
-- **The claim skips the rows behind a head that cannot move before it probes them.** The gate costs one
-  index probe per `PENDING` row it rejects. When few heads are claimable the claim never fills its limit,
+- **The claim skips the rows behind a head that cannot move before it probes them**, in the form with two groups past
+  the window of the oldest fresh rows. The gate costs one index probe per `PENDING` row it rejects. When few heads are claimable the claim never fills its limit,
   so it would probe every row waiting behind a blocked aggregate, at every cycle. The `NOT IN` list names
   the aggregates whose head is `IN_FLIGHT`, `FAILED` or waiting for its next attempt; PostgreSQL builds it
-  once per claim as a hash table, and only when the scan meets a first row, so an empty claim does not pay
-  for it. Measured on PostgreSQL 16, one claim of 100 rows:
+  once per claim as a hash table. Measured on PostgreSQL 16, one claim of 100 rows of the simple form:
 
   | Outbox | Gate alone | With the list |
   |---|---|---|
@@ -599,6 +648,18 @@ RETURNING o.*;                                          -- the claimed OutboxRec
   | 60 000 rows of 5 000 aggregates, nothing blocked | 10 ms | 10 ms |
   | 500 rows of 500 aggregates | 11 ms | 11 ms |
   | 500 rows, and 49 500 other aggregates `FAILED` | 12 ms | 19 ms |
+
+  - **With two groups the list is built only when the window is full and gives too few heads.** Building it costs up
+    to 6 500 probes, and it skips nothing when the waiting aggregates have one row each. The aggregates seen in the
+    window are skipped after it too: a later row of theirs is behind the one seen. Measured on PostgreSQL 16, one
+    claim of 100 rows with a quarter of the buckets, median of 21:
+
+    | Outbox | Simple form | Two groups |
+    |---|---|---|
+    | 200 000 rows put off, 20 000 of them due, 1 000 new | 47 ms, no new event among the 100 | 7 ms, 80 new events |
+    | 60 000 rows behind 70 waiting heads, 1 000 new | 24 ms | 28 ms |
+    | 60 000 rows behind 1 400 waiting heads, 1 000 new | 43 ms | 52 ms |
+    | 100 000 new, nothing blocked | 6.0 ms | 7.4 ms |
 
   - **It is an optimisation; the gate still decides.** The list may be incomplete (its limits, a head that
     changed since), and a row it misses is simply probed. The limits also keep the planner's estimate of
@@ -939,7 +1000,12 @@ each waiting row costs a claim and a write only a few times over it, however lon
 
 **The delay ends early when the row's destination answers again.** Each worker remembers, by destination, the
 rows it has put off, and asks the dispatcher at every cycle whether each of those destinations is still stopped
-(`OutboxDispatcher.isStopped`). Once one is not, the worker clears `next_attempt_at` on its rows:
+(`OutboxDispatcher.isStopped`). Once one is not, the worker moves `next_attempt_at` of its rows back by a day:
+
+- **A day back, not `NULL` and not `now()`.** With `NULL` the rows woken would be fresh rows, older than all the
+  others, and a partition that comes and goes would take the places of the healthy ones (§3.3). At `now()` they would
+  wait behind every row already due whose destination is still stopped. A day back they are first among the rows put
+  off, in the order they had.
 
 - **Only the rows of that destination.** Those of one still stopped are not touched, so a partition that keeps
   stopping and coming back costs in proportion to its own rows, whatever the number waiting for the others.
@@ -967,7 +1033,8 @@ rows it has put off, and asks the dispatcher at every cycle whether each of thos
   again only after a second, since the cycle can run hundreds of times a second.
 
 Measured with 8 partitions at 800 events/s and a new aggregate per event, over 10 minutes with four partitions
-silent and three silent for 3 s out of every 5 (one run without the wake, two with it):
+silent and three silent for 3 s out of every 5 (one run without the wake, two with it), with a claim that took the
+oldest due rows in one group:
 
 | | No wake | Wake by destination |
 |---|---|---|
@@ -982,17 +1049,26 @@ healthy one fell to 77 events/s, up to 9.7 s late (12.1 s for those that come an
 known. It did not happen in the other run, where no wake was seen to take more than 3 ms; on an idle database, waking
 2 000 rows out of 150 000 took 0.17 s at most.
 
-**A very large backlog still slows the healthy partitions.** In both columns they fell behind after about 8 minutes,
-near 190 000 rows waiting: their events were 22 to 35 s late by the end of the outage, and while the backlog drained up
-to 74 s with the wake and 170 s without. Each claim has two costs that serve no healthy row. With 190 000 rows waiting
-and a quarter of the buckets, a claim took 84 ms on an idle database: about 63 to build the list of the blocked
-aggregates (§3.3), which skips nothing when each has one event, and about 14 to cross the waiting rows.
+**A large backlog does not hold back the healthy partitions**, because the claim keeps the rows put off to their share
+and does not cross them (§3.3). The benchmark's scenario of the same outage (LLD-benchmark §8.6), four workers and
+64-byte payloads. One hour on the reference host (2 vCPU) at 200 events/s, 25 of them to the healthy partition:
 
-**How large depends on the load.** The benchmark's scenario of the same outage (LLD-benchmark §8.6), with four workers
-as here but one transaction per event, saw the healthy partition fall behind much sooner: near 40 000 rows waiting
-with 1 KB payloads, after a minute and a half or two, and near 65 000 with 64 bytes, after about 2.5 minutes. After 10
-minutes its events were almost 6 and 4 minutes late. The payload explains part of the difference between the two; what
-else separates them from the 190 000 above is not known.
+| | One group | Two groups |
+|---|---|---|
+| Healthy partition, lowest rate in 10 s and longest delay | 0 events/s, 639 s | 24.5 events/s, 0.6 s |
+| Partitions that come and go, longest delay | 2 480 s | 3.5 s |
+| Rows waiting at the end of the outage | 598 460 | 357 847 |
+| Drain | 227 s | 155 s |
+| CPU during the outage, PostgreSQL / relay process | 1.80 / 0.09 cores | 1.43 / 0.17 cores |
+| Memory peak, PostgreSQL / heap, probe included | 610 / 524 MB | 545 / 550 MB |
+
+With one group the healthy partition delivered nothing for about 29 minutes. With two, nothing was lost, out of order
+or quarantined, and 4 events were delivered twice. The first 35 s of the drain went at about 250 events/s, while the
+wake moved the rows put off 2 000 at a time, then at about 2 800.
+
+On a developer machine at 800 events/s, 5 minutes of outage: the healthy partition kept at least 96 of its 100 events/s,
+at most 0.6 s late, and 117 130 rows drained in 16.4 s (PostgreSQL 4.0 cores and 328 MB, relay process 0.65 cores and
+285 MB). With one group it fell behind after 2.5 to 8 minutes in every run there.
 
 **Rejected:** *waking every row put off at each recovery*, since the rows of the destinations still stopped are the
 oldest, and every claim takes them, and puts them off again, before it reaches a healthy one. In the outage
@@ -1007,8 +1083,9 @@ without any delay; after 60 s with 10 aggregates per partition, in about 35 s, s
 order. In one run a single partition came back 20 s after the others: the producer had one send without an
 outcome for that long, and its rows went out within 2 s of the acknowledgement.
 
-**The healthy partition waits its turn while the backlog drains**, because a claim takes the oldest rows first,
-as after any outage. Its events were late by up to 4 to 6 s during those 8 s, and by up to 15 s with 10
+**The healthy partition shares the relay with the backlog while it drains**: the rows put off have one place in five
+and those the new events leave free, but the rows queued behind them are fresh and older than the new events, as after any outage. With a
+claim that took the oldest rows first whatever they were, its events were late by up to 4 to 6 s during those 8 s, and by up to 15 s with 10
 aggregates per partition, then went back to normal. With 30 KB payloads, where the relay was already at its
 limit before the block, the drain took about 53 s and new events waited up to 45 s.
 

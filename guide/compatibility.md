@@ -79,10 +79,11 @@ A matrix that blurs these is worse than no matrix, so a row never carries a leve
 itself: the floor rises only by decision, in a minor release whose notes say so
 ([stability rules](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD-api-stability.md)
 §2). PostgreSQL 13 and earlier are outside the range, which means no promise: a defect that appears
-only there is not fixed. They still work as far back as PostgreSQL 10, the oldest major with every
-construct Tandem's schema uses (identity columns and `CREATE SEQUENCE … AS`): the full integration
+only there is not fixed. Tandem 1.0 still works as far back as PostgreSQL 10, the oldest major with every
+construct its schema uses (identity columns and `CREATE SEQUENCE … AS`): the full integration
 suites passed against 10.23 and 13.23 on 2026-10-11. That is one recorded run, not a watch, and those
-majors carry the security posture of an unpatched database. On PostgreSQL 10 the `v2` changeset
+majors carry the security posture of an unpatched database. **Since 1.1** the relay needs PostgreSQL 12: on 10
+and 11 its claim fails as soon as a Kafka partition stops (`WITH … AS MATERIALIZED`). On PostgreSQL 10 the `v2` changeset
 rewrites the whole outbox table when it adds the `replays` column, since adding a column with a
 default became instant only in PostgreSQL 11; it matters only when upgrading an outbox that already
 holds rows.
@@ -92,7 +93,7 @@ holds rows.
 | PostgreSQL 16 | **CI-verified**: the default image, exercised by every build |
 | PostgreSQL 14 and 18 | **CI-verified**: the two ends of the supported range |
 | PostgreSQL 15 and 17 | Supported. They sit between two verified majors, and are not exercised separately |
-| PostgreSQL 10 to 13 | Not supported. **Verified once**: 10.23 and 13.23, on 2026-10-11; 11 and 12 sit between them and were not run |
+| PostgreSQL 10 to 13 | Not supported. **Verified once** with 1.0: 10.23 and 13.23, on 2026-10-11; 11 and 12 sit between them and were not run. The 1.1 relay does not work on 10 and 11 |
 | PostgreSQL 9.6 and earlier | Not supported: the schema needs PostgreSQL 10 |
 
 The matrix lives in
@@ -102,7 +103,7 @@ It runs the same suites the default build runs, on a change to `schema/`, `libs/
 re-run it, which is why the schedule is there: it keeps the claim from ageing quietly during a month
 of documentation commits.
 
-Only the ends of the range, deliberately: nothing in Tandem's SQL is version-sensitive today, so what
+Only the ends of the range, deliberately: nothing in Tandem's SQL is version-sensitive within it, so what
 a matrix can still catch is a *future* construct needing a newer major, or one an older major drops.
 Both ends catch that, and a middle major would earn its run only by failing where neither neighbour
 does.

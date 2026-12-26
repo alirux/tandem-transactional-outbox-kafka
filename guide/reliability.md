@@ -112,9 +112,9 @@ partitions: if those to a stopped partition kept their places, none would be lef
 Order holds throughout: an event that waits still blocks the later events of its aggregate. Three things to
 know:
 
-- **When a partition answers again, its waiting events go out at once.** The oldest events go first, so
-  while that backlog drains the new events of the healthy partitions wait behind it: a few seconds after a
-  short outage, longer after a long one or if the relay has no capacity to spare.
+- **When a partition answers again, its waiting events go out at once**, with whatever capacity the relay has
+  to spare. While other events want to go out too, those that waited take one place in five, so a healthy
+  partition may still slow down while a long backlog drains.
 - **Your database works harder while it lasts**
   ([Performance and sizing](performance-and-sizing.md#6-what-quietly-costs-you-capacity)).
 - **The relay must be able to tell an event's partition.** With a `partitioner.class` of your own, or
@@ -124,7 +124,7 @@ know:
 
 There is nothing to configure. The relay logs `Kafka partition stopped answering` and
 `Kafka partition no longer stopped`, with the topic and the partition, and counts the stopped ones in
-`tandem.outbox.destination.stopped`. A long outage can build a backlog large enough to slow the healthy
+`tandem.outbox.destination.stopped`. A very long outage can still build a backlog large enough to slow the healthy
 partitions too, or stop them: [the alerts that tell](observability.md#33-alerts-worth-having). In 1.0 the unanswered sends hold the
 workers, and the healthy partitions wait with the others.
 

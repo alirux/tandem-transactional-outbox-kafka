@@ -1241,8 +1241,9 @@ as a failure that says nothing about the relay. `--payload=64` keeps it far belo
 | `flapping`: this JVM, CPU and heap peak | 0.52 cores, 169 MB | 0.47 cores, 441 MB |
 
 Nothing was lost, out of order or quarantined, and there were at most 16 duplicates. A third run, 1 KB with an outage
-of 600 s, filled the disk during the drain and gives no verdict. The healthy partition falling behind is the known
-limit of a large backlog (LLD-jdbc §3.6), met here sooner than in the runs described there.
+of 600 s, filled the disk during the drain and gives no verdict. The healthy partition fell behind because these runs
+claimed the rows put off and the others in one group, the oldest first; LLD-jdbc §3.6 has the figures of the same
+scenario with the two groups of §3.3, an outage of one hour on the reference host included.
 
 On the reference host (2 vCPU) at 200 events/s, with outages of 40 and 180 s, the healthy partition kept its rate of
 25 events/s in both cells, at most 0.65 s late; the backlog of 18 161 rows drained in 7.5 s, and PostgreSQL used 1.65

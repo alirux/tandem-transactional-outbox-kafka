@@ -78,7 +78,7 @@ class NonAutoCommitPoolIT extends AbstractPostgresIT {
         Set<Integer> buckets = IntStream.range(0, BUCKETS).boxed().collect(Collectors.toSet());
         List<OutboxRecord> first = store.claimBatch(buckets, "worker", Duration.ofSeconds(60), 10);
 
-        List<OutboxRecord> next = store.markDoneAndClaim(first, buckets, "worker", Duration.ofSeconds(60), 10, 1);
+        List<OutboxRecord> next = store.markDoneAndClaim(first, buckets, "worker", Duration.ofSeconds(60), 10, 1, 2);
 
         assertThat(statusOf(first.get(0).id())).as("the ack is committed").isEqualTo(OutboxStatus.DONE.code());
         assertThat(next).hasSize(1);
