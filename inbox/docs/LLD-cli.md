@@ -14,8 +14,10 @@ unchanged, with its reasons.
 
 ## 1. Toolchain and layout
 
-Go (the `go` directive of `go.mod` as tandem-cli's, 1.25), `cobra`, `oapi-codegen` from a separate
-`tools/` module, `cobra/doc` for the manual, `golangci-lint` pinned in the Makefile, `goreleaser`.
+Go (the `go` directive of `go.mod`, a full version: a release and `go install` compile with it or a later one,
+so it moves to the current patch before each release, for the fixes of the standard library), `cobra`,
+`oapi-codegen` from a separate `tools/` module, `cobra/doc` for the manual, `golangci-lint` pinned in the
+Makefile, `goreleaser`.
 Module path `github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli`.
 
 ```

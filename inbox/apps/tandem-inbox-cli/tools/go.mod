@@ -1,6 +1,6 @@
 module github.com/alirux/tandem-transactional-outbox-kafka/inbox/apps/tandem-inbox-cli/tools
 
-go 1.25.0
+go 1.26.12
 
 require github.com/oapi-codegen/oapi-codegen/v2 v2.8.0
 

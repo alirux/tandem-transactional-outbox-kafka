@@ -51,7 +51,9 @@ The steps a person runs for a release, in order. The design behind them is in
 
 `tandem-inbox-cli` is released apart from the library ([LLD-cli §9](LLD-cli.md#9-distribution-and-versioning)):
 
-1. The `cli` and `cli-e2e` jobs of CI are green on the commit to tag.
-2. `git tag -a inbox-cli-v<semver>`: the first line of the message is the title, the rest the notes. Push it.
-3. The `Inbox CLI Release` workflow attaches the binaries and `checksums.txt` to a release that is never "Latest".
+1. The `go` directive of `go.mod` and `tools/go.mod` names the current patch of a supported Go version, so the
+   binaries carry the fixes of its standard library.
+2. The `cli` and `cli-e2e` jobs of CI are green on the commit to tag.
+3. `git tag -a inbox-cli-v<semver>`: the first line of the message is the title, the rest the notes. Push it.
+4. The `Inbox CLI Release` workflow attaches the binaries and `checksums.txt` to a release that is never "Latest".
    Download one, run `--version`: it prints the version and the Admin API major version it speaks.
