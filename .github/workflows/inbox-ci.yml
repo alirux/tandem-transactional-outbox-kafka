@@ -107,8 +107,8 @@ jobs:
 
       - uses: ./.github/actions/docker-hub-mirror
 
-      - name: Integration tests with kafka-clients 4.2.1
-        run: ./gradlew integrationTest -Ptandem.inbox.test.kafka=4.2.1
+      - name: Integration tests with kafka-clients 4.2.2
+        run: ./gradlew integrationTest -Ptandem.inbox.test.kafka=4.2.2
 
   # The guide builds without a warning: a broken link or a missing page fails here, not on Read the Docs.
   guide:

@@ -174,7 +174,7 @@ subprojects {
             })
         }
     }
-    // Another Kafka client for the test runtime classpaths: -Ptandem.inbox.test.kafka=4.1.1 (the
+    // Another Kafka client for the test runtime classpaths: -Ptandem.inbox.test.kafka=4.2.2 (the
     // kafka-latest job of CI). Matched by name so the extra classpaths of a module (bootFour...) are covered.
     configurations.matching { it.name.endsWith("estRuntimeClasspath") }.configureEach {
         testKafka.orNull?.let { version ->

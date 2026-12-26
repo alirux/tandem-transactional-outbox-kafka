@@ -121,7 +121,7 @@ Increment 5, [LLD-release §10](LLD-release.md).
 | 5 | Confirmed | One marketplace for the repository, named `tandem`: it lists the inbox's skill, and later the outbox's (LLD-release §6). |
 | 6 | Confirmed | The site section as static files with no framework, its panels self-contained scripts ([site-section/README.md](../site-section/README.md)). |
 | 7 | Confirmed | No evaluation fixture for the skill in the repository: it is tried by hand before a release ([release checklist](release-checklist.md)). |
-| 8 | Confirmed | CI exercises Java 25, PostgreSQL 14 and 18, the Kafka client of Boot 4 (4.2.1) by properties on the test tasks. |
+| 8 | Confirmed | CI exercises Java 25, PostgreSQL 14 and 18, the Kafka client of Boot 4 (4.2.2) by properties on the test tasks. |
 
 ## LLD-admin §7
 
