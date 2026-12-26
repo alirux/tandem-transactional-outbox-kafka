@@ -165,6 +165,7 @@ MarkAdminStoreContract.of(adminStore, markStore, transactions).verify();
 | 10 | Increment 12: the latest write over a consumer name and over each selector shape, empty with no mark. |
 | 11 | A reset from a skipped id above the mark leaves the mark and the position, removes the id from both lists and counts 1; the id then advances. |
 | 12 | Once an advance has passed a skipped id, `find` and the row a duplicate reports no longer list it, and list the skipped ids still above the mark. |
+| 13 | Increment 12: the summary of a consumer name per source, stream and partition ([LLD-admin §1.5](LLD-admin.md#15-the-summary-of-a-consumer-name)). |
 
 `InMemoryMarkStore` implements `MarkAdminStore` too, keeps the records of the operations
 (`operations()`, for assertions) and runs the suite in `InMemoryMarkAdminStoreContractTest`. Its

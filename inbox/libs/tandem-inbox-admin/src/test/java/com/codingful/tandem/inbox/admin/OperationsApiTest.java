@@ -38,7 +38,8 @@ class OperationsApiTest {
                 .andExpect(jsonPath("$.items[0].stream").value("orders"))
                 .andExpect(jsonPath("$.items[0].aggregateId").doesNotExist())
                 .andExpect(jsonPath("$.items[0].eventId").value(3))
-                .andExpect(jsonPath("$.items[2].markAfter").value(5))
+                .andExpect(jsonPath("$.items[2].eventId").value(5))
+                .andExpect(jsonPath("$.items[2].markAfter").value(0))
                 .andExpect(jsonPath("$.items[2].operator").value("alice"))
                 .andExpect(jsonPath("$.nextCursor").doesNotExist())
                 .andExpect(conformsToTheContract()));
@@ -58,7 +59,8 @@ class OperationsApiTest {
             mvc.perform(get(OPERATIONS).param("consumer", "billing").param("limit", "2").param("cursor", cursor))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.items[*].kind").value(contains("SKIP")))
-                    .andExpect(jsonPath("$.items[0].markAfter").value(5))
+                    .andExpect(jsonPath("$.items[0].eventId").value(5))
+                    .andExpect(jsonPath("$.items[0].markAfter").value(0))
                     .andExpect(jsonPath("$.nextCursor").doesNotExist())
                     .andExpect(conformsToTheContract());
         });

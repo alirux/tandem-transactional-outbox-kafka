@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class DiagnosisTest {
 
     private static Mark mark(long mark, Position position, Long... recent) {
-        return new Mark(mark, List.of(recent), position, Instant.now());
+        return new Mark(mark, List.of(recent), List.of(), position, Instant.now());
     }
 
     private static InboxEvent event(long id, Position position) {
@@ -69,6 +69,13 @@ class DiagnosisTest {
     void bothPositionsAbsentFallsBackOnTheWindow() {
         assertThat(Diagnosis.classify(event(5, null), mark(5, null, 5L))).isEqualTo(Kind.REPUBLISH);
         assertThat(Diagnosis.classify(event(4, null), mark(5, null, 5L))).isEqualTo(Kind.ORDER_VIOLATION);
+    }
+
+    @Test
+    void GIVEN_a_skipped_event_out_of_the_window_WHEN_it_is_read_again_THEN_it_is_a_republish() {
+        Mark found = new Mark(6, List.of(6L), List.of(8L, 9L), new Position(0, 10), Instant.now());
+        assertThat(Diagnosis.classify(event(9, new Position(0, 11)), found)).isEqualTo(Kind.REPUBLISH);
+        assertThat(Diagnosis.classify(event(5, new Position(0, 11)), found)).isEqualTo(Kind.ORDER_VIOLATION);
     }
 
     @Test

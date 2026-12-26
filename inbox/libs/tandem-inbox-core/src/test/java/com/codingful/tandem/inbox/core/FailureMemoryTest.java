@@ -42,6 +42,23 @@ class FailureMemoryTest {
     }
 
     @Test
+    void GIVEN_a_skip_of_another_event_WHEN_the_failed_record_is_passed_over_THEN_it_is_reported() {
+        fail(event("A", 5, 10));
+        rig.store.skip(CONSUMER, key("A"), 50, 8);   // a mistyped id
+        rig.applyInTx(event("B", 7, 11));
+        assertThat(rig.metrics.unrecordedSkips()).isEqualTo(1);
+    }
+
+    @Test
+    void GIVEN_a_failed_record_WHEN_another_instance_applies_it_THEN_passing_it_over_is_not_reported() {
+        fail(event("A", 5, 10));
+        MarkInbox other = MarkInbox.builder(CONSUMER, rig.store, rig.transactions).build();
+        rig.transactions.run(() -> other.apply(event("A", 5, 10), () -> { }));
+        rig.applyInTx(event("B", 7, 11));
+        assertThat(rig.metrics.unrecordedSkips()).isZero();
+    }
+
+    @Test
     void retryThatIsAppliedClearsTheMemory() {
         fail(event("A", 5, 10));
         assertThat(rig.applyInTx(event("A", 5, 10))).isEqualTo(Outcome.APPLIED);

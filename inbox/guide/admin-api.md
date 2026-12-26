@@ -66,7 +66,7 @@ docker run --rm -p 8080:8080 -p 8081:8081 \
 
 - **Port 8080** serves the API, **8081** the probes: `/actuator/health/liveness` and
   `/actuator/health/readiness`.
-- **The schema is yours**: the server applies none. Without the Tandem Inbox schema at version 2 or later it
+- **The schema is yours**: the server applies none. Without the Tandem Inbox schema at version 3 or later it
   does not start.
 - **The database user** needs `SELECT`, `INSERT`, `UPDATE`, `DELETE` on `tandem_inbox_mark` and
   `INSERT`, `SELECT` on `tandem_inbox_operation`, `SELECT` on `tandem_inbox_meta`. Nothing of your business
@@ -91,10 +91,10 @@ caller never chooses the operator.
 
 | Operation | Request | Answer |
 |---|---|---|
-| Read a mark | `GET /marks/aggregate?consumer=&source=&stream=&aggregateId=` | The mark, its last ids, its position, `updatedAt`. `404` when there is none. |
+| Read a mark | `GET /marks/aggregate?consumer=&source=&stream=&aggregateId=` | The mark, its last ids, its skipped ids (`skippedIds`, absent when there is none), its position, `updatedAt`. `404` when there is none. |
 | Summarise a consumer name | `GET /marks/summary?consumer=` | Its marks, how many were written in the last minute, the latest write, the same per source and stream, the highest offset kept on each partition and when it was last written, the latest operation. |
-| Skip an event | `POST /marks/skip` with `consumer`, `source`, `stream`, `aggregateId`, `eventId`, `reason` | The mark after the skip. |
-| Reset marks | `POST /marks/reset` with `consumer`, `source`, optional `stream` and `aggregateId`, `fromId`, `reason`, `dryRun`, `acknowledgeConsumerStopped` | How many marks were (or would be) lowered, and `lastWriteAt`. |
+| Skip an event | `POST /marks/skip` with `consumer`, `source`, `stream`, `aggregateId`, `eventId`, `reason` | The mark after the skip: its value unchanged, `eventId` among `skippedIds` when it is above it. |
+| Reset marks | `POST /marks/reset` with `consumer`, `source`, optional `stream` and `aggregateId`, `fromId`, `reason`, `dryRun`, `acknowledgeConsumerStopped` | How many marks were (or would be) changed, and `lastWriteAt`. |
 | Delete marks | `POST /marks/delete` with `consumer`, `reason`, `dryRun`, `acknowledgeConsumerStopped` | How many marks were (or would be) removed, and `lastWriteAt`. |
 | Read the trail | `GET /operations?consumer=&limit=&cursor=` | The operations, newest first, and a `nextCursor` while there are more. |
 

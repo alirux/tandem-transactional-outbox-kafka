@@ -172,7 +172,7 @@ until recovered), held under `fail` (the partition stops).
 - **Not silent**: the violations are counted and logged at `ERROR`, and the mark keeps the partition
   and offset of the record that raised it. Recovery is a reset and a replay
   ([HLD-recovery §5](HLD-recovery.md#5-a-mark-raised-above-the-producers-ids)).
-- The defenses are in the [backlog](backlog.md) (items 1 to 6), at priority P2; the verification of a
+- The defenses are in the [backlog](backlog.md) (items 1, 2, 3, 5 and 6), at priority P2; the verification of a
   producer's signature, which needs an id the producer can sign, is direction
   ([HLD-trust §2](HLD-trust.md#2-what-the-inbox-trusts)).
   ([Why](background.md#46-a-mark-raised-above-the-producers-ids))

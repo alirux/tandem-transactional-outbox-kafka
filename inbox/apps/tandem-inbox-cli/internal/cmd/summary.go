@@ -239,7 +239,7 @@ func resetHint(s client.MarksSummary, partitions []partitionRate) string {
 	}
 	for _, p := range partitions {
 		if p.known && p.rate == 0 {
-			return fmt.Sprintf("A reset %s lowered marks. While the consumer reads those events again, "+
+			return fmt.Sprintf("A reset %s changed marks. While the consumer reads those events again, "+
 				"the ones it had already applied are duplicates, which write nothing: APPLIED/S stays at 0.0 "+
 				"until it reaches events it applies. The group's lag in Kafka shows whether it is reading.",
 				ago(op.PerformedAt, s.ReadAt))

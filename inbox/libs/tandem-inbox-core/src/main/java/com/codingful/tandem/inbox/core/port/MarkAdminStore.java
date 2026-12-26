@@ -35,9 +35,11 @@ public interface MarkAdminStore {
     Optional<Mark> find(String consumer, MarkKey key);
 
     /**
-     * Raises the mark to {@code id} when below it and puts {@code id} first among the newest
-     * {@code window} ids unless it is already there; leaves the position. With no mark, inserts one at
-     * {@code id} with no position. Records the operation with the marks before and after.
+     * Puts {@code id} first among the newest {@code window} ids unless it is already there and, when it is
+     * above the mark, adds it to the skipped ids, from which it drops those the mark has passed. Leaves the
+     * mark and the position. With no mark, inserts one with no position at the starting value: 0 when
+     * {@code id} is above 0, else {@code id - 1} ({@link Long#MIN_VALUE} stays itself). Records the
+     * operation with the marks before and after.
      *
      * @param consumer the consumer name
      * @param key      the mark's key
@@ -51,13 +53,15 @@ public interface MarkAdminStore {
     Mark skip(String consumer, MarkKey key, long id, int window, Audit audit);
 
     /**
-     * Lowers to {@code mark} every selected mark above it, keeps in each window only the ids at or below
-     * it, clears the position of each mark it lowers. Records the operation, also when it changes nothing.
+     * Changes every selected mark that is above {@code mark} or has a skipped id above it: lowers it to
+     * {@code mark} when above, clearing its position, and keeps only the ids at or below {@code mark} among
+     * the recent and the skipped ids. Never raises a mark. Records the operation, also when it changes
+     * nothing.
      *
      * @param selector the marks
      * @param mark     the new mark
      * @param audit    who and why
-     * @return how many marks were lowered
+     * @return how many marks were changed
      * @throws IllegalStateException when no transaction is active
      * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails
      */
@@ -68,7 +72,7 @@ public interface MarkAdminStore {
      *
      * @param selector the marks
      * @param mark     the new mark
-     * @return how many selected marks are above {@code mark}
+     * @return how many selected marks are above {@code mark} or have a skipped id above it
      * @throws IllegalStateException when no transaction is active
      * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails
      */

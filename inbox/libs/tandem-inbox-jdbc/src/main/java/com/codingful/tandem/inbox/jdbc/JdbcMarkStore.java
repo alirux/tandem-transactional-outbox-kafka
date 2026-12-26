@@ -15,6 +15,7 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -124,6 +125,7 @@ public final class JdbcMarkStore implements MarkStore {
             }
             if (guarded) {
                 statement.setLong(i++, event.id());
+                statement.setLong(i++, event.id());
             }
             statement.setInt(i, window);
             try (ResultSet rs = statement.executeQuery()) {
@@ -149,18 +151,27 @@ public final class JdbcMarkStore implements MarkStore {
         }
     }
 
-    /** The mark of the current row of {@code rs}: mark, recent ids, partition, offset, updated at. */
+    /** The mark of the current row of {@code rs}: mark, recent ids, skipped ids, partition, offset, updated at. */
     static Mark mark(ResultSet rs) throws SQLException {
-        Array recent = rs.getArray(2);
-        Long[] ids = (Long[]) recent.getArray();
-        recent.free();
-        int partition = rs.getInt(3);
+        List<Long> recentIds = ids(rs.getArray(2));
+        List<Long> skippedIds = ids(rs.getArray(3));
+        int partition = rs.getInt(4);
         boolean noPartition = rs.wasNull();
-        long offset = rs.getLong(4);
+        long offset = rs.getLong(5);
         boolean noOffset = rs.wasNull();
         Position position = noPartition || noOffset ? null : new Position(partition, offset);
-        OffsetDateTime updatedAt = rs.getObject(5, OffsetDateTime.class);
-        return new Mark(rs.getLong(1), Arrays.asList(ids), position, updatedAt.toInstant());
+        OffsetDateTime updatedAt = rs.getObject(6, OffsetDateTime.class);
+        return new Mark(rs.getLong(1), recentIds, skippedIds, position, updatedAt.toInstant());
+    }
+
+    /** The ids of a {@code BIGINT[]} column; none when it is {@code NULL}. */
+    private static List<Long> ids(Array column) throws SQLException {
+        if (column == null) {
+            return List.of();
+        }
+        Long[] ids = (Long[]) column.getArray();
+        column.free();
+        return Arrays.asList(ids);
     }
 
     static int bindKey(PreparedStatement statement, int i, String consumer, MarkKey key) throws SQLException {

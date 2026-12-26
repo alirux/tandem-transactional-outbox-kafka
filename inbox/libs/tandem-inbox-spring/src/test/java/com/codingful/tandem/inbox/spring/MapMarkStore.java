@@ -23,7 +23,7 @@ final class MapMarkStore implements MarkStore {
         if (current != null && current.mark() >= event.id()) {
             return Advance.notAdvanced(current);
         }
-        marks.put(key, new Mark(event.id(), List.of(event.id()), event.position(), Instant.now()));
+        marks.put(key, new Mark(event.id(), List.of(event.id()), List.of(), event.position(), Instant.now()));
         return Advance.ADVANCED;
     }
 

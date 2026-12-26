@@ -60,7 +60,7 @@ class InboxSkipRecovererTest {
 
         MarkKey key = new MarkKey("orders-service", "orders", "order-1");
         assertThat(store.marks()).containsKey(new InMemoryMarkStore.Key("billing", key));
-        assertThat(store.marks().get(new InMemoryMarkStore.Key("billing", key)).mark()).isEqualTo(7);
+        assertThat(store.marks().get(new InMemoryMarkStore.Key("billing", key)).skippedIds()).containsExactly(7L);
         assertThat(store.operations()).singleElement().satisfies(op -> {
             assertThat(op.kind()).isEqualTo("SKIP");
             assertThat(op.audit().operator()).isEqualTo(InboxSkipRecoverer.DEFAULT_OPERATOR);

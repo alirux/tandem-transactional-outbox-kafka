@@ -60,7 +60,7 @@ class ValuesTest {
 
     @Test
     void advanceHoldsExactlyOneOfAdvancedAndFound() {
-        Mark found = new Mark(5, List.of(5L), null, Instant.now());
+        Mark found = new Mark(5, List.of(5L), List.of(), null, Instant.now());
         assertThat(Advance.ADVANCED.advanced()).isTrue();
         assertThat(Advance.ADVANCED.found()).isNull();
         assertThat(Advance.notAdvanced(found).advanced()).isFalse();
@@ -72,11 +72,19 @@ class ValuesTest {
 
     @Test
     void markAcceptsAnEmptyWindowAndCopiesIt() {
-        assertThat(new Mark(1, List.of(), null, Instant.now()).recentIds()).isEmpty();   // after a reset (LLD-core §12.1)
+        assertThat(new Mark(1, List.of(), List.of(), null, Instant.now()).recentIds()).isEmpty();   // after a reset (LLD-core §12.1)
         List<Long> ids = new java.util.ArrayList<>(List.of(1L));
-        Mark mark = new Mark(1, ids, null, Instant.now());
+        Mark mark = new Mark(1, ids, List.of(), null, Instant.now());
         ids.add(2L);
         assertThat(mark.recentIds()).containsExactly(1L);
+    }
+
+    @Test
+    void GIVEN_skipped_ids_the_mark_has_passed_WHEN_the_mark_is_read_THEN_only_those_above_it_are_listed() {
+        assertThat(new Mark(7, List.of(7L), List.of(3L, 7L, 8L, 12L), null, Instant.now()).skippedIds())
+                .containsExactly(8L, 12L);
+        assertThatThrownBy(() -> new Mark(7, List.of(7L), null, null, Instant.now()))
+                .isInstanceOf(NullPointerException.class);
     }
 
     @Test

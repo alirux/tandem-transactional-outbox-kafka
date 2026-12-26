@@ -20,7 +20,7 @@ things only: the integrity of its own decision, and the personal data it stores 
 ## 2. What the inbox trusts
 
 The mark trusts the ids it reads ([HLD §3.6](HLD.md#36-limit-the-mark-trusts-the-ids-it-reads)). Direction
-for the verification of a producer's signature, after the cheaper defenses of the backlog (items 1 to 6):
+for the verification of a producer's signature, after the cheaper defenses of the backlog (items 1, 2, 3, 5 and 6):
 
 - **Verified before `advance`**, never after: a record that fails is rejected without touching the mark, and
   passed over like an unreadable record, never skipped (a skip writes in the marks, under a source nobody has verified).

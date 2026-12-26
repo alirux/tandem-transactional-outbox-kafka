@@ -88,6 +88,32 @@ func TestMarksGet_humanShowsTheMarkItsWindowPositionAndAge(t *testing.T) {
 	}
 }
 
+func TestMarksGet_humanShowsTheSkippedIdsOnlyWhenThereAreAny(t *testing.T) {
+	for fixture, want := range map[string]bool{"mark_skipped.json": true, "mark.json": false} {
+		server := newRecordingServer(t, map[string][]route{"GET /marks/aggregate": {{200, fixture}}})
+		stdout, _, _ := execute(t, server.URL, args("marks get "+consumerFlags)...)
+		if got := strings.Contains(stdout, "skippedIds:"); got != want {
+			t.Errorf("%s: skipped ids shown = %v, want %v:\n%s", fixture, got, want, stdout)
+		}
+		if want && !strings.Contains(stdout, "45, 1732000000000") {
+			t.Errorf("%s: stdout misses the skipped ids:\n%s", fixture, stdout)
+		}
+	}
+}
+
+func TestMarksGetWatch_humanShowsTheSkippedIdsOnlyWhenThereAreAny(t *testing.T) {
+	for fixture, want := range map[string]bool{"mark_skipped.json": true, "mark.json": false} {
+		server := newRecordingServer(t, map[string][]route{"GET /marks/aggregate": {{200, fixture}}})
+		stdout, _, err := watchUntilCancelled(t, server.URL, 130*time.Millisecond, "--interval", "20ms")
+		if err != nil {
+			t.Fatalf("Execute() error = %v", err)
+		}
+		if got := strings.Contains(stdout, "45, 1732000000000"); got != want {
+			t.Errorf("%s: skipped ids shown = %v, want %v:\n%s", fixture, got, want, stdout)
+		}
+	}
+}
+
 func TestMarksGet_jsonIsTheBodyUnchangedWithoutHTMLEscaping(t *testing.T) {
 	server := newRecordingServer(t, map[string][]route{"GET /marks/aggregate": {{200, "mark_markup.json"}}})
 	stdout, _, _ := execute(t, server.URL, append(args("marks get "+consumerFlags), "--output", "json")...)
@@ -254,7 +280,7 @@ func TestMarksReset_onATerminalSendsTheDryRunShowsTheLatestWriteThenAsks(t *test
 		t.Fatalf("want the dry run then the acknowledged write, sent %v", sent)
 	}
 	prompt := app.IO.Err.(*bytes.Buffer).String()
-	for _, want := range []string{"3 marks would be lowered", "last written 2026-11-22T10:15:30Z", "Every instance of the consumer is stopped"} {
+	for _, want := range []string{"3 marks would be changed", "last written 2026-11-22T10:15:30Z", "Every instance of the consumer is stopped"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt misses %q:\n%s", want, prompt)
 		}

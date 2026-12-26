@@ -89,7 +89,7 @@ func TestTheCommandsDriveTheServer(t *testing.T) {
 
 	out, stderr, code = cli(t, append(append([]string{"marks", "skip"}, aggregate...),
 		"--event-id", "6", "--reason", "e2e poison", "--yes", "--output", "json")...)
-	if code != 0 || jsonOf(t, out)["mark"] != float64(6) {
+	if code != 0 || jsonOf(t, out)["mark"] != float64(5) || !strings.Contains(out, `"skippedIds":[6]`) {
 		t.Fatalf("skip: code %d, %s %s", code, out, stderr)
 	}
 
@@ -112,8 +112,8 @@ func TestTheCommandsDriveTheServer(t *testing.T) {
 	}
 
 	out, _, _ = cli(t, append(append([]string{"marks", "get"}, aggregate...), "--output", "json")...)
-	if jsonOf(t, out)["mark"] != float64(3) {
-		t.Fatalf("after the reset the mark should be 3: %s", out)
+	if jsonOf(t, out)["mark"] != float64(3) || strings.Contains(out, "skippedIds") {
+		t.Fatalf("after the reset the mark should be 3 and the skip undone: %s", out)
 	}
 
 	out, stderr, code = cli(t, "operations", "list", "--consumer", "billing")

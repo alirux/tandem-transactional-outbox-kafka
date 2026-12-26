@@ -106,7 +106,7 @@ orders  1          4200            0.0        4m20s ago
   warns without a reason. A stream with no
   write in the window holds no partition: nothing arriving and every instance stopped look the same from the
   marks, and only Kafka's lag tells them apart (guide, "Is the consumer stuck?").
-- **The reset note**: within an hour of a `RESET` that lowered marks (the latest operation of the summary), a
+- **The reset note**: within an hour of a `RESET` that changed marks (the latest operation of the summary), a
   partition whose `APPLIED/S` is `0.0` brings a note under the table: the consumer may be reading again events
   it applied, which are duplicates and write nothing, and the group's lag in Kafka says whether it reads. A
   guess, worded as one: the marks keep no trace of a duplicate, and offsets moved without a reset go unseen.
