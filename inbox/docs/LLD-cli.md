@@ -49,6 +49,9 @@ One subcommand per `operationId`, flags named after the contract's fields in keb
   holds slashes. A missing required flag is a usage error (exit 2) before any request.
 - `--aggregate-id` without `--stream` on `reset` is a usage error, as the contract refuses it.
 
+- `marks get` in human mode prints the skipped ids on a line of their own, only when there are any; an older
+  server does not send the field, and the line is then absent too.
+
 ### 2.1 `marks get --watch`
 
 As tandem-cli's `outbox summary --watch` (tandem-cli §3.1): every `--interval` (default `2s`, above zero) until
@@ -60,10 +63,12 @@ failed for `--error-timeout` (default `30s`, `0` never, below zero a usage error
 error, with its exit code, wrapped in a message naming the flag. A reading that succeeds starts the count
 again. Ctrl+C stops it at any time, with exit code 0. A frame is written with the terminal's line
 wrap off (DECAWM), so a line wider than the terminal is cut at its edge and the count of newlines stays the
-count of lines to move up at the next redraw.
+count of lines to move up at the next redraw. A cut line ends with an ellipsis, so the part of an id left at
+the edge is not read as an id; the terminal itself decides it (write the ellipsis, step back, delete one
+character), with no need for its width nor for a library that reads it.
 
 The human frame: the mark, the number of ids applied since the watch started (the difference of marks, not a
-count of events), the last ids, the position and the age of the last write. How a reprocessing is followed:
+count of events), the last ids, the skipped ids when there are any, the position and the age of the last write. How a reprocessing is followed:
 the mark climbs from the reset point back to the head.
 
 ### 2.2 `marks summary` and its dashboard
@@ -103,7 +108,7 @@ orders  1          4200            0.0        4m20s ago
   warns without a reason. A stream with no
   write in the window holds no partition: nothing arriving and every instance stopped look the same from the
   marks, and only Kafka's lag tells them apart (guide, "Is the consumer stuck?").
-- **The reset note**: within an hour of a `RESET` that lowered marks (the latest operation of the summary), a
+- **The reset note**: within an hour of a `RESET` that changed marks (the latest operation of the summary), a
   partition whose `APPLIED/S` is `0.0` brings a note under the table: the consumer may be reading again events
   it applied, which are duplicates and write nothing, and the group's lag in Kafka says whether it reads. A
   guess, worded as one: the marks keep no trace of a duplicate, and offsets moved without a reset go unseen.

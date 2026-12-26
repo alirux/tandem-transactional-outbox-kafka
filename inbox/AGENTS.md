@@ -50,7 +50,7 @@ module's entry outgrows about ten lines, or a module brings a world of its own (
 move it to an `AGENTS.md` in that module's folder.
 
 - `tandem-inbox-core`: no runtime dependency, JDK only. Anything that needs a library belongs in an
-  adapter module. Any path that raises a mark (apply, skip, recoverer, a new operation) must say what an id
+  adapter module. Any path that raises a mark (apply, a new operation; a skip never does) must say what an id
   the producer never wrote does to it: bugs and human errors poison marks (docs/HLD.md §3.6).
 - Work found outside the increments goes to `docs/backlog.md` with a priority; item numbers never change.
 - A decision taken without the user goes to `docs/decisions.md` as `Open`, in the section of its LLD; the LLD

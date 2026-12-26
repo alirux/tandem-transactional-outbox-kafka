@@ -153,16 +153,19 @@ MarkAdminStoreContract.of(adminStore, markStore, transactions).verify();
 
 | # | Check |
 |---|---|
-| 1 | A skip above the mark raises it, puts the id first in the window, keeps the position. |
-| 2 | A skip below the mark leaves it and puts the id in the window; a skip of an id already there changes nothing but `updatedAt`. |
-| 3 | A skip with no mark inserts one at the id, with no position. |
-| 4 | After a skip, an advance of the skipped id does not advance. |
-| 5 | A reset of one aggregate lowers its mark, keeps in the window only the ids at or below it (possibly none), clears the position; a reset at or above the mark changes nothing and counts 0. |
-| 6 | A reset by source, and by source and stream, lowers exactly the selected marks above the new mark and counts them; `countAbove` reports the same count before, and writes nothing. |
+| 1 | A skip above the mark leaves it, puts the id first in the window and among the skipped ids, keeps the position. |
+| 2 | A skip below the mark leaves it and puts the id in the window only; a skip of an id already there changes nothing but `updatedAt`. |
+| 3 | A skip with no mark inserts one with no position, the id in the window and among the skipped ids: at 0 for an id above 0, at the id less one for 0 and for a negative id, and the next id then advances. A skip of `Long.MIN_VALUE` inserts the mark at that id with no skipped id. In every case the skipped id does not advance. |
+| 4 | After a skip, an advance of the skipped id does not advance, also once more ids than the window were applied or skipped after it; an advance of an id between the mark and the skipped one, and of one above it, does. |
+| 5 | A reset of one aggregate lowers its mark, keeps in the window only the ids at or below it (possibly none), clears the position; a reset at or above the mark with no skipped id above it changes nothing and counts 0. |
+| 6 | A reset by source, and by source and stream, changes exactly the selected marks above the new mark, or with a skipped id above it, and counts them; `countAbove` reports the same count before, and writes nothing. |
 | 7 | A delete removes every mark of the consumer name and no other; `count` reports the same count before. |
 | 8 | Every operation rolled back leaves no trace, no record included. |
 | 9 | Increment 12 ([LLD-admin §1](LLD-admin.md#1-the-java-api-grows-by-the-reads-the-contract-needs)): the records read back newest first, with their fields, below a given id, at most a limit, of one consumer name only. |
 | 10 | Increment 12: the latest write over a consumer name and over each selector shape, empty with no mark. |
+| 11 | A reset from a skipped id above the mark leaves the mark and the position, removes the id from both lists and counts 1; the id then advances. |
+| 12 | Once an advance has passed a skipped id, `find` and the row a duplicate reports no longer list it, and list the skipped ids still above the mark. |
+| 13 | Increment 12: the summary of a consumer name per source, stream and partition ([LLD-admin §1.5](LLD-admin.md#15-the-summary-of-a-consumer-name)). |
 
 `InMemoryMarkStore` implements `MarkAdminStore` too, keeps the records of the operations
 (`operations()`, for assertions) and runs the suite in `InMemoryMarkAdminStoreContractTest`. Its

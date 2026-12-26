@@ -4,9 +4,9 @@ Reset marks so that events are applied again
 
 ### Synopsis
 
-Lowers to --from-id minus one every selected mark above it, so that the events from --from-id on are applied again once the offsets are moved back. Selects a source, optionally narrowed to a stream, optionally to one aggregate of it. Never raises a mark.
+Lowers to --from-id minus one every selected mark above it, so that the events from --from-id on are applied again once the offsets are moved back. Selects a source, optionally narrowed to a stream, optionally to one aggregate of it. Undoes the skips from --from-id on. Never raises a mark.
 
-Every instance of the consumer must be stopped first. On a terminal the CLI sends the dry run, shows how many marks would be lowered and when they were last written, and asks; elsewhere --yes states that the consumer is stopped. --dry-run only counts.
+Every instance of the consumer must be stopped first. On a terminal the CLI sends the dry run, shows how many marks would be changed and when they were last written, and asks; elsewhere --yes states that the consumer is stopped. --dry-run only counts.
 
 ```
 tandem-inbox-cli marks reset [flags]
@@ -17,7 +17,7 @@ tandem-inbox-cli marks reset [flags]
 ```
       --aggregate-id string   the aggregate's id, as the consumer read it
       --consumer string       the consumer name (by default the Kafka consumer group)
-      --dry-run               only count the marks the reset would lower
+      --dry-run               only count the marks the reset would change
       --from-id int           the first event id to apply again
   -h, --help                  help for reset
       --reason string         why, written in the audit trail

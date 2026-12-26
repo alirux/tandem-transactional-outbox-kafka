@@ -27,7 +27,7 @@ import java.util.Optional;
 public interface InboxAdmin {
 
     /**
-     * Reads one mark: its value, its last ids and the position of its last applied record.
+     * Reads one mark: its value, its last ids, its skipped ids and the position of its last applied record.
      *
      * @param consumer the consumer name
      * @param key      the mark's key
@@ -38,9 +38,11 @@ public interface InboxAdmin {
     Optional<Mark> mark(String consumer, MarkKey key);
 
     /**
-     * Skips one event: raises the mark to {@code id} when it is below it and puts {@code id} among the
-     * last ids, so that the retried record is an ordinary duplicate. Leaves the position. With no mark,
-     * creates one at {@code id}. Recorded.
+     * Skips one event: refuses {@code id} from now on, by putting it among the last ids and, when it is
+     * above the mark, among the skipped ids, so that the retried record is an ordinary duplicate. Leaves the
+     * mark and the position: the events below and above {@code id} are applied as before. With no mark,
+     * creates one at 0, or just below {@code id} when it is 0 or negative. Recorded. A {@link #reset} from
+     * {@code id} undoes it.
      *
      * @param consumer the consumer name
      * @param key      the mark's key
@@ -55,13 +57,14 @@ public interface InboxAdmin {
 
     /**
      * Lowers every selected mark above {@code fromId - 1} to it, so that the events from {@code fromId}
-     * on are applied again; removes the ids above it from each mark's last ids and clears its position.
-     * Never raises a mark. Recorded, also when it changes nothing.
+     * on are applied again, and clears the position of each mark it lowers. Removes the ids from
+     * {@code fromId} on from the last ids and the skipped ids of every selected mark, which undoes their
+     * skip. Never raises a mark. Recorded, also when it changes nothing.
      *
      * @param selector the marks
      * @param fromId   the first event id to apply again; above {@link Long#MIN_VALUE}
      * @param audit    who resets them and why
-     * @return how many marks were lowered
+     * @return how many marks were changed
      * @throws IllegalArgumentException when {@code fromId} is {@link Long#MIN_VALUE}
      * @throws IllegalStateException    when no transaction is active
      * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails; the transaction is
@@ -74,7 +77,7 @@ public interface InboxAdmin {
      *
      * @param selector the marks
      * @param fromId   the first event id to apply again; above {@link Long#MIN_VALUE}
-     * @return how many marks {@code reset} would lower
+     * @return how many marks {@code reset} would change
      * @throws IllegalArgumentException when {@code fromId} is {@link Long#MIN_VALUE}
      * @throws IllegalStateException    when no transaction is active
      * @throws com.codingful.tandem.inbox.core.MarkStoreException when the store fails

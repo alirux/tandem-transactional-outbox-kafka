@@ -16,7 +16,7 @@ the aggregate id.
 |---|---|---|---|
 | `tandem.inbox.applied` | Counter | Events applied. | High |
 | `tandem.inbox.duplicates` | Counter | Events discarded by the mark. | Medium |
-| `tandem.inbox.order_violation.count` | Counter | Probable ordering violations: an event below the mark, at a new offset (or on RabbitMQ), outside the last N ids ([HLD §3.2](HLD.md#32-diagnosing-an-unserialized-producer)). A redelivery at an offset already passed is never counted. Under the `fail` policy ([HLD §4.1](HLD.md#41-the-api)) every retry of the held record counts again. | **Critical** |
+| `tandem.inbox.order_violation.count` | Counter | Probable ordering violations: an event below the mark, at a new offset (or on RabbitMQ), outside the last N ids and the skipped ids ([HLD §3.2](HLD.md#32-diagnosing-an-unserialized-producer)). A redelivery at an offset already passed is never counted. Under the `fail` policy ([HLD §4.1](HLD.md#41-the-api)) every retry of the held record counts again. | **Critical** |
 | `tandem.inbox.handler.failures` | Counter | Attempts that failed, each counted once, tagged with the exception class: the handler threw, or the transaction did not commit after the handler returned ([HLD §5.2](HLD.md#52-what-apply-does)). | High |
 | `tandem.inbox.stuck.age_seconds` | Gauge | Inline mode: per partition, seconds since the record it is retrying first failed; 0 when not stuck. | **Critical** |
 | `tandem.inbox.unrecorded_skip.count` | Counter | Records whose last attempt failed (the handler threw, or the transaction did not commit) and that the framework then passed over without the recorded skip (§1.1). | **Critical** |
@@ -36,11 +36,11 @@ queue), in memory, the library remembers the record whose last attempt failed: t
 the transaction completed without committing (a failure at flush or commit, after the handler
 returned, seen through `afterCompletion`). When the next record
 it sees there is a different one, at a higher offset, it reads the mark of the failed record: if the
-mark is still below its id, the framework skipped it. Counted in `unrecorded_skip.count` and logged
+mark is still below its id and the id is not among the skipped ids, the framework skipped it. Counted in `unrecorded_skip.count` and logged
 (§2).
 
-- A mark at or above the id means the record was applied by another instance, or skipped through the
-  recorded skip of [HLD-recovery §2](HLD-recovery.md#2-operations): nothing is reported. A rebalance
+- A mark at or above the id means the record was applied by another instance; its id among the skipped ids
+  means the recorded skip of [HLD-recovery §2](HLD-recovery.md#2-operations): nothing is reported. A rebalance
   needs no special case.
 - A record held by the `fail` policy on an ordering violation ([HLD §4.1](HLD.md#41-the-api)) is
   remembered too. Its id is already below the mark, so the check reads the last N ids instead: the id

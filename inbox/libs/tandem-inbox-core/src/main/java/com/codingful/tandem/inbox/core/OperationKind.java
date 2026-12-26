@@ -8,10 +8,10 @@ package com.codingful.tandem.inbox.core;
  */
 public enum OperationKind {
 
-    /** An event skipped: the mark raised to its id. */
+    /** An event skipped: its id refused from then on, the mark left where it is. */
     SKIP,
 
-    /** Marks lowered, so that their events are applied again. */
+    /** Marks lowered and skips undone, so that the events are applied again. */
     RESET,
 
     /** Every mark of a consumer name removed. */

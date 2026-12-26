@@ -46,9 +46,10 @@ The inline mode needs nothing else: no `SKIP LOCKED`, no claim, no lease.
 
 - Relational dialects differ in the upsert of a new mark, in whether that upsert locks a row it did
   not change ([HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)), and in how the last N ids
-  are stored. Each dialect's LLD establishes the three, with the concurrency tests of PostgreSQL.
+  and the skipped ids are stored. Each dialect's LLD establishes the three, with the concurrency tests of PostgreSQL.
 - The diagnosis of [HLD §3.2](HLD.md#32-diagnosing-an-unserialized-producer) keeps its last N ids,
-  partition and offset beside the mark, in either shape.
+  partition and offset beside the mark, in either shape; the skipped ids sit there too, and the conditional
+  write refuses them.
 
 ## 4. What depends on the store
 

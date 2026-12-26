@@ -57,8 +57,9 @@ window, the skill for integrating. None of them repeats another; each links to t
   switch (`<tandem-inbox-flow-views>`, `assets/inbox-flow-views.js`); 2D is the default. Past the inbox each
   partition becomes a track numbered with `ce_id`s and the mark of its aggregate is a flag on it: an event
   that lands past the flag is applied and moves it, one that lands at or behind it is a duplicate. It
-  offers the failures and the operator's answers of the 2D panel, plus a human error: a skip to an id the
-  producer never wrote, which sends the flag far beyond the end of the track ([HLD §3.6](HLD.md#36-limit-the-mark-trusts-the-ids-it-reads)).
+  offers the failures and the operator's answers of the 2D panel, plus a human error: a test
+  message the handler accepts, with an id the producer never wrote, which sends the flag far beyond the end
+  of the track ([HLD §3.6](HLD.md#36-limit-the-mark-trusts-the-ids-it-reads)).
 - The 3D panel uses Three.js, the one library of the section: a pinned release served from the site
   itself (`assets/vendor/three/`, with its license), loaded only when the 3D view is first shown. No third
   party resource, so the site's privacy statement holds.

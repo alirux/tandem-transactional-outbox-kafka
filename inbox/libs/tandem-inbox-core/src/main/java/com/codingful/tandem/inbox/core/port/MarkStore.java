@@ -22,9 +22,10 @@ public interface MarkStore {
 
     /**
      * The conditional write. With no row, inserts the mark at the event's id; with a mark below the
-     * id, raises it, puts the id first among the newest {@code window} ids and stores the event's
-     * position ({@code null} included). With a mark at or above the id, writes nothing and reports the
-     * row, which stays locked until the caller's transaction ends.
+     * id, raises it, puts the id first among the newest {@code window} ids, stores the event's position
+     * ({@code null} included) and leaves the skipped ids. With a mark at or above the id, or the id among
+     * the skipped ids, writes nothing and reports the row, which stays locked until the caller's
+     * transaction ends.
      *
      * @param consumer the consumer name
      * @param event    the event

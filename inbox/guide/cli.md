@@ -49,8 +49,8 @@ export TANDEM_INBOX_ADMIN_TOKEN=...
 |---|---|
 | `marks get` | The mark of one aggregate. `--watch` redraws it every `--interval`. |
 | `marks summary` | The state of a consumer name. `--watch` makes it a live dashboard. |
-| `marks skip` | Skips one event of one aggregate. |
-| `marks reset` | Lowers the marks of a source, a stream or one aggregate, so their events are applied again. |
+| `marks skip` | Skips one event of one aggregate; its mark stays where it is. |
+| `marks reset` | Lowers the marks of a source, a stream or one aggregate, so their events are applied again, and undoes the skips from that id on. |
 | `marks delete` | Removes every mark of a consumer name. |
 | `operations list` | The audit trail of a consumer name, newest first. |
 
@@ -88,7 +88,7 @@ tandem-inbox-cli marks reset --consumer billing --source /orders --stream orders
 ```
 
 ```text
-Reset of consumer "billing", source "/orders", stream "orders" from id 120: 37 marks would be lowered; last written 2026-11-22T09:02:11Z (1h4m0s ago).
+Reset of consumer "billing", source "/orders", stream "orders" from id 120: 37 marks would be changed; last written 2026-11-22T09:02:11Z (1h4m0s ago).
 Every instance of the consumer is stopped. Proceed? [y/N]
 ```
 
@@ -147,7 +147,7 @@ that makes no progress, and the cases differ by how many partitions stand still:
 |---|---|
 | One partition in yellow, the others moving | A record on that partition fails at every attempt and is retried in place: the consumer is held there and only there. Its log and `handler.failures` name the record; the way out is in [Recovery](recovery.md#3-runbook-a-poison-event). |
 | Every partition still, bars at zero | Nothing arrives, or every instance is stopped, or all are held. The dashboard cannot tell which: the lag of the group in your Kafka monitoring can. Lag growing: the consumer is stuck or stopped. No lag: nothing to apply. |
-| Bars and `APPLIED/S` at zero after the group's offsets were moved back | The consumer reads again events it applied: duplicates write nothing. It moves again when it reaches events it applies; the lag shows it working meanwhile. Within an hour of a reset that lowered marks, a note under the table says so. Offsets moved without a reset leave no trace in the marks, so no note. |
+| Bars and `APPLIED/S` at zero after the group's offsets were moved back | The consumer reads again events it applied: duplicates write nothing. It moves again when it reaches events it applies; the lag shows it working meanwhile. Within an hour of a reset that changed marks, a note under the table says so. Offsets moved without a reset leave no trace in the marks, so no note. |
 
 ## 6. Following a reprocessing
 
@@ -158,8 +158,9 @@ tandem-inbox-cli marks get --consumer billing --source /orders --stream orders -
 ```
 
 On a terminal the frame is redrawn in place every `--interval` (default `2s`), with how far the
-mark moved since the watch started. With `--output json` it writes one answer per line. A failed request is
-shown and the watch goes on.
+mark moved since the watch started and, when there are any, its skipped ids. A line wider than the terminal is
+cut and ends with `…`: widen the window, or run the command without `--watch`, to read it whole. With
+`--output json` it writes one answer per line. A failed request is shown and the watch goes on.
 
 When the server stops answering, the frame shows the error and when the watch gives up. If every reading
 fails for `--error-timeout`, `30s` by default, the watch ends with the last error and its exit code (8 when

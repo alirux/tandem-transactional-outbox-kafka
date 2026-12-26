@@ -77,7 +77,8 @@ applied. The stream is in the key because `ce_subject` is the aggregate id alone
 ([Why](background.md#24-why-the-mark-key-includes-the-stream))
 
 - `ce_id <= mark`: duplicate, discarded.
-- `ce_id > mark`: applied, and the mark advanced in the same transaction.
+- `ce_id > mark`: applied, and the mark advanced in the same transaction, unless that id was skipped
+  ([HLD-recovery §2](HLD-recovery.md#2-operations)): then a duplicate, discarded.
 
 The mark is a record of its own in the store of the effect (the separate shape), written with a
 conditional write ([HLD-stores](HLD-stores.md), [HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)).
@@ -103,13 +104,14 @@ Inbox states this as a requirement, as the relay already does.
 
 Besides the mark, the consumer keeps for each aggregate the partition and offset of the last record
 applied, and the last N `ce_id` applied or skipped by an operator
-([HLD-recovery §2](HLD-recovery.md#2-operations)). An event with `ce_id <= mark` is discarded, and
-classified:
+([HLD-recovery §2](HLD-recovery.md#2-operations)). An event with `ce_id <= mark`, or whose id is
+among the skipped ids, is discarded, and classified:
 
 - Same partition, offset lower than or equal to the stored one: a certain redelivery (an offset
   rewind, a rebalance). An ordinary duplicate, never reported.
-- A new offset, and among the last N: an ordinary duplicate (a republish by the relay).
-- A new offset, and not among the last N: a probable ordering violation. Counted and reported.
+- A new offset, and among the last N or the skipped ids: an ordinary duplicate (a republish by the relay,
+  or a record already skipped).
+- A new offset, and among neither: a probable ordering violation. Counted and reported.
 
 The remaining false positive is an operator's replay from the outbox of an event older than the
 window; the replay header of [HLD-tandem §3](HLD-tandem.md#3-changes-to-propose-to-tandem) would
@@ -152,18 +154,17 @@ new events discarded before it ([HLD-recovery §4](HLD-recovery.md#4-a-regressio
 
 ### 3.6 Limit: the mark trusts the ids it reads
 
-The mark is raised by an applied event and by a skip (an operator's, or the automatic one of
-`InboxSkipRecoverer`). Neither checks that the id came from the producer's sequence: a record whose
-`ce_id` is above it **poisons the mark** of its aggregate. Every later event of that aggregate falls
+The mark is raised only by an applied event. Nothing checks that the id came from the producer's
+sequence: an applied record whose `ce_id` is above it **poisons the mark** of its aggregate. Every later event of that aggregate falls
 below the mark and is reported as an ordering violation: discarded under the `discard` policy (a loss
 until recovered), held under `fail` (the partition stops).
 
 - **Causes are mostly bugs and human errors**, not attacks: a test or hand written message on a
   production topic, two producers configured with the same `ce_source`, an envelope reader or encoder
-  that reads or writes the wrong attribute, an operator's skip with a mistyped id. A deliberate forgery
-  is the same case.
-- **A failing handler does not protect**: a record the handler cannot process becomes a poison event,
-  and the skip that ends its retries raises the mark to its id.
+  that reads or writes the wrong attribute. A deliberate forgery is the same case.
+- **A skip never poisons the mark**: it records the skipped id beside the mark and leaves the mark where it
+  is ([HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)). A foreign record the handler rejects is
+  skipped, by an operator or by `InboxSkipRecoverer`, and the producer's events go on being applied.
 - **The blast radius is the stream**: the stream is in the key of the mark, so a record can poison only
   the marks of the stream it was read from, whatever `ce_source` it carries. On a stream written by one
   producer only, the producer can harm only its own marks; on a stream with several writers (a topic of
@@ -171,7 +172,7 @@ until recovered), held under `fail` (the partition stops).
 - **Not silent**: the violations are counted and logged at `ERROR`, and the mark keeps the partition
   and offset of the record that raised it. Recovery is a reset and a replay
   ([HLD-recovery §5](HLD-recovery.md#5-a-mark-raised-above-the-producers-ids)).
-- The defenses are in the [backlog](backlog.md) (items 1 to 6), at priority P2; the verification of a
+- The defenses are in the [backlog](backlog.md) (items 1, 2, 3, 5 and 6), at priority P2; the verification of a
   producer's signature, which needs an id the producer can sign, is direction
   ([HLD-trust §2](HLD-trust.md#2-what-the-inbox-trusts)).
   ([Why](background.md#46-a-mark-raised-above-the-producers-ids))
@@ -289,7 +290,7 @@ public interface TransactionContext {
   decides on: source, id, aggregate id, stream, partition and offset, and when present the event time
   and the trace headers. Neither carries the payload.
 - **The store reports, the core decides.** `advance` writes the mark, the last `window` ids and the
-  position when the id is above the mark; otherwise it writes no data and returns the mark it found,
+  position when the id is above the mark and not skipped; otherwise it writes no data and returns the mark it found,
   with its row locked ([HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)).
   The classification of §3.2 is pure logic in core. ([Why](background.md#194-why-the-store-reports-and-the-core-decides))
 - `MarkStore` works in the caller's transaction and never commits. How an adapter reaches that

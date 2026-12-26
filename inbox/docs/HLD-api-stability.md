@@ -29,8 +29,6 @@ change any of them, declared in the release notes, and a patch changes none. A r
 **What 1.0.0 waits for.** The first release is `0.1.0`. `1.0.0` goes through release candidates, and the first
 one is tagged when:
 
-- the changes that alter a contract are decided, first of all whether a skip raises the mark
-  ([backlog](backlog.md) item 4);
 - the decisions still `Open` in [decisions.md](decisions.md) that touch a contract of the table are confirmed;
 - the published figures come from the reference host ([release-checklist](release-checklist.md));
 - applications outside this repository have used it, and what they reported is settled.

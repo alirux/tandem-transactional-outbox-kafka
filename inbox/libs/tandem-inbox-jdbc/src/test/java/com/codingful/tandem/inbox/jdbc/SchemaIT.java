@@ -10,34 +10,37 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The schema the container applies, and what the store does on a database that lacks it (LLD-jdbc §3, §7). */
 class SchemaIT extends AbstractPostgresIT {
 
     @Test
-    void theBaselineGivesSchemaVersionTwo() throws Exception {
+    void GIVEN_an_empty_database_WHEN_the_baseline_is_applied_THEN_the_schema_is_at_version_3() throws Exception {
         try (Connection connection = connect();
              Statement statement = connection.createStatement();
              ResultSet rs = statement.executeQuery(
                      "SELECT value FROM tandem_inbox_meta WHERE key = 'schema_version'")) {
             assertThat(rs.next()).isTrue();
-            assertThat(rs.getString(1)).isEqualTo("2");
+            assertThat(rs.getString(1)).isEqualTo("3");
         }
     }
 
-    @Test
-    void bothStoresRefuseADatabaseAtVersionOne() throws Exception {
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void GIVEN_a_database_at_an_older_version_WHEN_either_store_is_used_THEN_it_is_refused(int version) throws Exception {
         try (Connection connection = begin()) {
             try (Statement statement = connection.createStatement()) {
-                statement.executeUpdate("UPDATE tandem_inbox_meta SET value = '1' WHERE key = 'schema_version'");
+                statement.executeUpdate("UPDATE tandem_inbox_meta SET value = '" + version + "' WHERE key = 'schema_version'");
             }
             FixedConnection fixed = new FixedConnection(connection);
             assertThatThrownBy(() -> new JdbcMarkStore(fixed).checkSchema())
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("version 1, this release needs 2");
+                    .hasMessageContaining("version " + version + ", this release needs 3");
             assertThatThrownBy(() -> new JdbcMarkAdminStore(fixed).count("c"))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("version 1, this release needs 2");
+                    .hasMessageContaining("version " + version + ", this release needs 3");
             connection.rollback();
         }
     }

@@ -228,7 +228,7 @@ as strings at their own risk, as Tandem's ids.
 
 ### 3.3 Absent fields
 
-A `null` is never sent: an absent field means no value (`position` of a mark with none, `lastWriteAt` with no
+A `null` is never sent: an absent field means no value (`position` of a mark with none, `skippedIds` of a mark with none, `lastWriteAt` with no
 selected mark, the optional columns of an operation).
 
 ### 3.4 The cursor
@@ -246,7 +246,7 @@ Under `apps/`, not on Maven Central, out of the BOM and of the javadoc conventio
 - `application.properties`: `tandem.inbox.admin.enabled=true`; the datasource from `SPRING_DATASOURCE_*`;
   the API on 8080, the actuator's health probes on 8081 (`/actuator/health/liveness`, `/readiness`).
 - It applies no schema: the database is the consumer's, migrated by the consumer's deployment. Without the
-  schema at version 2 or later it does not start ([LLD-spring §8.1](LLD-spring.md#81-the-inboxadmin-bean)).
+  schema at version 3 or later it does not start ([LLD-spring §8.1](LLD-spring.md#81-the-inboxadmin-bean)).
 - The executable jar (`bootJar`) and an image built from it (`apps/tandem-inbox-admin-server/Dockerfile`):
   layered, non root user 10001, `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75`, the licence in `/licenses`.
 - Version: the library's (`VERSION`); released by `inbox-release.yml` on the library's tag, image

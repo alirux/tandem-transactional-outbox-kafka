@@ -40,7 +40,7 @@ prevented.
   `nack` with requeue: the messages already prefetched behind it would be applied first, and the
   failed one would then fall below the mark.
 - **Never a `reject` to a dead letter exchange** without the skip of
-  [HLD-recovery §2](HLD-recovery.md#2-operations): it is a skip, so it is recorded and raises the mark.
+  [HLD-recovery §2](HLD-recovery.md#2-operations): it is a skip, so it is recorded and its id is refused from then on.
 - A requeue or a reject configured anyway is detected as an unrecorded skip, per queue
   ([HLD-observability §1.1](HLD-observability.md#11-unrecorded-skips)).
 - When the in place retry outlasts the broker's `consumer_timeout`, the channel is closed and the

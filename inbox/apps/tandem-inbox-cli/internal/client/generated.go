@@ -58,16 +58,19 @@ type MarkView struct {
 	AggregateId string `json:"aggregateId"`
 	Consumer    string `json:"consumer"`
 
-	// Mark The highest event id applied, or set by an operation
+	// Mark The highest event id applied, or the one a reset lowered it to; when the aggregate has only skipped events, 0 or a value below them
 	Mark int64 `json:"mark"`
 
 	// Position The broker position of the last record applied to the mark
 	Position *Position `json:"position,omitempty"`
 
-	// RecentIds The last ids applied, newest first; may be empty after a reset
+	// RecentIds The last ids applied or skipped, newest first; may be empty after a reset
 	RecentIds []int64 `json:"recentIds"`
-	Source    string  `json:"source"`
-	Stream    string  `json:"stream"`
+
+	// SkippedIds The ids skipped above the mark, ascending; absent when there is none
+	SkippedIds *[]int64 `json:"skippedIds,omitempty"`
+	Source     string   `json:"source"`
+	Stream     string   `json:"stream"`
 
 	// UpdatedAt The time of the mark's last write, by the consumer or by an operation
 	UpdatedAt time.Time `json:"updatedAt"`
@@ -81,7 +84,7 @@ type MarksResult struct {
 	// LastWriteAt The latest write to the selected marks before this request, by the consumer or by an operation; absent when none is selected. A recent time on a consumer meant to be stopped says that it is not.
 	LastWriteAt *time.Time `json:"lastWriteAt,omitempty"`
 
-	// Marks How many marks were lowered or removed, or would be on a dry run
+	// Marks How many marks were changed or removed, or would be on a dry run
 	Marks int64 `json:"marks"`
 }
 
@@ -205,10 +208,10 @@ type ResetRequest struct {
 	// Consumer A non blank name of at most 255 characters
 	Consumer Name `json:"consumer"`
 
-	// DryRun Write nothing; answer how many marks the reset would lower
+	// DryRun Write nothing; answer how many marks the reset would change
 	DryRun *bool `json:"dryRun,omitempty"`
 
-	// FromId The first event id to apply again; the selected marks above it are lowered to fromId - 1
+	// FromId The first event id to apply again; the selected marks above it are lowered to fromId - 1, and the skips from it on are undone
 	FromId int64 `json:"fromId"`
 
 	// Reason Why the operation is made, written in the audit trail; not blank, at most 1000 characters
@@ -521,7 +524,7 @@ type ClientInterface interface {
 
 	// GetMark Get the mark of one aggregate
 	//
-	// The mark of one aggregate for one consumer name: the highest event id applied, the last ids applied (the window that tells a republish from a lost event), the broker position of the last applied record, and the time of the mark's last write.
+	// The mark of one aggregate for one consumer name: the highest event id applied, the last ids applied or skipped (the window that tells a republish from a lost event), the ids skipped above the mark, the broker position of the last applied record, and the time of the mark's last write.
 	//
 	// Corresponds with GET /marks/aggregate (the `GetMark` operationId).
 	GetMark(ctx context.Context, params *GetMarkParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -546,7 +549,7 @@ type ClientInterface interface {
 
 	// ResetMarksWithBody Reset marks to reprocess events
 	//
-	// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back. Removes the ids above the new mark from each mark's last ids and clears its position. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would lower. Anything but a dry run needs acknowledgeConsumerStopped set to true.
+	// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back, and clears its position. Removes the ids from fromId on from the last ids and the skipped ids of every selected mark, which undoes their skip. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would change. Anything but a dry run needs acknowledgeConsumerStopped set to true.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -555,7 +558,7 @@ type ClientInterface interface {
 
 	// ResetMarks Reset marks to reprocess events
 	//
-	// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back. Removes the ids above the new mark from each mark's last ids and clears its position. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would lower. Anything but a dry run needs acknowledgeConsumerStopped set to true.
+	// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back, and clears its position. Removes the ids from fromId on from the last ids and the skipped ids of every selected mark, which undoes their skip. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would change. Anything but a dry run needs acknowledgeConsumerStopped set to true.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -564,7 +567,7 @@ type ClientInterface interface {
 
 	// SkipEventWithBody Skip one event of an aggregate
 	//
-	// Raises the mark to eventId when it is below it and puts eventId among the last ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the position. With no mark, creates one at eventId. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the mark below it and move the offsets back. Runs while the consumer runs.
+	// Refuses eventId from now on: puts it among the last ids and, when it is above the mark, among the skipped ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the mark and the position. With no mark, creates one at 0, or just below eventId when it is 0 or negative. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the marks from its id and move the offsets back. Runs while the consumer runs.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -573,7 +576,7 @@ type ClientInterface interface {
 
 	// SkipEvent Skip one event of an aggregate
 	//
-	// Raises the mark to eventId when it is below it and puts eventId among the last ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the position. With no mark, creates one at eventId. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the mark below it and move the offsets back. Runs while the consumer runs.
+	// Refuses eventId from now on: puts it among the last ids and, when it is above the mark, among the skipped ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the mark and the position. With no mark, creates one at 0, or just below eventId when it is 0 or negative. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the marks from its id and move the offsets back. Runs while the consumer runs.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -597,7 +600,7 @@ type ClientInterface interface {
 
 // GetMark Get the mark of one aggregate
 //
-// The mark of one aggregate for one consumer name: the highest event id applied, the last ids applied (the window that tells a republish from a lost event), the broker position of the last applied record, and the time of the mark's last write.
+// The mark of one aggregate for one consumer name: the highest event id applied, the last ids applied or skipped (the window that tells a republish from a lost event), the ids skipped above the mark, the broker position of the last applied record, and the time of the mark's last write.
 //
 // Corresponds with GET /marks/aggregate (the `GetMark` operationId).
 func (c *Client) GetMark(ctx context.Context, params *GetMarkParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -652,7 +655,7 @@ func (c *Client) DeleteMarks(ctx context.Context, body DeleteMarksJSONRequestBod
 
 // ResetMarksWithBody Reset marks to reprocess events
 //
-// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back. Removes the ids above the new mark from each mark's last ids and clears its position. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would lower. Anything but a dry run needs acknowledgeConsumerStopped set to true.
+// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back, and clears its position. Removes the ids from fromId on from the last ids and the skipped ids of every selected mark, which undoes their skip. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would change. Anything but a dry run needs acknowledgeConsumerStopped set to true.
 //
 // Takes any type of body and a specified content type.
 //
@@ -671,7 +674,7 @@ func (c *Client) ResetMarksWithBody(ctx context.Context, contentType string, bod
 
 // ResetMarks Reset marks to reprocess events
 //
-// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back. Removes the ids above the new mark from each mark's last ids and clears its position. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would lower. Anything but a dry run needs acknowledgeConsumerStopped set to true.
+// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back, and clears its position. Removes the ids from fromId on from the last ids and the skipped ids of every selected mark, which undoes their skip. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would change. Anything but a dry run needs acknowledgeConsumerStopped set to true.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -690,7 +693,7 @@ func (c *Client) ResetMarks(ctx context.Context, body ResetMarksJSONRequestBody,
 
 // SkipEventWithBody Skip one event of an aggregate
 //
-// Raises the mark to eventId when it is below it and puts eventId among the last ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the position. With no mark, creates one at eventId. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the mark below it and move the offsets back. Runs while the consumer runs.
+// Refuses eventId from now on: puts it among the last ids and, when it is above the mark, among the skipped ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the mark and the position. With no mark, creates one at 0, or just below eventId when it is 0 or negative. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the marks from its id and move the offsets back. Runs while the consumer runs.
 //
 // Takes any type of body and a specified content type.
 //
@@ -709,7 +712,7 @@ func (c *Client) SkipEventWithBody(ctx context.Context, contentType string, body
 
 // SkipEvent Skip one event of an aggregate
 //
-// Raises the mark to eventId when it is below it and puts eventId among the last ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the position. With no mark, creates one at eventId. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the mark below it and move the offsets back. Runs while the consumer runs.
+// Refuses eventId from now on: puts it among the last ids and, when it is above the mark, among the skipped ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the mark and the position. With no mark, creates one at 0, or just below eventId when it is 0 or negative. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the marks from its id and move the offsets back. Runs while the consumer runs.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1124,7 +1127,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetMarkWithResponse Get the mark of one aggregate
 	//
-	// The mark of one aggregate for one consumer name: the highest event id applied, the last ids applied (the window that tells a republish from a lost event), the broker position of the last applied record, and the time of the mark's last write.
+	// The mark of one aggregate for one consumer name: the highest event id applied, the last ids applied or skipped (the window that tells a republish from a lost event), the ids skipped above the mark, the broker position of the last applied record, and the time of the mark's last write.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -1151,7 +1154,7 @@ type ClientWithResponsesInterface interface {
 
 	// ResetMarksWithBodyWithResponse Reset marks to reprocess events
 	//
-	// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back. Removes the ids above the new mark from each mark's last ids and clears its position. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would lower. Anything but a dry run needs acknowledgeConsumerStopped set to true.
+	// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back, and clears its position. Removes the ids from fromId on from the last ids and the skipped ids of every selected mark, which undoes their skip. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would change. Anything but a dry run needs acknowledgeConsumerStopped set to true.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1160,7 +1163,7 @@ type ClientWithResponsesInterface interface {
 
 	// ResetMarksWithResponse Reset marks to reprocess events
 	//
-	// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back. Removes the ids above the new mark from each mark's last ids and clears its position. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would lower. Anything but a dry run needs acknowledgeConsumerStopped set to true.
+	// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back, and clears its position. Removes the ids from fromId on from the last ids and the skipped ids of every selected mark, which undoes their skip. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would change. Anything but a dry run needs acknowledgeConsumerStopped set to true.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1169,7 +1172,7 @@ type ClientWithResponsesInterface interface {
 
 	// SkipEventWithBodyWithResponse Skip one event of an aggregate
 	//
-	// Raises the mark to eventId when it is below it and puts eventId among the last ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the position. With no mark, creates one at eventId. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the mark below it and move the offsets back. Runs while the consumer runs.
+	// Refuses eventId from now on: puts it among the last ids and, when it is above the mark, among the skipped ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the mark and the position. With no mark, creates one at 0, or just below eventId when it is 0 or negative. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the marks from its id and move the offsets back. Runs while the consumer runs.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1178,7 +1181,7 @@ type ClientWithResponsesInterface interface {
 
 	// SkipEventWithResponse Skip one event of an aggregate
 	//
-	// Raises the mark to eventId when it is below it and puts eventId among the last ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the position. With no mark, creates one at eventId. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the mark below it and move the offsets back. Runs while the consumer runs.
+	// Refuses eventId from now on: puts it among the last ids and, when it is above the mark, among the skipped ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the mark and the position. With no mark, creates one at 0, or just below eventId when it is 0 or negative. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the marks from its id and move the offsets back. Runs while the consumer runs.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1648,7 +1651,7 @@ func (r ListOperationsResponse) ContentType() string {
 
 // GetMarkWithResponse Get the mark of one aggregate
 //
-// The mark of one aggregate for one consumer name: the highest event id applied, the last ids applied (the window that tells a republish from a lost event), the broker position of the last applied record, and the time of the mark's last write.
+// The mark of one aggregate for one consumer name: the highest event id applied, the last ids applied or skipped (the window that tells a republish from a lost event), the ids skipped above the mark, the broker position of the last applied record, and the time of the mark's last write.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -1693,7 +1696,7 @@ func (c *ClientWithResponses) DeleteMarksWithResponse(ctx context.Context, body 
 
 // ResetMarksWithBodyWithResponse Reset marks to reprocess events
 //
-// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back. Removes the ids above the new mark from each mark's last ids and clears its position. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would lower. Anything but a dry run needs acknowledgeConsumerStopped set to true.
+// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back, and clears its position. Removes the ids from fromId on from the last ids and the skipped ids of every selected mark, which undoes their skip. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would change. Anything but a dry run needs acknowledgeConsumerStopped set to true.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1708,7 +1711,7 @@ func (c *ClientWithResponses) ResetMarksWithBodyWithResponse(ctx context.Context
 
 // ResetMarksWithResponse Reset marks to reprocess events
 //
-// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back. Removes the ids above the new mark from each mark's last ids and clears its position. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would lower. Anything but a dry run needs acknowledgeConsumerStopped set to true.
+// Lowers to fromId - 1 every selected mark above it, so that the events from fromId on are applied again once the offsets are moved back, and clears its position. Removes the ids from fromId on from the last ids and the skipped ids of every selected mark, which undoes their skip. Never raises a mark. The selector is a source, optionally narrowed to a stream, optionally to one aggregate of that stream. Recorded in the audit trail, also when it changes nothing. A dry run writes nothing and answers how many marks the reset would change. Anything but a dry run needs acknowledgeConsumerStopped set to true.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1723,7 +1726,7 @@ func (c *ClientWithResponses) ResetMarksWithResponse(ctx context.Context, body R
 
 // SkipEventWithBodyWithResponse Skip one event of an aggregate
 //
-// Raises the mark to eventId when it is below it and puts eventId among the last ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the position. With no mark, creates one at eventId. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the mark below it and move the offsets back. Runs while the consumer runs.
+// Refuses eventId from now on: puts it among the last ids and, when it is above the mark, among the skipped ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the mark and the position. With no mark, creates one at 0, or just below eventId when it is 0 or negative. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the marks from its id and move the offsets back. Runs while the consumer runs.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1738,7 +1741,7 @@ func (c *ClientWithResponses) SkipEventWithBodyWithResponse(ctx context.Context,
 
 // SkipEventWithResponse Skip one event of an aggregate
 //
-// Raises the mark to eventId when it is below it and puts eventId among the last ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the position. With no mark, creates one at eventId. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the mark below it and move the offsets back. Runs while the consumer runs.
+// Refuses eventId from now on: puts it among the last ids and, when it is above the mark, among the skipped ids, so that the retrying consumer sees the event as an ordinary duplicate and moves on. Leaves the mark and the position. With no mark, creates one at 0, or just below eventId when it is 0 or negative. Recorded in the audit trail. The event's effect is never applied: to apply it later, reset the marks from its id and move the offsets back. Runs while the consumer runs.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

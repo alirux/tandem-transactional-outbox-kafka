@@ -199,7 +199,7 @@ func TestSummaryDashboard_explainsAStillPartitionSoonAfterAReset(t *testing.T) {
 		return b.String()
 	}
 	reset := &client.Operation{Kind: client.RESET, MarksChanged: 3, PerformedAt: t0.Add(-2 * time.Minute)}
-	if got := frame(reset, 100); !strings.Contains(got, "A reset 2m10s ago lowered marks.") ||
+	if got := frame(reset, 100); !strings.Contains(got, "A reset 2m10s ago changed marks.") ||
 		!strings.Contains(got, "duplicates, which write nothing") {
 		t.Errorf("want the hint after a recent reset with a still partition:\n%s", got)
 	}
@@ -207,7 +207,7 @@ func TestSummaryDashboard_explainsAStillPartitionSoonAfterAReset(t *testing.T) {
 		"partitions moving": frame(reset, 150),
 		"an old reset": frame(&client.Operation{Kind: client.RESET, MarksChanged: 3,
 			PerformedAt: t0.Add(-2 * time.Hour)}, 100),
-		"a reset that lowered nothing": frame(&client.Operation{Kind: client.RESET,
+		"a reset that changed nothing": frame(&client.Operation{Kind: client.RESET,
 			PerformedAt: t0.Add(-time.Minute)}, 100),
 		"a skip":       frame(&client.Operation{Kind: client.SKIP, PerformedAt: t0.Add(-time.Minute)}, 100),
 		"no operation": frame(nil, 100),

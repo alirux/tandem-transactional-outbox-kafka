@@ -15,7 +15,7 @@ the payload: metrics, spans and log context carry structural ids only.
 |---|---|---|---|---|
 | `tandem.inbox.applied` | Counter | `consumer`, `source` | High | Events applied, counted on commit. |
 | `tandem.inbox.duplicates` | Counter | `consumer`, `source` | Medium | Events discarded by the mark: redeliveries and republishes. |
-| `tandem.inbox.order_violation.count` | Counter | `consumer`, `source` | **Critical** | Events below the mark at a new offset and outside the last ids: a probable loss ([Errors](errors.md#4-ordering-violations)). |
+| `tandem.inbox.order_violation.count` | Counter | `consumer`, `source` | **Critical** | Events below the mark at a new offset and outside the last ids and the skipped ids: a probable loss ([Errors](errors.md#4-ordering-violations)). |
 | `tandem.inbox.handler.failures` | Counter | `consumer`, `source`, `exception` | High | Failed attempts, each counted once. |
 | `tandem.inbox.stuck.age_seconds` | Gauge | `consumer`, `stream`, `partition` | **Critical** | Seconds since the record a partition is retrying first failed; 0 when it moves. |
 | `tandem.inbox.unrecorded_skip.count` | Counter | `consumer`, `source` | **Critical** | Failed records passed over without a recorded skip: lost effects ([Errors](errors.md#6-unrecorded-skips)). |

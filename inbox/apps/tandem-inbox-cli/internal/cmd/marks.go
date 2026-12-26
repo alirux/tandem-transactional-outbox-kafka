@@ -68,7 +68,7 @@ func newMarksGetCmd() *cobra.Command {
 		Use:   "get",
 		Short: "Show the mark of one aggregate",
 		Long: "Shows the mark of one aggregate for one consumer name: the highest event id applied, the " +
-			"last ids applied, the broker position of the last applied record and the time of the " +
+			"last ids applied or skipped, the ids skipped above the mark when there are any, the broker position of the last applied record and the time of the " +
 			"mark's last write. With --watch it is redrawn every --interval until interrupted: how a " +
 			"reprocessing is followed, the mark climbing back from the reset point. When every reading " +
 			"fails for --error-timeout (30s by default), the watch gives up with the last error.",
@@ -102,9 +102,10 @@ func newMarksSkipCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "skip",
 		Short: "Skip one event of an aggregate",
-		Long: "Raises the mark to --event-id when it is below it, so that the retrying consumer sees the " +
-			"event as an ordinary duplicate and moves on. The event's effect is never applied: to apply " +
-			"it later, reset the mark below it and move the offsets back. Runs while the consumer runs. " +
+		Long: "Refuses --event-id from now on, so that the retrying consumer sees the event as an ordinary " +
+			"duplicate and moves on. The mark stays where it is: the other events of the aggregate are " +
+			"applied as before. The event's effect is never applied: to apply it later, reset the marks " +
+			"from its id and move the offsets back. Runs while the consumer runs. " +
 			"Asks for confirmation on a terminal; elsewhere it needs --yes.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -141,9 +142,10 @@ func newMarksResetCmd() *cobra.Command {
 		Short: "Reset marks so that events are applied again",
 		Long: "Lowers to --from-id minus one every selected mark above it, so that the events from " +
 			"--from-id on are applied again once the offsets are moved back. Selects a source, " +
-			"optionally narrowed to a stream, optionally to one aggregate of it. Never raises a mark.\n\n" +
+			"optionally narrowed to a stream, optionally to one aggregate of it. Undoes the skips from " +
+			"--from-id on. Never raises a mark.\n\n" +
 			"Every instance of the consumer must be stopped first. On a terminal the CLI sends the dry " +
-			"run, shows how many marks would be lowered and when they were last written, and asks; " +
+			"run, shows how many marks would be changed and when they were last written, and asks; " +
 			"elsewhere --yes states that the consumer is stopped. --dry-run only counts.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -164,14 +166,14 @@ func newMarksResetCmd() *cobra.Command {
 				request.AcknowledgeConsumerStopped = &ack
 				return do(app.Client.ResetMarks(cmd.Context(), request))
 			}
-			return writeOperation(cmd, app, dryRun, "lowered", fmt.Sprintf("reset of %s from id %d",
+			return writeOperation(cmd, app, dryRun, "changed", fmt.Sprintf("reset of %s from id %d",
 				sel.describe(), fromID), preview)
 		},
 	}
 	sel.bind(cmd, false)
 	cmd.Flags().Int64Var(&fromID, "from-id", 0, "the first event id to apply again")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, written in the audit trail")
-	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only count the marks the reset would lower")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only count the marks the reset would change")
 	_ = cmd.MarkFlagRequired("from-id")
 	_ = cmd.MarkFlagRequired("reason")
 	return cmd
@@ -286,23 +288,30 @@ func ago(t, now time.Time) string {
 }
 
 func markPairs(_ *App, m client.MarkView) [][2]string {
-	recent := make([]string, len(m.RecentIds))
-	for i, id := range m.RecentIds {
-		recent[i] = fmt.Sprint(id)
-	}
 	pairs := [][2]string{
 		{"consumer", m.Consumer},
 		{"source", m.Source},
 		{"stream", m.Stream},
 		{"aggregateId", m.AggregateId},
 		{"mark", fmt.Sprint(m.Mark)},
-		{"recentIds", strings.Join(recent, ", ")},
+		{"recentIds", joinIDs(m.RecentIds)},
+	}
+	if m.SkippedIds != nil && len(*m.SkippedIds) > 0 {
+		pairs = append(pairs, [2]string{"skippedIds", joinIDs(*m.SkippedIds)})
 	}
 	if m.Position != nil {
 		pairs = append(pairs, [2]string{"position", fmt.Sprintf("partition %d, offset %d", m.Position.Partition,
 			m.Position.Offset)})
 	}
 	return append(pairs, [2]string{"updatedAt", age(m.UpdatedAt, time.Now())})
+}
+
+func joinIDs(ids []int64) string {
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = fmt.Sprint(id)
+	}
+	return strings.Join(parts, ", ")
 }
 
 func resultPairs(app *App, r client.MarksResult) [][2]string {

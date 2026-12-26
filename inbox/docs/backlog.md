@@ -28,7 +28,7 @@ None.
 The log of an ordering violation carries how far the event's id is below the mark, and the partition and
 offset of the record that raised it; the guide's recovery page gets the runbook of
 [HLD-recovery §5](HLD-recovery.md#5-a-mark-raised-above-the-producers-ids). A test or hand written message on
-a production topic, or a mistyped skip, then reads as what it is instead of as a reordering.
+a production topic then reads as what it is instead of as a reordering.
 Design: [HLD §3.6](HLD.md#36-limit-the-mark-trusts-the-ids-it-reads),
 [background §4.6](background.md#46-a-mark-raised-above-the-producers-ids).
 
@@ -42,23 +42,15 @@ builder).
 ### 3. A rejected record never moves the mark
 
 A record rejected by item 2 (later by item 13) is passed over like an unreadable one: counted, logged, sent to
-the dead letter delegate if any, never skipped, since a skip raises the mark. Today `InboxSkipRecoverer`
+the dead letter delegate if any, never skipped, since a skip writes in the marks. Today `InboxSkipRecoverer`
 passes over an `EnvelopeException` only: a rejection as such an exception needs no new `Outcome`. To check
 on the Spring error handler, the plain tier and the CLI's views.
 
-### 4. A skip does not raise the mark
-
-The skip adds the id to the last N without raising the mark, and the conditional write refuses an id found
-among them (`mark < id AND id <> ALL(recent_ids)`). The mark then rises only by an applied event, so a poison
-event with a foreign id can no longer poison it, whoever skips it. Changes what the `mark` column means
-([HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)) and the statement on the hot path: a decision
-to confirm, and a benchmark of the conditional write before and after.
-
 ### 5. Guard an operator's skip
 
-The skip of an id far above the mark (a mistyped 15,000 for 1,500) shows the jump in the dry run and asks for
-confirmation on a terminal; in the Admin API, a field of the response at least. A reset never raises the mark,
-a skip does: the skip is the operation a typo turns into a poisoning. Contract first
+The skip of an id far above the mark (a mistyped 15,000 for 1,500) shows the distance and asks for
+confirmation on a terminal; in the Admin API, a field of the response at least. A typo leaves the poison event
+in place and refuses the event with the mistyped id, if the aggregate ever has one. Contract first
 (`docs/admin-api.openapi.yaml`, additive), then the CLI.
 
 ### 6. Propose to Tandem an id the producer can sign
