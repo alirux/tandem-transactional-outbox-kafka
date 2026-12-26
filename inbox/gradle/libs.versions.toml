@@ -46,7 +46,7 @@ jackson3 = "3.0.2"
 # by the digest of its multi-platform index, as Tandem pins it.
 oasdiff-image = "tufin/oasdiff:v1.33.0@sha256:6263a96dd2ef0726c54e21fea9b8e1607eac4841add0079324b424c1f52b819c"
 # The standalone server (apps/tandem-inbox-admin-server): an application, on the latest Boot line.
-spring-boot-admin-server = "4.1.1"
+spring-boot-admin-server = "4.1.4"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
