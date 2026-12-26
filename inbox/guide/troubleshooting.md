@@ -93,7 +93,7 @@ record.
 First read the mark of the aggregate with `InboxAdmin.mark`, or in SQL:
 
 ```sql
-SELECT consumer, source, stream, aggregate_id, mark, recent_ids, last_partition, last_offset, updated_at
+SELECT consumer, source, stream, aggregate_id, mark, recent_ids, skipped_ids, last_partition, last_offset, updated_at
   FROM tandem_inbox_mark
  WHERE aggregate_id = 'order-17';
 ```
@@ -107,7 +107,7 @@ the mark with the same four values.
 | The row exists and `mark` is at or above the event's id | The handler did not run twice for this record: the effect you see twice comes from somewhere else. Look at the next two rows. | Check the metrics: `tandem.inbox.duplicates` should have counted it. |
 | The row exists, the mark is below the id, and the effect is already in your data | The handler wrote through another connection, or to another database, than the mark's transaction. The mark was rolled back, the effect was not. | The first rule of the [handler contract](handler-contract.md#1-the-three-rules): the same database, the connection of the transaction. |
 | The effect is outside your database (an email, an HTTP call) | A retry after a rollback repeats it. The transaction cannot undo it. | The second rule of the handler contract: your own outbox, or an idempotency key from `ce_source` and `ce_id`. |
-| A recent row in `tandem_inbox_operation` | An operator reset or deleted the marks, so the events apply again. | [The record of the operations](recovery.md#9-the-record-of-the-operations). |
+| A recent row in `tandem_inbox_operation` | An operator reset or deleted the marks, so the events apply again (a reset also undoes the skips from its id on). | [The record of the operations](recovery.md#9-the-record-of-the-operations). |
 | Several instances, each with its own database (a local file, an in memory database) | Each instance keeps its own marks. | One database for all instances of a consumer name. |
 
 A restore of your own database from a backup is not a cause: effects and marks go back together

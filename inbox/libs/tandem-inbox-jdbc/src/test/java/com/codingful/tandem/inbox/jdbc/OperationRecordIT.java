@@ -38,12 +38,23 @@ class OperationRecordIT extends AbstractPostgresIT {
         tx.run(c -> admin.delete("c", AUDIT));
 
         assertThat(rows()).containsExactly(
-                List.of("SKIP", "c", "s", "t", "a", "6", "5", "6", "1", "alice", "INC-7: poison event"),
-                List.of("SKIP", "c", "s", "t", "new", "3", "null", "3", "1", "alice", "INC-7: poison event"),
-                List.of("RESET", "c", "s", "t", "a", "5", "6", "4", "1", "alice", "INC-7: poison event"),
+                List.of("SKIP", "c", "s", "t", "a", "6", "5", "5", "1", "alice", "INC-7: poison event"),
+                List.of("SKIP", "c", "s", "t", "new", "3", "null", "0", "1", "alice", "INC-7: poison event"),
+                List.of("RESET", "c", "s", "t", "a", "5", "5", "4", "1", "alice", "INC-7: poison event"),
                 List.of("RESET", "c", "s", "t", "null", "2", "null", "1", "2", "alice", "INC-7: poison event"),
                 List.of("DELETE", "c", "null", "null", "null", "null", "null", "null", "2", "alice",
                         "INC-7: poison event"));
+    }
+
+    @Test
+    void GIVEN_a_skip_above_the_mark_WHEN_a_reset_only_undoes_it_THEN_the_record_keeps_the_mark_the_row_has() throws Exception {
+        tx.run(c -> marks.advance("c", InboxEvent.of("s", 5, "a", "t", new Position(0, 1)), 8));
+        tx.run(c -> admin.skip("c", KEY, 9, 8, AUDIT));
+        tx.run(c -> admin.reset(MarkSelector.aggregate("c", KEY), 8, AUDIT));
+
+        // event id 9, mark before 5, mark after 5 and not 8, one mark changed
+        assertThat(rows().get(1)).containsExactly(
+                "RESET", "c", "s", "t", "a", "9", "5", "5", "1", "alice", "INC-7: poison event");
     }
 
     @Test

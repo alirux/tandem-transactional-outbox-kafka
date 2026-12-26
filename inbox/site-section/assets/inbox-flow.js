@@ -362,6 +362,8 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     { name: 'order-7', p: 1, cls: 'a2', ver: 18 },
     { name: 'order-131', p: 2, cls: 'a3', ver: 7 },
   ];
+  // the ids skipped beside each mark: a skip refuses one id and leaves the mark where it is
+  const skippedIds = { 'order-12': new Set(), 'order-7': new Set(), 'order-131': new Set() };
   const marks = { 'order-12': 1038, 'order-7': 1040, 'order-131': 1039 };
   const lastOutcome = { 'order-12': '', 'order-7': '', 'order-131': '' };
   const logEnd = [0, 0, 0], committed = [null, null, null];
@@ -485,8 +487,9 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
   function inboxDecide(tk) {
     const p = tk.agg.p, a = tk.agg.name, m = marks[a];
     restart($('inboxBox'), 'pulse');
-    if (tk.id > m && tk.poison) return fail(tk);
-    if (tk.id > m) {
+    const skipped = skippedIds[a].has(tk.id);
+    if (tk.id > m && !skipped) {
+      if (tk.poison) return fail(tk);
       rowText(tk, p, `${tk.id} > ${m}`, 'apply', 't-' + tk.agg.cls);
       tk.steps.push(...exitRow(p, OUT_E(p), 400), { path: 'E' + p, dur: 450 }, { dur: 450, on: () => {
         marks[a] = tk.id; invoices++; nApp++; busy[p] = null; clearRow(tk, p);
@@ -496,12 +499,12 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       } }, { to: CONS_IN(p), dur: 600, on: () => commit(tk), fade: true });
       return;
     }
-    rowText(tk, p, `${tk.id} ≤ ${m}`, 'duplicate', 't-bad');
+    rowText(tk, p, skipped ? `${tk.id} skipped` : `${tk.id} ≤ ${m}`, 'duplicate', 't-bad');
     const wasPoison = tk.poison && poisoned[p] === tk;
     if (wasPoison) { poisoned[p] = null; laneStatus(p); updateSkipBtn(); }
     tk.steps.push(takeChan(p), { to: CHAN(p), dur: 350 }, { dur: 1, on: () => { if (busy[p] === tk) busy[p] = null; } }, { to: DOWN, dur: downDur(p) }, { path: 'X', dur: 700, on: () => {
       if (wasPoison) {
-        log(tk.id, 'n', `<code>${a}</code> P${p}@${tk.off}: new attempt, ${tk.id} ≤ mark ${m}, now a duplicate. P${p} moves on`);
+        log(tk.id, 'n', `<code>${a}</code> P${p}@${tk.off}: new attempt, ${tk.id} is among the skipped ids, so it is refused as a duplicate. The mark stays at ${m} and P${p} moves on`);
       } else {
         nDup++; lastOutcome[a] = `<span class="bad">dropped ${tk.id}</span>`; renderMarks();
         log(tk.id, 'bad', `<code>${a}</code> P${p}@${tk.off}: ${tk.id} ≤ mark ${m}, duplicate dropped` + (tk.dup ? ' (published again by the relay)' : ''));
@@ -532,12 +535,10 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
         { dur: 400, on: () => rowText(tk, p, `${tk.id} gives up`, 'recoverer', 't-bad') },
         { to: DOWN, dur: downDur(p) },
         { path: 'D', dur: 900, on: () => {
-            const before = marks[a];
-            if (tk.id > before) { marks[a] = tk.id; nSkip++; }
-            nDlt++; busy[p] = null; poisoned[p] = null; laneStatus(p); updateSkipBtn(); clearRow(tk, p);
+            skippedIds[a].add(tk.id); nSkip++; nDlt++; busy[p] = null; poisoned[p] = null; laneStatus(p); updateSkipBtn(); clearRow(tk, p);
             lastOutcome[a] = `<span class="bad">skipped ${tk.id}, in orders.DLT</span>`;
-            renderMarks(); flash(a); stats();
-            log(tk.id, 'bad', `<code>${a}</code>: InboxSkipRecoverer publishes to orders.DLT and records the skip, mark ${before} → ${Math.max(before, tk.id)}. P${p} moves on`);
+            renderMarks(); stats();
+            log(tk.id, 'bad', `<code>${a}</code>: InboxSkipRecoverer publishes to orders.DLT and records the skip of ${tk.id}, the mark stays at ${marks[a]}. P${p} moves on`);
             commit(tk);
           } },
         { dur: 400, fade: true }, freeChan(tk));
@@ -552,12 +553,12 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
   function operatorSkip() {
     const tk = poisoned.find(t => t && !t.skipped);
     if (!tk) return;
-    const a = tk.agg.name, before = marks[a];
+    const a = tk.agg.name;
     tk.skipped = true; updateSkipBtn();
-    if (tk.id > before) { marks[a] = tk.id; nSkip++; }
+    skippedIds[a].add(tk.id); nSkip++;
     lastOutcome[a] = `<span class="bad">skipped ${tk.id} by the operator</span>`;
-    renderMarks(); flash(a); stats();
-    log(tk.id, 'n', `operator: <code>marks skip</code> on <code>${a}</code>, mark ${before} → ${tk.id}, skip recorded with reason and author`);
+    renderMarks(); stats();
+    log(tk.id, 'n', `operator: <code>marks skip</code> of ${tk.id} on <code>${a}</code>, recorded with reason and author. The mark stays at ${marks[a]}`);
     if (tk.wait && tk.steps[tk.i] === tk.wait) tk.wait.dur = Math.max(0, sim - tk.wait.t0) + 300;
   }
 

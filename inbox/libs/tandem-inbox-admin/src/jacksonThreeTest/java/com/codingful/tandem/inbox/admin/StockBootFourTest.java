@@ -79,7 +79,7 @@ class StockBootFourTest {
                             .contains("\"partitions\":[{\"partition\":1,\"highestOffset\":40,\"lastWriteAt\":\"");
                     assertThat(post(mvc, base + "/marks/skip", "{\"consumer\":\"billing\",\"source\":\"/orders\","
                             + "\"stream\":\"orders\",\"aggregateId\":\"order-7\",\"eventId\":5,\"reason\":\"poison\"}"))
-                            .startsWith("200 ").contains("\"mark\":5");
+                            .startsWith("200 ").contains("\"mark\":4").contains("\"skippedIds\":[5]");
                     assertThat(post(mvc, base + "/marks/reset", "{\"consumer\":\"billing\",\"source\":\"/orders\","
                             + "\"fromId\":2,\"reason\":\"bug\",\"dryRun\":true}"))
                             .startsWith("200 ").contains("\"marks\":1").contains("\"lastWriteAt\":\"");

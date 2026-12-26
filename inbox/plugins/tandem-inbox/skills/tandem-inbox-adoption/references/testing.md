@@ -38,8 +38,8 @@ Helpers on `InMemoryMarkStore`, called outside any transaction:
 |---|---|
 | `marks()` | Assert on the marks held. |
 | `failNext(exception)` | Make the next store call fail, to test your handling of a `MarkStoreException`. |
-| `skip(consumer, key, id, window)` | Reproduce an operator's skip. |
-| `reset(consumer, key, mark)` | Reproduce an operator's reset of a mark. |
+| `skip(consumer, key, id, window)` | Reproduce an operator's skip: the id refused, the mark left where it is. |
+| `reset(consumer, key, mark)` | Reproduce an operator's reset of a mark, which also undoes the skips above it. |
 | `operations()` | Assert on the operations recorded by `InboxAdmin` on this store. |
 
 The store is also a `MarkAdminStore`, so the real operations run on it, in a transaction like the
@@ -88,8 +88,8 @@ MarkStoreContract.of(store, contractTransactions).verify();
 that needs concurrency only your adapter's own tests can drive.
 
 **`MarkAdminStoreContract`** checks the store side of the [operations](https://tandem-inbox.readthedocs.io/en/latest/recovery/#2-the-operations), a
-`MarkAdminStore`: the skip above, below and with no mark, a skipped id read as a duplicate, the reset of
-one aggregate and in bulk with its dry run, the delete with its dry run, and no trace of a rolled back
+`MarkAdminStore`: the skip above, below and with no mark, a skipped id refused and the ids around it applied, the reset of
+one aggregate and in bulk with its dry run, the reset that undoes a skip, the delete with its dry run, and no trace of a rolled back
 operation. It seeds and reads the marks through the `MarkStore` of the same database:
 
 ```java

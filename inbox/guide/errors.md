@@ -84,7 +84,7 @@ violation**: probably the producer does not serialize its writers, or its ids we
 | What it sees | Classified as |
 |---|---|
 | Same partition, offset at or below the stored one | Redelivery (offsets moved back, rebalance). Never reported. |
-| The id is among the last ids kept for the aggregate | Republish (the producer sent it twice). Never reported. |
+| The id is among the last ids kept for the aggregate, or among its skipped ids | Republish (the producer sent it twice) or a skipped event read again. Never reported. |
 | Anything else | Ordering violation. |
 
 An ordering violation is logged at `ERROR` and counted, under either policy. What happens to the event
@@ -123,11 +123,12 @@ and the mark never advanced. The library notices when the next record of that pa
 
 - It remembers, for each partition, the record whose last attempt failed.
 - When a **different record at a higher offset** shows up on that partition, it reads the mark of the
-  failed record. If the mark is still below its id, nobody applied it: an unrecorded skip.
+  failed record. If the mark is still below its id, and the id is not among the skipped ones, nobody applied it: an
+  unrecorded skip.
 - It counts it and logs it at `WARN`, with the structural ids of the skipped record.
 
-Nothing is reported when the mark is at or above the id (another instance applied the record, or an
-operator skipped it with the recorded skip), when the offset went back (a rewind), or when the failed
+Nothing is reported when the mark is at or above the id (another instance applied the record), when the id
+is among the skipped ids (the recorded skip), when the offset went back (a rewind), or when the failed
 record is simply being retried.
 
 Limits, so you do not rely on it more than it can give:
@@ -211,7 +212,7 @@ sleep, so an event that keeps failing stops every partition of that thread.
 nothing else, makes 10 delivery attempts in all, with no pause, and then skips the record with a log line. If you define one (or a
 `DeadLetterPublishingRecoverer` that gives up on a record) and it skips, the record's effect is lost. The
 inbox detects it as described in [section 6](#6-unrecorded-skips): when the next record of that
-partition arrives and the mark of the skipped one never advanced, `unrecordedSkip` is called and a `WARN`
+partition arrives and the skipped one was neither applied nor recorded as skipped, `unrecordedSkip` is called and a `WARN`
 is logged. Alert on it. To stop after a number of attempts, the skip must be a recorded decision: set
 `tandem.inbox.retry.skip-after-attempts`, or give your own handler an `InboxSkipRecoverer`, as
 [Recovery](recovery.md#31-after-a-number-of-attempts-on-spring) shows.

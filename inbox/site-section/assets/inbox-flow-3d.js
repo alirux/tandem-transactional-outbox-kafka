@@ -3,8 +3,8 @@
  *
  * Same chain, same failures and same operator's answers as the 2D panel: a duplicate published again by
  * the relay, transient errors and a permanent one in the relay, a poison event in the consumer, replay,
- * discard and marks skip; plus a human error, a skip to an id the producer never wrote. Past Tandem Inbox
- * each partition becomes a track numbered with ce_ids and the flag on it is the mark of its aggregate: an
+ * discard and marks skip; plus a human error, a test message the handler accepts, with an id the producer
+ * never wrote. Past Tandem Inbox each partition becomes a track numbered with ce_ids and the flag on it is the mark of its aggregate: an
  * event that lands past the flag is applied and moves it, one that lands at or behind it is a duplicate.
  *
  * Self-contained custom element: markup, styles and behaviour live in a shadow root, and it reads the
@@ -146,12 +146,12 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
   <div class="controls">
     <div class="cards">
       <section class="card">
-        <h3>Duplicates</h3>
-        <p class="hint">The relay publishes an event it already sent. By mistake, an operator can make every event look like one.</p>
+        <h3>Duplicates and foreign messages</h3>
+        <p class="hint">The relay publishes an event it already sent. Worse, a test message sent by hand on the topic can raise the mark.</p>
         <div class="acts"><button id="dup" type="button">Publish an event again</button></div>
         <div class="ops">
-          <span class="ops-l">Operator, by mistake</span>
-          <button id="mistake" class="op" type="button" title="A skip to an id the producer never wrote: every later event of order-7 is taken for a duplicate">Marks skip order-7 to 9000</button>
+          <span class="ops-l">Someone, by mistake</span>
+          <button id="mistake" class="op" type="button" title="A message for order-7 with an id the producer never wrote, which the handler accepts: every later event of order-7 falls below the mark">Send a test message, id 9000</button>
         </div>
       </section>
       <section class="card">
@@ -235,6 +235,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
         <div class="stat"><b id="sPub">0</b><span>records on Kafka</span></div>
         <div class="stat"><b id="sApp">0</b><span>applied</span></div>
         <div class="stat"><b id="sDup">0</b><span>dropped duplicates</span></div>
+        <div class="stat"><b id="sViol">0</b><span>ordering violations</span></div>
         <div class="stat"><b id="sRetry">0</b><span>failed sends retried</span></div>
         <div class="stat"><b id="sFail">0</b><span>FAILED rows in the relay</span></div>
         <div class="stat"><b id="sSkip">0</b><span>events skipped by the inbox</span></div>
@@ -400,7 +401,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       place(label(sub ? [{ t: title, f: 'sub', c: P.bad }, { t: sub, f: 'sub', c: P.muted }] : [{ t: title, f: 'sub', c: P.bad }], { h: 0.34 }), at.x, 0.5, at.z - 1.2);
       return { at, items: [] };
     }
-    const tray = bin(TRAY, 'dropped duplicates'), dlt = bin(DLT, 'orders.DLT', 'only with InboxSkipRecoverer');
+    const tray = bin(TRAY, 'dropped by the inbox'), dlt = bin(DLT, 'orders.DLT', 'only with InboxSkipRecoverer');
 
     const SLEEPER = new THREE.BoxGeometry(1.5, 0.06, 0.24), NUMG = new THREE.PlaneGeometry(0.95, 0.36);
     const RAILG = new THREE.BoxGeometry(0.07, 0.07, TLEN / 6);
@@ -441,7 +442,7 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     });
 
     // ---------- state ----------
-    let sim, seq, nOut, nPub, nApp, nDup, nRetry, nFailed, nSkip, nDlt, invoices, warm = true;
+    let sim, seq, nOut, nPub, nApp, nDup, nViol, nRetry, nFailed, nSkip, nDlt, invoices, warm = true;
     let nextSpawn, relayFreeAt, lastSpawn, mistakeDone, netDown = false;
     let speed = 1, running = !reduceMotion;
     const tokens = new Set(), outbox = [], relayQueue = [], asked = [], published = [];
@@ -462,16 +463,17 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       [50, 61, 72].forEach(x => c.fillRect(x, 89, 5, 14));
       const t = new THREE.CanvasTexture(cv); t.minFilter = THREE.LinearFilter; return t;
     })();
+    const FOREIGN_ID = 9000;   // the id of the test message, which the producer never wrote
     const isDown = p => netDown || sim < downUntil[p];
     const recoverer = () => $('policy').value === 'recoverer';
     const set = (id, v) => { $(id).textContent = v; };
 
     const trackZ = (L, id) => Z0 - 0.6 - (id - L.origin) * S;
-    const landing = (L, id) => new V(L.tx, 0.36, Math.min(Z0 - 0.3, trackZ(L, id)));
+    const landing = (L, id) => new V(L.tx, 0.36, Math.max(FAR_Z - 1.5, Math.min(Z0 - 0.3, trackZ(L, id))));
     // L.mark is the row in tandem_inbox_mark, written with the decision; L.shown is the flag, which waits for the landing
     function setMark(L, m, later) { L.mark = m; if (!later) L.shown = m; flagText(L); renderMarks(); }
     function flagText(L) {
-      L.flagLabel.userData.set([{ t: 'mark ' + L.shown, c: L.shown >= 9000 ? P.bad : P.ink }]);
+      L.flagLabel.userData.set([{ t: 'mark ' + L.shown, c: L.shown >= FOREIGN_ID ? P.bad : P.ink }]);
       L.farLabel.userData.set([{ t: `${L.name}: mark ${L.shown}`, c: P.bad }, { t: 'far beyond the end of the track', f: 'sub', c: P.muted }]);
     }
     function laneStatus(L) {
@@ -497,10 +499,10 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     }
     function renderMarks() {
       $('marks').innerHTML = lanes.map(L => `<tr><td><span class="sw" style="background:${L.css}"></span><code>${L.name}</code></td><td>P${L.p}</td>` +
-        `<td class="mark${L.mark >= 9000 ? ' wrong' : ''}">${L.mark}</td><td>${L.last || '<span class="n">none</span>'}</td></tr>`).join('');
+        `<td class="mark${L.mark >= FOREIGN_ID ? ' wrong' : ''}">${L.mark}</td><td>${L.last || '<span class="n">none</span>'}</td></tr>`).join('');
     }
     function stats() {
-      set('sOut', nOut); set('sPub', nPub); set('sApp', nApp); set('sDup', nDup); set('sRetry', nRetry);
+      set('sOut', nOut); set('sPub', nPub); set('sApp', nApp); set('sDup', nDup); set('sViol', nViol); set('sRetry', nRetry);
       set('sFail', nFailed); set('sSkip', nSkip); set('sInv', invoices);
       billLabel.userData.set([{ t: 'Billing consumer', f: 'sans' }, { t: 'invoices ' + invoices, c: P.ok }]);
     }
@@ -698,18 +700,19 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
 
     function decide(t) {
       const L = t.L, m = L.mark;
-      L.focus = Math.max(L.focus, t.id);
-      if (t.id > m && t.poison && !t.skipped) return fail(t);
-      if (t.id > m) {
+      if (!t.foreign) L.focus = Math.max(L.focus, t.id);
+      const skipped = L.skipped.has(t.id);
+      if (t.id > m && !skipped) {
+        if (t.poison) return fail(t);
         // the decision and the mark are one transaction: the mark is written here, at the gate
-        setMark(L, t.id, true);
+        setMark(L, t.id, true); L.applied.add(t.id);
         say(L, `${t.id} > ${m}  apply`, P.ok); pulse(L, C.ok);
         more(t,
           { dur: 0.85, live: true, to: () => landing(L, t.id), arc: 1.8, end: () => {
               L.shown = Math.max(L.shown, t.id); flagText(L); nApp++; L.busy = null; hit(L, t.id, true);
               if (L.held === t) { t.done = true; L.held = null; laneStatus(L); updateButtons(); }
               L.last = `<span class="ok">applied ${t.id}</span>`; renderMarks(); stats();
-              log(t.id, 'ok', `<code>${L.name}</code> P${L.p}@${t.off}: applied, mark ${m} → ${t.id}`);
+              log(t.id, t.foreign ? 'bad' : 'ok', `<code>${L.name}</code> P${L.p}@${t.off}: applied, mark ${m} → ${t.id}` + (t.foreign ? `. The handler accepted an id the producer never wrote: every later event of <code>${L.name}</code> falls below the mark until an operator resets it` : ''));
               commit(L, t.off);
             } },
           { dur: 0.35, live: true, to: () => landing(L, t.id) },
@@ -718,14 +721,19 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
             } });
         return;
       }
-      say(L, `${t.id} ≤ ${m}  drop`, P.bad); pulse(L, C.bad);
+      // below the mark and never applied: not a duplicate, an ordering violation (the discard policy drops it)
+      const violation = !skipped && !L.applied.has(t.id);
+      say(L, skipped ? `${t.id} skipped  drop` : `${t.id} ≤ ${m}  drop`, P.bad); pulse(L, C.bad);
       const wasPoison = t.poison && L.held === t;
       more(t,
         { dur: 0.85, live: true, to: () => landing(L, t.id), arc: 1.8, end: () => {
             L.busy = null; hit(L, t.id, false);
             if (wasPoison) {
               t.done = true; L.held = null; laneStatus(L); updateButtons();
-              log(t.id, 'n', `<code>${L.name}</code> P${L.p}@${t.off}: new attempt, ${t.id} ≤ mark ${m}, now a duplicate. P${L.p} moves on`);
+              log(t.id, 'n', `<code>${L.name}</code> P${L.p}@${t.off}: new attempt, ${t.id} is among the skipped ids, so it is refused as a duplicate. The mark stays at ${m} and P${L.p} moves on`);
+            } else if (violation) {
+              nViol++; L.last = `<span class="bad">violation, discarded ${t.id}</span>`;
+              log(t.id, 'bad', `<code>${L.name}</code> P${L.p}@${t.off}: ${t.id} ≤ mark ${m} and never applied, ordering violation: counted, logged at ERROR and discarded`);
             } else {
               nDup++; L.last = `<span class="bad">dropped ${t.id}</span>`;
               log(t.id, 'bad', `<code>${L.name}</code> P${L.p}@${t.off}: ${t.id} ≤ mark ${m}, duplicate dropped` + (t.dup ? ' (published again by the relay)' : ''));
@@ -746,11 +754,9 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       } });
       if (recoverer() && n >= 3) {
         more(t, { dur: 1.1, to: () => slot(dlt), arc: 2.6, scale: 0.65, start: () => say(L, `${t.id} gives up, recoverer`, P.bad), end: () => {
-          const before = L.mark;
-          if (t.id > before) { setMark(L, t.id); nSkip++; }
-          nDlt++; L.busy = null; t.done = true; L.held = null; laneStatus(L); updateButtons();
+          L.skipped.add(t.id); nSkip++; nDlt++; L.busy = null; t.done = true; L.held = null; laneStatus(L); updateButtons();
           L.last = `<span class="bad">skipped ${t.id}, in orders.DLT</span>`; renderMarks(); stats();
-          log(t.id, 'bad', `<code>${L.name}</code>: InboxSkipRecoverer publishes to orders.DLT and records the skip, mark ${before} → ${Math.max(before, t.id)}. P${L.p} moves on`);
+          log(t.id, 'bad', `<code>${L.name}</code>: InboxSkipRecoverer publishes to orders.DLT and records the skip of ${t.id}, the mark stays at ${L.mark}. P${L.p} moves on`);
           commit(L, t.off); settle(dlt, t);
         } });
         return;
@@ -762,18 +768,24 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
     }
     function operatorSkip() {
       const L = lanes.find(l => l.held && !l.held.skipped && !l.held.done); if (!L) return;
-      const t = L.held, before = L.mark; t.skipped = true;
-      if (t.id > before) { setMark(L, t.id); nSkip++; }
+      const t = L.held; t.skipped = true;
+      L.skipped.add(t.id); nSkip++;
       L.last = `<span class="bad">skipped ${t.id} by the operator</span>`; renderMarks(); stats(); updateButtons();
-      log(t.id, 'n', `operator: <code>tandem-inbox-cli marks skip</code> on <code>${L.name}</code>, mark ${before} → ${t.id}, recorded with reason and author`);
+      log(t.id, 'n', `operator: <code>tandem-inbox-cli marks skip</code> of ${t.id} on <code>${L.name}</code>, recorded with reason and author. The mark stays at ${L.mark}`);
       const s = t.steps[t.i];
       if (s === t.waitStep && s.t0 !== undefined) s.dur = Math.max(0, sim - s.t0) + 0.3;
     }
+    // written by hand on the topic: it passes neither the outbox nor the relay
     function humanError() {
-      const L = lanes[1], before = L.mark; mistakeDone = true;
-      setMark(L, Math.max(L.mark, 9000)); nSkip++;
-      L.last = '<span class="bad">skipped to 9000 by mistake</span>'; renderMarks(); stats(); updateButtons();
-      log(9000, 'bad', `operator: <code>tandem-inbox-cli marks skip</code> on <code>${L.name}</code> with 9000 instead of ${before + 1}, mark ${before} → 9000. Every later event of <code>${L.name}</code> is now a duplicate, and nothing reports an error`);
+      const L = lanes[1]; mistakeDone = true;
+      const t = makeToken(L, FOREIGN_ID); t.foreign = true; relabel(t, String(FOREIGN_ID), true);
+      t.g.position.set(X.t0 - 1.2, 3.4, L.z); t.g.scale.setScalar(0.01);
+      log(FOREIGN_ID, 'bad', `someone sends a test message for <code>${L.name}</code> to the production topic by hand, with ${FOREIGN_ID} as its <code>ce_id</code>`);
+      run(t, [{ dur: 0.5, scale: 1 },
+        { until: () => sim >= downUntil[L.p], dur: 0.8, to: new V(X.t0, 1, L.z), end: tk => {
+          tk.off = ++L.logEnd; nPub++; laneStatus(L); stats(); tk.mode = 'lane'; L.queue.push(tk);
+        } }]);
+      updateButtons();
     }
     function slot(b) { return new V(b.at.x - 1.55 + (b.items.length % 8) * 0.44, 0.33, b.at.z); }
     function settle(b, t) {
@@ -848,10 +860,10 @@ button.primary.hit, button[aria-pressed="true"].hit { animation-name: hit-full; 
       [...tokens].forEach(dispose); tokens.clear();
       outbox.length = 0; relayQueue.length = 0; asked.length = 0; published.length = 0; tray.items.length = 0; dlt.items.length = 0;
       rblocked.fill(null); downUntil.fill(0); lastDown.fill(false); netDown = false;
-      sim = 0; seq = 1040; nOut = nPub = nApp = nDup = nRetry = nFailed = nSkip = nDlt = invoices = 0;
+      sim = 0; seq = 1040; nOut = nPub = nApp = nDup = nViol = nRetry = nFailed = nSkip = nDlt = invoices = 0;
       nextSpawn = 0.3; relayFreeAt = 0; lastSpawn = -1e9; mistakeDone = false;
       lanes.forEach(L => {
-        L.queue = []; L.busy = null; L.held = null; L.mark = L.shown = L.flagId = L.mark0; L.focus = L.mark0 + 1; L.origin = L.focus - 4;
+        L.queue = []; L.busy = null; L.held = null; L.skipped = new Set(); L.applied = new Set(); L.mark = L.shown = L.flagId = L.mark0; L.focus = L.mark0 + 1; L.origin = L.focus - 4;
         L.logEnd = 0; L.committed = null; L.last = ''; L.sayUntil = 0; L.sayLabel.visible = false; L.hit = null;
         L.lagN = 0; L.lagLabel.visible = false; L.ringFlash = 0; L.ringColor = C.rail; L.tubeFlash = 0;
         flagText(L); laneStatus(L);

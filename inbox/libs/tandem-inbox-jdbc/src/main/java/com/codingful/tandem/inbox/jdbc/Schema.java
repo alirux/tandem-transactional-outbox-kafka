@@ -5,7 +5,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-/** The schema check of both stores (HLD-data-model §4, LLD-jdbc §3, §10.4). */
+/** The schema check of both stores (HLD-data-model §4, LLD-jdbc §3, §10.6). */
 final class Schema {
 
     private Schema() {

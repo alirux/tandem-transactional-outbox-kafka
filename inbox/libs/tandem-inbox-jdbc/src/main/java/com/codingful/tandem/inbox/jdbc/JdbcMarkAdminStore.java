@@ -69,7 +69,11 @@ public final class JdbcMarkAdminStore implements MarkAdminStore {
             Mark after;
             try (PreparedStatement statement = connection.prepareStatement(PostgresStatements.SKIP)) {
                 int i = JdbcMarkStore.bindKey(statement, 1, consumer, key);
+                long start = startingValue(id);
+                statement.setLong(i++, start);
                 statement.setLong(i++, id);
+                statement.setLong(i++, id);
+                statement.setLong(i++, start);
                 statement.setLong(i++, id);
                 statement.setInt(i, window);
                 try (ResultSet rs = statement.executeQuery()) {
@@ -94,19 +98,22 @@ public final class JdbcMarkAdminStore implements MarkAdminStore {
                     ? JdbcMarkStore.read(connection, selector.consumer(), selector.key(),
                             PostgresStatements.READ_FOR_UPDATE)
                     : Optional.empty();
-            long lowered;
+            long changed;
             try (PreparedStatement statement = connection.prepareStatement(PostgresStatements.RESET[shape(selector)])) {
-                statement.setLong(1, mark);
-                statement.setLong(2, mark);
-                int i = bindSelector(statement, 3, selector);
+                int i = 1;
+                while (i <= 5) {
+                    statement.setLong(i++, mark);
+                }
+                i = bindSelector(statement, i, selector);
+                statement.setLong(i++, mark);
                 statement.setLong(i, mark);
-                lowered = statement.executeLargeUpdate();
+                changed = statement.executeLargeUpdate();
             }
             Long markBefore = before.map(Mark::mark).orElse(null);
             Long markAfter = !selector.isAggregate() ? Long.valueOf(mark)
                     : markBefore == null ? null : Long.valueOf(Math.min(markBefore, mark));
-            record(connection, "RESET", selector.consumer(), selector, mark + 1, markBefore, markAfter, lowered, audit);
-            return lowered;
+            record(connection, "RESET", selector.consumer(), selector, mark + 1, markBefore, markAfter, changed, audit);
+            return changed;
         });
     }
 
@@ -117,6 +124,7 @@ public final class JdbcMarkAdminStore implements MarkAdminStore {
             try (PreparedStatement statement = connection.prepareStatement(
                     PostgresStatements.COUNT_ABOVE[shape(selector)])) {
                 int i = bindSelector(statement, 1, selector);
+                statement.setLong(i++, mark);
                 statement.setLong(i, mark);
                 return count(statement);
             }
@@ -266,6 +274,14 @@ public final class JdbcMarkAdminStore implements MarkAdminStore {
         } catch (SQLException e) {
             throw new MarkStoreException(failure, e);
         }
+    }
+
+    /** The mark of an aggregate with only skipped events, "nothing applied" (LLD-core §12.2). */
+    private static long startingValue(long skippedId) {
+        if (skippedId > 0) {
+            return 0;
+        }
+        return skippedId == Long.MIN_VALUE ? skippedId : skippedId - 1;
     }
 
     /** 0: by source, 1: by stream, 2: one aggregate; the index of the statements of §10.2. */

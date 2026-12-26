@@ -123,11 +123,12 @@ class MarkAdminTest {
     }
 
     @Test
-    void skipRaisesTheMarkAndIsCountedAndRecorded() {
+    void GIVEN_an_applied_event_WHEN_a_later_one_is_skipped_THEN_the_mark_stays_and_the_skip_is_counted_and_recorded() {
         applyAll("A", 1);
         Mark after = rig.transactions.call(() -> admin.skip(CONSUMER, key("A"), 5, AUDIT));
-        assertThat(after.mark()).isEqualTo(5);
+        assertThat(after.mark()).isEqualTo(1);
         assertThat(after.recentIds()).containsExactly(5L, 1L);
+        assertThat(after.skippedIds()).containsExactly(5L);
         assertThat(rig.metrics.skipped()).isEqualTo(1);
         assertThat(rig.metrics.count("skipped", CONSUMER, SOURCE)).isEqualTo(1);
         assertThat(rig.store.operations()).singleElement()
@@ -135,7 +136,7 @@ class MarkAdminTest {
                     assertThat(op.kind()).isEqualTo("SKIP");
                     assertThat(op.audit()).isEqualTo(AUDIT);
                     assertThat(op.markBefore()).isEqualTo(1L);
-                    assertThat(op.markAfter()).isEqualTo(5L);
+                    assertThat(op.markAfter()).isEqualTo(1L);
                 });
     }
 
@@ -197,6 +198,43 @@ class MarkAdminTest {
         rig.transactions.run(() -> admin.skip(CONSUMER, key("A"), 2, AUDIT));
         assertThat(rig.applyInTx(event("B", 1, 103))).isEqualTo(Outcome.APPLIED);
         assertThat(rig.metrics.unrecordedSkips()).isZero();
+    }
+
+    @Test
+    void GIVEN_a_foreign_event_skipped_WHEN_the_producer_goes_on_THEN_its_events_are_applied_and_the_foreign_one_stays_refused() {
+        long foreignId = 1_732_000_000_000L;
+        applyAll("A", 1);
+        rig.applyFailing(event("A", foreignId, 102), new RuntimeException("not of this producer"));
+        rig.transactions.run(() -> admin.skip(CONSUMER, key("A"), foreignId, AUDIT));
+        for (long id = 2; id <= 20; id++) {
+            assertThat(rig.applyInTx(event("A", id, 200 + id))).isEqualTo(Outcome.APPLIED);
+        }
+        // Published again at a new offset, long after it left the window of the last ids.
+        assertThat(rig.applyInTx(event("A", foreignId, 300))).isEqualTo(Outcome.DUPLICATE);
+        assertThat(rig.metrics.orderViolations()).isZero();
+        assertThat(rig.metrics.unrecordedSkips()).isZero();
+    }
+
+    @Test
+    void GIVEN_a_skipped_event_the_mark_has_passed_WHEN_it_is_published_again_THEN_the_window_alone_tells_it_from_a_violation() {
+        applyAll("A", 1);
+        rig.transactions.run(() -> admin.skip(CONSUMER, key("A"), 2, AUDIT));
+        applyAll("A", 3);
+        assertThat(rig.applyInTx(event("A", 2, 200))).isEqualTo(Outcome.DUPLICATE);
+        applyAll("A", 4, 5, 6, 7, 8, 9, 10);
+        assertThatThrownBy(() -> rig.applyInTx(event("A", 2, 201))).isInstanceOf(OrderViolationException.class);
+    }
+
+    @Test
+    void GIVEN_a_skip_undone_by_a_reset_WHEN_the_event_is_read_again_THEN_it_is_applied() {
+        applyAll("A", 1);
+        rig.transactions.run(() -> admin.skip(CONSUMER, key("A"), 5, AUDIT));
+        MarkSelector selector = MarkSelector.aggregate(CONSUMER, key("A"));
+        assertThat(rig.transactions.call(() -> admin.resetDryRun(selector, 5))).isEqualTo(1);
+        assertThat(rig.transactions.call(() -> admin.reset(selector, 5, AUDIT))).isEqualTo(1);
+        assertThat(rig.transactions.call(() -> admin.mark(CONSUMER, key("A"))).orElseThrow().position())
+                .isEqualTo(new Position(0, 101));
+        assertThat(rig.applyInTx(event("A", 5, 105))).isEqualTo(Outcome.APPLIED);
     }
 
     @Test

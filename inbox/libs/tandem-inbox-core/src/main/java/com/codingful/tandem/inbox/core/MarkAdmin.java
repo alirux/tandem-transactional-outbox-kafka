@@ -76,10 +76,10 @@ public final class MarkAdmin implements InboxAdmin {
         Objects.requireNonNull(selector, "selector");
         Objects.requireNonNull(audit, "audit");
         long mark = markBelow(fromId);
-        long lowered = write(() -> store.reset(selector, mark, audit));
+        long changed = write(() -> store.reset(selector, mark, audit));
         LOG.log(Level.INFO, () -> "reset: " + selector(selector) + " fromId=" + fromId + " mark=" + mark
-                + " lowered=" + lowered + audit(audit));
-        return lowered;
+                + " changed=" + changed + audit(audit));
+        return changed;
     }
 
     @Override
@@ -88,7 +88,7 @@ public final class MarkAdmin implements InboxAdmin {
         Objects.requireNonNull(selector, "selector");
         long mark = markBelow(fromId);
         long count = store.countAbove(selector, mark);
-        LOG.log(Level.DEBUG, () -> "reset dry run: " + selector(selector) + " fromId=" + fromId + " would lower="
+        LOG.log(Level.DEBUG, () -> "reset dry run: " + selector(selector) + " fromId=" + fromId + " would change="
                 + count);
         return count;
     }

@@ -4,7 +4,7 @@ Skip one event of an aggregate
 
 ### Synopsis
 
-Raises the mark to --event-id when it is below it, so that the retrying consumer sees the event as an ordinary duplicate and moves on. The event's effect is never applied: to apply it later, reset the mark below it and move the offsets back. Runs while the consumer runs. Asks for confirmation on a terminal; elsewhere it needs --yes.
+Refuses --event-id from now on, so that the retrying consumer sees the event as an ordinary duplicate and moves on. The mark stays where it is: the other events of the aggregate are applied as before. The event's effect is never applied: to apply it later, reset the marks from its id and move the offsets back. Runs while the consumer runs. Asks for confirmation on a terminal; elsewhere it needs --yes.
 
 ```
 tandem-inbox-cli marks skip [flags]

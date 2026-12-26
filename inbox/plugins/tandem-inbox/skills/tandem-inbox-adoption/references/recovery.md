@@ -28,9 +28,9 @@ Offsets are moved with Kafka's own tools; Tandem Inbox does not wrap them.
 
 | Operation | Method | Use |
 |---|---|---|
-| Read a mark | `mark(consumer, key)` | Investigation: the mark, its last ids, the partition and offset of its last applied record. |
+| Read a mark | `mark(consumer, key)` | Investigation: the mark, its last ids, its skipped ids, the partition and offset of its last applied record. |
 | Skip an event | `skip(consumer, key, id, audit)` | A poison event (section 3), an event held by the `FAIL` policy (section 4). |
-| Reset marks | `reset(selector, fromId, audit)`, `resetDryRun(selector, fromId)` | Reprocessing (section 5), a regression of the producer's ids (section 7). |
+| Reset marks | `reset(selector, fromId, audit)`, `resetDryRun(selector, fromId)` | Reprocessing (section 5), a regression of the producer's ids (section 7), undoing a skip (section 3.2). |
 | Delete marks | `deleteMarks(consumer, audit)`, `deleteMarksDryRun(consumer)` | Cleanup after a rebuild under a new name (section 8). |
 
 They are reachable three ways, the same operations with the same record:
@@ -72,7 +72,7 @@ public Mark skipPoisonEvent(String aggregate, long id, String operator, String r
   the `INFO` log line: never put a secret or a payload in them.
 - **Dry runs** count what a reset or a delete would change and write nothing. Run them first.
 
-The schema needs version 2 for the operations: apply `v2-operation.sql` of the changelog
+The library needs the schema at version 3: apply every file of the changelog, up to `v3-skipped-ids.sql`
 ([Getting Started](https://tandem-inbox.readthedocs.io/en/latest/getting-started/#3-create-the-schema)) before you upgrade. The library checks the version
 and refuses an older database: at startup on Spring, on first use in plain Java.
 
@@ -101,8 +101,11 @@ partition grows ([Errors](https://tandem-inbox.readthedocs.io/en/latest/errors/#
       --aggregate-id order-17 --event-id 42 --reason "INC-1234: payload rejected by the tax service"
     ```
 
-5. **Watch the partition move on.** The next retry of the record finds its id in the mark: an ordinary
-   duplicate, acknowledged. No unrecorded skip is reported, and `tandem.inbox.skipped` counts one. The next
+    The skip refuses that one id from now on and leaves the mark where it is: the events of the aggregate
+    below and above it are applied as before.
+
+5. **Watch the partition move on.** The next retry of the record finds its id among the skipped ids of the
+   mark: an ordinary duplicate, acknowledged. No unrecorded skip is reported, and `tandem.inbox.skipped` counts one. The next
    retry comes after the back off, up to `tandem.inbox.retry.max-interval` (a minute by default) on Spring:
    the partition may stay still that long after the skip.
 
@@ -122,6 +125,10 @@ recorded skip through an `InboxSkipRecoverer`: operator `InboxSkipRecoverer`, re
 `skipped after failed attempts: <exception class>`. It is still a decision: you took it once, for every
 record, so alert on `tandem.inbox.skipped`.
 
+It is meant for the occasional poison event. A handler that fails on every event of an aggregate has them all
+skipped, one by one, and the skipped ids of its mark grow with them: a steady rise of `tandem.inbox.skipped` is a
+handler to fix.
+
 To publish the record to a dead letter topic as well, build your own error handler with the recoverer
 and a delegate. The delegate runs first, so a skip never happens without its dead letter record:
 
@@ -140,8 +147,23 @@ Between the attempts this handler puts the thread to sleep, so the other partiti
 ([Errors](https://tandem-inbox.readthedocs.io/en/latest/errors/#9-spring-kafka)): keep its pauses and its attempts few.
 
 A listener whose `@TransactionalInbox` sets a `stream` needs a recoverer built with `.stream(...)`, the
-same name: the recoverer reads the record, not the annotation. A record whose envelope cannot be read has
-no mark to raise: the recoverer logs it at `WARN` and passes over it.
+same name: the recoverer reads the record, not the annotation. A record whose envelope cannot be read names
+no id to skip: the recoverer logs it at `WARN` and passes over it.
+
+### 3.2 A skip of the wrong id, or one to take back
+
+A mistyped id does not block the aggregate: the poison event is still there, so skip it with the right id. The
+mistyped one stays refused, and the event with that id, if the aggregate ever has one, is discarded as a
+duplicate. To take a skip back, whatever its reason, stop the consumer and reset the mark from the skipped id:
+
+```bash
+tandem-inbox-cli marks reset --consumer billing --source orders-service --stream orders \
+  --aggregate-id order-17 --from-id 4200 --reason "INC-1234: skipped 4200 instead of 42"
+```
+
+The reset undoes the skips from that id on, so every skip you still want above it is to be made again. If the mark
+has passed the id since, the reset lowers it too, and it is a reprocessing of the later events ([section 5](#5-runbook-reprocess-after-a-handler-bug)).
+To apply an event skipped and already read, move the offsets back as well.
 
 ## 4. Runbook: an event held by the `FAIL` policy
 
@@ -158,7 +180,7 @@ was applied first.
     admin.skip("billing", key, heldId, new Audit("alice", "INC-1240: stale event after a failover"));
     ```
 
-    The skip puts its id among the mark's last ids; the retry is a duplicate and the partition moves on.
+    The mark is already above the id, so the skip only puts it among the mark's last ids; the retry is a duplicate and the partition moves on.
 
 ## 5. Runbook: reprocess after a handler bug
 
@@ -187,8 +209,10 @@ again:
     ```
 
     `fromId` is the first id to apply again: each selected mark above it drops to `fromId - 1`. A mark
-    already below is left alone. The reset also forgets the position of the last applied record, so the
-    rewound records are applied, not mistaken for redeliveries.
+    already below is not raised. The reset also forgets the position of the last applied record of each mark it
+    lowers, so the rewound records are applied, not mistaken for redeliveries, and it undoes the skips from
+    `fromId` on: a poison event among them fails again, so skip it again. The count holds every mark that
+    changes, the ones that only lose a skip included.
 4. **Move the group's offsets back** to before the first record to apply again.
 5. **Start the consumer.** Every event from `fromId` on is applied again, once, in order. The events
    below it are duplicates.
@@ -199,7 +223,7 @@ reprocessing, `tandem-inbox-cli marks summary ... --watch` shows the writes and 
 `marks get ... --watch` the mark of one aggregate climbing back.
 
 A reset by stream or by source is a bulk operation: it lowers every mark of that selector above the
-new mark, whatever the aggregate. For a few aggregates, reset each with `MarkSelector.aggregate`.
+new mark and undoes every skip above it, whatever the aggregate. For a few aggregates, reset each with `MarkSelector.aggregate`.
 
 ## 6. Runbook: a restore of either database
 
@@ -259,7 +283,7 @@ table or identity sequence: new events reuse ids below your marks and are discar
 
 Every skip, reset and delete writes one row in `tandem_inbox_operation`, in the transaction of the
 operation: its kind, the consumer, the selector, the event id (the skipped one, or the first one to apply
-again), the mark before (for one aggregate) and after, how many marks changed, the operator, the reason
+again), the mark before (for one aggregate) and after (the same for a skip, which leaves it), how many marks changed, the operator, the reason
 and the time. A reset that changed nothing is recorded too.
 
 ```sql

@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -197,15 +198,16 @@ class ConditionalWriteConcurrencyIT extends AbstractPostgresIT {
     }
 
     @Test
-    void aSkippedRecordIsADuplicateWhenRetried() throws Exception {
+    void GIVEN_a_skipped_record_WHEN_it_is_retried_THEN_it_is_a_duplicate_and_the_mark_stays() throws Exception {
         try (Connection connection = connect()) {
             for (long id = 1; id <= 12; id++) {
                 advance(connection, id, 100 + id);
             }
             skip(connection, 15);
 
-            // The mark and the window take the skipped id; the position stays on the last applied record.
-            assertMark(mark(), 15, List.of(15L, 12L, 11L, 10L, 9L, 8L, 7L, 6L), 0, 112L);
+            // The window and the skipped ids take the id; the mark and the position stay on the last applied record.
+            assertThat(mark().skippedIds()).containsExactly(15L);
+            assertMark(mark(), 12, List.of(15L, 12L, 11L, 10L, 9L, 8L, 7L, 6L), 0, 112L);
             assertThat(advance(connection, 15, 113).advanced()).isFalse();
         }
     }
@@ -234,6 +236,86 @@ class ConditionalWriteConcurrencyIT extends AbstractPostgresIT {
             assertMark(after, 10, List.of(10L, 9L), 0, 0L);
         }
         assertMark(mark(), 10, List.of(10L, 9L), 0, 0L);
+    }
+
+    @ParameterizedTest
+    @EnumSource(JdbcMarkStore.Form.class)
+    void GIVEN_a_skip_in_progress_WHEN_the_same_event_is_applied_THEN_it_waits_and_is_a_duplicate(
+            JdbcMarkStore.Form form) throws Exception {
+        seed(9);
+        try (Connection a = begin(); Connection b = begin()) {
+            skip(a, 10);
+            Future<Advance> retried = whileBlocked(b, () -> advance(b, 10, 0, form));
+            a.commit();
+
+            assertThat(retried.get(10, TimeUnit.SECONDS).advanced()).isFalse();
+        }
+        assertThat(mark().mark()).isEqualTo(9);
+        assertThat(mark().skippedIds()).containsExactly(10L);
+    }
+
+    @ParameterizedTest
+    @EnumSource(JdbcMarkStore.Form.class)
+    void GIVEN_an_event_already_skipped_WHEN_it_is_applied_THEN_it_is_a_duplicate_and_the_others_are_applied(
+            JdbcMarkStore.Form form) throws Exception {
+        seed(9);
+        try (Connection connection = connect()) {
+            skip(connection, 11);
+
+            assertThat(advance(connection, 11, 1, form).advanced()).isFalse();
+            assertThat(advance(connection, 10, 2, form).advanced()).isTrue();
+            assertThat(advance(connection, 12, 3, form).advanced()).isTrue();
+        }
+    }
+
+    @Test
+    void GIVEN_the_first_skip_of_an_aggregate_in_progress_WHEN_a_lower_event_is_applied_THEN_it_waits_and_advances() throws Exception {
+        try (Connection a = begin(); Connection b = begin()) {
+            skip(a, 5);
+            Future<Advance> lower = whileBlocked(b, () -> advance(b, 4));
+            a.commit();
+
+            assertThat(lower.get(10, TimeUnit.SECONDS).advanced()).isTrue();
+            b.commit();
+        }
+        assertMark(mark(), 4, List.of(4L, 5L), 0, 0L);
+        assertThat(mark().skippedIds()).containsExactly(5L);
+    }
+
+    @Test
+    void GIVEN_the_first_skip_of_an_aggregate_in_progress_WHEN_it_rolls_back_THEN_the_waiting_event_is_applied() throws Exception {
+        try (Connection a = begin(); Connection b = begin()) {
+            skip(a, 5);
+            Future<Advance> same = whileBlocked(b, () -> advance(b, 5));
+            a.rollback();
+
+            assertThat(same.get(10, TimeUnit.SECONDS).advanced()).isTrue();
+            b.commit();
+        }
+        assertMark(mark(), 5, List.of(5L), 0, 0L);
+        assertThat(mark().skippedIds()).isEmpty();
+    }
+
+    @Test
+    void GIVEN_the_first_event_of_an_aggregate_in_progress_WHEN_a_later_one_is_skipped_THEN_it_waits_and_leaves_its_mark() throws Exception {
+        try (Connection a = begin(); Connection b = begin()) {
+            assertThat(advance(a, 4).advanced()).isTrue();
+            Future<Mark> skipped = whileBlocked(b, () -> skip(b, 7));
+            a.commit();
+            Mark after = skipped.get(10, TimeUnit.SECONDS);
+            b.commit();
+
+            assertMark(after, 4, List.of(7L, 4L), 0, 0L);
+            assertThat(after.skippedIds()).containsExactly(7L);
+        }
+        // The skip found no row to lock before it waited: no mark before, the event's mark after.
+        try (Connection connection = connect()) {
+            assertThat(new JdbcMarkAdminStore(new FixedConnection(connection)).operations(CONSUMER, Long.MAX_VALUE, 10))
+                    .singleElement().satisfies(operation -> {
+                        assertThat(operation.markBefore()).isNull();
+                        assertThat(operation.markAfter()).isEqualTo(4L);
+                    });
+        }
     }
 
     @Test
@@ -336,7 +418,11 @@ class ConditionalWriteConcurrencyIT extends AbstractPostgresIT {
     }
 
     private static Advance advance(Connection connection, long id, long offset) {
-        return new JdbcMarkStore(new FixedConnection(connection)).advance(CONSUMER,
+        return advance(connection, id, offset, JdbcMarkStore.Form.PLAIN);
+    }
+
+    private static Advance advance(Connection connection, long id, long offset, JdbcMarkStore.Form form) {
+        return new JdbcMarkStore(new FixedConnection(connection), form).advance(CONSUMER,
                 InboxEvent.of(SOURCE, id, AGGREGATE, STREAM, new Position(0, offset)), WINDOW);
     }
 

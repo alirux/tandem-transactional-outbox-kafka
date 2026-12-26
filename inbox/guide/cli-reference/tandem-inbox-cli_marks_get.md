@@ -4,7 +4,7 @@ Show the mark of one aggregate
 
 ### Synopsis
 
-Shows the mark of one aggregate for one consumer name: the highest event id applied, the last ids applied, the broker position of the last applied record and the time of the mark's last write. With --watch it is redrawn every --interval until interrupted: how a reprocessing is followed, the mark climbing back from the reset point. When every reading fails for --error-timeout (30s by default), the watch gives up with the last error.
+Shows the mark of one aggregate for one consumer name: the highest event id applied, the last ids applied or skipped, the ids skipped above the mark when there are any, the broker position of the last applied record and the time of the mark's last write. With --watch it is redrawn every --interval until interrupted: how a reprocessing is followed, the mark climbing back from the reset point. When every reading fails for --error-timeout (30s by default), the watch gives up with the last error.
 
 ```
 tandem-inbox-cli marks get [flags]

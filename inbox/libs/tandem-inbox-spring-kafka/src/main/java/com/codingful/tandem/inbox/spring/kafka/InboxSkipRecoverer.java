@@ -16,8 +16,8 @@ import org.springframework.kafka.support.KafkaUtils;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
- * The recorded skip of a record the error handler gives up on (HLD-spring §3, LLD-spring §8.2): raises
- * the mark of its aggregate and records the skip, in a transaction of its own, so the next record of its
+ * The recorded skip of a record the error handler gives up on (HLD-spring §3, LLD-spring §8.2): refuses
+ * its id from then on, leaves the mark of its aggregate where it is, and records the skip, in a transaction of its own, so the next record of its
  * partition finds the skip recorded and nothing is reported as an unrecorded skip.
  *
  * <pre>{@code
@@ -28,8 +28,8 @@ import org.springframework.transaction.support.TransactionOperations;
  * }</pre>
  *
  * <p>An optional delegate (a {@code DeadLetterPublishingRecoverer}) runs first: if it fails, nothing is
- * skipped and the error handler retries the record. A record whose envelope cannot be read has no mark to
- * raise: it is logged at {@code WARN} and passed over. Thread safe.
+ * skipped and the error handler retries the record. A record whose envelope cannot be read names no id
+ * to skip: it is logged at {@code WARN} and passed over. Thread safe.
  */
 public final class InboxSkipRecoverer implements ConsumerRecordRecoverer {
 

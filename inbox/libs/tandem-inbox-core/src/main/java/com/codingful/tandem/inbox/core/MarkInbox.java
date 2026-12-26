@@ -236,7 +236,8 @@ public final class MarkInbox implements Inbox {
             recorded = mark.isPresent()
                     && (mark.get().recentIds().contains(entry.id()) || mark.get().mark() < entry.id());
         } else {
-            recorded = mark.isPresent() && mark.get().mark() >= entry.id();
+            recorded = mark.isPresent()
+                    && (mark.get().mark() >= entry.id() || mark.get().skippedIds().contains(entry.id()));
         }
         failures.forget(event, entry);
         if (!recorded) {

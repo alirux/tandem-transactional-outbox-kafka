@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -79,7 +80,7 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
         }
         Key key = new Key(consumer, event.key());
         Mark current = marks.get(key);
-        if (current != null && current.mark() >= event.id()) {
+        if (current != null && (current.mark() >= event.id() || current.skippedIds().contains(event.id()))) {
             return Advance.notAdvanced(current);
         }
         List<Long> recent = new ArrayList<>();
@@ -87,7 +88,8 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
         if (current != null) {
             recent.addAll(current.recentIds());
         }
-        Mark next = new Mark(event.id(), recent.subList(0, Math.min(window, recent.size())), event.position(), Instant.now());
+        Mark next = new Mark(event.id(), recent.subList(0, Math.min(window, recent.size())),
+                current == null ? List.of() : current.skippedIds(), event.position(), Instant.now());
         put(tx, key, next);
         return Advance.ADVANCED;
     }
@@ -119,17 +121,17 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
         InMemoryTransactions.Tx tx = transactions.active();
         failIfAsked();
         Mark before = selector.isAggregate() ? marks.get(new Key(selector.consumer(), selector.key())) : null;
-        long lowered = 0;
+        long changed = 0;
         for (Map.Entry<Key, Mark> entry : selected(selector, mark)) {
-            put(tx, entry.getKey(), lowered(entry.getValue(), mark));
-            lowered++;
+            put(tx, entry.getKey(), reset(entry.getValue(), mark));
+            changed++;
         }
         Long markBefore = before == null ? null : before.mark();
         Long markAfter = !selector.isAggregate() ? Long.valueOf(mark)
                 : before == null ? null : Long.valueOf(Math.min(before.mark(), mark));
-        record(tx, new Operation("RESET", selector.consumer(), selector, mark + 1, markBefore, markAfter, lowered,
+        record(tx, new Operation("RESET", selector.consumer(), selector, mark + 1, markBefore, markAfter, changed,
                 audit));
-        return lowered;
+        return changed;
     }
 
     @Override
@@ -169,7 +171,8 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
                         && (selector.stream() == null || e.getKey().key().stream().equals(selector.stream()))
                         && (selector.aggregateId() == null
                                 || e.getKey().key().aggregateId().equals(selector.aggregateId()))
-                        && e.getValue().mark() > mark)
+                        && (e.getValue().mark() > mark
+                                || e.getValue().skippedIds().stream().anyMatch(id -> id > mark)))
                 .map(e -> Map.entry(e.getKey(), e.getValue()))
                 .toList();
     }
@@ -259,20 +262,25 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
 
     private static Mark skipped(Mark current, long id, int window) {
         if (current == null) {
-            return new Mark(id, List.of(id), null, Instant.now());
+            // The starting value, "nothing applied" (LLD-core §12.2); Mark drops a skipped id not above it.
+            long start = id > 0 ? 0 : id == Long.MIN_VALUE ? id : id - 1;
+            return new Mark(start, List.of(id), List.of(id), null, Instant.now());
         }
         List<Long> recent = new ArrayList<>(current.recentIds());
         if (!recent.contains(id)) {
             recent.add(0, id);
         }
-        return new Mark(Math.max(current.mark(), id), recent.subList(0, Math.min(window, recent.size())),
+        TreeSet<Long> skipped = new TreeSet<>(current.skippedIds());
+        skipped.add(id);
+        return new Mark(current.mark(), recent.subList(0, Math.min(window, recent.size())), List.copyOf(skipped),
                 current.position(), Instant.now());
     }
 
-    private static Mark lowered(Mark current, long mark) {
-        long lowered = Math.min(current.mark(), mark);
-        return new Mark(lowered, current.recentIds().stream().filter(id -> id <= lowered).toList(), null,
-                Instant.now());
+    private static Mark reset(Mark current, long mark) {
+        return new Mark(Math.min(current.mark(), mark),
+                current.recentIds().stream().filter(id -> id <= mark).toList(),
+                current.skippedIds().stream().filter(id -> id <= mark).toList(),
+                current.mark() > mark ? null : current.position(), Instant.now());
     }
 
     private void put(InMemoryTransactions.Tx tx, Key key, Mark next) {
@@ -307,8 +315,9 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
     }
 
     /**
-     * The skip of an operator (HLD-recovery §2), outside any transaction and unrecorded: raises the mark
-     * to {@code id} when below it, puts {@code id} first among the recent ids, leaves the position.
+     * The skip of an operator (HLD-recovery §2), outside any transaction and unrecorded: puts
+     * {@code id} first among the recent ids and, when above the mark, among the skipped ids; leaves the mark
+     * and the position.
      *
      * @param consumer the consumer name
      * @param key      the mark's key
@@ -321,14 +330,15 @@ public final class InMemoryMarkStore implements MarkStore, MarkAdminStore {
 
     /**
      * The reset of an operator (HLD-recovery §2), outside any transaction and unrecorded: lowers the mark
-     * to {@code mark}, drops the recent ids above it, clears the position. Never raises it.
+     * to {@code mark} when above it, clearing the position, and drops the recent and the skipped ids above
+     * {@code mark}. Never raises it.
      *
      * @param consumer the consumer name
      * @param key      the mark's key
      * @param mark     the new mark
      */
     public void reset(String consumer, MarkKey key, long mark) {
-        marks.computeIfPresent(new Key(consumer, key), (k, current) -> lowered(current, mark));
+        marks.computeIfPresent(new Key(consumer, key), (k, current) -> reset(current, mark));
     }
 
     /** @return the records of the operations committed or in progress, oldest first */

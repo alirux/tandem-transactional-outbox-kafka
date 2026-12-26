@@ -46,13 +46,6 @@ the dead letter delegate if any, never skipped, since a skip writes in the marks
 passes over an `EnvelopeException` only: a rejection as such an exception needs no new `Outcome`. To check
 on the Spring error handler, the plain tier and the CLI's views.
 
-### 4. A skip does not raise the mark
-
-The skip records the id in a column of its own and leaves the mark, and the conditional write refuses the ids
-found there. Designed, to implement before `0.1.0`: [HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark),
-[LLD-core §3.4 and §12](LLD-core.md#12-operations-increment-3),
-[LLD-jdbc §10](LLD-jdbc.md#10-operations-increment-3).
-
 ### 5. Guard an operator's skip
 
 The skip of an id far above the mark (a mistyped 15,000 for 1,500) shows the distance and asks for

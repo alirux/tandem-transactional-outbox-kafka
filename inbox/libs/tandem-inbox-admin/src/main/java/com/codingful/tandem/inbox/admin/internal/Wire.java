@@ -33,18 +33,19 @@ public final class Wire {
      * @param source      the source
      * @param stream      the stream
      * @param aggregateId the aggregate
-     * @param mark        the highest id applied or set
-     * @param recentIds   the last ids, newest first
+     * @param mark        the highest id applied, or the one a reset lowered it to
+     * @param recentIds   the last ids applied or skipped, newest first
+     * @param skippedIds  the ids skipped above the mark, ascending, absent when none
      * @param position    the position of the last applied record, absent when none
      * @param updatedAt   the time of the last write
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record MarkView(String consumer, String source, String stream, String aggregateId, long mark,
-            List<Long> recentIds, PositionView position, String updatedAt) {
+            List<Long> recentIds, List<Long> skippedIds, PositionView position, String updatedAt) {
 
         static MarkView of(String consumer, MarkKey key, Mark mark) {
             return new MarkView(consumer, key.source(), key.stream(), key.aggregateId(), mark.mark(),
-                    mark.recentIds(), mark.position() == null ? null
+                    mark.recentIds(), mark.skippedIds().isEmpty() ? null : mark.skippedIds(), mark.position() == null ? null
                             : new PositionView(mark.position().partition(), mark.position().offset()),
                     time(mark.updatedAt()));
         }

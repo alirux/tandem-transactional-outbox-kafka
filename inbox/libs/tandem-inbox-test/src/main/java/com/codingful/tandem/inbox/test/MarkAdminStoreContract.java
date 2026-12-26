@@ -61,17 +61,19 @@ public final class MarkAdminStoreContract {
      * @throws AssertionError listing every violation, when there is any
      */
     public void verify() {
-        check("1 skip above the mark raises it", this::skipAboveRaises);
+        check("1 skip above the mark leaves it", this::skipAboveLeavesTheMark);
         check("2 skip below the mark enters the window", this::skipBelowEntersTheWindow);
         check("3 skip with no mark inserts one", this::skipWithNoMarkInserts);
-        check("4 skipped id is a duplicate", this::skippedIdIsADuplicate);
+        check("4 only the skipped id is refused", this::onlyTheSkippedIdIsRefused);
         check("5 reset of one aggregate", this::resetOneAggregate);
         check("6 bulk reset and its dry run", this::bulkReset);
         check("7 delete and its dry run", this::delete);
         check("8 rolled back operation leaves no trace", this::rollbackLeavesNoTrace);
         check("9 operations read back newest first", this::operationsReadBack);
         check("10 last write over each selector", this::lastWrite);
-        check("11 summary per source, stream and partition", this::summary);
+        check("11 reset from a skipped id undoes the skip", this::resetUndoesASkip);
+        check("12 skipped ids the mark has passed are not listed", this::passedSkippedIdsAreNotListed);
+        check("13 summary per source, stream and partition", this::summary);
         if (!violations.isEmpty()) {
             throw new AssertionError("MarkAdminStore contract violated:\n  " + String.join("\n  ", violations));
         }
@@ -129,60 +131,127 @@ public final class MarkAdminStoreContract {
         return find(consumer, key).orElseThrow(() -> new Violation("no mark for " + key));
     }
 
-    private void skipAboveRaises() {
+    private Mark skip(String consumer, MarkKey key, long id) {
+        return tx.commit(() -> admin.skip(consumer, key, id, WINDOW, AUDIT));
+    }
+
+    /** Whether an event of {@code key} advances, at an offset no other event of the contract has. */
+    private boolean advances(String consumer, MarkKey key, long id) {
+        InboxEvent event = InboxEvent.of(key.source(), id, key.aggregateId(), key.stream(), new Position(0, 1000));
+        return tx.commit(() -> marks.advance(consumer, event, WINDOW)).advanced();
+    }
+
+    /** The whole row but {@code updatedAt}. */
+    private static void expectMark(Mark m, long mark, List<Long> recent, List<Long> skipped, Position position) {
+        expect(m.mark() == mark && m.recentIds().equals(recent) && m.skippedIds().equals(skipped)
+                        && Objects.equals(m.position(), position),
+                m + ", expected mark " + mark + ", recentIds " + recent + ", skippedIds " + skipped + ", position "
+                        + position);
+    }
+
+    private void skipAboveLeavesTheMark() {
         String c = consumer("skip-above");
         seed(c, key("a"), 5);
-        Mark after = tx.commit(() -> admin.skip(c, key("a"), 9, WINDOW, AUDIT));
-        Mark m = require(c, key("a"));
-        expect(m.mark() == 9, "mark " + m.mark() + ", expected 9");
-        expect(m.recentIds().equals(List.of(9L, 5L, 4L)), "recentIds " + m.recentIds() + ", expected [9, 5, 4]");
-        expect(new Position(0, 105).equals(m.position()), "position " + m.position() + ", expected (0, 105)");
-        expect(after.mark() == 9 && after.recentIds().equals(m.recentIds()), "skip returned " + after);
+        Position last = new Position(0, 105);
+        Mark after = skip(c, key("a"), 9);
+        expectMark(after, 5, List.of(9L, 5L, 4L), List.of(9L), last);
+        expect(after.equals(require(c, key("a"))), "skip returned " + after + ", not the row it left");
+        skip(c, key("a"), 7);
+        expectMark(require(c, key("a")), 5, List.of(7L, 9L, 5L), List.of(7L, 9L), last);
     }
 
     private void skipBelowEntersTheWindow() {
         String c = consumer("skip-below");
         seed(c, key("a"), 5);
-        tx.commit(() -> admin.skip(c, key("a"), 2, WINDOW, AUDIT));
-        Mark m = require(c, key("a"));
-        expect(m.mark() == 5, "mark " + m.mark() + ", expected 5");
-        expect(m.recentIds().equals(List.of(2L, 5L, 4L)), "recentIds " + m.recentIds() + ", expected [2, 5, 4]");
-        tx.commit(() -> admin.skip(c, key("a"), 5, WINDOW, AUDIT));
-        Mark again = require(c, key("a"));
-        expect(again.mark() == 5 && again.recentIds().equals(List.of(2L, 5L, 4L)),
-                "a skip of an id in the window changed it: " + again.recentIds());
+        Position last = new Position(0, 105);
+        skip(c, key("a"), 2);
+        expectMark(require(c, key("a")), 5, List.of(2L, 5L, 4L), List.of(), last);
+        skip(c, key("a"), 5);
+        expectMark(require(c, key("a")), 5, List.of(2L, 5L, 4L), List.of(), last);
+        skip(c, key("a"), 8);
+        skip(c, key("a"), 8);
+        expectMark(require(c, key("a")), 5, List.of(8L, 2L, 5L), List.of(8L), last);
     }
 
     private void skipWithNoMarkInserts() {
         String c = consumer("skip-none");
-        tx.commit(() -> admin.skip(c, key("a"), 7, WINDOW, AUDIT));
-        Mark m = require(c, key("a"));
-        expect(m.mark() == 7 && m.recentIds().equals(List.of(7L)) && m.position() == null,
-                "mark " + m + ", expected 7, [7], no position");
+        long[][] idAndStart = {{7, 0}, {1, 0}, {0, -1}, {-5, -6}};
+        for (long[] row : idAndStart) {
+            long id = row[0];
+            MarkKey key = key("id" + id);
+            skip(c, key, id);
+            expectMark(require(c, key), row[1], List.of(id), List.of(id), null);
+            expect(!advances(c, key, id), "the skipped id " + id + " advanced");
+            expect(advances(c, key, id + 1), "the id after the skipped " + id + " did not advance");
+        }
+        MarkKey lowest = key("lowest");
+        skip(c, lowest, Long.MIN_VALUE);
+        expectMark(require(c, lowest), Long.MIN_VALUE, List.of(Long.MIN_VALUE), List.of(), null);
+        expect(!advances(c, lowest, Long.MIN_VALUE), "the skipped Long.MIN_VALUE advanced");
+        expect(advances(c, lowest, Long.MIN_VALUE + 1), "the id after Long.MIN_VALUE did not advance");
     }
 
-    private void skippedIdIsADuplicate() {
+    private void onlyTheSkippedIdIsRefused() {
         String c = consumer("skip-dup");
         seed(c, key("a"), 3);
-        tx.commit(() -> admin.skip(c, key("a"), 4, WINDOW, AUDIT));
-        InboxEvent retried = InboxEvent.of("source", 4, "a", "stream", new Position(0, 104));
-        expect(!tx.commit(() -> marks.advance(c, retried, WINDOW)).advanced(), "the skipped id advanced the mark");
+        skip(c, key("a"), 100);
+        expect(!advances(c, key("a"), 100), "the skipped id advanced");
+        for (long id = 4; id <= 4 + WINDOW; id++) {
+            expect(advances(c, key("a"), id), "id " + id + ", between the mark and the skipped id, did not advance");
+        }
+        expect(!require(c, key("a")).recentIds().contains(100L), "the skipped id is still in the window");
+        expect(!advances(c, key("a"), 100), "the skipped id advanced once out of the window, after advances");
+        for (long id = 101; id <= 101 + WINDOW; id++) {
+            skip(c, key("a"), id);
+        }
+        expect(!advances(c, key("a"), 100), "the skipped id advanced once out of the window, after skips");
+        expect(advances(c, key("a"), 200), "an id above the skipped ones did not advance");
     }
 
     private void resetOneAggregate() {
         String c = consumer("reset-one");
         seed(c, key("a"), 5);
-        long lowered = tx.commit(() -> admin.reset(MarkSelector.aggregate(c, key("a")), 3, AUDIT));
-        Mark m = require(c, key("a"));
-        expect(lowered == 1, "lowered " + lowered + ", expected 1");
-        expect(m.mark() == 3, "mark " + m.mark() + ", expected 3");
-        expect(m.recentIds().equals(List.of(3L)), "recentIds " + m.recentIds() + ", expected [3]");
-        expect(m.position() == null, "the position was not cleared");
-        tx.commit(() -> admin.reset(MarkSelector.aggregate(c, key("a")), 1, AUDIT));
+        MarkSelector a = MarkSelector.aggregate(c, key("a"));
+        long changed = tx.commit(() -> admin.reset(a, 3, AUDIT));
+        expect(changed == 1, "changed " + changed + ", expected 1");
+        expectMark(require(c, key("a")), 3, List.of(3L), List.of(), null);
+        tx.commit(() -> admin.reset(a, 1, AUDIT));
         expect(require(c, key("a")).recentIds().isEmpty(), "a reset below every recent id kept some");
-        long none = tx.commit(() -> admin.reset(MarkSelector.aggregate(c, key("a")), 4, AUDIT));
-        expect(none == 0, "a reset above the mark counted " + none);
-        expect(require(c, key("a")).mark() == 1, "a reset raised the mark");
+        for (long above : new long[] {1, 4}) {
+            Mark before = require(c, key("a"));
+            long none = tx.commit(() -> admin.reset(a, above, AUDIT));
+            expect(none == 0, "a reset to " + above + ", not below the mark, counted " + none);
+            expect(before.equals(require(c, key("a"))), "a reset to " + above + " changed " + before);
+        }
+    }
+
+    private void resetUndoesASkip() {
+        String c = consumer("reset-skip");
+        seed(c, key("a"), 5);
+        skip(c, key("a"), 7);
+        skip(c, key("a"), 9);
+        MarkSelector a = MarkSelector.aggregate(c, key("a"));
+        expect(tx.commit(() -> admin.countAbove(a, 8)) == 1, "countAbove from a skipped id, expected 1");
+        long changed = tx.commit(() -> admin.reset(a, 8, AUDIT));
+        expect(changed == 1, "a reset from a skipped id changed " + changed + ", expected 1");
+        expectMark(require(c, key("a")), 5, List.of(7L, 5L), List.of(7L), new Position(0, 105));
+        expect(!advances(c, key("a"), 7), "the id skipped below the reset advanced");
+        expect(advances(c, key("a"), 9), "the id did not advance once its skip was undone");
+    }
+
+    private void passedSkippedIdsAreNotListed() {
+        String c = consumer("skip-passed");
+        seed(c, key("a"), 5);
+        skip(c, key("a"), 6);
+        skip(c, key("a"), 9);
+        expect(advances(c, key("a"), 7), "id 7 did not advance");
+        expect(require(c, key("a")).skippedIds().equals(List.of(9L)),
+                "find lists " + require(c, key("a")).skippedIds() + ", expected [9]");
+        InboxEvent duplicate = InboxEvent.of("source", 7, "a", "stream", null);
+        Mark found = tx.commit(() -> marks.advance(c, duplicate, WINDOW)).found();
+        expect(found != null && found.skippedIds().equals(List.of(9L)), "a duplicate reported " + found);
+        Mark after = skip(c, key("a"), 8);
+        expect(after.skippedIds().equals(List.of(8L, 9L)), "a later skip lists " + after.skippedIds());
     }
 
     private void bulkReset() {
@@ -195,15 +264,27 @@ public final class MarkAdminStoreContract {
         long dry = tx.commit(() -> admin.countAbove(stream, 2));
         expect(dry == 1, "countAbove by stream " + dry + ", expected 1");
         expect(require(c, new MarkKey("s", "t1", "a")).mark() == 5, "countAbove wrote");
-        long lowered = tx.commit(() -> admin.reset(stream, 2, AUDIT));
-        expect(lowered == 1, "reset by stream lowered " + lowered + ", expected 1");
+        long changed = tx.commit(() -> admin.reset(stream, 2, AUDIT));
+        expect(changed == 1, "reset by stream changed " + changed + ", expected 1");
         expect(require(c, new MarkKey("s", "t1", "a")).mark() == 2, "the selected mark was not lowered");
         expect(require(c, new MarkKey("s", "t2", "a")).mark() == 5, "a mark of another stream was lowered");
         MarkSelector source = MarkSelector.source(c, "s");
         expect(tx.commit(() -> admin.countAbove(source, 1)) == 3, "countAbove by source, expected 3");
         long bySource = tx.commit(() -> admin.reset(source, 1, AUDIT));
-        expect(bySource == 3, "reset by source lowered " + bySource + ", expected 3");
+        expect(bySource == 3, "reset by source changed " + bySource + ", expected 3");
         expect(require(c, new MarkKey("other", "t1", "a")).mark() == 5, "a mark of another source was lowered");
+
+        // A mark below the point of the reset is selected for its skipped id alone.
+        MarkKey skipped = new MarkKey("s", "t1", "b");
+        skip(c, skipped, 9);
+        skip(c, new MarkKey("s", "t2", "a"), 9);
+        expect(tx.commit(() -> admin.countAbove(stream, 3)) == 1, "countAbove by stream of a skipped id, expected 1");
+        expect(require(c, skipped).skippedIds().equals(List.of(9L)), "countAbove undid a skip");
+        expect(tx.commit(() -> admin.reset(stream, 3, AUDIT)) == 1, "reset by stream of a skipped id, expected 1");
+        expect(require(c, skipped).skippedIds().isEmpty(), "the skip above the reset survived");
+        expect(require(c, new MarkKey("s", "t2", "a")).skippedIds().equals(List.of(9L)),
+                "a skip of another stream was undone");
+        expect(tx.commit(() -> admin.reset(source, 3, AUDIT)) == 1, "reset by source of a skipped id, expected 1");
     }
 
     private void delete() {
@@ -248,7 +329,7 @@ public final class MarkAdminStoreContract {
         Operation skip = all.get(2);
         expect("source".equals(skip.source()) && "stream".equals(skip.stream()) && "a".equals(skip.aggregateId())
                         && Long.valueOf(9).equals(skip.eventId()) && Long.valueOf(5).equals(skip.markBefore())
-                        && Long.valueOf(9).equals(skip.markAfter()) && skip.marksChanged() == 1,
+                        && Long.valueOf(5).equals(skip.markAfter()) && skip.marksChanged() == 1,
                 "skip read back as " + skip);
         expect(AUDIT.operator().equals(skip.operator()) && AUDIT.reason().equals(skip.reason()),
                 "audit read back as " + skip.operator() + ", " + skip.reason());

@@ -34,7 +34,7 @@ class InMemoryMarkStoreContractTest {
                 .extracting(InMemoryMarkStore.Operation::kind, InMemoryMarkStore.Operation::eventId,
                         InMemoryMarkStore.Operation::markBefore, InMemoryMarkStore.Operation::markAfter,
                         InMemoryMarkStore.Operation::marksChanged)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("SKIP", 4L, null, 4L, 1L),
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("SKIP", 4L, null, 0L, 1L),
                         org.assertj.core.groups.Tuple.tuple("RESET", 2L, null, 1L, 1L));
     }
 

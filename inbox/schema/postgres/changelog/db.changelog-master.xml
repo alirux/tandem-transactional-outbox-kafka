@@ -23,5 +23,6 @@
 
     <include file="v1-baseline.sql" relativeToChangelogFile="true"/>
     <include file="v2-operation.sql" relativeToChangelogFile="true"/>
+    <include file="v3-skipped-ids.sql" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

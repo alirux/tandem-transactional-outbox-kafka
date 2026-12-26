@@ -119,6 +119,7 @@ class MarksApiTest {
                 .andExpect(jsonPath("$.source").value("/orders"))
                 .andExpect(jsonPath("$.mark").value(4))
                 .andExpect(jsonPath("$.recentIds").value(org.hamcrest.Matchers.contains(4, 3, 2)))
+                .andExpect(jsonPath("$.skippedIds").doesNotExist())
                 .andExpect(jsonPath("$.position.partition").value(2))
                 .andExpect(jsonPath("$.position.offset").value(104))
                 .andExpect(jsonPath("$.updatedAt").value(org.hamcrest.Matchers.endsWith("Z")))
@@ -164,14 +165,15 @@ class MarksApiTest {
     }
 
     @Test
-    void skipRaisesTheMarkAndRecordsThePrincipal() {
+    void GIVEN_an_event_above_the_mark_WHEN_it_is_skipped_THEN_the_answer_lists_it_and_the_principal_is_recorded() {
         apply("billing", KEY, 1, 2);
         web.run(mvc -> mvc.perform(json("/marks/skip", """
                         {"consumer":"billing","source":"/orders","stream":"orders","aggregateId":"order-7",
                          "eventId":3,"reason":"INC-7: poison event"}""").principal(() -> "alice"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.mark").value(3))
+                .andExpect(jsonPath("$.mark").value(2))
                 .andExpect(jsonPath("$.recentIds").value(org.hamcrest.Matchers.contains(3, 2, 1)))
+                .andExpect(jsonPath("$.skippedIds").value(org.hamcrest.Matchers.contains(3)))
                 .andExpect(conformsToTheContract()));
         assertThat(web.store.operations()).singleElement().satisfies(op -> {
             assertThat(op.kind()).isEqualTo(OperationKind.SKIP.name());

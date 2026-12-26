@@ -285,7 +285,8 @@ and prints the `marks skip` command for its payment. The payment fails at every 
 climb, its `WARN` log names it) and holds its partition: on the dashboard that partition's `LAST_APPLIED` grows
 and turns yellow after a minute while the others move. Run the printed command, billing running: at its next
 retry, up to a minute later with the default back off, the record is a duplicate, the partition moves on and
-the failed attempts stop. This is the runbook of [a poison event](recovery.md#3-runbook-a-poison-event).
+the failed attempts stop. The mark of the aggregate stays where it was, and `marks get` lists the payment among its
+skipped ids. This is the runbook of [a poison event](recovery.md#3-runbook-a-poison-event).
 
 ## 8. Next
 

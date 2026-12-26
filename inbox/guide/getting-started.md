@@ -50,9 +50,9 @@ Pick one.
 ```
 
 **Flyway.** The changelog's SQL files are plain SQL to Flyway. Copy
-`tandem/inbox/schema/postgres/changelog/v1-baseline.sql` and `v2-operation.sql` from the
-`tandem-inbox-jdbc` jar into your migrations, in that order, under **your own version numbers** (for
-example `V12__tandem_inbox.sql` and `V13__tandem_inbox_operation.sql`). Later schema
+`tandem/inbox/schema/postgres/changelog/v1-baseline.sql`, `v2-operation.sql` and `v3-skipped-ids.sql` from
+the `tandem-inbox-jdbc` jar into your migrations, in that order, under **your own version numbers** (for
+example `V12__tandem_inbox.sql`, `V13__tandem_inbox_operation.sql` and `V14__tandem_inbox_skipped_ids.sql`). Later schema
 versions arrive as new files; copy each one the same way, never edit one you have applied.
 
 **Plain SQL.** Run `tandem/inbox/schema/postgres/tandem-inbox-baseline.sql` (from the same jar) once on

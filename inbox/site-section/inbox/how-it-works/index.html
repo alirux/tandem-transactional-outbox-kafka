@@ -63,8 +63,9 @@
       duplicate arrives, is compared with the mark and dropped.</p>
     <p>The 3D view shows the same chain with the mark as a flag: past the inbox each partition is a track
       numbered with event ids, an event that lands past the flag is applied and moves it, one that lands at
-      or behind it is a duplicate. It adds the worst human error, a skip to an id the producer never wrote:
-      the flag leaves the track and every later event of that aggregate is dropped, with no error anywhere.</p>
+      or behind it is a duplicate. It adds the worst human error, a test message with an id the producer
+      never wrote, which the handler accepts: the flag leaves the track and every later event of that aggregate
+      falls below it, reported as an ordering violation and discarded, until an operator resets the mark.</p>
     <p>In the relay a poison pill is a row that can never be sent, for example an event the encoder cannot
       encode. The error is permanent: the row becomes <code>FAILED</code> at once, and the next events of its
       aggregate stay in the outbox until an operator runs <code>replay</code> (after removing the cause) or
@@ -74,7 +75,7 @@
     <p>In the consumer a poison pill is an event the handler can never apply. Every attempt rolls back, the
       mark does not move and its partition stops while the others go on, until an operator skips it, or
       <code>InboxSkipRecoverer</code> does after a few attempts and sends the record to the dead letter
-      topic.</p>
+      topic. The skip refuses that one id and leaves the mark where it is.</p>
   </div>
 </section>
 

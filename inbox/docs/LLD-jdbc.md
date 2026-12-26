@@ -355,10 +355,11 @@ UPDATE tandem_inbox_meta SET value = '2', updated_at = now() WHERE key = 'schema
 A new changeset file, `v3-skipped-ids.sql`, included after `v2-operation.sql`, which is not touched:
 
 ```sql
-ALTER TABLE tandem_inbox_mark ADD COLUMN skipped_ids BIGINT[];   -- the ids skipped above the mark, ascending; NULL when none
+ALTER TABLE tandem_inbox_mark ADD COLUMN skipped_ids BIGINT[];
 UPDATE tandem_inbox_meta SET value = '3', updated_at = now() WHERE key = 'schema_version';
 ```
 
 - A nullable column with no default: the table is not rewritten, and the lock is held for an instant.
-- Both stores need version 3: the conditional write and the read name the column. The comments of `mark` and
-  `recent_ids` in the baseline say what each holds ([HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)).
+- Both stores need version 3: the conditional write and the read name the column. The comment of
+  the changeset says what `mark`, `recent_ids` and `skipped_ids` hold from this version on, since the comments of
+  v1 cannot change ([HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)).
