@@ -30,7 +30,7 @@ func TestDashboardWriter_laterFramesMoveCursorUpByThePreviousFrameLineCountThenE
 	if !strings.HasPrefix(got, wantPrefix) {
 		t.Errorf("got %q, want it to start with cursor-up-3 + erase-to-end %q", got, wantPrefix)
 	}
-	if !strings.HasSuffix(got, "x\ny\n"+wrapOn) {
+	if !strings.HasSuffix(got, "x"+cutMark+"\ny"+cutMark+"\n"+wrapOn) {
 		t.Errorf("got %q, want the new frame's content after the escape codes", got)
 	}
 }
@@ -97,9 +97,9 @@ func TestDashboardWriter_writesAFrameWithTheLineWrapOffSoALongLineTakesOneLine(t
 	// stop one line short, leaving the previous header on screen at every frame.
 	var buf bytes.Buffer
 	d := &dashboardWriter{w: &buf, inPlace: true}
-	long := strings.Repeat("x", 300) + "\n"
-	draw(t, d, "header\n\n"+long)
-	if got := buf.String(); got != wrapOff+"header\n\n"+long+wrapOn {
+	long := strings.Repeat("x", 300)
+	draw(t, d, "header\n\n"+long+"\n")
+	if got := buf.String(); got != wrapOff+"header"+cutMark+"\n"+cutMark+"\n"+long+cutMark+"\n"+wrapOn {
 		t.Errorf("got %q, want the frame between wrap off and wrap on", got)
 	}
 	buf.Reset()
@@ -120,4 +120,54 @@ func TestWrapWords_keepsAnErrorWithin80ColumnsSoItsCauseIsNotCut(t *testing.T) {
 	if !strings.HasSuffix(got, "connection refused") || strings.Join(strings.Fields(got), " ") != msg {
 		t.Errorf("got %q, want the same words, the cause last", got)
 	}
+}
+
+func TestDashboardWriter_marksALineCutAtTheTerminalEdgeSoAPartialIdIsNotReadAsAnId(t *testing.T) {
+	const columns = 30
+	var buf bytes.Buffer
+	d := &dashboardWriter{w: &buf, inPlace: true}
+	draw(t, d, "mark: 3\n\nskippedIds: 999001, 999002, 999003, 999004\n"+strings.Repeat("x", columns-2)+"\n")
+
+	want := []string{"mark: 3", "", "skippedIds: 999001, 999002, \u2026", strings.Repeat("x", columns-2)}
+	got := screen(t, buf.String(), columns)
+	for i, line := range want {
+		if got[i] != line {
+			t.Errorf("line %d shows %q, want %q", i, got[i], line)
+		}
+	}
+}
+
+// screen is what a terminal of the given width shows of one frame: just the sequences a
+// frame uses, with the line wrap off, where a character past the edge overwrites the last
+// column.
+func screen(t *testing.T, frame string, columns int) []string {
+	t.Helper()
+	frame, ok := strings.CutPrefix(frame, wrapOff)
+	if !ok {
+		t.Fatalf("frame %q does not start with the line wrap off", frame)
+	}
+	var lines []string
+	for _, text := range strings.Split(strings.TrimSuffix(frame, wrapOn), "\n") {
+		row := []rune(strings.Repeat(" ", columns))
+		col := 0
+		for rest := []rune(text); len(rest) > 0; {
+			switch {
+			case strings.HasPrefix(string(rest), "\033[P"): // delete one character
+				copy(row[col:], row[col+1:])
+				row[columns-1] = ' '
+				rest = rest[3:]
+				continue
+			case rest[0] == '\b':
+				col = max(col-1, 0)
+			case rest[0] == '\033':
+				t.Fatalf("unexpected escape sequence in %q", text)
+			default:
+				row[col] = rest[0]
+				col = min(col+1, columns-1)
+			}
+			rest = rest[1:]
+		}
+		lines = append(lines, strings.TrimRight(string(row), " "))
+	}
+	return lines
 }

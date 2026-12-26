@@ -50,6 +50,11 @@ finds a defect the tests did not.
    actually runs, and a change to `needsApp` is checked with the built binary (`__complete` with no
    environment).
 
+8. **A cut line that showed a false id.** With the wrap off, every character past the edge overwrites the last
+   column, so a long list of ids ended with a number that was not in it (`99902` for `999001, ... 999012`).
+   Rule: a line drawn in place ends with `cutMark`, which shows an ellipsis when the line is cut; tests on
+   cut lines compare what the terminal shows (`screen` in `dashboard_writer_test.go`), not the bytes.
+
 ## Checklist of a change to a command
 
 - Flag help, the command's `Long`, `docs/LLD-cli.md` and `guide/cli.md` change together; then `make docs`

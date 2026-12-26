@@ -203,19 +203,29 @@ func writeMarkFrame(w *strings.Builder, app *App, mark client.MarkView, first in
 	}
 }
 
-// dashboardWriter redraws successive frames in place on a real terminal: move the cursor
-// up by exactly the previous frame's line count, then erase from there to the end of the
-// screen, before printing the new one. Never a full-screen clear, which would also wipe what
-// was on screen before --watch started. A frame is written with the terminal's line wrap
-// off: a line wider than the terminal is cut at its edge instead of taking two lines, so
-// the count of newlines is the count of lines the frame takes, and the next redraw lands
-// on its first line. Off a terminal (inPlace false), frames follow one another.
 // wrapOff and wrapOn turn the terminal's automatic line wrap off and back on (DECAWM).
 const (
 	wrapOff = "\033[?7l"
 	wrapOn  = "\033[?7h"
 )
 
+// cutMark ends every line of a frame drawn in place, and shows an ellipsis only when the
+// line was cut at the terminal's edge. With the wrap off a line that is too long leaves its
+// last character in the last column, so a cut list of ids would end with a number that is
+// not one of them. It needs no terminal width, which the standard library does not give:
+// write the ellipsis, step back one column, delete the character there. After a line that
+// fits, the character deleted is the ellipsis itself; at the edge the cursor could not move
+// past the ellipsis, so it is the one before, and the ellipsis stays. A line that fills the
+// last column exactly is marked too.
+const cutMark = "\u2026\b\033[P"
+
+// dashboardWriter redraws successive frames in place on a real terminal: move the cursor
+// up by exactly the previous frame's line count, then erase from there to the end of the
+// screen, before printing the new one. Never a full-screen clear, which would also wipe what
+// was on screen before --watch started. A frame is written with the terminal's line wrap
+// off: a line wider than the terminal is cut at its edge instead of taking two lines, so
+// the count of newlines is the count of lines the frame takes, and the next redraw lands
+// on its first line; cutMark shows where. Off a terminal (inPlace false), frames follow one another.
 type dashboardWriter struct {
 	w       io.Writer
 	inPlace bool
@@ -229,7 +239,7 @@ func (d *dashboardWriter) Draw(frame string) error {
 		}
 	}
 	if d.inPlace {
-		frame = wrapOff + frame + wrapOn
+		frame = wrapOff + strings.ReplaceAll(frame, "\n", cutMark+"\n") + wrapOn
 	}
 	if _, err := io.WriteString(d.w, frame); err != nil {
 		return exitcode.Wrap(exitcode.UnexpectedError, err, "writing output")
