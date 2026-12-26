@@ -12,20 +12,15 @@ spring-boot = "3.3.13"
 spring-boot-v3-latest = "3.5.16"
 spring-boot-v4 = "4.1.1"
 # The Spring Boot the tandem-relay application ships on (LLD-relay §7.1). Deliberately not the matrix
-# entry above, even while the two hold the same value: that one states which Boot 4 line the library is
-# verified against, this one is a runtime that moves whenever it needs a fix.
-spring-boot-relay-app = "4.1.1"
+# entry above: that one states which Boot 4 line the library is verified against, this one is a runtime
+# that moves whenever it needs a fix.
+spring-boot-relay-app = "4.1.4"
 # Spring Modulith, for tandem-spring-modulith only (HLD-spring-modulith §9). The module compiles and runs its
 # tests against the lowest supported line, on the Boot 4 line it requires; modulithLatestTest re-runs the unit
 # tests against the latest Modulith and the Boot line that one requires.
 spring-modulith = "2.1.3"
 spring-modulith-latest = "2.2.0"
 spring-boot-modulith-latest = "4.2.0"
-# Floors the relay image raises above what its Boot BOM manages, for advisories Boot 4.1.1 still ships:
-# Tomcat 11.0.24 (fixed in 11.0.25) and Jackson 3.1.5 (fixed in 3.1.7). Drop each once the Boot line
-# the image runs on manages a patched version itself.
-tomcat-relay-app = "11.0.27"
-jackson3-relay-app = "3.1.7"
 # kafka-clients aligned to the version cloudevents-kafka targets (binding compatibility).
 kafka = "3.9.2"
 # tandem-micrometer's own baseline — not tied to any Spring BOM (the module has no Spring dependency
@@ -36,7 +31,7 @@ micrometer = "1.13.15"
 # libs/tandem-kafka/build.gradle.kts). tandem-kafka is published, so consumers inherit the flagged
 # coordinate on their runtime classpath. Constrained up in libs/tandem-kafka/build.gradle.kts.
 lz4 = "1.11.4"
-# Same reason, for snappy-java: kafka-clients 3.9.2 resolves 1.1.10.5, and Boot 4.1's kafka-clients 4.2.1
+# Same reason, for snappy-java: kafka-clients 3.9.2 resolves 1.1.10.5, and Boot 4.1's kafka-clients 4.2.2
 # (the relay image) resolves 1.1.10.7; both carry advisories fixed in 1.1.10.9. Constrained up in
 # libs/tandem-kafka/build.gradle.kts and, for the image, in apps/tandem-relay/build.gradle.kts.
 snappy = "1.1.10.9"
@@ -241,12 +236,6 @@ log4j-to-slf4j = { module = "org.apache.logging.log4j:log4j-to-slf4j", version.r
 jackson-bom = { module = "com.fasterxml.jackson:jackson-bom", version.ref = "jackson" }
 jackson3-bom = { module = "tools.jackson:jackson-bom", version.ref = "jackson3" }
 rhino = { module = "org.mozilla:rhino", version.ref = "rhino" }
-# The relay image's floors (see tomcat-relay-app above): the three Tomcat jars move in lockstep, and the
-# Jackson 3 BOM keeps its family aligned.
-tomcat-embed-core-relay-app = { module = "org.apache.tomcat.embed:tomcat-embed-core", version.ref = "tomcat-relay-app" }
-tomcat-embed-el-relay-app = { module = "org.apache.tomcat.embed:tomcat-embed-el", version.ref = "tomcat-relay-app" }
-tomcat-embed-websocket-relay-app = { module = "org.apache.tomcat.embed:tomcat-embed-websocket", version.ref = "tomcat-relay-app" }
-jackson3-bom-relay-app = { module = "tools.jackson:jackson-bom", version.ref = "jackson3-relay-app" }
 
 hdrhistogram = { module = "org.hdrhistogram:HdrHistogram", version.ref = "hdrhistogram" }
 hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }

@@ -53,13 +53,9 @@ dependencies {
     // The Spring Boot runtime the image ships on, at the application's own catalog version.
     implementation(platform(libs.spring.boot.dependencies.relay.app))
     implementation(platform("com.codingful:tandem-bom:$tandemPin"))
-    // Above what the Boot BOM manages, for advisories its current line still ships (the catalog says
-    // which); these reach the pinned jar too, since pinnedRuntimeClasspath extends implementation.
-    implementation(platform(libs.jackson3.bom.relay.app))
+    // Above what kafka-clients brings, for the advisories the catalog names; it reaches the pinned jar
+    // too, since pinnedRuntimeClasspath extends implementation.
     constraints {
-        implementation(libs.tomcat.embed.core.relay.app)
-        implementation(libs.tomcat.embed.el.relay.app)
-        implementation(libs.tomcat.embed.websocket.relay.app)
         // The pinned tandem-kafka predates its own snappy-java floor, so the image sets it here.
         implementation(libs.snappy.java)
     }

@@ -174,8 +174,8 @@ and an exporter in an image of their own.
 
 **The Kafka client is the one Spring Boot manages, not the one `tandem-kafka` declares.** The library
 declares `kafka-clients` 3.9.2, the line its CloudEvents binding targets and the one every
-Docker-bound test and every benchmark runs on. The Boot 4 BOM manages the 4.x line (4.2.1 with
-Boot 4.1.1), and in this application the BOM wins, exactly as it does in any Boot 4 application
+Docker-bound test and every benchmark runs on. The Boot 4 BOM manages the 4.x line (4.2.2 with
+Boot 4.1.4), and in this application the BOM wins, exactly as it does in any Boot 4 application
 that adds `tandem-kafka`. The image takes it rather than forcing 3.9.2 back: an image that differed
 from what a Boot 4 adopter runs would test nothing they care about. The consequence is stated, not
 hidden: this module's integration test (§8.2) is the project's end-to-end gate for the relay on

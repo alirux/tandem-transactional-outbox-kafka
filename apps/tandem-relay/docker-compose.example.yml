@@ -80,7 +80,7 @@ services:
       start_interval: 1s
 
   kafka:
-    image: apache/kafka:4.2.1
+    image: apache/kafka:4.2.2
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
