@@ -62,9 +62,9 @@ The baseline run found concurrent `cleanup` passes deadlocking each other, 20 oc
 with two instances deleting 7.93M rows produced **`deadlocks = 0` and `xact_rollback = 0`** in
 `pg_stat_database` (`final-db-snapshot.txt`), and zero `SEVERE` and zero `WARNING` in the whole log.
 
-## What this run says about the claim query (backlog item 9b)
+## What this run says about the claim query
 
-Item 9b holds that the planner abandons the partial dispatch index once the table fills. The run
+The hypothesis under test is that the planner abandons the partial dispatch index once the table fills. The run
 measured the relay directly, through PostgreSQL's index counters sampled every 5 minutes
 (`claims.tsv`), and the picture is more specific than that.
 

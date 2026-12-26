@@ -95,7 +95,7 @@ applied ([HLD §3.6](HLD.md#36-limit-the-mark-trusts-the-ids-it-reads)).
   discarded events back, by moving the offsets back on Kafka or by a replay from the producer's outbox.
   The effect of the foreign record is the application's to undo. The reset leaves nothing that refuses the
   foreign record, so skip its id too before the consumer reads it again.
-- The guide's runbook states all of it ([backlog](backlog.md), item 1).
+- The guide's runbook is to state all of it.
 
 ## 6. Open questions
 

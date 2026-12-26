@@ -13,7 +13,7 @@ import javax.sql.DataSource;
  * layer that translates a checked {@link SQLException} into an unchecked one. Every {@code Jdbc*}
  * class in this package routes its database calls through {@link #run}, so the translation invariant
  * (a raw {@code SQLException} never escapes an adapter method) is proven by one test class
- * ({@code JdbcTest}) instead of once per call site (backlog item 30).
+ * ({@code JdbcTest}) instead of once per call site.
  *
  * <p>{@link #withStatement} and {@link #withResultSet} are the same idea one level down — a
  * <i>loan pattern</i> for the {@code PreparedStatement}/{@code ResultSet} steps of the chain. Nobody

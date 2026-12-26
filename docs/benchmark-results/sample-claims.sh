@@ -3,8 +3,8 @@
 # in the product counts claims or wakeups today (dispatch-latency.md Q-H).
 #
 # ⚠️ READ THIS BEFORE CONVERTING THE COUNTERS INTO claims/s. There is no fixed divisor. The planner
-# alternates between two plans for the claim query, binary, roughly every 5-10 minutes (backlog item
-# 9b, measured over six hours in 2026-08-31-endurance-wakeup/):
+# alternates between two plans for the claim query, binary, roughly every 5-10 minutes (measured
+# over six hours in 2026-08-31-endurance-wakeup/):
 #
 #   dispatch plan   the outer scan is an Index Scan on idx_tandem_outbox_dispatch with
 #                   bucket = ANY(array), a ScalarArrayOpExpr, which is understood to advance idx_scan

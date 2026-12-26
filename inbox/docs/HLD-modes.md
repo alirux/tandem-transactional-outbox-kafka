@@ -73,6 +73,6 @@ Direction only. The message is stored on receipt and applied later by a worker.
   (still encrypted where the producer encrypted it), with a mandatory retention and a deletion by subject
   ([HLD-trust §3](HLD-trust.md#3-personal-data-the-inbox-holds)).
 - Durable mode as the acceptance of commands: accept (deduplicate and store) in the listener's
-  transaction, execute later, in order per key; a use case for its design ([backlog](backlog.md), item 22).
+  transaction, execute later, in order per key; a use case for its design.
 - Durable mode: what the skip and reset operations mean when the mark is "received"
   ([HLD-recovery §5](HLD-recovery.md#6-open-questions)).

@@ -222,7 +222,7 @@ application still boots with `tandem-kafka` declared explicitly.
 
 ## 7. Phase 5 — The guide · **S/M** · **done**
 
-`guide/message-format.md`, plus its entry in `mkdocs.yml`. This is the half of backlog item 42 that
+`guide/message-format.md`, plus its entry in `mkdocs.yml`. This is the part that
 was deferred from the message-format port on purpose: it is written better with a second real
 transport in hand, because it can show one neutral encoder running on two adapters instead of
 describing a hypothetical one.
@@ -234,7 +234,7 @@ transport; and the compatibility rules that apply to a published envelope (addit
 readers, never remove or retype).
 
 Positioning: the README and the site describe Kafka throughout. This phase adds the minimum honest
-line saying the transport is a port. The wider repositioning is backlog item 47 and stays there.
+line saying the transport is a port. The wider repositioning is out of scope.
 
 **Done-ness:** the guide builds under `mkdocs` and the new page is reachable from the nav.
 

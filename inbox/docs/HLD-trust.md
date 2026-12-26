@@ -1,7 +1,7 @@
 # Tandem Inbox: Trust and Personal Data
 
-Status: draft. Direction only, not designed yet: each section becomes a design when its items of the
-[backlog](backlog.md) are taken. Part of the [HLD](HLD.md).
+Status: draft. Direction only, not designed yet: each section becomes a design when its work is
+taken. Part of the [HLD](HLD.md).
 
 What a consumer side library owes to applications whose events are signed or carry personal data. The
 inbox never holds the payload ([HLD §4.1](HLD.md#41-the-api)): decrypting fields, checking schemas and
@@ -20,7 +20,8 @@ things only: the integrity of its own decision, and the personal data it stores 
 ## 2. What the inbox trusts
 
 The mark trusts the ids it reads ([HLD §3.6](HLD.md#36-limit-the-mark-trusts-the-ids-it-reads)). Direction
-for the verification of a producer's signature, after the cheaper defenses of the backlog (items 1, 2, 3, 5 and 6):
+for the verification of a producer's signature, after the cheaper defenses
+([background §4.6](background.md#46-a-mark-raised-above-the-producers-ids)):
 
 - **Verified before `advance`**, never after: a record that fails is rejected without touching the mark, and
   passed over like an unreadable record, never skipped (a skip writes in the marks, under a source nobody has verified).
@@ -45,8 +46,7 @@ for the verification of a producer's signature, after the cheaper defenses of th
 | Admin API, CLI, dashboard | The aggregate id | None |
 | `tandem_inbox_message` (durable mode, increment 10) | The whole payload | To design |
 
-The guide states this table for adopters, as Tandem's guide does for the outbox ([backlog](backlog.md),
-item 7). Directions:
+The guide is to state this table for adopters, as Tandem's guide does for the outbox. Directions:
 
 - **A keyed pseudonym of the aggregate id** in the marks and the operations: `HMAC-SHA256(secret, id)`, never a
   plain hash, which a dictionary of tax codes or emails reverses. Deduplication is unchanged; the mode and the

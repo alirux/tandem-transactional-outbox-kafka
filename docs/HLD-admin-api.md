@@ -19,7 +19,7 @@ The contract leads, the code follows:
    against the spec; the spec is not back-derived from the code.
 3. **Every API change starts in the spec** — modify the OpenAPI, review it, then implement.
    A breaking change to the contract is a breaking change to the library (semver).
-4. **The contract is the shared artifact** — the future Admin Web UI (backlog) and any CLI
+4. **The contract is the shared artifact** — the future Admin Web UI and any CLI
    or third-party tooling consume this same contract; nothing depends on implementation
    internals.
 

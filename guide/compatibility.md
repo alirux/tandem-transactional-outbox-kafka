@@ -196,7 +196,7 @@ all write or need the latest committed state. Route everything to the primary.
 **Amazon Aurora DSQL** and **Google Cloud Spanner (PostgreSQL interface)** have no `FOR UPDATE`
 and no `SKIP LOCKED`; they resolve write conflicts optimistically, at commit. Tandem's claim is not
 expressible on them, and an adapter cannot add what the engine does not have. This is an
-architectural exclusion, not a backlog item. An outbox on those engines needs a different claim
+architectural exclusion, not a feature still to come. An outbox on those engines needs a different claim
 model, which is a different product.
 
 ### Out for now: a behavioural port disguised as a free one

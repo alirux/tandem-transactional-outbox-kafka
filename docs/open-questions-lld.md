@@ -166,12 +166,11 @@ resolved (or consciously deferred) to write correct per-module LLDs.
   the additive `tandem_bucket_lease.paused` column for one bucket under `LEASE` (HLD-admin-api §4.1).
   *(tandem-core / jdbc / admin; admin-api.openapi.yaml)*
 - [x] **Q30 (P2)** — **Three admin additions around the lag gauges.** ✅ Resolved 2026-08-05:
-  1. **Change `metricsInterval` at runtime** — **demoted to the backlog at very low priority, not
-     built.** It would require restructuring `WorkerPool`'s scheduling from a single
+  1. **Change `metricsInterval` at runtime** — **not built, at very low priority.** It would require restructuring `WorkerPool`'s scheduling from a single
      `scheduleWithFixedDelay` call to a self-rescheduling task (`ScheduledExecutorService` has no
      API to change a pending fixed-delay task's period) — the only place in the codebase needing
      that pattern, disproportionate to how rarely "raise resolution during an incident" would
-     actually get used. See the backlog for the demoted entry.
+     actually get used.
   2. **Take a lag reading on demand** — **already built, nothing was needed.** `GET
      /outbox/summary` already calls `OutboxStore.lag()` synchronously on every request
      (`OutboxAdminService.summary()`), independent of any relay process being alive, and does not

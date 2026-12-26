@@ -170,7 +170,7 @@ Independently tracked, not required for this feature:
 - **Scope the reclaim to owned buckets** (optional efficiency). `reclaimExpiredLeases` scans the whole
   table from every instance; under `LEASE` it could filter to owned buckets. Redundancy, not correctness.
 
-These stay in the backlog; this plan ships the coordination opt-in without them.
+These stay out of scope; this plan ships the coordination opt-in without them.
 
 ---
 

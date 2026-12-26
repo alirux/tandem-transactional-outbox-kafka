@@ -203,7 +203,7 @@ statement about the run, not about Tandem.
 |---|---|---|---|
 | **S1** | Sustained max throughput | Throughput KPI | Ramp offered insert rate until lag age stops being flat; report the highest rate with stable lag, per shard and aggregate |
 | **S2** | Latency at normal load | Latency KPI | Hold offered rate at ≈50% of S1 max; record COMMIT→ack p50/p95/p99/p99.9 over ≥10 min |
-| **S3** | Hot partition / skew | Per-shard lag isolation; ordering under skew | Skewed `aggregate_id` distribution so one shard is hot; confirm hot-shard lag is visible and other shards unaffected. Per-bucket lag is measured by the harness with direct SQL over pending rows — the product exposes no per-shard lag metric today (product-side gap tracked in the backlog, Admin API / observability) |
+| **S3** | Hot partition / skew | Per-shard lag isolation; ordering under skew | Skewed `aggregate_id` distribution so one shard is hot; confirm hot-shard lag is visible and other shards unaffected. Per-bucket lag is measured by the harness with direct SQL over pending rows — the product exposes no per-shard lag metric today (a product-side gap, Admin API / observability) |
 | **S4** | Saturation / backpressure | Graceful degradation; no loss | Drive beyond S1 max; confirm lag age rises predictably, no rows lost, no ordering violation, recovery when load drops |
 | **S5** | Worker failover | Lease reclaim; at-least-once | Kill a worker mid-load; measure reclaim time (`lease_expired.count`), duplicate count, time to drain backlog |
 | **S6** | Poison message | Per-aggregate blocking | Inject a permanently-failing event; confirm only its aggregate blocks (`failed.count`), other aggregates keep flowing, throughput impact bounded |

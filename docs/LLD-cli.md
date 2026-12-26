@@ -3,8 +3,7 @@
 **Version:** 1.0 (Implemented)
 **Module:** `tandem-cli` · Go, **not** a Gradle subproject
 **Depends on:** [admin-api.openapi.yaml](admin-api.openapi.yaml) (the only interface it talks to)
-**Companion to:** [HLD-admin-api.md](HLD-admin-api.md) §4 (names the CLI as a future consumer of the contract);
-backlog item 4 (`project_backlog_topics` memory) for the product requirements this LLD implements
+**Companion to:** [HLD-admin-api.md](HLD-admin-api.md) §4 (names the CLI as a future consumer of the contract)
 **Toolchain:** Go 1.25+ (raised from 1.24 — `cobra`'s own `go.mod` floor — to match
 `apps/tandem-cli/tools/`'s own higher floor, so the two modules build with the same toolchain in
 CI; `tools/` stays a separate module regardless, so a future bump there still doesn't force
@@ -18,8 +17,8 @@ the Admin API's major version, not Tandem's version (§9.1).
 This document specifies `tandem-cli`, a convenience command-line frontend over the Admin API.
 **It is a frontend over REST, never a second control path** — every command is a thin wrapper
 around one `operationId` in the committed OpenAPI contract; the CLI holds no direct DB or JDBC
-access, by the same architectural decision that put the Admin API itself at the top of the
-backlog (production DB access is normally unavailable to the people handling an incident, and
+access, by the same architectural decision that made the Admin API itself a
+priority (production DB access is normally unavailable to the people handling an incident, and
 mutating operations need the audit trail only the API provides).
 
 ---
@@ -270,8 +269,7 @@ switching is deferred to when an adopter actually asks for it (§11).
 
 ## 5. Mutating and destructive commands
 
-The backlog requirement is explicit: *"a confirmation (or `--yes`) for the destructive verbs,
-since discard is irreversible."* Applied per-command rather than blanket, because not every
+The destructive verbs ask for a confirmation (or `--yes`), since discard is irreversible. Applied per-command rather than blanket, because not every
 mutation is equally consequential:
 
 | Command | Confirmation? | Why |
@@ -281,8 +279,8 @@ mutation is equally consequential:
 | `relay pause` / `relay resume` / `relay buckets/{bucket}/release` | No | All three are reversible within one poll cycle (pause/resume are each other's undo; a released bucket is just reclaimed by the next heartbeat) — closer to `kubectl cordon` than to a delete. Revisit if real incidents show this was wrong (§11). |
 | Everything else | No | Read-only. |
 
-TTY detection: `isatty` on stdout — matches the backlog's "no interactive prompt unless attached
-to a TTY," so a script piping `tandem-cli` output never blocks on stdin.
+TTY detection: `isatty` on stdout. There is no interactive prompt unless attached
+to a TTY, so a script piping `tandem-cli` output never blocks on stdin.
 
 **`--reason` is required on `discard`, deliberately stricter than the contract**, where
 `DiscardRequest.reason` is optional (only `acknowledgeOrderingBreak` is required). Discard is the
@@ -344,7 +342,7 @@ the CLI relaxing something the contract requires — would not be.
 
 ## 7. Exit codes
 
-The backlog's "usable from a script or by hand" requirement: **distinct non-zero exit codes per
+The CLI is usable from a script or by hand, hence **distinct non-zero exit codes per
 failure mode**, keyed off the RFC 9457 `ProblemDetail.type` **slug** (AGENTS.md: the stable
 identifier), never the raw HTTP status alone — two problems can share a status (`400` covers both
 `invalid-parameter` and `ordering-break-not-acknowledged`) and a script needs to tell them apart
@@ -552,8 +550,7 @@ code from §7 — the CLI-level analogue of `tandem-admin`'s MockMvc conformance
 **Deferred (not this round):** a real integration test running the built `tandem-cli` binary
 against a live `tandem-admin` instance (Testcontainers-style). Blocked on `tandem-admin` having a
 runnable standalone distribution to boot in a test — a gap this project doesn't currently close
-for `tandem-admin` any more than it does for `tandem-relay` (backlog item 6 notes the same
-"runnable distribution" work is still open there). Revisit once that exists.
+for `tandem-admin` any more than it does for `tandem-relay`. Revisit once that exists.
 
 ---
 

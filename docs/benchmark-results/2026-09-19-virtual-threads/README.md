@@ -1,8 +1,7 @@
 # Platform threads against virtual threads, for the relay's workers
 
-The measurement behind [virtual-threads-decision.md](../../virtual-threads-decision.md) (backlog item
-9). Two questions: does anything break if the relay's workers run on virtual threads, and does
-anything get faster. Neither, and the interesting finding is a third thing nobody was looking for
+The measurement behind [virtual-threads-decision.md](../../virtual-threads-decision.md). Two
+questions: does anything break if the relay's workers run on virtual threads, and does anything get faster. Neither, and the interesting finding is a third thing nobody was looking for
 (§4).
 
 ## Configuration

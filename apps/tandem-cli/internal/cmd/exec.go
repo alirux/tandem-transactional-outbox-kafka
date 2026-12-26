@@ -101,8 +101,8 @@ func isTerminalWriter(w io.Writer) bool {
 	return ok && isTerminal(f)
 }
 
-// isTerminal reports whether f is attached to an interactive terminal, matching the
-// backlog's "no interactive prompt unless attached to a TTY" (LLD-cli.md §5). Deliberately
+// isTerminal reports whether f is attached to an interactive terminal: the CLI never
+// prompts unless attached to a TTY (LLD-cli.md §5). Deliberately
 // stdlib-only (a character-device check), so a TTY library is not added to the binary's
 // third-party surface just for this.
 func isTerminal(f *os.File) bool {

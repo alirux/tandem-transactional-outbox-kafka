@@ -422,7 +422,7 @@ specific. See docs/HLD-monorepo.md.
   - **Implementation detail** — *how* it was done. The diff already says that.
   - **Chronicle** — bugs hit, dead ends tried, debugging steps, what an earlier
     version of the code or doc used to say, which earlier decision this revises.
-    That belongs in `docs/IMPLEMENTATION-PLAN-*.md`, the backlog, or a PR
+    That belongs in `docs/IMPLEMENTATION-PLAN-*.md` or a PR
     description.
   - **Commentary** — judging the previous state ("this was wrong", "the earlier
     assessment overreached"), or narrating the reasoning that produced the

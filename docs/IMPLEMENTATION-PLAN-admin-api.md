@@ -85,7 +85,7 @@ Three `operationId`s, exactly as the contract specifies them:
 ### 3.2 Out of scope — stop and flag if a task seems to need it
 
 Replay, discard, any `/relay/*` endpoint, the `tandem_relay_control` table, **anything touching
-the attempt archive** (§1.1), MySQL, and the CLI (a later backlog item, a frontend over these
+the attempt archive** (§1.1), MySQL, and the CLI (later, a frontend over these
 same endpoints — never a second control path).
 
 **Slice 1 does not touch the schema.** If a task appears to need a DDL change, that is the
@@ -157,9 +157,8 @@ admin queries into the relay's claim/mark/cleanup contract that every adapter mu
   It already holds everything the port needs and has `byId()`, `byStatus()`, `statusCounts()`
   and `all()` as test helpers — but those return `OutboxRecord`, the write model, so the port
   methods are new code projecting its rows onto the read types, not a rename of the helpers.
-  `statusCounts()` is the one that carries over directly, which closes backlog item 17 (it and
-  `occupiedBuckets()` are flagged there as zero-user, zero-coverage methods in a *published*
-  module).
+  `statusCounts()` is the one that carries over directly, which gives it a user and coverage (it and
+  `occupiedBuckets()` were zero-user, zero-coverage methods in a *published* module).
 - Its bucket/status semantics must match the JDBC adapter's, the same way it already mirrors
   `BucketHash` — a helper that disagrees with the real store makes every unit test above it a
   lie.
@@ -309,8 +308,7 @@ and REST layer, and every one of those HTTP tests validated against the committe
 **Contract-validation tooling ended up different from the plan, for reasons worth recording:**
 
 - **Specmatic was not wired.** Given the scope already delivered (real request/response conformance
-  on every test), it is separate scope from this slice, not a rejection — tracked as a backlog item
-  (item 1.5) rather than "deferred under time pressure" as an earlier draft of this note put it:
+  on every test), it is separate scope from this slice, not a rejection: left for later rather than "deferred under time pressure" as an earlier draft of this note put it:
   there was never an actual deadline, just an already-long session that had delivered enough for one
   sitting. **Evaluate both Specmatic (JVM-native, fits the Java/CI stack without a Python toolchain)
   and Schemathesis (Python, property-based) before committing to either** — a focused follow-up for

@@ -401,8 +401,7 @@ can only touch marks of the stream `orders`, even if it claims another producer'
 the difference between a topic of events, written by its owner alone, and a topic of commands, written
 by every sender: on the second, one sender's bug can stop another sender's aggregates.
 
-A skip that does not raise the mark is the first defense. The others go in layers, from the cheapest (items
-1, 2, 3, 5 and 6 of the [backlog](backlog.md)):
+A skip that does not raise the mark is the first defense. The others go in layers, from the cheapest:
 
 1. Say it: the violation's log carries how far the id is below the mark, so the case is told apart from
    a reordering at a glance.

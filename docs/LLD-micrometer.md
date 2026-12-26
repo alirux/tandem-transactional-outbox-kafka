@@ -326,6 +326,6 @@ Per AGENTS.md's module checklist — every item below, in the same change that a
 **In:** everything above — the adapter class, its Spring autoconfiguration, the meter mapping.
 
 **Out (unchanged from HLD/LLD-jdbc):** per-bucket dimensions on any gauge (`lag`, `failed`, etc. stay
-global-only — a separate, larger design question the backlog already tracks independently); a
+global-only — a separate, larger design question); a
 `tandem-micrometer-otel` bridge or any OpenTelemetry exporter — Micrometer's own OTLP registry
 implementation already covers that path without Tandem writing anything.

@@ -990,7 +990,7 @@ file describes.
 
 - **Sends that block the worker.** `producer.send` waits for metadata on the worker thread, so one
   missing topic holds up a worker's whole slice and not only the rows routed to it. From library 1.1 the
-  wait of a cycle is bounded by the send budget (LLD-jdbc §3.5). This is engine behaviour, tracked in the backlog on its own, and nothing in this
+  wait of a cycle is bounded by the send budget (LLD-jdbc §3.5). This is engine behaviour, and nothing in this
   module depends on its outcome: until it changes, readiness reports such a relay as not
   delivering, which is accurate.
 - **Supply-chain extras for the image**: the base pinned by digest and who moves it, an SBOM and

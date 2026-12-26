@@ -410,8 +410,8 @@ Two sources of the same figures, kept deliberately separate so each can check th
 
 ### 6.1 `LagProbe` — direct-SQL lag observation
 
-The core port reports a global backlog reading but no **per-bucket** one (product-side observability
-gap, tracked in the project backlog), and its readings only exist while the relay runs. `LagProbe`
+The core port reports a global backlog reading but no **per-bucket** one (a product-side observability
+gap), and its readings only exist while the relay runs. `LagProbe`
 therefore queries `tandem_outbox` directly for everything it needs:
 
 | Method | Query shape | Used by |

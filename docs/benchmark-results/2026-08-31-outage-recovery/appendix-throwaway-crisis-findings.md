@@ -55,7 +55,7 @@ claim, the slow claim slows delivery, slow delivery grows the backlog.
 At the 24 k backlog both plans were still running, and the gap between them widened from 1.25x at the
 plateau to 2.25x (3.318 ms for dispatch+aggregate against 7.449 ms for aggregate-only).
 
-## What this means for backlog item 9b
+## What this means for the claim query's plan
 
 **It is not hygiene and not a micro-optimisation.** The plan the planner picks under backlog demotes
 the bucket predicate to a `Filter`, so every claim scans the whole pending set instead of its own

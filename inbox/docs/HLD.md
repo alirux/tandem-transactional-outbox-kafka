@@ -26,8 +26,7 @@ This file holds the core of the design and the plan of increments. Each topic ha
 | [HLD-examples.md](HLD-examples.md) | Runnable examples that use Tandem and Tandem Inbox together. |
 | [HLD-trust.md](HLD-trust.md) | What the inbox trusts, signatures, the personal data it holds, erasure. Direction only. |
 
-Work found outside the increments, with its priority, is in the [backlog](backlog.md); the decisions of the
-LLDs still to confirm, with their status, are in [decisions.md](decisions.md).
+The decisions of the LLDs still to confirm, with their status, are in [decisions.md](decisions.md).
 
 ## 1. Goal
 
@@ -172,7 +171,8 @@ until recovered), held under `fail` (the partition stops).
 - **Not silent**: the violations are counted and logged at `ERROR`, and the mark keeps the partition
   and offset of the record that raised it. Recovery is a reset and a replay
   ([HLD-recovery §5](HLD-recovery.md#5-a-mark-raised-above-the-producers-ids)).
-- The defenses are in the [backlog](backlog.md) (items 1, 2, 3, 5 and 6), at priority P2; the verification of a
+- The further defenses are not implemented yet, and are listed in
+  [background §4.6](background.md#46-a-mark-raised-above-the-producers-ids); the verification of a
   producer's signature, which needs an id the producer can sign, is direction
   ([HLD-trust §2](HLD-trust.md#2-what-the-inbox-trusts)).
   ([Why](background.md#46-a-mark-raised-above-the-producers-ids))

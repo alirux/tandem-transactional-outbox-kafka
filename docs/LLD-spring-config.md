@@ -280,7 +280,7 @@ absent one into its default in its constructor.
   that has nothing to do with this module's own code — reusing the heavier, already-tangled classpath
   surfaced more complexity than a fresh, minimal one avoids. One 4.x line, not two: the defect and its
   fix are sensitive to which Jackson *generation* is present, not which Jackson 3 *minor* — 4.0.0 and
-  4.0.2 were checked by hand instead (backlog item 23), the same "track the newest of a line" trade-off
+  4.0.2 were checked by hand instead, the same "track the newest of a line" trade-off
   `bootLatestThreeTest` already makes for Boot 3.x above.
 
 **`bootFourTest` keeps Jackson 2 on its classpath on purpose.** It represents the opt-in cell of the

@@ -215,7 +215,7 @@ tasks.named("check") {
 // Runs against the LATEST 4.x line only, matching bootLatestThreeTest's own precedent above (track
 // the newest of a line, not every historical point release) — the fix is Jackson-*generation*
 // sensitive (2 vs 3), not sensitive to which Jackson 3 minor is on the classpath, so a second run
-// pinned to 4.0.x would buy little over the manual verification already on record (backlog item 23).
+// pinned to 4.0.x would buy little over the manual verification already on record.
 // ---------------------------------------------------------------------------------------------------
 val jacksonThree = sourceSets.create("jacksonThreeTest") {
     compileClasspath += mainOutput

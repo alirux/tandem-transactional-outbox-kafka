@@ -3,7 +3,7 @@
 #
 # Why this exists: a hand-typed EXPLAIN does NOT answer the question. The relay's prepared statement
 # passes the bucket array as a parameter and gets a *generic* plan; an EXPLAIN with a literal array
-# gets a different one. Measured during the 2026-08-31 endurance run (backlog item 9b): while the
+# gets a different one. Measured during the 2026-08-31 endurance run: while the
 # relay was demonstrably scanning idx_tandem_outbox_dispatch at 1772 scans/s, a fresh psql plan for
 # the identical query text still chose the aggregate index. auto_explain reads the executed plan, so
 # it is the only instrument that settles this from outside the product.
