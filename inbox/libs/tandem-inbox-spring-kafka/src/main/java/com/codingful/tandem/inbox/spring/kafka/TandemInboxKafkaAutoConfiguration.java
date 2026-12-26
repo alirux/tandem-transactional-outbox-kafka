@@ -63,6 +63,12 @@ public final class TandemInboxKafkaAutoConfiguration {
         return new MdcInboxSpanRecorder();
     }
 
+    /** The marks an {@link InboxSkipRecoverer} records its skips on, the application's own one included. */
+    @Bean
+    LastAttempt tandemInboxLastAttempt() {
+        return new LastAttempt();
+    }
+
     @Bean
     @ConditionalOnMissingBean(CommonErrorHandler.class)
     CommonErrorHandler tandemInboxErrorHandler(TandemInboxProperties properties, ObjectProvider<InboxAdmin> admin,
@@ -71,6 +77,12 @@ public final class TandemInboxKafkaAutoConfiguration {
         ConsumerRecordRecoverer recoverer = retry.getSkipAfterAttempts() == null
                 ? null : skipRecoverer(admin, reader, transactionManager);
         DefaultErrorHandler handler = new PartitionRetryErrorHandler(recoverer, backOff(retry));
+        if (recoverer != null) {
+            // Held by OrderViolationPolicy.FAIL: the partition stays stopped until an operator acts.
+            BackOff unlimited = unlimitedBackOff(retry);
+            handler.setBackOffFunction((record, failure) ->
+                    InboxSkipRecoverer.isOrderViolation(failure) ? unlimited : null);
+        }
         handler.setClassifications(Map.of(), true);   // every exception is retried: a poison record included
         return handler;
     }
@@ -81,8 +93,7 @@ public final class TandemInboxKafkaAutoConfiguration {
      * with {@code ExponentialBackOff.setMaxAttempts}, whose signature differs between Spring 6 and 7.
      */
     static BackOff backOff(TandemInboxProperties.Retry retry) {
-        ExponentialBackOff backOff = new ExponentialBackOff(retry.getInitialInterval().toMillis(), retry.getMultiplier());
-        backOff.setMaxInterval(retry.getMaxInterval().toMillis());
+        BackOff backOff = unlimitedBackOff(retry);
         Integer attempts = retry.getSkipAfterAttempts();
         if (attempts == null) {
             return backOff;
@@ -96,6 +107,12 @@ public final class TandemInboxKafkaAutoConfiguration {
             int[] done = {0};
             return () -> done[0]++ < retries ? execution.nextBackOff() : BackOffExecution.STOP;
         };
+    }
+
+    private static BackOff unlimitedBackOff(TandemInboxProperties.Retry retry) {
+        ExponentialBackOff backOff = new ExponentialBackOff(retry.getInitialInterval().toMillis(), retry.getMultiplier());
+        backOff.setMaxInterval(retry.getMaxInterval().toMillis());
+        return backOff;
     }
 
     /** The recorded skip of the default error handler, on the beans of the application (LLD-spring §8.3). */
