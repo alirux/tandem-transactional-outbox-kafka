@@ -8,6 +8,11 @@ slf4j = "2.0.16"
 # Test only: a binding with a real MDC adapter (slf4j-simple has none). The line Spring Boot 3.3.13 manages.
 logback = "1.5.18"
 testcontainers = "1.21.4"
+# Floors, not dependencies: what kafka-clients (lz4-java, snappy-java) and Testcontainers (commons-compress) bring
+# at a version with known advisories, constrained up in the published modules that expose them. Tandem's versions.
+lz4 = "1.11.4"
+snappy = "1.1.10.9"
+commons-compress = "1.28.0"
 # The Tandem release the integration tests produce events with. Test-only: tandem-inbox reads the
 # published message format (CloudEvents headers), never Tandem's classes, so it does not depend on a
 # Tandem version at runtime.
@@ -56,6 +61,9 @@ assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
+lz4-java = { module = "at.yawk.lz4:lz4-java", version.ref = "lz4" }
+snappy-java = { module = "org.xerial.snappy:snappy-java", version.ref = "snappy" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commons-compress" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 # A real binding for the runnable examples only (a leaf application, never a library).
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }

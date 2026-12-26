@@ -5,6 +5,16 @@ dependencies {
     api(libs.kafka.clients)
     // For the MDC around the handler (docs/LLD-observability.md section 5); kafka-clients already brings it.
     implementation(libs.slf4j.api)
+    // Minimums for what kafka-clients brings, so that an application does not inherit a flagged version. They add
+    // no dependency. Each goes once kafka-clients brings that version itself.
+    constraints {
+        api(libs.lz4.java) {
+            because("CVE remediation: lz4-java below 1.11.4 carries advisories")
+        }
+        api(libs.snappy.java) {
+            because("CVE remediation: snappy-java below 1.1.10.9 carries advisories")
+        }
+    }
 
     testImplementation(project(":tandem-inbox-jdbc"))
     testImplementation(project(":tandem-inbox-test"))
