@@ -4,14 +4,14 @@ Conventions for anyone (human or AI agent) working in this repository. These are
 project-wide and committed on purpose — follow them for every change.
 
 Tandem is a Java library implementing the Transactional Outbox Pattern: reliable,
-causally-ordered event delivery from PostgreSQL/MySQL to Apache Kafka without CDC
+causally-ordered event delivery from PostgreSQL to Apache Kafka without CDC
 infrastructure. See [docs/HLD.md](docs/HLD.md) for the architecture and design
 decisions.
 
 ## Design philosophy — Pareto's Law
 
 Tandem must be **useful and simple for at least 80% of use cases** — a service on
-PostgreSQL/MySQL + Kafka needing reliable, ordered event delivery. Apply this decision
+PostgreSQL + Kafka needing reliable, ordered event delivery. Apply this decision
 rule to every change: **if a feature makes the common case harder, slower, or more
 confusing in order to serve a minority case, it does not belong in the core path** — make
 it opt-in, a separate adapter/optional module, or out of scope. Prefer sensible defaults

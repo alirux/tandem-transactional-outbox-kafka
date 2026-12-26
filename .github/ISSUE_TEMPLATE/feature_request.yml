@@ -23,7 +23,7 @@ body:
     attributes:
       label: Where it belongs
       description: >
-        Tandem stays simple for the common case: a service on PostgreSQL or MySQL publishing
+        Tandem stays simple for the common case: a service on PostgreSQL publishing
         ordered events to Kafka. Anything that would make that case harder, slower or more
         confusing in order to serve a minority belongs in an optional module rather than the
         common path. Your best guess is enough; say why in the field below.
