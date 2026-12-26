@@ -57,7 +57,7 @@ func newMarksCmd() *cobra.Command {
 			"the operator the Admin API authenticated.",
 	}
 	marks.AddCommand(newMarksGetCmd(), newMarksSummaryCmd(), newMarksSkipCmd(), newMarksResetCmd(), newMarksDeleteCmd())
-	return marks
+	return refuseUnknownSubcommands(marks)
 }
 
 func newMarksGetCmd() *cobra.Command {

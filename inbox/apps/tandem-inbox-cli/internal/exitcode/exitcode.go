@@ -20,8 +20,8 @@ const (
 	Success Code = 0
 	// UnexpectedError is internal-error (500), or any response the client can't otherwise classify.
 	UnexpectedError Code = 1
-	// UsageError is bad flags or arguments: cobra's own usage errors, a missing base URL, a
-	// missing required flag. Never a missing credential: none is required.
+	// UsageError is bad flags or arguments: cobra's own usage errors, an unknown command or
+	// subcommand, a missing base URL, a missing required flag. Never a missing credential: none is required.
 	UsageError Code = 2
 	// Unauthorized is a 401 or a 403, whatever the body: both come from the host's security.
 	Unauthorized Code = 3

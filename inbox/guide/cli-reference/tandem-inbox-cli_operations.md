@@ -2,6 +2,10 @@
 
 Read the audit trail of the operations on the marks
 
+```
+tandem-inbox-cli operations
+```
+
 ### Options
 
 ```

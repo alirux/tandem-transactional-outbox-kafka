@@ -20,6 +20,39 @@ func TestSetupApp_invalidOutputFlagIsAUsageError(t *testing.T) {
 	}
 }
 
+func TestExecute_anUnknownSubcommandIsAUsageError(t *testing.T) {
+	for _, args := range [][]string{
+		{"marks", "gte"},
+		{"operations", "lst", "--consumer", "billing"},
+		{"--base-url", "http://unused.invalid", "marks", "--yes", "delte"},
+		{"completion", "tcsh"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			stdout, _, code := executeNoServer(t, args...)
+			if code != exitcode.UsageError {
+				t.Errorf("exit code = %d, want %d (UsageError)", code, exitcode.UsageError)
+			}
+			if stdout != "" {
+				t.Errorf("stdout = %q, want nothing: a script reads it as data", stdout)
+			}
+		})
+	}
+}
+
+func TestExecute_aCommandGroupAloneOrWithHelpShowsItsHelp(t *testing.T) {
+	for _, args := range [][]string{{"marks"}, {"operations"}, {"marks", "--help"}, {"marks", "gte", "--help"}, {"completion"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			stdout, _, code := executeNoServer(t, args...)
+			if code != exitcode.Success {
+				t.Errorf("exit code = %d, want %d (Success)", code, exitcode.Success)
+			}
+			if !strings.Contains(stdout, "Available Commands:") {
+				t.Errorf("expected the group's help, got:\n%s", stdout)
+			}
+		})
+	}
+}
+
 func TestSetupApp_insecureWarnsOnStderrThroughARealInvocation(t *testing.T) {
 	server := newFixtureServer(t, map[string]route{
 		"GET /operations": {200, "operation_page.json"},

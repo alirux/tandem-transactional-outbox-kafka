@@ -6,6 +6,10 @@ Read and act on the high-water marks of a consumer name
 
 Read the mark of an aggregate or the state of a consumer name's marks, skip a poison event, reset marks to reprocess events, or delete every mark of a consumer name. Every write is recorded with its reason and the operator the Admin API authenticated.
 
+```
+tandem-inbox-cli marks
+```
+
 ### Options
 
 ```

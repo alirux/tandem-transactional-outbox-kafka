@@ -13,6 +13,6 @@ import (
 
 func main() {
 	root := cmd.NewRootCmd()
-	err := root.ExecuteContext(context.Background())
+	err := cmd.Execute(context.Background(), root)
 	os.Exit(int(exitcode.Report(os.Stderr, err)))
 }

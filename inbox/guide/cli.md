@@ -184,7 +184,7 @@ shown with their control characters escaped, so a value can never drive your ter
 |---|---|
 | 0 | Success |
 | 1 | Unexpected: `internal-error`, or an answer the CLI cannot classify |
-| 2 | Usage: a flag or argument, a missing base URL |
+| 2 | Usage: an unknown command, a flag or argument, a missing base URL |
 | 3 | Refused by the server's security: `401` or `403` |
 | 4 | Not found: no mark for that aggregate |
 | 5 | Invalid parameter: `invalid-parameter`, `unsupported-media-type`, `not-acceptable` |

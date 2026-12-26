@@ -15,7 +15,7 @@ func newOperationsCmd() *cobra.Command {
 		Short: "Read the audit trail of the operations on the marks",
 	}
 	operations.AddCommand(newOperationsListCmd())
-	return operations
+	return refuseUnknownSubcommands(operations)
 }
 
 func newOperationsListCmd() *cobra.Command {

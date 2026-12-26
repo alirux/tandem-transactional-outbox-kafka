@@ -167,7 +167,7 @@ Keyed on the problem slug, never on the status alone, numbered as tandem-cli's w
 |---|---|---|
 | 0 | Success | 2xx |
 | 1 | Unexpected | `internal-error`, any response it cannot classify |
-| 2 | Usage | Flags and arguments; a missing base URL |
+| 2 | Usage | Flags and arguments; an unknown command or subcommand, at any level; a missing base URL |
 | 3 | Unauthorized | `401` and `403`, whatever the body: they are the host's |
 | 4 | Not found | `not-found` |
 | 5 | Invalid parameter | `invalid-parameter`, `unsupported-media-type`, `not-acceptable` |
