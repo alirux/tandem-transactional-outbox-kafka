@@ -134,6 +134,10 @@ Around the handler, the ids of the event are put in the SLF4J MDC, so your own l
 The values the keys had before are put back afterwards. Add them to your log pattern, for example
 `%X{ce_source} %X{ce_id}` with Logback.
 
+`ce_subject` is the aggregate's id. If yours identifies a person (an email address, a tax code), whatever writes
+the whole MDC, as most JSON log encoders do, puts it on every line of the handler: leave the key out of the
+encoder, or turn the MDC off.
+
 On Spring this is on by default; `tandem.inbox.logging.mdc=false` turns it off. In plain Java, add the
 recorder of `tandem-inbox-kafka`, combined with a tracing one if you have it:
 

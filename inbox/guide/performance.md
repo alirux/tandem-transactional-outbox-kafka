@@ -1,7 +1,7 @@
 # Performance
 
 What the inbox costs per event, what a duplicate costs, how the marks grow against a table of processed
-messages, and how long an event takes from the producer's commit to the consumer's.
+messages, and how long an event takes from the producer's write to the consumer's commit.
 
 !!! question "The question this page answers"
     **How much does the high-water mark cost me in throughput and latency, and how does its state grow?**

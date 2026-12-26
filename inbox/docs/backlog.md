@@ -1,7 +1,7 @@
 # Tandem Inbox: Backlog
 
 Work found outside the increments of [HLD §6](HLD.md#6-increments), in order of priority. Snapshot of
-2026-11-23.
+2026-12-26.
 
 The number of an item never changes: a new item takes the number after the highest one used, whatever its
 section, so the sections are not in numeric order. An item is done like an increment: its design first
@@ -69,6 +69,21 @@ the seal of item 10 does not exist yet), a checklist. Not legal advice. Describe
 items 8 to 12 update it as they land. In the guide's navigation, and among the adoption skill's references if
 it copies the page. Source: [HLD-trust §3](HLD-trust.md#3-personal-data-the-inbox-holds).
 
+### 23. The stuck gauge after a rebalance
+
+`tandem.inbox.stuck.age_seconds` goes back to 0 only when the same instance sees the partition move on. A
+partition revoked while it is stuck keeps its age growing on the old instance, so an alert on the maximum stays
+on although the new owner has moved past the record, until the old instance restarts or gets the partition
+back. The failure memory drops the partitions an instance loses: a call for a consumer that owns its loop, and
+Spring Kafka's rebalance listener on Spring. Before `1.0.0`.
+Design: [LLD-core §5.4](LLD-core.md), [LLD-observability §2.3](LLD-observability.md).
+
+### 24. The schema compatibility gate
+
+As Tandem's `schemaCompatTest`: the adapter of the previous release, from Maven Central, runs on the schema of the
+working tree. Possible once `0.1.0` is published, needed before `1.0.0`
+([LLD-release §10](LLD-release.md#10-decisions-to-confirm), decision 3).
+
 ## P3: when needed
 
 ### 8. A keyed pseudonym of the aggregate id
@@ -120,6 +135,18 @@ outbox; a second approver for the skip of events that matter for an audit trail,
 
 An input to the design of increment 10: payloads stored as received, mandatory retention, deletion by
 subject ([HLD-modes §5](HLD-modes.md#5-open-questions)).
+
+### 25. The pause per partition for an application's own error handler
+
+`PartitionRetryErrorHandler` is package private, so an application that adds a dead letter topic builds a
+`DefaultErrorHandler`, which puts the thread to sleep and holds every partition of it. A public factory that
+takes the recoverer and the back off gives it the same pause as the default handler.
+[LLD-spring §3.4](LLD-spring.md).
+
+### 26. CPU of the Spring scenario
+
+`I2` has no CPU rows, because a Spring context runs its own listener. Measure it with the next campaign on the
+reference host ([LLD-benchmark §8](LLD-benchmark.md#8-decisions-to-confirm), decision 10).
 
 ## P4: direction
 

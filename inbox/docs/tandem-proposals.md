@@ -24,8 +24,8 @@ writing ([decisions, LLD-release §10](decisions.md#lld-release-10)), so check b
 | 5 | State and freeze that `ce_id` is numeric and increasing per aggregate | `docs/HLD-api-stability.md`, `docs/HLD-cloudevents.md`, `guide/consuming-events.md` | Applied, Tandem `4107423` (`1.0.0-rc.4`) |
 | 6 | A replay marker, and a `lockedWrite()` marker | `docs/HLD-cloudevents.md`, relay, write side | Open |
 | 7 | An additive header carrying the aggregate type | `docs/HLD-cloudevents.md`, relay | Open |
-| 8 | A Tandem Inbox skill in the same marketplace | `.claude-plugin/marketplace.json` | Open |
-| 9 | The inbox's commands in `tandem-cli` | `apps/tandem-cli/`, `docs/LLD-cli.md` | Open |
+| 8 | A Tandem Inbox skill in the same marketplace | `.claude-plugin/marketplace.json` | Applied |
+| 9 | The inbox's commands in `tandem-cli` | `apps/tandem-cli/`, `docs/LLD-cli.md` | Declined |
 | 10 | To discuss: an event id the producer can sign | Write side, `docs/HLD-cloudevents.md` | Open |
 
 ## 1. Point `tandem-projection` to Tandem Inbox
@@ -238,47 +238,13 @@ Tandem itself.
 
 ## 8. A Tandem Inbox skill in the same marketplace
 
-**File:** `.claude-plugin/marketplace.json` of Tandem, once it exists
-([`docs/HLD-adoption-skill.md`](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD-adoption-skill.md)
-designs it, nothing is implemented yet).
-
-**Today:** no such file; the adoption skill is designed as `plugins/tandem/`, with the repository as its own
-marketplace.
-
-**Proposed**, if decided ([decisions, LLD-release §10, item 5](decisions.md#lld-release-10) keeps Tandem
-Inbox in its own marketplace until then): add a second entry to the `plugins` array that points at this
-repository, with the entry's `source` in the form Claude Code's plugin documentation prescribes for a plugin that lives in a
-subdirectory of another repository (a git source with a `path` of `plugins/tandem-inbox`). Check that form
-against the documentation of the day before sending, since the plugin sits below the root of its repository.
-
-```json
-{
-  "name": "tandem-inbox",
-  "source": { "source": "git-subdir", "url": "https://github.com/alirux/tandem-inbox.git", "path": "plugins/tandem-inbox" },
-  "description": "Adopt Tandem Inbox in a Kafka consumer: exactly-once effects with one high-water mark per aggregate.",
-  "version": "1.0.0"
-}
-```
-
-The version is pinned to a release of Tandem Inbox, and moved in the same change as each release of it. In
-the documentation of the two projects, install commands then read `/plugin install tandem@<marketplace>`
-and `/plugin install tandem-inbox@<marketplace>`. A shared marketplace also gives both skills a common
-place to say which one handles the producer and which the consumer.
+Applied: `.claude-plugin/marketplace.json` at the root of the repository, named `tandem`, lists the `tandem-inbox`
+plugin, and later the outbox's.
 
 ## 9. The inbox's commands in `tandem-cli`
 
-**Files:** `apps/tandem-cli/` and `docs/LLD-cli.md` of Tandem.
-
-**Today:** `tandem-cli` drives Tandem's Admin API only (`outbox`, `relay`); Tandem Inbox ships its own
-`tandem-inbox-cli` ([HLD-admin §5](HLD-admin.md#5-the-cli)), built on the same layout, flags, output and exit codes,
-because Tandem's repository is frozen during its release candidate.
-
-**Proposed**, for when the projects share a repository (the monorepo of the recommendation in this project's
-notes) or Tandem leaves its release candidate: an `inbox` resource in `tandem-cli`, with the commands of
-`tandem-inbox-cli` under it (`tandem-cli inbox marks get`, ..., `tandem-cli inbox operations list`), a second
-generated client from `admin-api.openapi.yaml` of Tandem Inbox, its base URL from `--inbox-base-url` or
-`TANDEM_INBOX_ADMIN_URL`, and exit code 9 for `store-unavailable`. `tandem-inbox-cli` then stays for one minor
-version, printing where its commands moved, and is retired. Until then nothing is shared but the conventions.
+Declined: `tandem-inbox-cli` stays a binary of its own. The two command lines speak to different APIs with separate
+versions, and one binary would tie `tandem-cli` to a younger contract.
 
 ## 10. An id the producer can sign
 

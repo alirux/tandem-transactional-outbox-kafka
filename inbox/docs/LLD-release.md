@@ -101,7 +101,7 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 
 ## 6. Adoption skill
 
-- Layout, the repository being its own marketplace:
+- Layout, in the repository's one marketplace, named `tandem`, which later lists the outbox's skill too:
   - `.claude-plugin/marketplace.json` at the root, listing `tandem-inbox` without a version, which only the
     plugin's own manifest states;
   - `plugins/tandem-inbox/.claude-plugin/plugin.json`, version equal to the release;
