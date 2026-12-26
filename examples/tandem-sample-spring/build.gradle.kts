@@ -37,7 +37,7 @@ dependencies {
     implementation(platform(libs.jackson.bom))
     constraints {
         implementation(libs.tomcat.embed.core) {
-            because("CVE remediation: Tomcat 10.1.x below 10.1.58 carries critical advisories")
+            because("CVE remediation: Tomcat 10.1.x below 10.1.62 carries critical advisories")
         }
         implementation(libs.tomcat.embed.el) {
             because("Kept in lockstep with tomcat-embed-core")
