@@ -177,7 +177,8 @@ These are the quiet ones, so they deserve a check whenever an expected event nev
 
 Expected, and not a fault: delivery is at least once. A relay that stops between the Kafka
 acknowledgement and recording it, a lease that expired mid-send, or a replay all publish an event
-again. Make the consumer idempotent; see [Consuming Events](consuming-events.md). If duplicates are
+again. Make the consumer idempotent, by hand or with Tandem Inbox; see
+[Consuming Events](consuming-events.md#4-idempotency). If duplicates are
 frequent rather than occasional, look at the relay: `lease_expired.count` growing means workers are
 dying mid-send, and `Relay worker died; restarting` in the log says why.
 
@@ -204,7 +205,7 @@ Trace it from the outbox outward. `tandem-cli outbox search --aggregate-id <id>`
 | `PENDING` or `IN_FLIGHT` | Not delivered yet: see [§2](#2-events-are-not-reaching-kafka). |
 | `FAILED` | Blocked: see [§3](#3-a-row-is-failed-or-an-aggregate-is-stuck). |
 | `DISCARDED` | An operator gave up on it on purpose. |
-| `DONE` | Kafka acknowledged it. Look at the consumer side: the topic name (the aggregate type is kebab-cased and suffixed, unless the row [names its own topic](advanced-integration.md#22-a-topic-chosen-by-the-writer)), the consumer group's offsets, and the topic's retention. |
+| `DONE` | Kafka acknowledged it. Look at the consumer side: the topic name (the aggregate type is kebab-cased and suffixed, unless the row [names its own topic](advanced-integration.md#22-a-topic-chosen-by-the-writer)), the consumer group's offsets, and the topic's retention. If the consumer uses Tandem Inbox, check whether it discarded the event as an [ordering violation](https://tandem-inbox.readthedocs.io/en/latest/errors/#4-ordering-violations). |
 
 ### 6.4 The payload is not byte for byte what was written
 

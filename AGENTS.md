@@ -6,7 +6,8 @@ project-wide and committed on purpose — follow them for every change.
 Tandem is a Java library implementing the Transactional Outbox Pattern: reliable,
 causally-ordered event delivery from PostgreSQL to Apache Kafka without CDC
 infrastructure. See [docs/HLD.md](docs/HLD.md) for the architecture and design
-decisions.
+decisions. Its consumer side, Tandem Inbox, lives under `inbox/` as a separate build
+(see "The inbox" below); unless a section says otherwise, this file describes the outbox.
 
 ## Design philosophy — Pareto's Law
 

@@ -19,6 +19,10 @@ library, so it is not in `tandem-bom`: declare it with its own version. How it i
 Tandem versions it needs, and what changes about ordering without partitions:
 [Publishing to RabbitMQ](rabbitmq.md).
 
+This guide covers the side that **publishes**. The side that consumes has a library and a guide of its own:
+[Tandem Inbox](https://tandem-inbox.readthedocs.io/en/latest/) applies each event once in Java services on PostgreSQL. It is optional: what
+Tandem publishes can be read by any Kafka consumer, as [Consuming Events](consuming-events.md) explains.
+
 It runs on the database and the broker you already have: no change data capture, no Kafka Connect,
 no two-phase commit, and no process to operate beyond your own application.
 
@@ -36,6 +40,7 @@ walkthrough of the message flow.
 |---|---|
 | Adopting Tandem for the first time | [Getting Started](getting-started.md), then the [Adoption Guide](adoption.md) |
 | Publishing to RabbitMQ rather than Kafka | [Getting Started](getting-started.md) for the write, then [Publishing to RabbitMQ](rabbitmq.md) |
+| Writing the service that reads the events | [Consuming Events](consuming-events.md), then, in Java on PostgreSQL, the [guide of Tandem Inbox](https://tandem-inbox.readthedocs.io/en/latest/) |
 | In the middle of an incident | [Troubleshooting](troubleshooting.md), then the [Admin API](admin-api.md) or the [Command Line](cli.md) |
 | Sizing a deployment | [Performance and Sizing](performance-and-sizing.md), then [Reliability and Topology](reliability.md) |
 | Running the relay as a container of its own | [Reliability and Topology](reliability.md), then [The Relay Image](relay-image.md) |

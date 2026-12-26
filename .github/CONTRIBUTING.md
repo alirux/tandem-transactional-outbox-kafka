@@ -1,7 +1,9 @@
 # Contributing to Tandem
 
 Thanks for your interest in Tandem. This document covers what you need to build, test, and
-propose changes.
+propose changes. Tandem has two sides, each with its own build: this document is about the outbox, at
+the root of the repository, and its rules for proposing a change hold for the
+[inbox](../inbox/README.md) too.
 
 ## Before you start
 

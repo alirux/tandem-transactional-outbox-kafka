@@ -14,7 +14,8 @@ must do about the guarantees that come with it.
     delivery is at least once?**
 
 It covers Kafka with the default CloudEvents envelope. The consumer is your own code, in whatever
-language you use: Tandem has no consumer library to depend on, and needs none. If the application
+language you use: no consumer library is required. For a Java consumer on PostgreSQL there is one,
+[Tandem Inbox](https://tandem-inbox.readthedocs.io/en/latest/), which takes care of §4 for you. If the application
 publishes with the raw passthrough encoder instead, what arrives is described in
 [Raw passthrough](message-format.md#4-raw-passthrough-no-envelope-at-all); the rules on idempotency
 and order below apply unchanged, with `tandem-id` in place of `ce_id`. On RabbitMQ the same attributes
@@ -222,7 +223,8 @@ lease that expires mid-send, a consumer rebalance and an operator's replay all d
 Seen from the consumer that is not an error: it is the rule, so the consumer has to produce the same
 result whether it sees an event once or five times.
 
-There are three ways, from the simplest.
+There are three ways to do it yourself, from the simplest, and a library that does the third one for you
+(§4.4).
 
 ### 4.1 Make the operation naturally idempotent
 
@@ -270,11 +272,25 @@ event that arrives after a higher one is a real event, and this technique discar
 If the write side cannot promise either, use §4.2. Even when it can, a restore of its database reuses
 ids (§2): the marks you keep have to be reset when that happens.
 
+### 4.4 Let Tandem Inbox do it
+
+[Tandem Inbox](https://tandem-inbox.readthedocs.io/en/latest/) is the consumer side of Tandem, for Java services that read from Kafka and
+write to PostgreSQL. It applies the technique of §4.3 on `ce_id`: it advances the mark of the aggregate in the
+same transaction as your handler's effect, and skips the handler when the event is a repeat. On Spring Kafka
+it is one annotation on the listener; in plain Java it is one call in your poll loop.
+
+It has the same precondition as §4.3, the producer's serialized writers, and a few on the consumer: read its
+[prerequisites](https://tandem-inbox.readthedocs.io/en/latest/prerequisites/) first. It is versioned on its own and is at 0.x, so a minor
+version may still change what you rely on. Start from its
+[Getting Started](https://tandem-inbox.readthedocs.io/en/latest/getting-started/), or the
+[Spring one](https://tandem-inbox.readthedocs.io/en/latest/getting-started-spring/).
+
 !!! note "A replay is deliberately a repeat"
     An operator's replay republishes the event with the **same `ce_id`**. A consumer that remembers what
     it processed will ignore it, which is correct when the goal is only to make sure every consumer
     got it. If you replay because a consumer **lost** the data and needs to process it again, clear that
-    consumer's record of the events first.
+    consumer's record of the events first (with Tandem Inbox,
+    [reset the mark](https://tandem-inbox.readthedocs.io/en/latest/recovery/)).
 
 ---
 
@@ -302,7 +318,8 @@ you. The choices are the usual ones for a Kafka consumer:
 - **Retry in place**, with a backoff, for a failure that is likely to pass (a dependency is briefly
   down). Stop consuming that partition while you retry: moving on would process later events of the same
   aggregate before this one.
-- **Park it on a dead-letter topic** and continue, for an event that will never succeed (malformed,
+- **Park it on a dead-letter topic** and continue (not with a mark per aggregate, §4.3 and §4.4: the parked
+  event would then be below the mark and be discarded when you process it again), for an event that will never succeed (malformed,
   or failing a business rule). Do it deliberately: the aggregate's later events now run without this one,
   which is the same trade as discarding a failed event on the producer side.
 - **Alert** on both, so a stuck partition is noticed.

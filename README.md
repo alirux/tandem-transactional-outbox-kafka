@@ -4,51 +4,70 @@
 
 # Tandem
 
-**Reliable, strictly-ordered event delivery from your database to Apache Kafka — no CDC, no Kafka Connect, no two-phase commit.**
+**Transactional outbox and inbox for Java and Apache Kafka: events reliably delivered, in order, and effects applied once. No CDC, no Kafka Connect, no two-phase commit.**
 
-[![Status](https://img.shields.io/badge/status-stable-brightgreen.svg)](https://github.com/alirux/tandem-transactional-outbox-kafka/releases/latest)
+[![Outbox](https://img.shields.io/badge/outbox-stable-brightgreen.svg)](https://github.com/alirux/tandem-transactional-outbox-kafka/releases/latest)
+[![Inbox](https://img.shields.io/badge/inbox-0.x-yellow.svg)](inbox/README.md)
 [![CI](https://github.com/alirux/tandem-transactional-outbox-kafka/actions/workflows/ci.yml/badge.svg)](https://github.com/alirux/tandem-transactional-outbox-kafka/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/github/alirux/tandem-transactional-outbox-kafka/graph/badge.svg?token=YKA7T7YCFD)](https://codecov.io/github/alirux/tandem-transactional-outbox-kafka)
 [![Docs](https://img.shields.io/readthedocs/tandem-codingful)](https://tandem-codingful.readthedocs.io/)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Java](https://img.shields.io/badge/Java-17%2B-orange.svg)](#)
-[![Maven Central](https://img.shields.io/maven-central/v/com.codingful/tandem-core.svg?label=maven)](https://central.sonatype.com/artifact/com.codingful/tandem-core)
+[![Maven Central](https://img.shields.io/maven-central/v/com.codingful/tandem-core.svg?label=maven%20outbox)](https://central.sonatype.com/artifact/com.codingful/tandem-core)
+[![Maven Central, inbox](https://img.shields.io/maven-central/v/com.codingful/tandem-inbox-core.svg?label=maven%20inbox)](https://central.sonatype.com/artifact/com.codingful/tandem-inbox-core)
 [![javadoc](https://javadoc.io/badge2/com.codingful/tandem-core/javadoc.svg)](https://javadoc.io/doc/com.codingful/tandem-core)
 
 **[tandem.codingful.com](https://tandem.codingful.com)**
 
 </div>
 
-> **This branch is the next release, 1.1.** What is marked **Since 1.1** is not on Maven Central yet.
+> **This branch is the next release of the outbox, 1.1.** What is marked **Since 1.1** is not on Maven Central yet.
 > For the current release, 1.0, see the
 > [`1.0.x` branch](https://github.com/alirux/tandem-transactional-outbox-kafka/tree/1.0.x) and
-> [its guide](https://tandem-codingful.readthedocs.io/1.0.x/).
+> [its guide](https://tandem-codingful.readthedocs.io/1.0.x/). The inbox has versions of its own.
 
 ## What is Tandem?
 
-Tandem is a Java library that implements the **Transactional Outbox Pattern**. You insert an
-event into an `outbox` table **inside the same transaction** that mutates your domain — so the
-write is atomic by your database's ACID guarantees, with no dual-write and no distributed
-transaction. A separate **relay** then polls the outbox and publishes to Kafka, at-least-once,
-preserving per-aggregate ordering.
+Tandem is a Java library for reliable events between services on Apache Kafka. It has two sides, one for
+each end of the topic:
 
-<img src="docs/tandem-message-flow.svg" alt="Three outbox events moving through commit, tandem_outbox, relay claim and Kafka publish; one of them fails at the relay stage and stays blocked while the other two, sharing its bucket, keep flowing" width="100%" />
+- **The outbox publishes.** You insert an event into an `outbox` table **inside the same transaction**
+  that changes your domain, so both are saved or neither is. A separate **relay** then polls the outbox
+  and publishes to Kafka, at least once, in the order of each aggregate.
+- **The inbox consumes.** At-least-once delivery means that an event can arrive again. The inbox
+  recognizes the repeat, in the same transaction as your handler's effect, so that **the effect is
+  applied once**.
 
-*A live, interactive version of this same flow — pause, step back/forward through each stage — is
-available at [tandem.codingful.com/how-it-works](https://tandem.codingful.com/how-it-works/).*
+<img src="inbox/docs/tandem-flow.svg" alt="Tandem's chain animated: the order service writes its change and an outbox row in one transaction; Tandem's relay publishes the row to Kafka, one partition per aggregate; Tandem Inbox applies each event whose id is above the mark of its aggregate; event 1042 of order-7, published again by the relay, finds the mark at 1042 and is dropped" width="100%" />
 
-<img src="docs/tandem-architecture.png" alt="Tandem architecture: your application writes the domain change and the outbox row in one transaction to PostgreSQL; the Tandem relay polls tandem_outbox, publishes to Apache Kafka keyed by aggregate_id, and marks the row done — no CDC, no Kafka Connect, no extra infrastructure" width="100%" />
+*A simplified simulation. A live, interactive version is at
+[tandem.codingful.com/how-it-works](https://tandem.codingful.com/how-it-works/).*
 
-It targets the gap between a **hand-rolled outbox** (correct, but every subtle trap is yours to
+### Which side do you need?
+
+| | Outbox | Inbox |
+|---|---|---|
+| **Use it in** | The service that publishes events | The Java services that read them |
+| **What it needs** | PostgreSQL and Kafka (or [RabbitMQ](https://tandem-codingful.readthedocs.io/rabbitmq/)) | PostgreSQL, Kafka, and events published by Tandem's outbox |
+| **Status** | Stable, 1.x | 0.x: a minor version may still change what you rely on |
+| **Maven** | `tandem-bom` | `tandem-inbox-bom` |
+| **Start here** | [Getting started](https://tandem-codingful.readthedocs.io/getting-started/) | [Getting started](https://tandem-inbox.readthedocs.io/en/latest/getting-started/), or [with Spring](https://tandem-inbox.readthedocs.io/en/latest/getting-started-spring/) |
+
+**The outbox is complete on its own.** Its messages are plain CloudEvents, so any Kafka consumer can read
+them, in any language. **The inbox builds on it:** it relies on the ids that the producer's outbox gives to
+its events, while the consuming service needs no outbox of its own. The published message is the only thing
+the two sides share, and each has its own version. More on the inbox: [inbox/README.md](inbox/README.md).
+
+Tandem targets the gap between a **hand-rolled outbox** (correct, but every subtle trap is yours to
 get right) and **Debezium/CDC** (powerful, but it reads the database's replication log: a
 replication privilege, a slot that retains log while its single reader is down, and on Kafka
-Connect a cluster to operate). Tandem needs no extra infrastructure and no replication log, just
+Connect a cluster to operate). It needs no extra infrastructure and no replication log, just
 your relational database and Kafka, with the correctness traps already handled.
 
 ## Why Tandem?
 
-The classic **double write** — write to the DB, then publish to Kafka as two non-atomic steps —
-diverges permanently on partial failure. Tandem removes the dual-write:
+**On the publishing side**, the classic **double write** (write to the DB, then publish to Kafka as two
+non-atomic steps) diverges permanently on partial failure. The outbox removes it:
 
 ```
 BEGIN TX
@@ -57,26 +76,26 @@ BEGIN TX
 COMMIT TX                  ← both or neither, guaranteed by the DB
 ```
 
-If the relay crashes after publishing but before marking the row done, it republishes — a
-**duplicate** (manageable, provided consumers are idempotent), never a **divergence**.
+If the relay crashes after publishing but before marking the row done, it republishes: a
+**duplicate**, never a **divergence**.
+
+**On the consuming side**, that duplicate has to be harmless. The inbox keeps **one number per aggregate**,
+the highest event id applied, and no table of processed messages:
+
+```
+BEGIN TX
+  advance the aggregate's mark   ← only if the event's id is above it
+  your handler's effect          ← skipped when it is not
+COMMIT TX                        ← both or neither, again
+```
+
+A consumer without the inbox has to be idempotent by other means:
+[Consuming Events](https://tandem-codingful.readthedocs.io/consuming-events/#4-idempotency) shows how.
 
 ## Try it
 
-`tandem-sample` is a self-contained tutorial you can run immediately — no Maven Central required.
-It starts real PostgreSQL and Kafka containers via Testcontainers, inserts 5 outbox events for two
-interleaved orders, and verifies that the relay delivers them in per-aggregate sequence order.
-
-Two of the things you end up looking at — both reproduced by a command below, neither a mockup:
-
-<p align="center"><img src="docs/tandem-cli-status-watch.png" alt="tandem-cli outbox summary --watch — a live terminal dashboard with color-coded bar charts for pending, in-flight, and failed message counts" width="700" /></p>
-
-<p align="center"><em><code>tandem-cli outbox summary --watch</code> — the outbox, redrawing in place.</em></p>
-
-<p align="center"><img src="docs/tandem-metrics-dashboard.png" alt="Tandem relay metrics — a live Grafana dashboard, showing the backlog and the blocked-vs-claimable split during a failing aggregate" width="800" /></p>
-
-<p align="center"><em><code>metricsDashboardDemo</code> — the relay's own signals on a live Grafana, during a failing aggregate.</em></p>
-
-**Prerequisites:** Java 17+, Docker (Docker Desktop or Colima).
+Each sample is self-contained: it starts real PostgreSQL and Kafka containers and prints what each step
+does. **Prerequisites:** Java 17+, Docker (Docker Desktop or Colima).
 
 ```bash
 # macOS / Linux
@@ -92,119 +111,35 @@ cd tandem
 examples\tandem-sample\run.cmd
 ```
 
-The script prints JDBC and Kafka connection details so you can connect external clients while the
-demo is running. Containers stay alive until you press ENTER.
+This first one writes 5 outbox events for two interleaved orders and verifies that the relay delivers them
+in per-aggregate order. The containers stay up until you press ENTER, so you can connect your own clients.
 
-For the **Spring Boot** write-side experience, run the Spring sample instead — it boots a Spring
-application against a Testcontainers PostgreSQL, writes events through the `@TransactionalOutbox`,
-Template and Spring-events tiers, and delivers them to Kafka in per-aggregate order:
+The others start the same way, with the `run.sh` (or `run.cmd`) of their directory:
 
-```bash
-# macOS / Linux
-./examples/tandem-sample-spring/run.sh
-```
+| Sample | What it shows |
+|---|---|
+| [`examples/tandem-sample`](examples/tandem-sample/README.md) | The outbox in plain Java |
+| [`examples/tandem-sample-spring`](examples/tandem-sample-spring/README.md) | The outbox on Spring Boot: the write-side tiers, the relay, and an Admin API to call with `curl` or `tandem-cli` |
+| [`examples/tandem-sample-jpa`](examples/tandem-sample-jpa/README.md) | JPA/Hibernate: how concurrent writers to one aggregate stay in order |
+| [`examples/tandem-sample-modulith`](examples/tandem-sample-modulith/README.md) | Tandem behind Spring Modulith's event externalization |
+| [`inbox/examples/tandem-inbox-sample`](inbox/examples/tandem-inbox-sample/README.md) | **Outbox and inbox together**, in plain Java: a balance that stays right when events are delivered again |
+| [`inbox/examples/tandem-inbox-sample-spring`](inbox/examples/tandem-inbox-sample-spring/README.md) | The same two services on Spring Boot |
 
-```cmd
-:: Windows
-examples\tandem-sample-spring\run.cmd
-```
+What operating the outbox looks like, both reproducible from this repository:
 
-The Spring sample also demonstrates the Admin API (`tandem.admin.enabled: true` in its
-`application.yml`) against the same outbox it just wrote to — reads, and replay/discard on a row
-the demo deliberately manufactures as `FAILED` for this purpose. Once the demo narration finishes,
-the app keeps running as a web server (Ctrl+C to stop) and prints the exact commands to try,
-including the real id of that row:
+<p align="center"><img src="docs/tandem-cli-status-watch.png" alt="tandem-cli outbox summary --watch: a live terminal dashboard with color-coded bar charts for pending, in-flight, and failed message counts" width="700" /></p>
 
-```bash
-curl http://localhost:8080/tandem/admin/v1/outbox/summary
-curl http://localhost:8080/tandem/admin/v1/outbox/messages
-curl http://localhost:8080/tandem/admin/v1/outbox/messages/1
+<p align="center"><em><code>tandem-cli outbox summary --watch</code>: the outbox, redrawing in place
+(<a href="examples/tandem-sample-spring/README.md#the-command-line">try it on the Spring sample</a>).</em></p>
 
-# Replace 1 with the id the demo printed
-curl -X POST http://localhost:8080/tandem/admin/v1/outbox/messages/1/replay
-curl -X POST http://localhost:8080/tandem/admin/v1/outbox/messages/1/discard \
-     -H 'Content-Type: application/json' \
-     -d '{"acknowledgeOrderingBreak": true, "reason": "demo"}'
+<p align="center"><img src="docs/tandem-metrics-dashboard.png" alt="Tandem relay metrics: a live Grafana dashboard, showing the backlog and the blocked-vs-claimable split during a failing aggregate" width="800" /></p>
 
-# Relay control - works under this SINGLE coordination, the default:
-curl http://localhost:8080/tandem/admin/v1/relay/status
-curl -X POST http://localhost:8080/tandem/admin/v1/relay/pause
-curl -X POST http://localhost:8080/tandem/admin/v1/relay/resume
-```
-
-`GET /relay/buckets`, `GET /relay/buckets/{bucket}`, `GET /relay/workers`, and
-`POST /relay/buckets/{bucket}/release` need `LEASE` coordination — `SINGLE` refuses them (`409`)
-rather than answer with misleading data. Run the sample under `LEASE` instead to try those for real,
-against an actually-owned bucket:
-
-```bash
-./examples/tandem-sample-spring/run-lease.sh
-```
-
-Writing with **JPA/Hibernate**? The [JPA sample](examples/tandem-sample-jpa/README.md) runs on Spring
-Boot 4 and shows how concurrent writers to one aggregate stay in order: root locks, lock ordering
-across several aggregates, a sequence per event and rollback, each pinned by a concurrency test.
-
-```bash
-./examples/tandem-sample-jpa/run.sh
-```
-
-On **Spring Modulith**? The [Modulith sample](examples/tandem-sample-modulith/README.md) runs on Spring
-Boot 4 with Tandem behind Spring Modulith's event externalization: the events its modules mark
-`@Externalized` reach the topic Spring Modulith names, in commit order per key, and a transaction that
-rolls back publishes nothing. Setup, ordering and what fails are in the
-[module's README](libs/tandem-spring-modulith/README.md).
-
-```bash
-./examples/tandem-sample-modulith/run.sh
-```
-
-Prefer a CLI over hand-built `curl` calls? [`tandem-cli`](apps/tandem-cli/) wraps the same Admin API
-endpoints in discoverable verbs and typed flags. Build it from source and point it at the sample
-(`--base-url` takes the same `.../tandem/admin/v1` prefix the `curl` commands above use):
-
-```bash
-cd apps/tandem-cli && make build && cd ../..
-./apps/tandem-cli/bin/tandem-cli --base-url http://localhost:8080/tandem/admin/v1 outbox summary
-./apps/tandem-cli/bin/tandem-cli --base-url http://localhost:8080/tandem/admin/v1 relay status
-```
-
-Add `--watch` to `outbox summary` for the live, redrawing-in-place dashboard shown at the top of
-this section — bar charts for `PENDING`/`IN_FLIGHT`/`FAILED`, refreshed on an interval, colored so
-a growing red `FAILED` bar catches the eye without reading the number.
-
-See [apps/tandem-cli/docs/cli](apps/tandem-cli/docs/cli/tandem-cli.md) for the full command reference.
-
-To see the relay's own metrics rather than take them on faith, `tandem-benchmark`'s
-`metricsDashboardDemo` runs a real Micrometer → Prometheus → Grafana pipeline through nine
-scripted phases — no relay running, a drain, steady load, a failing aggregate, two unserialised
-writers to one aggregate, a second instance joining, that instance's worker getting stuck without
-crashing, a crash with rows in flight, recovery — and holds the dashboard open so every signal
-`TandemMetrics` reports can be read on a live graph instead of asserted in a test:
-
-```bash
-./gradlew :tandem-benchmark:metricsDashboardDemo
-```
-
-Needs Docker; the first run pulls the Prometheus and Grafana images. Press Enter to shut the stack
-down, or pass `--args="--hold=<seconds>"` to close it automatically instead. See
-[LLD-benchmark.md §6.3](docs/LLD-benchmark.md) for what each panel means, including the alerting
-gap the first real runs found — the reason `blocked.count` exists.
-
-The same benchmark's `tracingDashboardDemo` does the same for traces: a real OpenTelemetry SDK
-exports through a real Tempo, read on the same Grafana over a second datasource, so one full trace
-— write, the outbox dwell, `tandem.relay.publish`, and the consumer — can be opened as a waterfall
-instead of taken on faith.
-
-```bash
-./gradlew :tandem-benchmark:tracingDashboardDemo
-```
-
-See [LLD-benchmark.md §6.4](docs/LLD-benchmark.md) for what stitches the trace together and which
-spans are the shipped product versus the demo's own stand-ins for a caller's domain span and a
-consumer.
+<p align="center"><em>The relay's own signals on a live Grafana, during a failing aggregate
+(<a href="tools/tandem-benchmark/README.md#live-dashboards">run the dashboards</a>).</em></p>
 
 ## Measured performance
+
+These are the outbox's figures; the inbox's are [at the end of this section](#what-the-inbox-costs).
 
 On a small **2 vCPU / 8 GB** cloud VM sharing one machine with PostgreSQL, Kafka and the load driver,
 Tandem delivers COMMIT→ack at a **median of 13 ms** and a p99 of 87 ms while carrying 600 events/s,
@@ -246,7 +181,16 @@ Every figure above is backed by its raw run in
 redraws these charts from them. A summary is on
 **[tandem.codingful.com/performance](https://tandem.codingful.com/performance/)**.
 
+### What the inbox costs
+
+One round trip to PostgreSQL per event, inside the transaction your handler already has: 0.57 to 0.70 ms at
+the median, measured on a laptop. The heavier the handler, the smaller its share. The method, the
+throughput and how the marks grow are in the
+[inbox's performance page](https://tandem-inbox.readthedocs.io/en/latest/performance/).
+
 ## Key features
+
+### Outbox
 
 - **Per-aggregate happens-before ordering** — strict order within an `aggregate_id`, full
   parallelism across aggregates (the Kafka partition-key model, preserved end to end).
@@ -289,9 +233,26 @@ redraws these charts from them. A summary is on
   The correlation id alone needs no tracing library and is searchable through the Admin API.
   Design: [HLD-tracing.md](docs/HLD-tracing.md).
 
+### Inbox
+
+- **An effect applied once**: the check and your handler's writes are one transaction, so they succeed or
+  fail together.
+- **No table of processed messages**: the state is one row per aggregate, whatever the number of messages. A
+  redelivery is recognized however old it is, and reading a whole topic again is safe.
+- **Late events are reported, not hidden**: an event that arrives below the mark and is not a known
+  redelivery is counted and logged as an ordering violation.
+- **Spring Kafka or plain Java**: `@TransactionalInbox` on a `@KafkaListener`, or one call in your own poll
+  loop. One artifact serves Boot 3.x and 4.x.
+- **Operations included**: recorded skip, reset and delete of marks, from Java or an opt-in Admin API, with
+  Micrometer metrics and OpenTelemetry spans that continue the producer's trace.
+- **An adoption skill for Claude Code** that inspects a consumer, asks what only you can decide, and writes
+  the integration and a test: [Adopting with an Agent](https://tandem-inbox.readthedocs.io/en/latest/adoption/).
+
 ## Architecture in detail
 
-The four stages of the [diagram above](#what-is-tandem), and what each one buys you:
+<img src="docs/tandem-architecture.png" alt="Tandem architecture: your application writes the domain change and the outbox row in one transaction to PostgreSQL; the Tandem relay polls tandem_outbox, publishes to Apache Kafka keyed by aggregate_id, and marks the row done; no CDC, no Kafka Connect, no extra infrastructure" width="100%" />
+
+The four stages of the outbox, and what each one buys you:
 
 1. **The write.** Your domain change and the outbox row are inserted in the *same* transaction, so
    they commit together or not at all — no dual write, no distributed transaction.
@@ -305,7 +266,17 @@ The four stages of the [diagram above](#what-is-tandem), and what each one buys 
 Only the **write-side** must run in the client; the relay and housekeeping are DB-coordinated and
 can be deployed independently. See [HLD §3.2](docs/HLD.md).
 
+When an event fails, only its own aggregate waits:
+
+<img src="docs/tandem-message-flow.svg" alt="Three outbox events moving through commit, tandem_outbox, relay claim and Kafka publish; one of them fails at the relay stage and stays blocked while the other two, sharing its bucket, keep flowing" width="100%" />
+
+A fifth stage runs in the consuming service, when it uses the inbox: the event's id is compared with the
+mark of its aggregate, and the effect is applied only if the id is above it. See the
+[inbox's HLD](inbox/docs/HLD.md).
+
 ## Add the dependency
+
+### Outbox
 
 Tandem is published to Maven Central under the `com.codingful` group. Import the
 [BOM](.github/CONTRIBUTING.md#project-layout) to keep module versions aligned, then declare only the
@@ -365,7 +336,24 @@ wire it, and the minimum Tandem version it needs: [Publishing to RabbitMQ](https
 list, and [API reference](#api-reference) for each module's javadoc. What changed between versions,
 breaking changes included, is on the [Releases](https://github.com/alirux/tandem-transactional-outbox-kafka/releases) page.
 
+### Inbox
+
+In the consuming service. The inbox has its own BOM and its own version, the current one from
+[Maven Central](https://central.sonatype.com/artifact/com.codingful/tandem-inbox-bom):
+
+```kotlin
+dependencies {
+    implementation(platform("com.codingful:tandem-inbox-bom:x.y.z"))
+    implementation("com.codingful:tandem-inbox-spring-kafka")   // Spring Kafka; brings the core and the PostgreSQL store
+}
+```
+
+Without Spring, declare `tandem-inbox-core`, `tandem-inbox-jdbc` and `tandem-inbox-kafka` instead. Its
+tables, like the outbox's, are applied by you: [Getting Started](https://tandem-inbox.readthedocs.io/en/latest/getting-started/#3-create-the-schema).
+
 ### Spring Boot compatibility
+
+This is the outbox's matrix; the inbox's is in [its guide](https://tandem-inbox.readthedocs.io/en/latest/compatibility/).
 
 `tandem-spring-producer` and `tandem-spring-relay` ship **one artifact for both Spring Boot
 generations** — Spring is `compileOnly`, so your application's own Boot BOM controls the runtime
@@ -466,6 +454,20 @@ process of its own without you writing one. It is built in this repository and r
 `linux/amd64` and `linux/arm64`. Running it, its probes and its versions:
 [The Relay Image](https://tandem-codingful.readthedocs.io/relay-image/).
 
+**Consume-side**: with the inbox on Spring Kafka, one annotation makes the listener's effect happen once:
+
+```java
+@KafkaListener(topics = "order-topic", groupId = "billing")
+@TransactionalInbox
+public void on(ConsumerRecord<String, byte[]> record) {
+    invoices.record(record.value());   // runs once per event, in the transaction that advances the mark
+}
+```
+
+It is sound only when the producer serializes the writers of each aggregate (above), a failed event is
+retried in place rather than moved to a retry topic, and an ordinary consumer group reads the topic. Read the
+[prerequisites](https://tandem-inbox.readthedocs.io/en/latest/prerequisites/) before going live.
+
 ## Logging
 
 Tandem ships **no logging configuration** — routing and formatting are the consuming application's
@@ -491,75 +493,35 @@ what Tandem never logs: [HLD-logging.md](docs/HLD-logging.md).
 
 ## Documentation
 
-### Getting started
+### User guides
 
-New to Tandem? The [getting started guide](https://tandem-codingful.readthedocs.io/getting-started/)
-walks the common path, PostgreSQL to Kafka with the default CloudEvents envelope, step by step with
-Spring Boot and without it.
+Each side has its own guide: [the outbox's](https://tandem-codingful.readthedocs.io/) and
+[the inbox's](https://tandem-inbox.readthedocs.io/en/latest/).
 
-### Adoption guide
-
-Already running real traffic through a domain model, not a toy aggregate? The
-[brownfield adoption guide](https://tandem-codingful.readthedocs.io/adoption/) walks through the
-ordering precondition, picking a write-side tier, applying the schema to a database that already
-has data in it, and replacing a hand-rolled Kafka producer.
-
-### Publishing your own message format
-
-Consumers that already read a different envelope, or a broker that is not Kafka? The
-[message format guide](https://tandem-codingful.readthedocs.io/message-format/) covers the two seams
-Tandem exposes, the opt-in raw passthrough envelope, writing an encoder that is portable across
-transports and checking it with the contract kit, a worked example, wiring it in plain Java and in
-Spring, and the compatibility rules a published envelope carries from its first deployment.
-
-### Database compatibility
-
-Running on Aurora, AlloyDB, Neon, Supabase, CloudNativePG or a managed instance, and wondering
-whether "PostgreSQL" covers it? The
-[database compatibility matrix](https://tandem-codingful.readthedocs.io/compatibility/) states what
-Tandem requires of an engine, which PostgreSQL majors CI verifies, and which engines
-are deliberately out of scope (Aurora DSQL and Spanner have no `SKIP LOCKED`, so the relay's claim
-is not expressible on them).
-
-### Reliability, advanced integration, testing and upgrades
-
-Beyond the basics: how Tandem behaves under failure and how to shape a deployment
-([reliability and topology](https://tandem-codingful.readthedocs.io/reliability/)), the Kafka producer,
-write tiers and extension points
-([advanced integration](https://tandem-codingful.readthedocs.io/advanced-integration/)), and how to
-test your use of the outbox and upgrade safely
-([testing and upgrades](https://tandem-codingful.readthedocs.io/testing-and-upgrades/)).
-
-### Consuming events, configuration and troubleshooting
-
-Reading what Tandem publishes correctly ([consuming events](https://tandem-codingful.readthedocs.io/consuming-events/)),
-every `tandem.*` property in one place ([configuration reference](https://tandem-codingful.readthedocs.io/configuration/)),
-and a symptom-first guide for when something does not work
-([troubleshooting](https://tandem-codingful.readthedocs.io/troubleshooting/)).
-
-### Observability
-
-Want to see what the relay is doing, alert on a stuck outbox, or follow an event from the database
-write to the consumer? The [observability guide](https://tandem-codingful.readthedocs.io/observability/)
-covers logs, metrics and distributed traces, and how to join them through the correlation id.
-
-### Admin API and command line
-
-Need to see a stuck outbox, replay or discard a failed event, or pause the relay? The
-[Admin API guide](https://tandem-codingful.readthedocs.io/admin-api/) covers every endpoint with
-curl, Python, JavaScript and Java examples, and the
-[command line guide](https://tandem-codingful.readthedocs.io/cli/) does the same for `tandem-cli`.
-
-### Personal data and GDPR
-
-Tandem runs entirely in your infrastructure and sends data nowhere but your database and your broker.
-It never logs payloads or header values, deletes delivered events after a configurable retention, and
-documents where personal data goes and how to erase it:
-[Personal Data and GDPR](https://tandem-codingful.readthedocs.io/personal-data/).
+| If you want to... | Read |
+|---|---|
+| Publish your first event | [Getting Started](https://tandem-codingful.readthedocs.io/getting-started/) |
+| Adopt the outbox in an application with real traffic | [Adoption Guide](https://tandem-codingful.readthedocs.io/adoption/) |
+| Read events, with or without the inbox | [Consuming Events](https://tandem-codingful.readthedocs.io/consuming-events/) |
+| Apply each event once with the inbox | [Getting Started](https://tandem-inbox.readthedocs.io/en/latest/getting-started/), [with Spring](https://tandem-inbox.readthedocs.io/en/latest/getting-started-spring/), [Prerequisites](https://tandem-inbox.readthedocs.io/en/latest/prerequisites/) |
+| See both sides work together, failures included | [Tandem and Tandem Inbox Together](https://tandem-inbox.readthedocs.io/en/latest/with-tandem/) |
+| Know what happens under failure, and shape a deployment | [Reliability and Topology](https://tandem-codingful.readthedocs.io/reliability/) |
+| Run the relay as a container | [The Relay Image](https://tandem-codingful.readthedocs.io/relay-image/) |
+| Check that your database is supported (Aurora, AlloyDB, Neon, Supabase, ...) | [Database Compatibility](https://tandem-codingful.readthedocs.io/compatibility/) |
+| Monitor, alert, and follow an event across services | [Observability](https://tandem-codingful.readthedocs.io/observability/), [the inbox's](https://tandem-inbox.readthedocs.io/en/latest/observability/) |
+| Act on a stuck outbox | [Admin API](https://tandem-codingful.readthedocs.io/admin-api/), [Command Line](https://tandem-codingful.readthedocs.io/cli/) |
+| Recover a consumer: skip, reset or delete marks | [Recovery and Operations](https://tandem-inbox.readthedocs.io/en/latest/recovery/) |
+| Size and tune it | [Performance and Sizing](https://tandem-codingful.readthedocs.io/performance-and-sizing/) |
+| Test your use of it, and upgrade safely | [Testing and Upgrades](https://tandem-codingful.readthedocs.io/testing-and-upgrades/), [testing a consumer](https://tandem-inbox.readthedocs.io/en/latest/testing/) |
+| Publish to RabbitMQ, or in your own format | [Publishing to RabbitMQ](https://tandem-codingful.readthedocs.io/rabbitmq/), [Publishing Your Own Message Format](https://tandem-codingful.readthedocs.io/message-format/) |
+| Tune the producer and the extension points | [Advanced Integration](https://tandem-codingful.readthedocs.io/advanced-integration/) |
+| Look up a property | [Outbox](https://tandem-codingful.readthedocs.io/configuration/), [inbox](https://tandem-inbox.readthedocs.io/en/latest/configuration/) |
+| Find the cause of a problem | [Outbox](https://tandem-codingful.readthedocs.io/troubleshooting/), [inbox](https://tandem-inbox.readthedocs.io/en/latest/troubleshooting/) |
+| Handle personal data and erasure requests | [Personal Data and GDPR](https://tandem-codingful.readthedocs.io/personal-data/) |
 
 ### API reference
 
-Javadoc for every published module, served from the artifacts on Maven Central. `latest` follows
+Javadoc for every published module of the outbox, served from the artifacts on Maven Central. `latest` follows
 the newest release; replace it with a version (`.../tandem-core/0.6.0/index.html`) to read the API
 of the version you actually depend on.
 
@@ -579,14 +541,16 @@ of the version you actually depend on.
 | [tandem-admin](https://javadoc.io/doc/com.codingful/tandem-admin/latest/index.html) | Optional REST operations layer over the outbox and the relay |
 
 `tandem-bom` is a version platform and carries no javadoc; `tandem-cli` is a Go module with its own
-[command reference](apps/tandem-cli/docs/cli/tandem-cli.md).
+[command reference](apps/tandem-cli/docs/cli/tandem-cli.md). The inbox's modules, each with a README of its
+own, are listed in [inbox/README.md](inbox/README.md#modules).
 
 ### Design documents
 
 Tandem is designed spec-first — every feature has an HLD (architecture/decisions) and, where there's
 a swappable boundary, a per-module LLD. Start with [HLD.md](docs/HLD.md) for the overall
 architecture; the full index of every design document, what it covers, and its status is in
-[CONTRIBUTING.md#design-documents](.github/CONTRIBUTING.md#design-documents).
+[CONTRIBUTING.md#design-documents](.github/CONTRIBUTING.md#design-documents). The inbox's documents are in
+[inbox/docs/](inbox/docs/HLD.md).
 
 ## Design principles
 
@@ -646,7 +610,7 @@ trade-off or a tracked gap — none is a bug report. (For what is *not yet* ship
 - **A permanently failed event stops its aggregate.** A row that exhausts `maxAttempts` (default
   10) blocks every later event of that aggregate; other aggregates are unaffected. `blocked.count`
   makes the blast radius observable. **Resolution:** the Admin API's replay/discard endpoints
-  unblock it — see [Try it](#try-it).
+  unblock it: see the [Admin API guide](https://tandem-codingful.readthedocs.io/admin-api/).
 
 - **Tandem preserves ordering, it doesn't create it.** Concurrent writers to one aggregate must be
   serialized by your write side — a row lock, an explicit flush before the outbox insert, or
@@ -656,6 +620,12 @@ trade-off or a tracked gap — none is a bug report. (For what is *not yet* ship
   of absence. Its reach also depends on the mode: `seq(...)` additionally catches a numbering
   that disagrees with insert order, since an `unsequenced()` row is judged on `id`. See [Usage](#usage), [HLD §4.2](docs/HLD.md#42-ordering-established-at-write-time)
   and [HLD-seq §6](docs/HLD-seq.md#6-detection-what-it-sees-and-what-it-reads-to-see-it).
+
+- **The inbox trusts the producer's ids.** It discards an event whose id is not above the mark, so ids that
+  do not grow within an aggregate, or that go back after the producer's database is restored, make it discard
+  real events. Its [prerequisites](https://tandem-inbox.readthedocs.io/en/latest/prerequisites/) say how to prevent it
+  and [Recovery](https://tandem-inbox.readthedocs.io/en/latest/recovery/) what to do if it happens. It supports PostgreSQL and
+  Kafka only, and keeps one row per aggregate ever seen.
 
 - **Discovery latency is a poll by default.** A row is found by the next claim of the worker owning
   its bucket. That wait adapts to the traffic: it restarts at `pollIntervalFloor` (10 ms) after every

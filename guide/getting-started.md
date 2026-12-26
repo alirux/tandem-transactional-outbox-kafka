@@ -447,7 +447,9 @@ divergence between your database and Kafka are not.
 
 So a consumer must be **idempotent**. The simplest way is to remember the CloudEvents id (`ce_id`)
 of what it has processed and skip one it has seen. That id is unique per event and is the same on
-every redelivery of that event.
+every redelivery of that event. In a Java consumer on PostgreSQL,
+[Tandem Inbox](https://tandem-inbox.readthedocs.io/en/latest/) does it for you, without a table of processed ids;
+[Consuming Events](consuming-events.md#4-idempotency) compares the ways.
 
 Within one aggregate, events arrive in the order they were written. A repeat is the one exception:
 it can arrive after later events of the same aggregate (a relay that froze before sending resumes and

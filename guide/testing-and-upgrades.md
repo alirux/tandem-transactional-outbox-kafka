@@ -169,7 +169,8 @@ Tandem tests its own engine. Three properties depend on **your** code and deserv
   the order you intend. A green functional suite proves nothing here; the pattern is spelled out in the
   [Adoption Guide](adoption.md#1-the-one-precondition-that-can-actually-block-you).
 - **Idempotent consumers.** Deliver the same event twice to each consumer and check the result is the
-  same as delivering it once. At-least-once delivery makes duplicates a certainty over time.
+  same as delivering it once. At-least-once delivery makes duplicates a certainty over time. For a consumer
+  that uses Tandem Inbox, its [redelivery kit](https://tandem-inbox.readthedocs.io/en/latest/testing/#5-the-redelivery-kit) does it.
 
 ---
 

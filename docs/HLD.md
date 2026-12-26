@@ -9,6 +9,8 @@
 
 Tandem is a Java library that implements the **Transactional Outbox Pattern**: reliable event delivery, ordered per aggregate, from a relational database to a message broker (Apache Kafka; RabbitMQ through a separately versioned connector), without external CDC infrastructure, Kafka Connect, or two-phase commit.
 
+Tandem is one solution in two steps, and this document describes the first, the **outbox**, which is complete on its own: any consumer of the broker can read its messages. The second, **Tandem Inbox**, applies each event's effect once in the Java services that consume them. It lives in this repository under `inbox/` as a build of its own, with its own design ([inbox HLD](../inbox/docs/HLD.md)) and versions, and the published message is the only contract between the two ([HLD-monorepo.md](HLD-monorepo.md)).
+
 **In scope:**
 - Atomic insertion of outbox messages within existing domain transactions
 - Sharded, at-least-once relay from the outbox table to the broker, embedded in the application or run as the standalone `tandem-relay` image, by one instance or several coordinated by bucket leases (§3.2)
@@ -24,7 +26,7 @@ Tandem is a Java library that implements the **Transactional Outbox Pattern**: r
 - Cross-aggregate causal ordering via per-aggregate Lamport clocks, together with its Kafka Streams and Flink adapters (opt-in; §9)
 
 **Out of scope:**
-- Consumer-side deduplication (responsibility of consuming services, which deduplicate on the event id, unique by construction)
+- Consumer-side deduplication: the job of the consuming service, which deduplicates on the event id, unique within one source by construction, by its own means or with Tandem Inbox
 - Schema registry / Avro / Protobuf serialization (the payload serializer is pluggable; none of these is built in)
 - Strict global total ordering across aggregates (the §9 design offers causal, happens-before, ordering only)
 - Vector-clock concurrency *detection* (Lamport clocks order causally but cannot detect concurrency)

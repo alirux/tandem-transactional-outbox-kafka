@@ -150,7 +150,8 @@ replication slot, or polling the table (`published = 0` rows in id order, then m
 - **Per-aggregate ordering** is a first-class concept: a domain event's partition key is
   its aggregate id.
 - **Consumer-side deduplication built in**: a `received_messages` table lets the consuming
-  side discard redelivered messages, a concern Tandem leaves to the consumer.
+  side discard redelivered messages. Tandem's is a separate library, Tandem Inbox, at 0.x,
+  for PostgreSQL and Kafka.
 - **Breadth**: Kafka, RabbitMQ, ActiveMQ and Redis Streams as brokers; MySQL, PostgreSQL
   and SQL Server as databases; Spring Boot, Micronaut and Quarkus integrations.
 - **Saga support**: Eventuate's broader ecosystem (Eventuate Tram Sagas) is a mature
@@ -176,8 +177,8 @@ replication slot, or polling the table (`published = 0` rows in id order, then m
   database reader, and the framework conventions of its messaging model.
 
 **Choose Eventuate Tram when:** you want the broader saga/orchestration ecosystem, or
-consumer-side deduplication out of the box, not just outbox publishing, and are comfortable
-running its CDC service and its conventions.
+consumer-side deduplication on a broker or database that Tandem Inbox does not support, and
+are comfortable running its CDC service and its conventions.
 
 **How Tandem differs.** The two are close peers (Eventuate is the acknowledged
 inspiration), so the difference is one of **scope and philosophy: Tandem trades breadth for
