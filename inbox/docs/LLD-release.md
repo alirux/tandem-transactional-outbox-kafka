@@ -36,8 +36,8 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 
 `buildSrc` (Java), package `com.codingful.tandem.inbox.compatibility`, a reduced port of Tandem's.
 
-- **Baseline**: the property `tandemInboxBaseline` in `gradle.properties`, empty until `0.1.0` is on
-  Maven Central, then moved in a commit of its own after each release. Empty: every baseline gate is
+- **Baseline**: the property `tandemInboxBaseline` in `gradle.properties`, the latest release on
+  Maven Central, moved in a commit of its own after each one. Empty: every baseline gate is
   skipped with a log line; the gates that need no baseline still run. A module the baseline does not have
   is new, and its baseline gates are skipped.
 - **Declared breaks**: `gradle/accepted-breaks.txt`, first line `baseline <version>`, then one line per

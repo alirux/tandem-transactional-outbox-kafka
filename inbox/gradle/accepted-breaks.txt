@@ -9,3 +9,4 @@
 # bom (item: the module the BOM stops managing). The release-notes line goes under Breaking in the
 # release notes. An entry that matches no break fails its gate; a baseline mismatch fails. When the
 # baseline moves, the entries are removed and the baseline line is set to the new release.
+baseline 0.1.0
