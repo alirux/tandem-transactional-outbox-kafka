@@ -803,6 +803,68 @@
           "legendFormat": "stopped"
         }
       ]
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Events discarded by the relay",
+      "description": "tandem.outbox.discarded.count and tandem.outbox.discard.suspended: events given up by a failure handler in the last minute, and 1 while any instance refuses to discard more and blocks the failed events instead. Lower is better for both; always zero without a failure handler.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tandem-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 72
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 20,
+            "lineWidth": 2,
+            "showPoints": "never"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(tandem_outbox_discarded_count_total[1m]))",
+          "legendFormat": "discarded in the last minute"
+        },
+        {
+          "refId": "B",
+          "expr": "max(tandem_outbox_discard_suspended)",
+          "legendFormat": "discards suspended (1 = yes)"
+        }
+      ]
     }
   ],
   "timepicker": {

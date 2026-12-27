@@ -33,6 +33,8 @@ the client write-side never inherits Micrometer (HLD §1.3). The measurements be
 | `tandem.outbox.workers.cycle_age_seconds` | Gauge | Seconds since the least-recently-progressed live worker last completed a claim cycle, 0 when no worker is alive (LLD-jdbc §3.8). Read in-process from the worker pool itself, never the database, so it keeps reporting while the database is unreachable — the direct signal for "running but not making progress": `workers.active` alone cannot distinguish a working worker from one merely alive but stuck (e.g. blocked in a database call that never returns) | High |
 | `tandem.outbox.bucket.uncovered` | Gauge | Buckets with PENDING rows but no live owner (coverage stall); derived from `tandem_bucket_lease`, so reported under the **`LEASE`** coordination mode (HLD §3.2) — standalone, or embedded-with-`LEASE`. Under `SINGLE` there is no lease table; supervised worker-thread restart (LLD-jdbc §3.1) keeps coverage and `lag.age_seconds` is the backstop | High |
 | `tandem.outbox.destination.stopped` | Gauge | Destinations (with Kafka, partitions) that do not answer and for which this instance holds rows back (LLD-jdbc §3.6). Read in-process, like `workers.cycle_age_seconds`. Always 0 with a dispatcher that cannot tell a stopped destination. Each instance reports those it met, so across instances take the maximum, not the sum | High |
+| `tandem.outbox.discarded.count` | Counter | Events the relay discarded because the application's `FailureHandler`, or `tandem.relay.discard.aggregate-types`, gave them up (since 1.1, [HLD-failure-handler.md](HLD-failure-handler.md) §6). One per row written; an operator's discard is not counted. A discarded row never enters `failed.count`, so no other metric shows it. Always 0 without a handler | High |
+| `tandem.outbox.discard.suspended` | Gauge | `1` while this instance's guard refuses discards, having admitted too many in a short time, and blocks the rows instead; `0` otherwise (since 1.1, [HLD-failure-handler.md](HLD-failure-handler.md) §5). Read in-process. Each instance has a guard of its own, so across instances take the maximum | High |
 | `tandem.relay.config.invalid` | Gauge | Set to 1 (tagged `check`) when a startup config invariant is violated — e.g. `rowLease ≤ delivery.timeout.ms`; the relay then fail-fasts (LLD-jdbc §3.5). Registered like any other gauge, with one accepted gap: it is set once, immediately before the process aborts, so a pull-based scraper (Prometheus) can race the process exit and never read it. The relay's own `ERROR` log line at the same call site is the durable channel for this specific case; the metric still helps a continuous-poll backend or a sidecar that reads the registry directly | High |
 
 ## 2. What `order_violation.count` can and cannot tell an operator
@@ -120,6 +122,14 @@ the client write-side never inherits Micrometer (HLD §1.3). The measurements be
 - `destination.stopped` > 0 → some destinations do not answer; the relay's `WARN` names each. Alone it is a contained
   outage. With the latency climbing, the backlog has begun to hold back the healthy ones too (LLD-jdbc §3.6).
 - `failed.count` > 0 → manual intervention required
+- `discarded.count` increasing → the relay gave events up and their aggregates went on without them. Only for an
+  application that turns discards on: `failed.count` does not see these rows. Alert on `increase(...)` over a window,
+  since the counter is cumulative. A slow, steady increase never suspends the guard, so no other alert sees it. The
+  relay's `WARN` names each row, which can be replayed by name until the retention deletes it
+- `discard.suspended` = 1 on any instance → too many events could not be delivered in a short time, which looks like an
+  incident and not like a few bad messages. The relay blocks them instead: they are `FAILED` and nothing more is lost.
+  Find the common cause, such as a topic's size limit that was lowered, then replay the rows. The gauge returns to 0 by
+  itself after a calm period, and the rows blocked meanwhile stay blocked
 - `lease_expired.count` growing rapidly → workers are crashing; investigate JVM health
 - `workers.cycle_age_seconds` > threshold (e.g. 60s) → a worker is alive but not progressing (stuck
   claim/dispatch iteration); this reads directly in-process, never the database, so unlike every other

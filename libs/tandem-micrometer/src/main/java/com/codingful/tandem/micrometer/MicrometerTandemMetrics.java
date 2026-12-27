@@ -42,11 +42,13 @@ public final class MicrometerTandemMetrics implements TandemMetrics {
     private final AtomicLong workerCycleAgeMillis = new AtomicLong();
     private final AtomicInteger uncoveredBuckets = new AtomicInteger();
     private final AtomicInteger stoppedDestinations = new AtomicInteger();
+    private final AtomicInteger discardSuspended = new AtomicInteger();
     private final Counter published;
     private final Timer publishLatency;
     private final Counter retries;
     private final Counter leaseExpired;
     private final Counter orderViolations;
+    private final Counter discarded;
     private final Map<String, AtomicInteger> configInvalidByCheck = new ConcurrentHashMap<>();
 
     /** @param registry where every meter below is registered; kept to register a new one per distinct {@code check} name */
@@ -74,6 +76,7 @@ public final class MicrometerTandemMetrics implements TandemMetrics {
                 .register(registry);
         Gauge.builder("tandem.outbox.bucket.uncovered", uncoveredBuckets, AtomicInteger::get).register(registry);
         Gauge.builder("tandem.outbox.destination.stopped", stoppedDestinations, AtomicInteger::get).register(registry);
+        Gauge.builder("tandem.outbox.discard.suspended", discardSuspended, AtomicInteger::get).register(registry);
         this.published = Counter.builder("tandem.outbox.published").register(registry);
         // publishPercentileHistogram, not a client-computed percentile: percentiles cannot be averaged
         // across instances, but Prometheus (or any TSDB) can derive a correct multi-instance percentile
@@ -85,6 +88,7 @@ public final class MicrometerTandemMetrics implements TandemMetrics {
         this.retries = Counter.builder("tandem.outbox.retry.count").register(registry);
         this.leaseExpired = Counter.builder("tandem.outbox.lease_expired.count").register(registry);
         this.orderViolations = Counter.builder("tandem.outbox.order_violation.count").register(registry);
+        this.discarded = Counter.builder("tandem.outbox.discarded.count").register(registry);
     }
 
     @Override
@@ -133,6 +137,11 @@ public final class MicrometerTandemMetrics implements TandemMetrics {
     }
 
     @Override
+    public void recordDiscardSuspended(boolean suspended) {
+        discardSuspended.set(suspended ? 1 : 0);
+    }
+
+    @Override
     public void incrementPublished(long n) {
         published.increment(n);
     }
@@ -150,6 +159,11 @@ public final class MicrometerTandemMetrics implements TandemMetrics {
     @Override
     public void incrementOrderViolation() {
         orderViolations.increment();
+    }
+
+    @Override
+    public void incrementDiscarded() {
+        discarded.increment();
     }
 
     @Override

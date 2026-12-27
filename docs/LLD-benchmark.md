@@ -524,8 +524,8 @@ nothing** — its purpose is that a signal's *usefulness* can only be judged by 
 **Shape.** Two `MetricsExporter`s — a `PrometheusMeterRegistry` behind the JDK's own `HttpServer`, no
 Spring or Actuator — publish `/metrics` for one relay instance each; `ObservabilityStack` starts
 Prometheus (scraping both host ports through `host.testcontainers.internal`, 1s interval) and Grafana
-with a provisioned datasource, the committed dashboard, and four alert rules over the cases
-guide/observability.md §3.3 names, so each can be watched firing during the scripted run below.
+with a provisioned datasource, the committed dashboard, and six alert rules over the cases
+guide/observability.md §3.3 names, so those the scripted run below provokes can be watched firing.
 **One exporter per instance, deliberately:**
 `workers.active` is per-instance while `lag.count` is a global reading every instance reports, so a
 single shared registry would silently collapse the first kind to whichever instance wrote last.
@@ -534,9 +534,11 @@ Nine scripted phases walk the relay through the states each meter exists to reve
 relay behind it, a drain, steady load, an aggregate that fails, two unserialised writers to one
 aggregate, a second instance joining, that instance's worker getting stuck without crashing, a genuine
 crash with rows still in flight, recovery.
-Two meters are not driven. `tandem.relay.config.invalid` fires once and aborts the process by
+Four meters are not driven. `tandem.relay.config.invalid` fires once and aborts the process by
 design (LLD-micrometer §4), leaving nothing for a scraper to read. `tandem.outbox.destination.stopped` has its panel
-but stays at zero: it takes a broker that hangs, which S13 provides (§8.6).
+but stays at zero: it takes a broker that hangs, which S13 provides (§8.6). `tandem.outbox.discarded.count` and
+`tandem.outbox.discard.suspended` share a panel and have an alert rule each, and they stay at zero too: no failure
+handler is configured, so a failed event blocks its aggregate, which is what the fourth phase shows.
 
 Driving the failure paths needed `FaultInjector` to grow from one fault to three, plus a second,
 independent axis. The original permanent-only fault could never move `retry.count`, and no fault at

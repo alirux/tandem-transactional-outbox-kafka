@@ -67,6 +67,8 @@ throughput rate is a query the TSDB derives, never something Tandem computes).
 | `recordWorkerCycleAgeSeconds(double)` | `workers.cycle_age_seconds` | Gauge | — |
 | `recordUncoveredBuckets(int)` | `bucket.uncovered` | Gauge | — |
 | `recordStoppedDestinations(int)` | `destination.stopped` | Gauge | — |
+| `incrementDiscarded()` | `discarded.count` | Counter | — |
+| `recordDiscardSuspended(boolean)` | `discard.suspended` | Gauge, `1` or `0` | — |
 | `recordConfigInvalid(String)` | `tandem.relay.config.invalid` | Gauge | `check=<name>` |
 
 **`publish.latency` is a histogram, not a precomputed percentile.** A relay-computed p95/p99 cannot be
@@ -109,9 +111,12 @@ public final class MicrometerTandemMetrics implements TandemMetrics {
     private final AtomicLong workerCycleAgeMillis = new AtomicLong();
     private final AtomicInteger uncoveredBuckets = new AtomicInteger();
     private final AtomicInteger stoppedDestinations = new AtomicInteger();
+    private final AtomicInteger discardSuspended = new AtomicInteger();
     private final Counter published;
     private final Counter retries;
     private final Counter leaseExpired;
+    private final Counter orderViolations;
+    private final Counter discarded;
     private final Map<String, AtomicInteger> configInvalidByCheck = new ConcurrentHashMap<>();
     private final MeterRegistry registry;
 
@@ -126,10 +131,12 @@ public final class MicrometerTandemMetrics implements TandemMetrics {
                 .register(registry);
         Gauge.builder("tandem.outbox.bucket.uncovered", uncoveredBuckets, AtomicInteger::get).register(registry);
         Gauge.builder("tandem.outbox.destination.stopped", stoppedDestinations, AtomicInteger::get).register(registry);
+        Gauge.builder("tandem.outbox.discard.suspended", discardSuspended, AtomicInteger::get).register(registry);
         this.published = Counter.builder("tandem.outbox.published").register(registry);
         this.retries = Counter.builder("tandem.outbox.retry.count").register(registry);
         this.leaseExpired = Counter.builder("tandem.outbox.lease_expired.count").register(registry);
         this.orderViolations = Counter.builder("tandem.outbox.order_violation.count").register(registry);
+        this.discarded = Counter.builder("tandem.outbox.discarded.count").register(registry);
     }
 
     @Override public boolean isEnabled() { return true; }
@@ -141,9 +148,11 @@ public final class MicrometerTandemMetrics implements TandemMetrics {
     @Override public void recordWorkerCycleAgeSeconds(double age) { workerCycleAgeMillis.set(Math.round(age * 1000)); }
     @Override public void recordUncoveredBuckets(int n) { uncoveredBuckets.set(n); }
     @Override public void recordStoppedDestinations(int n) { stoppedDestinations.set(n); }
+    @Override public void recordDiscardSuspended(boolean suspended) { discardSuspended.set(suspended ? 1 : 0); }
     @Override public void incrementPublished(long n) { published.increment(n); }
     @Override public void incrementRetry() { retries.increment(); }
     @Override public void incrementLeaseExpired(long n) { leaseExpired.increment(n); }
+    @Override public void incrementDiscarded() { discarded.increment(); }
 
     @Override
     public void recordConfigInvalid(String check) {

@@ -271,9 +271,10 @@ public final class ObservabilityStack implements AutoCloseable {
     }
 
     /**
-     * Four alert rules over the metrics named in guide/observability.md section 3.3: relay stalled,
-     * aggregate blocked, rows given up on, and no relay reporting, provisioned into the same Grafana
-     * instance the dashboard is on, so each can be watched firing during the scripted demo (section 6.3).
+     * Six alert rules over the metrics named in guide/observability.md section 3.3, provisioned into the
+     * same Grafana instance the dashboard is on: relay stalled, aggregate blocked, rows given up on and no
+     * relay reporting, which can be watched firing during the scripted demo (section 6.3), and events
+     * discarded and discards suspended, which stay quiet there because no failure handler is configured.
      */
     private static String alertRules() {
         return classpathResource("/grafana/tandem-alert-rules.yml");
