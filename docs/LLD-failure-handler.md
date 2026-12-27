@@ -1,7 +1,7 @@
 # Tandem: Deciding What Happens to a Failed Event (LLD)
 
 **Version:** 0.6  
-**Status:** Proposed, for 1.1. Not implemented.  
+**Status:** Built, for 1.1.  
 **Implements:** [HLD-failure-handler.md](HLD-failure-handler.md) 1.1  
 **Modules touched:** `tandem-core`, `tandem-jdbc`, `tandem-cloudevents`, `tandem-kafka`, `tandem-micrometer`,
 `tandem-spring-relay`, `tandem-admin`, `tandem-test`, `tandem-cli`, `tandem-benchmark`. **No new module, no new
@@ -552,8 +552,9 @@ may do to clear the list, reaches the binder as an empty string on every support
 as `[]` does; the test reads real YAML, since that is up to the loader. A test that builds `TandemRelayProperties` by
 hand passes a `Discard`.
 
-A `discard:` section left with no key under it stops the start on Boot 3, whose binder cannot turn an empty string into
-a nested record, and is ignored on Boot 4. That is Spring's rule for every nested section, so Tandem adds nothing; the
+A `discard:` section left with no key under it, or set to `null`, stops the start on Boot 3, whose binder cannot turn an
+empty string into a nested record, and is ignored on Boot 4. Over a file of lower priority that does set the keys, it
+changes nothing on either line: only the key clears the list, and the guide says so. That is Spring's rule for every nested section, so Tandem adds nothing; the
 reference file comments the section out with its keys.
 
 `buildRelayConfig` copies the two guard settings when set, like every other one. The generated metadata lists
@@ -720,7 +721,7 @@ Each is green on its own, `./gradlew check` included, and carries its tests and 
 | 6 | `feat(jdbc): let the application decide what happens to a failed event`: §1.3, §2 to §5, `RecordingMetrics` | HLD.md §4.6 and §5.3; HLD-relay-engine §3; HLD-api-stability §4.1; LLD-core §2.5; LLD-jdbc §3.1, §3.4.2, §4 and §6; LLD-test §2 and §3 |
 | 7 | `feat(micrometer): report discarded events and a suspended guard` | HLD-monitoring §1 and §3; LLD-micrometer §2 |
 | 8 | `feat(spring-relay): discard undeliverable events of the listed types`: §9 | LLD-spring-config §2.2, §4.2 and §4.4 |
-| 9 | `docs(guide): explain when a failed event can be discarded` | `reliability.md` §2.2 and §5.2, `configuration.md` §3.2, `observability.md` §2.4, §3.2 and §3.3, `troubleshooting.md` §3 and §6.3, `known-limitations.md` §1.1, `consuming-events.md` §5, `advanced-integration.md` §6 and §7, `relay-image.md` §5, `personal-data.md`, all marked **Since 1.1**; `README.md`, where it says that a permanently failed event stops its aggregate, with the same mark; the statuses of the HLD and of this document |
+| 9 | `docs(guide): explain when a failed event can be discarded` | `reliability.md` §1, §2.2, §2.7 (new) and §5.2, `configuration.md` §3.2, `observability.md` §2.4, §3.2 and §3.3, `troubleshooting.md` §3, §4 and §6.3, `known-limitations.md` §1.1, `consuming-events.md` §2 and §5, `adoption.md` §9, `rabbitmq.md` §7, `advanced-integration.md` §6 and §7, `relay-image.md` §5, `personal-data.md`, all marked **Since 1.1**; `README.md`, where it says that a permanently failed event stops its aggregate, with the same mark; the statuses of the HLD and of this document |
 
 The replay comes first because it is useful alone, and a relay that discards should not ship before its undo. The
 problem page may go live before 1.1: the site's problem pages are the exception to the rule on unreleased content

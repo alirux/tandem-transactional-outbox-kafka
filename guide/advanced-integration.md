@@ -413,10 +413,11 @@ System.out.println(preview.matched() + " rows would be replayed");
 
 `ReplayCriteria` selects by aggregate id, aggregate type, id range (`fromId`, `toId`) and a set of
 statuses, and requires at least one of them; it cannot be built empty. `dryRun(true)` reports what
-would match without changing any row.
+would match without changing any row. Without statuses it takes `DONE` and `FAILED` rows only. **Since 1.1** it
+also replays a `DISCARDED` row, only when you list that status.
 
 **Discard** a `FAILED` row, with the same effect and the same warning as through the API (it skips the
-event and breaks that aggregate's ordering for good):
+event, and no replay can put that aggregate back in order):
 
 ```java
 boolean discarded = discard.discard(7, "obsolete event");   // false if it is not FAILED
@@ -461,6 +462,7 @@ constructor that takes it.
 | `TracePropagator` | What is captured at write time for tracing. | Bean | `JdbcOutboxRepository.builder` |
 | `TandemSpanRecorder` | The relay's publish span. | Bean | `KafkaRelay.builder` |
 | `BackoffStrategy` | The wait between retries. | No property | `WorkerPool.builder` |
+| `FailureHandler` (**Since 1.1**) | What happens to an event that can no longer be delivered (§7.1). | Bean | `WorkerPool.builder` |
 
 **Your own metrics.** `TandemMetrics` has a default (empty) method for each measurement, so you
 override only what you want, **and `isEnabled()` must return `true`**: the relay skips every metric call
@@ -502,3 +504,93 @@ tandem:
 Its reach is limited (it forgets what it published across a relay restart, a bucket rebalance and
 after tracking a very large number of aggregates), so a quiet detector is not proof of a correct write
 side. That is covered in [Observability](observability.md#34-what-the-metrics-cannot-tell-you).
+
+### 7.1 Your own answer to a failed event
+
+**Since 1.1.** When an event's retries are over, the relay can ask your code what to do with it: **block** its
+aggregate, as it does by default, or **discard** the event and go on. For the common case, a list of
+aggregate types is enough and needs no code: read
+[Discarding an event instead of blocking](reliability.md#27-discarding-an-event-instead-of-blocking) first, for what a
+discard costs your consumers. Write a `FailureHandler` when the choice depends on more than the type.
+
+Here every price quote may be skipped, whatever the reason it failed, because the next one replaces it:
+
+```java
+@Bean
+FailureHandler failureHandler() {
+    return failure -> failure.record().aggregateType().equals("PriceQuote")
+        ? FailureDecision.discard("The next quote replaces it")
+        : FailureDecision.block();
+}
+```
+
+In plain Java, pass it to `WorkerPool.builder(store, kafka, cfg).failureHandler(...)`. In Spring a bean decides
+alone, and `tandem.relay.discard.aggregate-types` is then ignored, with a warning at startup.
+
+`FailedDelivery` gives you the row (`record()`, payload and headers included), the error, the attempts made,
+`isPermanent()`, and `isMessageFault()`, which is `true` when the message itself is what cannot be
+delivered. **Look at `isMessageFault()` unless you mean to skip events during an outage too**: the example
+above does, since a broker that is down long enough uses up the attempts of healthy events.
+
+What to know before you write one:
+
+- **It must be quick.** It runs on the relay worker's thread, so the worker's other aggregates wait for it. Any
+  I/O needs a timeout of its own, of a few seconds: Tandem sets none.
+- **It must be thread-safe**: one instance serves every worker.
+- **It may be asked twice** about the same event, if the relay dies before it writes your answer. A side
+  effect has to tolerate a repetition.
+- **It can never lose an event by failing.** An exception, or a `null` answer, blocks the row, and the log says so.
+- **The guard still applies.** Your handler answers what it wants; past the limit the relay blocks instead.
+- **The reason is stored with the row** and shown by the Admin API: no personal data, no payload.
+- **A discarded event may have been delivered**, when it is the attempts that ran out: an acknowledgement can be lost.
+- **It is not asked about every failed row.** When a relay dies during the last attempt of a row, there is no error to
+  judge, and the row stays `FAILED` for an operator.
+
+You can test a handler alone: build its argument with
+`FailedDelivery.builder().record(row).error(error).build()` and check the decision it returns.
+
+### 7.2 A dead letter
+
+**Since 1.1.** Tandem has no dead letter of its own. A handler can keep a copy of the event before it is
+discarded, with `discardAfter`: the relay runs your action **only once the guard has admitted the discard**, and
+discards the event only if the action succeeds. If it throws, the row is blocked, so an event that could not be
+copied is not lost.
+
+```java
+class DeadLetter implements FailureHandler {
+
+    private final Producer<String, byte[]> producer;
+
+    DeadLetter(Producer<String, byte[]> producer) {
+        this.producer = producer;
+    }
+
+    @Override
+    public FailureDecision onFailure(FailedDelivery failure) {
+        if (!failure.isMessageFault()) {
+            return FailureDecision.block();                 // the broker or the configuration, not this event
+        }
+        return FailureDecision.discardAfter("Copied to dead-letters", () -> copy(failure.record()));
+    }
+
+    private void copy(OutboxRecord row) throws Exception {
+        var copy = new ProducerRecord<>("dead-letters", row.aggregateId().value(), row.payload());
+        copy.headers().add("outbox-id", Long.toString(row.id()).getBytes(StandardCharsets.UTF_8));
+        producer.send(copy).get(3, TimeUnit.SECONDS);       // never wait without a limit
+    }
+}
+```
+
+- **Bound the whole wait.** `get(3, SECONDS)` covers the acknowledgement, but `send` itself can wait for the
+  topic's metadata for `max.block.ms`, a minute by default: give this producer its own configuration, with
+  `max.block.ms` at 2000.
+- **The topic must accept what the first one refused.** An event that is too large for its topic is usually too
+  large for another topic of the same cluster: raise `max.message.bytes` on the dead letter topic and
+  `max.request.size` on this producer. If you do not need a topic, **a table is the simpler place**: make
+  the outbox row's id its primary key, insert with `ON CONFLICT DO NOTHING`, and set a query timeout.
+- **Expect a copy twice, or beside a row that is still in the outbox**: the relay can stop after the copy, or the
+  wait can end just before the acknowledgement arrives. `outbox-id` is what tells a repetition.
+- **If the dead letter is down, the guard trips** after ten failed copies, although nothing was discarded. The rows
+  are blocked and safe, and the relay stops spending seconds on each of them.
+- **The copy holds the payload**: give it a retention and an access control
+  ([Personal Data](personal-data.md#3-how-long-the-outbox-keeps-it)).

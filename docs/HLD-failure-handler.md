@@ -1,7 +1,7 @@
 # Tandem: Deciding What Happens to a Failed Event (Design Note)
 
 **Version:** 1.1  
-**Status:** Accepted, for 1.1. Not implemented.  
+**Status:** Built, for 1.1.  
 **Companion to:** [HLD.md](HLD.md) §4.6; [HLD-relay-engine.md](HLD-relay-engine.md);
 [HLD-admin-api.md](HLD-admin-api.md) §6.1; [LLD-jdbc.md](LLD-jdbc.md) §3.4.2
 

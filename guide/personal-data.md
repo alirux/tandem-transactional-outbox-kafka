@@ -107,8 +107,12 @@ The relay deletes rows that are `DONE` or `DISCARDED` once they are older than `
   protection measure: it keeps them from being forgotten.
 - Two free-text columns can hold data you did not write as an event: `last_error`, the broker's error
   text (or your own encoder's, if you wrote one, so keep payload content out of its exception
-  messages), and `discard_reason`, the reason an operator typed when discarding a row. Ask operators not
-  to put personal data in a discard reason.
+  messages), and `discard_reason`, the reason given when a row is discarded, by an operator or, **since 1.1**,
+  by a `FailureHandler` of yours. Ask operators not to put personal data in a discard reason, and keep it out
+  of the one your handler writes: the Admin API shows it. The relay's own reason names only the kind of error.
+- **An event the relay discards keeps its payload** until cleanup, like a delivered one. If your handler
+  copies such events elsewhere first ([a dead letter](advanced-integration.md#72-a-dead-letter), **since 1.1**), that copy is a new place
+  that holds the payload in clear text, with a retention and an access control you have to set.
 
 ---
 
@@ -138,6 +142,9 @@ Then act by status. Status codes: `0` `PENDING`, `1` `IN_FLIGHT`, `2` `DONE`, `3
 DELETE FROM tandem_outbox
 WHERE aggregate_id = 'customer-8f3a' AND status IN (2, 4);   -- DONE, DISCARDED
 ```
+
+If a `FailureHandler` of yours copies discarded events to a dead letter table or topic (**since 1.1**), look for the
+person's events there too. Tandem does not know about that copy, and cleanup does not reach it.
 
 ### 4.2 On the broker
 
@@ -184,7 +191,8 @@ erasure for the same aggregate.
 - [ ] No secret ever goes into an event.
 - [ ] `tandem.relay.retention` is the shortest replay window you accept.
 - [ ] An alert fires on `FAILED` rows, so none stays in the table forgotten.
-- [ ] Operators know not to put personal data in a discard reason.
+- [ ] Operators know not to put personal data in a discard reason, and no `FailureHandler` of yours does.
+- [ ] A dead letter, if you keep one, has a retention and is part of an erasure.
 - [ ] Access to the outbox table, the topics and the Admin API is restricted.
 - [ ] Topic retention or compaction is set to match how long consumers may keep the data.
 - [ ] There is an erasure event, and every consumer that keeps a copy handles it.

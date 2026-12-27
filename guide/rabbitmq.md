@@ -281,6 +281,10 @@ If the events of an aggregate can be applied in any order, you need neither.
 | No confirm within `confirmTimeout` | Retried. The message may have arrived, which is why consumers deduplicate. |
 | The exchange is missing, or the broker is unreachable, at startup | The relay does not start (`TandemConfigurationException`). |
 
+`tandem.relay.discard.aggregate-types` (**Since 1.1**) discards nothing on RabbitMQ: the connector does not say yet
+when the message itself is at fault, so every failed event blocks its aggregate. A `FailureHandler` of your own
+works, and [decides](advanced-integration.md#71-your-own-answer-to-a-failed-event) on the other facts of the failure.
+
 The same row lifecycle, statuses and recovery tools apply as on Kafka: see
 [Reliability and Topology](reliability.md) and [Troubleshooting](troubleshooting.md).
 

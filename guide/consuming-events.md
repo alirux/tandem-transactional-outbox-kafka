@@ -101,6 +101,8 @@ records as events with no Tandem-specific code.
 - **An order between aggregates.** Events of different aggregates are independent, and arrive in any
   order relative to each other.
 - **`ce_seq` being there,** unless you know the write side sends one.
+- **Every event having arrived.** The write side can give up an event that cannot be delivered, and the later
+  ones of its aggregate then arrive without it (§5).
 - **The payload being byte for byte what was written.** It is stored as `jsonb` and comes back
   semantically identical, with key order, whitespace and number formatting possibly normalized. Never
   sign, hash or compare the payload as a string.
@@ -304,6 +306,11 @@ aggregate's events **one after another**.
   the same worker.
 - **Commit offsets in order,** after processing. A consumer group rebalance redelivers whatever was not
   committed, which is a duplicate, and your idempotency covers it.
+- **Do not wait for a number that is missing.** An event the write side gave up never arrives, and nothing on
+  the later ones says so: an operator can discard one, and **since 1.1** the relay can do it by itself for the
+  types the write side [lists](reliability.md#27-discarding-an-event-instead-of-blocking). A consumer that needs
+  every event, or `ce_seq` without gaps, should agree with the write side that its types are not listed. A discarded event
+  that is replayed arrives late, after the ones that followed it.
 - **Do not assume an order across aggregates,** and do not build logic that needs one.
 - If you add partitions to a topic, keys map to new partitions and an aggregate's older and newer events
   can sit on different ones. See [Advanced Integration](advanced-integration.md#23-the-key-and-what-it-means-for-partitions).

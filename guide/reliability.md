@@ -26,7 +26,8 @@ It builds on [Getting Started](getting-started.md) and assumes Kafka as the dest
 - **A failure stops the aggregate, not the relay.** An event that cannot be delivered blocks the
   events behind it **for the same aggregate** and nothing else.
 - **Nothing is skipped silently.** Skipping an event is a decision an operator takes explicitly, with
-  a reason, through the [Admin API](admin-api.md#33-recovering-messages).
+  a reason, through the [Admin API](admin-api.md#33-recovering-messages), or, **since 1.1**, one your
+  application takes in advance for the events it names (§2.7). The relay never takes it by itself.
 
 Everything below is how those four lines hold up when Kafka, the database or a relay instance fails.
 
@@ -43,7 +44,7 @@ three things happens:
 |---|---|
 | Kafka acknowledges | The row becomes `DONE`, and the relay moves to the next event of that aggregate. |
 | The send fails in a way that may pass | The row goes back to `PENDING`, scheduled for a later attempt after a **backoff**. Each failure counts as an attempt. |
-| The send fails in a way that will never pass, or the attempts run out | The row becomes `FAILED`. Its aggregate is blocked until an operator resolves it. |
+| The send fails in a way that will never pass, or the attempts run out | The row becomes `FAILED`. Its aggregate is blocked until an operator resolves it, unless you have said that such an event may be discarded (**Since 1.1**, §2.7). |
 
 The backoff is **exponential with full jitter**: the wait before the next attempt is a random value
 between zero and `min(5 minutes, 1 second × 2^attempts)`. The attempt budget is `tandem.relay.max-attempts`,
@@ -61,6 +62,9 @@ Tandem sorts each Kafka error into one of two classes.
 
 A failure to **build the message** (an event that cannot be encoded, or a topic that cannot be chosen)
 is treated as permanent too, since encoding the same row again fails the same way.
+
+A row that fails for good stops its aggregate until somebody acts. **Since 1.1** you can let the relay go on
+without some of these events instead: see [§2.7](#27-discarding-an-event-instead-of-blocking).
 
 Every failure is logged with the row id, the aggregate and the topic (see
 [Observability](observability.md#24-the-lines-worth-knowing)), and a `FAILED` row shows up in
@@ -190,6 +194,85 @@ the queue the events it had claimed but not yet sent, and under `LEASE` coordina
 buckets the instance owned so that others take them over at once. A send still unanswered after those
 5 seconds is recovered by its lease, as in a crash. Either way the worst outcome is a duplicate. Waiting
 for the sends and putting events back are **Since 1.1**: in 1.0, rows in flight are left to their lease.
+
+### 2.7 Discarding an event instead of blocking
+
+**Since 1.1.** By default nothing is ever discarded: an event that fails for good blocks its aggregate,
+because skipping it would break the order Tandem promises. For some events that is the wrong trade. A
+note in an activity feed that is too large for its topic should not hold back every later note until
+somebody wakes up. For those, you can tell the relay to go on without the event.
+
+**Name the aggregate types that may lose an event:**
+
+=== "Spring Boot"
+
+    ```yaml
+    tandem:
+      relay:
+        discard:
+          aggregate-types: [ActivityNote]
+    ```
+
+=== "Plain Java"
+
+    ```java
+    WorkerPool relay = WorkerPool.builder(store, kafka, cfg)
+        .failureHandler(FailureHandler.discardMessageFaults(List.of("ActivityNote")))
+        .build();
+    ```
+
+Names match exactly, case included, and there is no wildcard. The relay then discards an event of a
+listed type only when **the message itself** is at fault: sent again unchanged, to a healthy broker, it
+would fail again.
+
+| Failure | An event of a listed type |
+|---|---|
+| The event is larger than the producer or the topic accepts; a stored `dataschema` that is not a URI; an encoder of yours that throws `OutboxDispatchException.messageFault(...)` | Discarded |
+| Everything else: attempts used up, authentication or authorization, an invalid topic, any other failure to build the message | Blocked, as always |
+
+The second row is what protects you in an outage. A missing permission or a broker that is down fails
+**every** event, and a rule that discarded those would empty the outbox. With `tandem-rabbitmq` the
+setting discards nothing yet, because the connector does not say when a message is at fault. For a rule of
+your own, see
+[Advanced Integration](advanced-integration.md#71-your-own-answer-to-a-failed-event).
+
+**List a type only if its consumers can live without one of its events.** The later events of the
+aggregate arrive without it, and nothing in what they receive says that one is missing. Do not list a type when:
+
+- **its events are changes to add up** (a stock movement, a payment): a consumer that misses one is wrong
+  from then on. An event that carries the whole state heals with the next one;
+- **its consumers expect `ce_seq` without gaps**: they would wait for one that never comes.
+
+**A guard limits the damage.** A few bad messages are an exception; many at once are an incident, and in an
+incident blocking loses nothing. Each relay instance allows **10 discards in any minute**. The next one is
+refused, and from then on such events block their aggregates as if no type were listed. They are
+`FAILED`, so nothing more is lost, and every other aggregate keeps flowing.
+
+The guard allows discards again **by itself**, after five minutes in which no minute held more than two
+requests to discard. The aggregates blocked meanwhile stay blocked: find what the failures had in common
+(a topic limit lowered by mistake, say), fix it, then replay them.
+
+The limit and its window are [settings](configuration.md#32-delivery-and-retries). The quiet time is always
+five windows, and the calmer rate a fifth of the limit. The guard bounds the loss, it does not prevent it: it
+counts per instance and in memory, so three instances allow three times as many and a restart begins from
+zero, and a loss of one event an hour never trips it. That is why turning discards on goes with **two
+[alerts](observability.md#33-alerts-worth-having)**: `failed.count` does not see a discarded event.
+
+**Seeing and replaying what was discarded.** The relay logs a `WARN` with the row id for each event
+(`Outbox row discarded, its aggregate goes on without it`), and the row stays in the outbox as `DISCARDED`,
+with its last error and a `discardReason` that begins with `relay: `. If it should have been delivered
+after all, fix the cause first, or it may be discarded again, then replay it by name:
+
+```bash
+tandem-cli outbox get 1042                                                    # lastError, discardReason
+tandem-cli outbox replay 1042
+tandem-cli outbox replay-bulk --aggregate-type ActivityNote --status DISCARDED --dry-run
+```
+
+It reaches the consumers **after** the later events that have already gone out. This works until the
+retention deletes the row, 14 days by default (§5.3). Start from the row ids in the log:
+`tandem-cli outbox search --status DISCARDED` lists the rows too, but on a large outbox it reads through
+the delivered ones to find them and can be slow.
 
 ---
 
@@ -429,14 +512,18 @@ stateDiagram-v2
     IN_FLIGHT --> PENDING: transient failure, backoff
     IN_FLIGHT --> FAILED: permanent failure, or attempts exhausted
     FAILED --> DISCARDED: an operator gives up on it
+    IN_FLIGHT --> DISCARDED: the relay gives up on it, if you allow it (since 1.1)
     DONE --> PENDING: replay
     FAILED --> PENDING: replay
+    DISCARDED --> PENDING: replay by name (since 1.1)
     DONE --> [*]: cleanup
     DISCARDED --> [*]: cleanup
 ```
 
 A row is never edited apart from its delivery state. The payload, the headers, the sequence number and
 the aggregate stay exactly as your application wrote them, which is what makes replay safe.
+
+The relay discards only the events you allow it to ([§2.7](#27-discarding-an-event-instead-of-blocking)).
 
 Two details worth knowing when you read a row after a replay: its `lastError` is **kept**, so you still
 see why it failed, and its `replays` counter records how many times an operator replayed it.
@@ -453,7 +540,7 @@ they are waiting for a person.
 | `tandem.relay.cleanup-interval` | 15 minutes | How often the cleanup runs. |
 | `tandem.relay.cleanup-batch-size` | 1000 | Rows deleted per statement; a pass repeats it until nothing past retention is left. |
 
-Retention is how far back you can **replay and audit**: a `DONE` row that has been cleaned up can no
-longer be replayed. Choose it by how long you want that safety net to reach, not by table size. Under
+Retention is how far back you can **replay and audit**: a `DONE` or `DISCARDED` row that has been cleaned
+up can no longer be replayed. Choose it by how long you want that safety net to reach, not by table size. Under
 `LEASE` the cleanup runs on every instance and steps over rows another instance is already deleting, so
 running several is safe.

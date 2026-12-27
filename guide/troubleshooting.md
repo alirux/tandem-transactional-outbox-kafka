@@ -115,8 +115,23 @@ tandem-cli outbox replay-bulk --status FAILED --yes
 
 The rows go back to `PENDING` with a fresh set of attempts, and the relay delivers them in their
 original order. Discard a row only if that event can never be delivered and its consumers can live
-without it: it skips the event for good. Details in
+without it: the later events go out at once, and no replay can put them back in order. Details in
 [Reliability](reliability.md#23-kafka-unavailable-for-a-while).
+
+If the events of a type may always be skipped when they cannot be delivered, the relay can do it for you,
+**since 1.1**: see [Discarding an event instead of blocking](reliability.md#27-discarding-an-event-instead-of-blocking).
+
+**It is blocked although I listed its type** in `tandem.relay.discard.aggregate-types` (**Since 1.1**):
+
+| Cause | How to recognize it |
+|---|---|
+| The message is not at fault: the attempts ran out, a permission is missing, the topic is invalid. | `lastError` says so. Only an event that could never be delivered as it is gets discarded. |
+| The name does not match. | Compare it with the row's `aggregateType`: the match is exact, case included. |
+| Too many were discarded in a short time. | The log says `Too many discards; failed rows are blocked instead`, and `discard.suspended` is `1`. Find the common cause, then replay. |
+| `guard-limit` is `0`. | Nothing is ever discarded, and nothing is logged about it. |
+| The application has a `FailureHandler` bean. | A `WARN` at startup says that the setting is ignored: the bean decides alone. |
+| The lease of the row expired on its last attempt, because the relay that held it died. | No `Outbox row dispatch failed permanently` line for the row. The event may have been delivered, so it is left to you. |
+| The relay publishes to RabbitMQ. | The connector does not say when a message is at fault, so the setting has no effect there. |
 
 ---
 
@@ -132,6 +147,8 @@ are the messages, with what to do.
 | `Unsafe Kafka producer config: ...` | You set `enable.idempotence`, `acks` or `max.in.flight.requests.per.connection` to a value that would allow loss or reordering. | Remove the override. |
 | `Unsafe relay config: rowLease (=...) must be > Kafka producer delivery.timeout.ms` | The row lease is not longer than the producer's delivery timeout. | Raise `tandem.relay.row-lease`, or lower the producer's `delivery.timeout.ms`. The message recommends a value. |
 | `The row lease may expire while a send waits for the broker` (a warning, **Since 1.1**) | The row lease is not longer than `max.block.ms` plus `delivery.timeout.ms`. The relay runs, but while Kafka makes a send wait an event may be delivered twice. | Raise `tandem.relay.row-lease` above the sum of the two, or lower the producer's `max.block.ms`. |
+| `An aggregate type to discard must not be blank` (**Since 1.1**) | `tandem.relay.discard.aggregate-types` holds an empty name. | Remove it from the list. |
+| `The application's FailureHandler decides alone` (a warning, **Since 1.1**) | The application has a `FailureHandler` bean and `tandem.relay.discard.aggregate-types` is set too. The relay runs, and the bean decides. | Remove one of the two. |
 | `Bucket count mismatch: this process is configured with bucketCount=... but the database was first initialised with bucketCount=...` | The two sides disagree. | Align the side that reports the wrong value. The message says which. |
 | `Reading tandem_meta bucket_count failed`, caused by `relation "tandem_meta" does not exist` | The schema has not been applied to this database. | Apply it: see [Getting Started](getting-started.md#4-step-2-create-the-schema). |
 | `Unsafe relay config: the tandem_relay_member table is missing or unreadable ...` | `LEASE` is on but its tables are absent or the bucket count does not match. | Apply the baseline schema (it creates the lease tables) and check the bucket count, or run `SINGLE`. |
@@ -190,6 +207,7 @@ Events of one aggregate must arrive in the order they were written. If they do n
 |---|---|
 | **Concurrent writers to one aggregate are not serialized.** | The relay logs `Published an aggregate's events out of insert order` at `ERROR`, and `order_violation.count` increases. This is a write side defect Tandem cannot repair. See the [precondition](adoption.md#1-the-one-precondition-that-can-actually-block-you). |
 | **More than one relay without `LEASE`.** | Several instances run against one database under `SINGLE`. Ordering on the row still holds, but the detector above goes blind. Switch to `LEASE`. |
+| **An operator replayed a `DONE` or a `DISCARDED` row.** | The row's `replays` is above zero. The event arrives after the later ones that had already gone out, as a replay does. |
 | **The topic gained partitions.** | After adding partitions, an aggregate's key can map to a different partition than before, so old and new events are read from two partitions. |
 | **A consumer processes one partition's messages in parallel.** | Order is lost after Kafka, not before it. |
 
@@ -204,7 +222,7 @@ Trace it from the outbox outward. `tandem-cli outbox search --aggregate-id <id>`
 | Not there | It was never written: see [§5.2](#52-it-does-nothing-without-an-error). |
 | `PENDING` or `IN_FLIGHT` | Not delivered yet: see [§2](#2-events-are-not-reaching-kafka). |
 | `FAILED` | Blocked: see [§3](#3-a-row-is-failed-or-an-aggregate-is-stuck). |
-| `DISCARDED` | An operator gave up on it on purpose. |
+| `DISCARDED` | It was given up on purpose, by an operator or, **since 1.1**, by the relay where you [allow it](reliability.md#27-discarding-an-event-instead-of-blocking): its `discardReason` then begins with `relay: `. **Since 1.1** you can replay it by name, if the retention has not deleted it yet: it arrives after the later events of its aggregate. |
 | `DONE` | Kafka acknowledged it. Look at the consumer side: the topic name (the aggregate type is kebab-cased and suffixed, unless the row [names its own topic](advanced-integration.md#22-a-topic-chosen-by-the-writer)), the consumer group's offsets, and the topic's retention. If the consumer uses Tandem Inbox, check whether it discarded the event as an [ordering violation](https://tandem-inbox.readthedocs.io/en/latest/errors/#4-ordering-violations). |
 
 ### 6.4 The payload is not byte for byte what was written
