@@ -11,6 +11,8 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -58,7 +60,8 @@ import javax.sql.DataSource;
  * all with the default {@link Wakeup#NONE}.
  *
  * <p><b>Payload constraint:</b> the {@code payload} column is PostgreSQL {@code jsonb}, so this
- * adapter requires {@link OutboxMessage#payload()} to be valid UTF-8 JSON. A non-JSON payload is
+ * adapter requires {@link OutboxMessage#payload()} to be valid UTF-8 JSON. A payload that is not UTF-8 is
+ * refused with an {@link IllegalArgumentException} before anything is written. A non-JSON payload is
  * rejected by Postgres at insert time and surfaces as an {@link OutboxInsertException} (SQLSTATE
  * {@code 22P02}, {@code invalid_text_representation}). Callers that must carry opaque (non-JSON)
  * bytes JSON-encode them (e.g. a base64 string) before insert: a {@code bytea} column is not
@@ -168,6 +171,7 @@ public final class JdbcOutboxRepository implements OutboxRepository {
     public void insert(OutboxMessage message) {
         Objects.requireNonNull(message, "message");
         requirePublishable(message);
+        requireTextPayload(message);
         Jdbc.exec(dataSource, conn -> {
             if (message.lockedWrite()) {
                 lockAggregate(conn, message.aggregateId().value());
@@ -189,7 +193,10 @@ public final class JdbcOutboxRepository implements OutboxRepository {
         if (messages.isEmpty()) {
             return;
         }
-        messages.forEach(JdbcOutboxRepository::requirePublishable);   // all of them, before any row is written
+        for (OutboxMessage message : messages) {   // all of them, before any row is written
+            requirePublishable(message);
+            requireTextPayload(message);
+        }
         // The batch being executed when a statement fails, null outside one; read by the exception
         // mapper, hence a holder the lambdas close over rather than a plain local.
         AtomicReference<List<OutboxMessage>> executing = new AtomicReference<>();
@@ -221,6 +228,20 @@ public final class JdbcOutboxRepository implements OutboxRepository {
         } catch (URISyntaxException e) {
             throw new IllegalArgumentException("The " + TandemHeaders.DATA_SCHEMA + " header is not a URI ("
                     + e.getReason() + " at index " + e.getIndex() + ") aggregateId:" + message.aggregateId().value());
+        }
+    }
+
+    /**
+     * Refuses a payload that is not UTF-8. It is bound as text, and decoding it leniently would replace each
+     * byte it cannot read with U+FFFD: the row would hold valid JSON that is not what the caller wrote.
+     * Whether the text is JSON is left to the database. The payload stays out of the message (HLD-logging).
+     */
+    private static void requireTextPayload(OutboxMessage message) {
+        try {
+            StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(message.payload()));   // reports by default
+        } catch (CharacterCodingException e) {
+            throw new IllegalArgumentException(
+                    "The payload is not UTF-8 text aggregateId:" + message.aggregateId().value());
         }
     }
 

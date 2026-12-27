@@ -172,6 +172,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?);
   `insertAll` with one such message writes none. It is checked on insert rather than when the message is
   built, because the relay rebuilds every row it claims through the same builder (§3.3): a row stored
   that way by another writer is still read, and fails alone on the relay.
+- **A payload that is not UTF-8 is refused the same way**, with an `IllegalArgumentException` before
+  anything is written. The payload is bound as text, and a lenient decoder would replace the bytes it
+  cannot read, storing and publishing valid JSON that is not what the application wrote. Whether the text
+  is JSON is left to PostgreSQL.
 - **A failed insert never lets out what the events hold.** The driver's message quotes bound values
   (PostgreSQL prints a failed batch entry's whole statement, payload and headers included, and a JSON
   error's context quotes the payload), and applications log the exceptions they receive. So the

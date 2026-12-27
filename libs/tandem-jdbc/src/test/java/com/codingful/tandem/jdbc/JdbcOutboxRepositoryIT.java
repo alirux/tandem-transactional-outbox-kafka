@@ -23,6 +23,9 @@ class JdbcOutboxRepositoryIT extends AbstractPostgresIT {
 
     private static final int BUCKETS = 256;
 
+    /** {@code {"note":"secret\\xFF"}} in ISO-8859-1: JSON in shape, but its {@code 0xFF} is no UTF-8 byte. */
+    private static final byte[] NOT_UTF_8 = "{\"note\":\"secret\u00FF\"}".getBytes(StandardCharsets.ISO_8859_1);
+
     /** A real, non-NOOP propagator standing in for tandem-spring-producer/tandem-tracing-otel. */
     private static final TracePropagator STUB_PROPAGATOR = new TracePropagator() {
         @Override
@@ -303,6 +306,23 @@ class JdbcOutboxRepositoryIT extends AbstractPostgresIT {
                 .hasMessageNotContaining(notAUri);
         assertThatThrownBy(() -> repository.insertAll(List.of(valid, unpublishable)))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThat(rowCount()).isZero();
+    }
+
+    @Test
+    void GIVEN_a_payload_that_is_not_utf_8_text_WHEN_inserted_THEN_it_is_refused_instead_of_being_stored_altered() {
+        OutboxMessage unreadable = OutboxMessage.builder()
+                .aggregateId("order-unreadable").aggregateType("Order").unsequenced().payload(NOT_UTF_8).build();
+        OutboxMessage valid = OutboxMessage.builder()
+                .aggregateId("order-valid").aggregateType("Order").unsequenced().payload("{}".getBytes()).build();
+
+        assertThatThrownBy(() -> repository.insert(unreadable))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(unreadable.aggregateId().value())
+                .hasMessageNotContaining("secret");
+        assertThatThrownBy(() -> repository.insertAll(List.of(valid, unreadable)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(unreadable.aggregateId().value());
         assertThat(rowCount()).isZero();
     }
 

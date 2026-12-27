@@ -12,6 +12,7 @@ import com.codingful.tandem.core.OutboxStatus;
 import com.codingful.tandem.core.ReplayCriteria;
 import com.codingful.tandem.core.TandemHeaders;
 import com.codingful.tandem.core.exception.DuplicateSeqException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
@@ -211,6 +212,18 @@ class InMemoryOutboxTest {
             assertThat(r.lockedBy()).isEqualTo(WORKER);
             assertThat(r.lockedUntil()).isEqualTo(clock.instant().plus(LEASE));
         });
+    }
+
+    @Test
+    void GIVEN_a_payload_that_is_not_utf_8_text_WHEN_inserted_THEN_it_is_refused_and_nothing_is_stored() {
+        byte[] notUtf8 = "{\"note\":\"\u00FF\"}".getBytes(StandardCharsets.ISO_8859_1);
+        OutboxMessage unreadable = OutboxMessage.builder()
+                .aggregateId("order-unreadable").aggregateType("Order").unsequenced().payload(notUtf8).build();
+
+        assertThatThrownBy(() -> outbox.insert(unreadable)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> outbox.insertAll(List.of(message("order-1", 1), unreadable)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(outbox.all()).isEmpty();
     }
 
     @Test
