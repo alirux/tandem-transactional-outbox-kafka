@@ -269,12 +269,12 @@ switching is deferred to when an adopter actually asks for it (§11).
 
 ## 5. Mutating and destructive commands
 
-The destructive verbs ask for a confirmation (or `--yes`), since discard is irreversible. Applied per-command rather than blanket, because not every
+The destructive verbs ask for a confirmation (or `--yes`). Applied per-command rather than blanket, because not every
 mutation is equally consequential:
 
 | Command | Confirmation? | Why |
 |---|---|---|
-| `outbox discard` | **Yes** | Irreversible — `DISCARDED` has no path back. The contract itself requires `acknowledgeOrderingBreak: true` in the body (`DiscardRequest`); the CLI's `--yes` **is** that acknowledgement, not a second, separate confirmation of the same fact. Without `--yes` and without a TTY to prompt on, the command fails locally (exit 7, §7) rather than sending `acknowledgeOrderingBreak: false` and surfacing the API's own 400. |
+| `outbox discard` | **Yes** | The later events of the aggregate go out at once, and a replay of the discarded one cannot restore their order: the question says so. The contract itself requires `acknowledgeOrderingBreak: true` in the body (`DiscardRequest`); the CLI's `--yes` **is** that acknowledgement, not a second, separate confirmation of the same fact. Without `--yes` and without a TTY to prompt on, the command fails locally (exit 7, §7) rather than sending `acknowledgeOrderingBreak: false` and surfacing the API's own 400. |
 | `outbox replay-bulk` (non-`--dry-run`) | **Yes** | Can match an unbounded number of rows. Without `--yes`: if attached to a TTY, the CLI first calls the API with `dryRun: true`, prints the matched count, and prompts; otherwise (piped/CI) it requires `--yes` up front and fails if absent. `--dry-run` itself never needs confirmation — it changes nothing. |
 | `relay pause` / `relay resume` / `relay buckets/{bucket}/release` | No | All three are reversible within one poll cycle (pause/resume are each other's undo; a released bucket is just reclaimed by the next heartbeat) — closer to `kubectl cordon` than to a delete. Revisit if real incidents show this was wrong (§11). |
 | Everything else | No | Read-only. |
@@ -284,7 +284,7 @@ to a TTY, so a script piping `tandem-cli` output never blocks on stdin.
 
 **`--reason` is required on `discard`, deliberately stricter than the contract**, where
 `DiscardRequest.reason` is optional (only `acknowledgeOrderingBreak` is required). Discard is the
-one irreversible operation and the reason is what a later investigation has to go on, so the CLI
+one operation that skips an event and the reason is what a later investigation has to go on, so the CLI
 refuses to send one without it — a local usage error (exit 2), before any HTTP call. The contract
 cannot impose this: making an existing optional field required would be a breaking change under
 the additive-only rule (§1.4, HLD.md), and the API must keep serving clients that omit it. A

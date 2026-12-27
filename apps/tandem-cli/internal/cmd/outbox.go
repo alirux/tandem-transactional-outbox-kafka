@@ -248,8 +248,10 @@ func compactJSON(v any) string {
 func newOutboxReplayCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "replay <id>",
-		Short: "Replay a single message (reset DONE or FAILED to PENDING)",
-		Args:  cobra.ExactArgs(1),
+		Short: "Replay a single message (reset DONE, FAILED or DISCARDED to PENDING)",
+		Long: "Replay a single message (reset DONE, FAILED or DISCARDED to PENDING)\n\n" +
+			"DISCARDED needs an Admin API of 1.1: an older one refuses it with a 409 (exit code 6).",
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := parseInt[int64]("id", args[0])
 			if err != nil {
@@ -270,7 +272,7 @@ func newOutboxDiscardCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "discard <id>",
-		Short: "Discard a FAILED message (irreversible; unblocks the aggregate)",
+		Short: "Discard a FAILED message (skip it and unblock the aggregate)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := parseInt[int64]("id", args[0])
@@ -278,14 +280,14 @@ func newOutboxDiscardCmd() *cobra.Command {
 				return err
 			}
 			// Stricter than the contract on purpose (LLD-cli.md §5): DiscardRequest.reason
-			// is optional there, required here, since discard is irreversible and the
+			// is optional there, required here, since discard skips an event and the
 			// reason is what a later investigation has to go on.
 			if reason == "" {
 				return exitcode.New(exitcode.UsageError, "--reason is required for discard")
 			}
 			app := appFrom(cmd)
 			if err := confirm(app, fmt.Sprintf(
-				"Discard message %d? This is irreversible and breaks per-aggregate ordering.", id)); err != nil {
+				"Discard message %d? The later events of its aggregate go out at once, and a replay cannot restore their order.", id)); err != nil {
 				return err
 			}
 
@@ -311,8 +313,11 @@ func newOutboxReplayBulkCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "replay-bulk",
-		Short: "Replay all DONE/FAILED messages matching criteria",
-		Args:  cobra.NoArgs,
+		Short: "Replay the DONE and FAILED messages matching criteria",
+		Long: "Replay the DONE and FAILED messages matching criteria\n\n" +
+			"DISCARDED messages are replayed only when --status lists them. That needs an Admin API of 1.1: " +
+			"an older one matches none of them.",
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// The API refuses a selector-less replay too (400 replay-no-selector); refusing it here
 			// keeps the exit code a usage error, like discard without --reason (LLD-cli.md §7).
@@ -360,7 +365,7 @@ func newOutboxReplayBulkCmd() *cobra.Command {
 	f.StringVar(&aggregateType, "aggregate-type", "", "selector: aggregate type")
 	f.Int64Var(&fromID, "from-id", 0, "selector: outbox id range start")
 	f.Int64Var(&toID, "to-id", 0, "selector: outbox id range end")
-	f.StringArrayVar(&statuses, "status", nil, "selector: eligible status (DONE or FAILED), repeatable")
+	f.StringArrayVar(&statuses, "status", nil, "selector: eligible status (DONE, FAILED or DISCARDED), repeatable; default DONE and FAILED")
 	f.BoolVar(&dryRun, "dry-run", false, "preview the matched count without changing anything")
 	return cmd
 }

@@ -98,7 +98,8 @@ Human output is meant for people and may be reworded between releases. **In a sc
 
 Two commands are hard to undo and ask before they act:
 
-- **`outbox discard`** is irreversible. On a terminal it asks you to confirm; anywhere else (a pipe,
+- **`outbox discard`** lets the later events of the aggregate go out at once, and a replay cannot restore
+  their order. On a terminal it asks you to confirm; anywhere else (a pipe,
   a CI job) it refuses unless you pass **`--yes`**, which also stands for the acknowledgement the API
   requires. It also always needs **`--reason`**.
 - **`outbox replay-bulk`** can touch many rows. On a terminal it first counts what matches and asks;
@@ -262,6 +263,10 @@ Resets one `DONE` or `FAILED` message to `PENDING`, so the relay publishes it ag
 `DONE` row publishes a duplicate, so consumers must be idempotent. A row in any other status exits
 with `6`. The output is the updated message.
 
+**Since 1.1** of the Admin API you can also replay a `DISCARDED` message, for an event discarded by mistake,
+until the retention deletes it. It reaches consumers after the later events of its aggregate that have
+already gone out. An older API refuses it, and the command exits with `6`.
+
 ```console
 $ tandem-cli outbox replay 1
 id:            1
@@ -282,7 +287,7 @@ required**; without any it fails, so it can never replay the whole outbox by acc
 | `--aggregate-id <id>` | Selector: one aggregate. |
 | `--aggregate-type <type>` | Selector: every row of a type. |
 | `--from-id <n>`, `--to-id <n>` | Selector: an id range. |
-| `--status <status>` | Restrict to `DONE` or `FAILED`. Repeat the flag for both; with none, both are eligible. |
+| `--status <status>` | Restrict to `DONE` or `FAILED`. Repeat the flag for both; with none, both are eligible. **Since 1.1** of the Admin API also `DISCARDED`, replayed only when you pass it; an older API matches none. |
 | `--dry-run` | Count what would be replayed without changing anything. |
 | `--yes` | Confirm without being asked (needed outside a terminal). |
 
@@ -302,11 +307,13 @@ dryRun:   false
 
 #### `tandem-cli outbox discard <id> --reason <text>`
 
-Abandons a `FAILED` message for good, so its aggregate stops waiting behind it.
+Gives up on a `FAILED` message, so its aggregate stops waiting behind it.
 
 !!! warning "Discarding skips an event"
-    The aggregate's consumers never receive it, so per-aggregate ordering is broken for that
-    aggregate, permanently, and there is no way back. Replay whenever the cause can be fixed.
+    The aggregate's later events go out without it, so per-aggregate ordering is broken for that
+    aggregate, permanently. **Since 1.1** of the Admin API you can still replay the message, by its id,
+    but that does not restore the order; with an older one there is no way back. Replay instead of
+    discarding whenever the cause can be fixed.
 
 `--reason` is required and is kept for the audit trail. Without `--yes`, on a terminal you are asked
 to confirm; outside one the command refuses with exit code `7`.

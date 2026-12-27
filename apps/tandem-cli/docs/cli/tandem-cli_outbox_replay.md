@@ -1,6 +1,12 @@
 ## tandem-cli outbox replay
 
-Replay a single message (reset DONE or FAILED to PENDING)
+Replay a single message (reset DONE, FAILED or DISCARDED to PENDING)
+
+### Synopsis
+
+Replay a single message (reset DONE, FAILED or DISCARDED to PENDING)
+
+DISCARDED needs an Admin API of 1.1: an older one refuses it with a 409 (exit code 6).
 
 ```
 tandem-cli outbox replay <id> [flags]
