@@ -856,6 +856,195 @@ class WorkerPoolTest {
         }
     }
 
+    // --- a failure handler (LLD-failure-handler §3, §5) ---
+
+    private static final OutboxDispatchException TOO_LARGE = OutboxDispatchException.messageFault("too large");
+
+    private static RelayConfig.Builder promptSingleWorker() {
+        return RelayConfig.builder().bucketCount(BUCKETS).workersPerInstance(1)
+                .pollInterval(Duration.ofMillis(10)).reclaimInterval(Duration.ofMillis(20))
+                .metricsInterval(Duration.ofMillis(20));
+    }
+
+    /** One event for each of the given aggregates; the outbox numbers its rows from 1. */
+    private static void insertOneFor(InMemoryOutbox outbox, String... aggregates) {
+        for (String aggregate : aggregates) {
+            outbox.insert(OutboxMessage.builder()
+                    .aggregateId(aggregate).aggregateType("Order").seq(1).payload("{}".getBytes()).build());
+        }
+    }
+
+    @Test
+    void GIVEN_a_failure_handler_that_cannot_run_WHEN_an_event_fails_for_good_THEN_the_row_blocks_and_the_relay_goes_on() {
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        insertOneFor(outbox, "order-1");
+        AtomicInteger asked = new AtomicInteger();
+        WorkerPool pool = WorkerPool.builder(outbox, new RecordingDispatcher().failRecord(1, TOO_LARGE),
+                        promptSingleWorker().build())
+                .failureHandler(failure -> {
+                    asked.incrementAndGet();
+                    throw new NoClassDefFoundError("com/acme/Archive");
+                }).build();
+
+        pool.start();
+        try {
+            awaitUpTo(Duration.ofSeconds(20), () -> "the row blocked, got " + outbox.statusCounts(),
+                    () -> outbox.byId(1).status() == OutboxStatus.FAILED);
+            insertOneFor(outbox, "order-2");
+            awaitUpTo(Duration.ofSeconds(20), () -> "the next event delivered, got " + outbox.statusCounts(),
+                    () -> outbox.byId(2).status() == OutboxStatus.DONE);
+        } finally {
+            pool.stop();
+        }
+
+        assertThat(asked).hasValue(1);
+        assertThat(outbox.byId(1).attempts()).isEqualTo(1);
+    }
+
+    @Test
+    void GIVEN_a_relay_that_suspended_its_discards_WHEN_it_is_stopped_and_started_THEN_it_discards_again() {
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        insertOneFor(outbox, "order-1", "order-2");
+        RecordingMetrics metrics = new RecordingMetrics();
+        WorkerPool pool = WorkerPool.builder(outbox, new RecordingDispatcher().failAll(false),
+                        promptSingleWorker().discardGuardLimit(1).discardGuardWindow(Duration.ofHours(1)).build())
+                .metrics(metrics).failureHandler(failure -> FailureDecision.discard("Given up")).build();
+
+        pool.start();
+        try {
+            awaitUpTo(Duration.ofSeconds(20), () -> "one row discarded and one blocked, got " + outbox.statusCounts(),
+                    () -> outbox.byStatus(OutboxStatus.DISCARDED).size() == 1
+                            && outbox.byStatus(OutboxStatus.FAILED).size() == 1);
+            awaitUpTo(Duration.ofSeconds(20), () -> "discards reported as suspended", metrics::discardSuspended);
+            pool.stop();
+            insertOneFor(outbox, "order-3");
+            pool.start();
+            awaitUpTo(Duration.ofSeconds(20), () -> "the new event discarded, got " + outbox.byId(3),
+                    () -> outbox.byId(3).status() == OutboxStatus.DISCARDED);
+            awaitUpTo(Duration.ofSeconds(20), () -> "discards reported as allowed", () -> !metrics.discardSuspended());
+        } finally {
+            pool.stop();
+        }
+    }
+
+    @Test
+    void GIVEN_suspended_discards_and_nobody_reading_metrics_WHEN_no_event_fails_any_more_THEN_they_are_allowed_again() {
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        insertOneFor(outbox, "order-1", "order-2");
+        // Its reclaim always fails, which must not hold the guard's check back.
+        WorkerPool pool = WorkerPool.builder(new ReclaimFails(outbox), new RecordingDispatcher().failAll(false),
+                        promptSingleWorker().discardGuardLimit(1).discardGuardWindow(Duration.ofMillis(400)).build())
+                .failureHandler(failure -> FailureDecision.discard("Given up")).build();
+
+        try (LogCapture log = new LogCapture(DiscardGuard.class)) {
+            pool.start();
+            try {
+                awaitUpTo(Duration.ofSeconds(20), () -> "discards suspended, got " + log.messages(),
+                        () -> !log.at(Level.SEVERE).isEmpty());
+                awaitUpTo(Duration.ofSeconds(20), () -> "discards allowed again, got " + log.messages(),
+                        () -> !log.at(Level.INFO).isEmpty());
+            } finally {
+                pool.stop();
+            }
+        }
+    }
+
+    @Test
+    void GIVEN_suspended_discards_and_rare_maintenance_WHEN_no_event_fails_any_more_THEN_the_gauge_comes_down_by_itself() {
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        insertOneFor(outbox, "order-1", "order-2");
+        RecordingMetrics metrics = new RecordingMetrics();
+        WorkerPool pool = WorkerPool.builder(outbox, new RecordingDispatcher().failAll(false),
+                        promptSingleWorker().reclaimInterval(Duration.ofHours(1))
+                                .discardGuardLimit(1).discardGuardWindow(Duration.ofMillis(400)).build())
+                .metrics(metrics).failureHandler(failure -> FailureDecision.discard("Given up")).build();
+
+        pool.start();
+        try {
+            awaitUpTo(Duration.ofSeconds(20), () -> "discards reported as suspended", metrics::discardSuspended);
+            awaitUpTo(Duration.ofSeconds(20), () -> "discards reported as allowed", () -> !metrics.discardSuspended());
+        } finally {
+            pool.stop();
+        }
+    }
+
+    @Test
+    void GIVEN_a_failure_handler_at_work_WHEN_the_stop_interrupts_it_THEN_its_row_is_handed_back() throws InterruptedException {
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        insertOneFor(outbox, "order-1");
+        CountDownLatch atWork = new CountDownLatch(1);
+        WorkerPool pool = WorkerPool.builder(outbox, new RecordingDispatcher().failRecord(1, TOO_LARGE),
+                        promptSingleWorker().build())
+                .failureHandler(failure -> {
+                    atWork.countDown();
+                    try {
+                        Thread.sleep(Duration.ofMinutes(1).toMillis());
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(e);
+                    }
+                    return FailureDecision.discard("Given up");
+                }).build();
+
+        pool.start();
+        try {
+            assertThat(atWork.await(20, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            pool.stop();
+        }
+
+        assertThat(outbox.byId(1).status()).isEqualTo(OutboxStatus.PENDING);
+        assertThat(outbox.byId(1).attempts()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, FAILED, 1", "true, PENDING, 0"})
+    void GIVEN_an_event_that_fails_for_good_during_the_stop_WHEN_the_relay_has_stopped_THEN_it_is_blocked_or_with_a_handler_handed_back(
+            boolean withHandler, OutboxStatus expected, int attempts) throws InterruptedException {
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        insertOneFor(outbox, "order-1");
+        HeldDispatcher dispatcher = new HeldDispatcher();
+        AtomicInteger asked = new AtomicInteger();
+        WorkerPool.Builder builder = WorkerPool.builder(outbox, dispatcher, promptSingleWorker().build());
+        if (withHandler) {
+            builder.failureHandler(failure -> {
+                asked.incrementAndGet();
+                return FailureDecision.discard("Given up");
+            });
+        }
+        WorkerPool pool = builder.build();
+
+        pool.start();
+        Thread stop = new Thread(pool::stop);
+        try {
+            awaitUpTo(Duration.ofSeconds(20), () -> "the row dispatched", () -> dispatcher.held.size() == 1);
+            stop.start();
+            awaitUpTo(Duration.ofSeconds(20), () -> "the stop begun, got " + pool.status(),
+                    () -> pool.status().state() == RelayStatus.State.STOPPING);
+            dispatcher.held.get(0).completeExceptionally(TOO_LARGE);
+            stop.join(Duration.ofSeconds(20).toMillis());
+        } finally {
+            pool.stop();
+        }
+
+        assertThat(outbox.byId(1).status()).isEqualTo(expected);
+        assertThat(outbox.byId(1).attempts()).isEqualTo(attempts);
+        assertThat(asked).hasValue(0);
+    }
+
+    @Test
+    void GIVEN_the_longest_possible_window_of_discards_WHEN_the_relay_starts_THEN_it_runs() {
+        WorkerPool pool = new WorkerPool(new InMemoryOutbox(), new RecordingDispatcher(),
+                RelayConfig.builder().bucketCount(BUCKETS).discardGuardWindow(Duration.ofSeconds(Long.MAX_VALUE)).build());
+        try {
+            pool.start();
+
+            assertThat(pool.status().state()).isEqualTo(RelayStatus.State.RUNNING);
+        } finally {
+            pool.stop();
+        }
+    }
+
     private static RelayConfig idlePollingEveryThirtySeconds() {
         return RelayConfig.builder().bucketCount(BUCKETS).workersPerInstance(1)
                 .pollIntervalFloor(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(30)).build();
@@ -1861,6 +2050,17 @@ class WorkerPoolTest {
         @Override
         public OptionalLong failedCount() {
             return delegate.failedCount();
+        }
+    }
+
+    private static final class ReclaimFails extends DelegatingStore {
+        ReclaimFails(InMemoryOutbox delegate) {
+            super(delegate);
+        }
+
+        @Override
+        public int reclaimExpiredLeases() {
+            throw new IllegalStateException("simulated reclaim failure");
         }
     }
 

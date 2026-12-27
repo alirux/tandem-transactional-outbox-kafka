@@ -44,7 +44,8 @@ assertions, and can be told to **fail** a given record retriably or permanently 
 retry/backoff and fail-fast paths (LLD-kafka §4) are testable without Kafka. A real collaborator, not
 a mock. Its `dispatch` returns a `CompletableFuture<Void>` matching the port (LLD-core §2.3):
 already-completed for recorded successes, completed-exceptionally with the chosen retriable/permanent
-`OutboxDispatchException` for forced failures — and a controllable variant that completes futures on
+`OutboxDispatchException` for forced failures (`failRecord(id, failure)`, since 1.1, takes the exception itself, for
+a verdict such as the message's fault) — and a controllable variant that completes futures on
 demand, so the relay's **overlapping in-flight dispatch** (LLD-jdbc §3.4) is exercised as in production.
 
 ## 3. `RecordingMetrics` — enabled `TandemMetrics`
@@ -53,7 +54,8 @@ An **enabled** `TandemMetrics` that keeps what it was told: counters accumulate,
 latest reading. Being enabled is the point — every metric call in the relay sits behind
 `isEnabled()`, and the lag reading is not even scheduled without an adapter (LLD-jdbc §4), so a test
 running on the no-op default exercises none of that code. A real collaborator, not a mock; also
-usable by an adopter to check their own adapter is reached.
+usable by an adopter to check their own adapter is reached. `discarded()` counts the events the relay
+discarded and `discardSuspended()` is the last reading of its guard (since 1.1).
 
 ## 4. `TandemTestContainer` — integration tests
 

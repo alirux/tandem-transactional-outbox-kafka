@@ -32,6 +32,7 @@ class MicrometerReferenceTest {
             long.class, 3L,
             int.class, 2,
             double.class, 1.5,
+            boolean.class, true,
             Duration.class, Duration.ofMillis(250),
             String.class, "reference_check");
 

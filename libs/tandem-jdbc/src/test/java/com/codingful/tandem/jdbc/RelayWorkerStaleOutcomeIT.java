@@ -9,11 +9,13 @@ import com.codingful.tandem.core.OutboxStatus;
 import com.codingful.tandem.core.ReplayCriteria;
 import com.codingful.tandem.core.port.TandemMetrics;
 import com.codingful.tandem.test.RecordingDispatcher;
+import com.codingful.tandem.test.RecordingMetrics;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Set;
+import java.util.logging.Level;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -143,6 +145,25 @@ class RelayWorkerStaleOutcomeIT extends AbstractPostgresIT {
                 .isZero();
     }
 
+    @Test
+    void GIVEN_an_expired_lease_WHEN_the_discard_is_written_THEN_it_is_not_reported() throws SQLException {
+        long head = insertHead();
+        RecordingMetrics metrics = new RecordingMetrics();
+        RelayWorker stalled = worker("stalled", new RecordingDispatcher().failAll(false), metrics);
+        stalled.failureHandler(failure -> FailureDecision.discard("Given up"),
+                new DiscardGuard("relay-a", 10, Duration.ofMinutes(1), System::nanoTime), () -> false);
+        assertThat(stalled.cycle(true).claimed()).isEqualTo(1);
+        expireLeasesAndReclaim();
+
+        try (LogCapture log = new LogCapture(RelayWorker.class)) {
+            assertThat(stalled.flushFailures()).isEqualTo(1);
+
+            assertThat(log.at(Level.WARNING)).isEmpty();
+        }
+        assertThat(statusOf(head)).isEqualTo(OutboxStatus.PENDING.code());
+        assertThat(metrics.discarded()).isZero();
+    }
+
     private void insertEvent(long seq) {
         new JdbcOutboxRepository(DATA_SOURCE, BUCKETS).insert(OutboxMessage.builder()
                 .aggregateId(AGGREGATE).aggregateType("Order")
@@ -166,8 +187,12 @@ class RelayWorkerStaleOutcomeIT extends AbstractPostgresIT {
     }
 
     private RelayWorker worker(String workerId, RecordingDispatcher dispatcher) {
+        return worker(workerId, dispatcher, TandemMetrics.NOOP);
+    }
+
+    private RelayWorker worker(String workerId, RecordingDispatcher dispatcher, TandemMetrics metrics) {
         return new RelayWorker(store, dispatcher, RelayConfig.builder().bucketCount(BUCKETS).build(),
-                attempts -> Duration.ZERO, TandemMetrics.NOOP, Clock.systemUTC(), workerId,
+                attempts -> Duration.ZERO, metrics, Clock.systemUTC(), workerId,
                 () -> Set.of(BucketHash.bucketFor(AGGREGATE, BUCKETS)));
     }
 

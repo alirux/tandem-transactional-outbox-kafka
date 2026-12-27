@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -43,7 +44,7 @@ public final class RecordingDispatcher implements OutboxDispatcher {
     }
 
     private final List<OutboxRecord> dispatched = new CopyOnWriteArrayList<>();
-    // id -> remaining forced failures (and the verdict).
+    // id -> remaining forced failures (and what to fail with).
     private final Map<Long, FailureSpec> failures = new ConcurrentHashMap<>();
     private volatile Boolean failAllRetriable;   // null = no global failure
 
@@ -51,7 +52,7 @@ public final class RecordingDispatcher implements OutboxDispatcher {
     private final Deque<Pending> pending = new ArrayDeque<>();
     private final Object pendingLock = new Object();
 
-    private record FailureSpec(boolean retriable, int remaining) {
+    private record FailureSpec(OutboxDispatchException failure, int remaining) {
     }
 
     @Override
@@ -83,15 +84,15 @@ public final class RecordingDispatcher implements OutboxDispatcher {
         FailureSpec spec = failures.get(record.id());
         if (spec != null && spec.remaining() > 0) {
             if (spec.remaining() == Integer.MAX_VALUE) {
-                return forced(spec.retriable());
+                return spec.failure();
             }
             int left = spec.remaining() - 1;
             if (left == 0) {
                 failures.remove(record.id());
             } else {
-                failures.put(record.id(), new FailureSpec(spec.retriable(), left));
+                failures.put(record.id(), new FailureSpec(spec.failure(), left));
             }
-            return forced(spec.retriable());
+            return spec.failure();
         }
         if (failAllRetriable != null) {
             return forced(failAllRetriable);
@@ -108,7 +109,17 @@ public final class RecordingDispatcher implements OutboxDispatcher {
 
     /** Fail every dispatch of {@code id} with the given verdict, until cleared. */
     public RecordingDispatcher failRecord(long id, boolean retriable) {
-        failures.put(id, new FailureSpec(retriable, Integer.MAX_VALUE));
+        return failRecord(id, forced(retriable));
+    }
+
+    /**
+     * Fail every dispatch of {@code id} with exactly this failure, until cleared: for a verdict the {@code boolean}
+     * cannot express, such as {@link OutboxDispatchException#messageFault(String, Throwable)}.
+     *
+     * @since 1.1
+     */
+    public RecordingDispatcher failRecord(long id, OutboxDispatchException failure) {
+        failures.put(id, new FailureSpec(Objects.requireNonNull(failure, "failure"), Integer.MAX_VALUE));
         return this;
     }
 
@@ -117,7 +128,7 @@ public final class RecordingDispatcher implements OutboxDispatcher {
         if (times <= 0) {
             throw new IllegalArgumentException("times must be positive");
         }
-        failures.put(id, new FailureSpec(retriable, times));
+        failures.put(id, new FailureSpec(forced(retriable), times));
         return this;
     }
 

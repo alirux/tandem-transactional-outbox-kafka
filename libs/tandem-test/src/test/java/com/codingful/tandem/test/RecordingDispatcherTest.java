@@ -53,6 +53,16 @@ class RecordingDispatcherTest {
     }
 
     @Test
+    void GIVEN_a_record_forced_to_fail_with_a_failure_of_the_tests_own_WHEN_dispatched_THEN_the_future_carries_that_failure() {
+        OutboxDispatchException failure = OutboxDispatchException.messageFault("too large");
+        RecordingDispatcher dispatcher = new RecordingDispatcher().failRecord(1, failure);
+
+        assertThat(catchDispatchException(dispatcher.dispatch(record(1)))).isSameAs(failure);
+        assertThat(catchDispatchException(dispatcher.dispatch(record(1)))).isSameAs(failure);
+        assertThat(dispatcher.dispatch(record(2))).isCompleted();
+    }
+
+    @Test
     void GIVEN_a_record_set_to_fail_a_fixed_number_of_times_WHEN_dispatched_repeatedly_THEN_it_recovers() {
         RecordingDispatcher dispatcher = new RecordingDispatcher().failRecord(1, true, 2);
 

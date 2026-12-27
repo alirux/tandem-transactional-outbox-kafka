@@ -35,6 +35,8 @@ public final class RecordingMetrics implements TandemMetrics {
     private final AtomicLong workerCycleAgeMillis = new AtomicLong(-1);
     private final AtomicInteger uncoveredBuckets = new AtomicInteger(-1);
     private final AtomicInteger stoppedDestinations = new AtomicInteger(-1);
+    private final AtomicLong discarded = new AtomicLong();
+    private volatile boolean discardSuspended;
 
     @Override
     public boolean isEnabled() {
@@ -104,6 +106,16 @@ public final class RecordingMetrics implements TandemMetrics {
     @Override
     public void recordStoppedDestinations(int n) {
         stoppedDestinations.set(n);
+    }
+
+    @Override
+    public void incrementDiscarded() {
+        discarded.incrementAndGet();
+    }
+
+    @Override
+    public void recordDiscardSuspended(boolean suspended) {
+        discardSuspended = suspended;
     }
 
     @Override
@@ -182,5 +194,23 @@ public final class RecordingMetrics implements TandemMetrics {
      */
     public int stoppedDestinations() {
         return stoppedDestinations.get();
+    }
+
+    /**
+     * How many events the relay discarded.
+     *
+     * @since 1.1
+     */
+    public long discarded() {
+        return discarded.get();
+    }
+
+    /**
+     * Whether the relay last reported that it is refusing to discard events; {@code false} if it never did.
+     *
+     * @since 1.1
+     */
+    public boolean discardSuspended() {
+        return discardSuspended;
     }
 }

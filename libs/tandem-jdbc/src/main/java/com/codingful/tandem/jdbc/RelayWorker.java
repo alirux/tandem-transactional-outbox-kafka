@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -85,6 +86,12 @@ final class RelayWorker {
      * Also how often the database is asked whether some row is put off.
      */
     private static final long ASK_AGAIN_NANOS = Duration.ofSeconds(1).toNanos();
+
+    /** Tells the relay's discards from an operator's, whose reasons go in the same column. */
+    private static final String DISCARD_REASON_PREFIX = "relay: ";
+
+    private static final String HANDLER_FAILED = "Failure handler failed";
+    private static final String ACTION_FAILED = "Discard action failed";
 
     private final OutboxStore store;
     private final OutboxDispatcher dispatcher;
@@ -147,6 +154,16 @@ final class RelayWorker {
     private int maxRun = 1;
     private Executor runSender;
 
+    // All three null when the pool has no failure handler: a failed row then blocks. Set with the ones above.
+    private FailureHandler failureHandler;
+    private DiscardGuard discardGuard;
+    private BooleanSupplier stopBegun;
+
+    // What to write for the failure at the head of the queue, kept until it is written so that a failed write repeats
+    // only the write; null when it is not judged yet. Worker-thread only: a restarted thread sees it because the dying
+    // one starts it.
+    private Outcome judged;
+
     // How long after its claim a row may still be sent: the lease then leaves room for the whole send.
     private final long sendBudgetNanos;
     private final LongSupplier nanoTime;
@@ -155,6 +172,11 @@ final class RelayWorker {
 
     /** A failed publish, captured on the completion thread and processed by {@link #flushFailures()}. */
     private record FailedDispatch(OutboxRecord record, Throwable error) {
+    }
+
+    /** The judgement of a failed row: a discard with its reason, or {@link #BLOCK}, which has none. */
+    private record Outcome(String discardReason) {
+        static final Outcome BLOCK = new Outcome(null);
     }
 
     // Backoff still stays *relative*, handed to the store to anchor on the DB clock (§3.2/§3.6). The
@@ -214,6 +236,19 @@ final class RelayWorker {
     void claimRun(int maxRun, Executor sender) {
         this.maxRun = maxRun;
         this.runSender = sender;
+    }
+
+    /**
+     * Asks {@code handler} what to do with a row whose retries are over, and lets {@code guard} limit its discards
+     * (LLD-failure-handler §4). Not called: such a row becomes FAILED, and blocks its aggregate.
+     *
+     * @param stopBegun whether the pool has begun to stop this worker: true before the worker is interrupted, unlike
+     *                  {@link #stopping}, so an interrupted handler is told from one that failed
+     */
+    void failureHandler(FailureHandler handler, DiscardGuard guard, BooleanSupplier stopBegun) {
+        this.failureHandler = handler;
+        this.discardGuard = guard;
+        this.stopBegun = stopBegun;
     }
 
     /** What one cycle did: rows claimed, the capacity they were claimed with (0 if it did not claim), acks written. */
@@ -676,9 +711,7 @@ final class RelayWorker {
                 LockSupport.parkNanos(Duration.ofMillis(1).toNanos());
             }
         } finally {
-            if (interrupted) {
-                Thread.currentThread().interrupt();
-            }
+            restoreInterrupt(interrupted);
         }
         return inFlight.get() == 0;
     }
@@ -703,7 +736,10 @@ final class RelayWorker {
         return total % every == 0;
     }
 
-    /** Route a failed publish to retry-with-backoff or permanent FAILED (§3.4.2), per the verdict. */
+    /**
+     * Route a failed publish to retry-with-backoff or, once retries are over, to FAILED or to the failure handler's
+     * decision (§3.4.2).
+     */
     private void handleFailure(OutboxRecord record, Throwable error) {
         Throwable cause = unwrap(error);
         boolean retriable = !(cause instanceof OutboxDispatchException ode) || ode.isRetriable();
@@ -718,14 +754,144 @@ final class RelayWorker {
             if (metrics.isEnabled()) {
                 metrics.incrementRetry();
             }
+        } else if (failureHandler == null) {
+            block(record, cause);
         } else {
-            LOG.log(Level.ERROR, "Outbox row dispatch failed permanently rowId:" + record.id()
-                    + ", aggregateType:" + record.aggregateType() + ", aggregateId:" + record.aggregateId()
-                    + ", attempts:" + attemptsAfter, cause);
-            store.markFailed(record, message);
-            // No metrics call here: failed.count is a live count of FAILED rows (WorkerPool.metricsTick,
-            // via OutboxStore.failedCount()), not a tally of failure events — a row can later leave
-            // FAILED (moved to DISCARDED by an operator), and only a fresh read reflects that.
+            judgeAndWrite(record, cause);
+        }
+    }
+
+    private void block(OutboxRecord record, Throwable cause) {
+        LOG.log(Level.ERROR, "Outbox row dispatch failed permanently " + describeAttempt(record), cause);
+        store.markFailed(record, cause.getMessage());
+        // No metrics call here: failed.count is a live count of FAILED rows (WorkerPool.metricsTick,
+        // via OutboxStore.failedCount()), not a tally of failure events — a row can later leave
+        // FAILED (moved to DISCARDED by an operator), and only a fresh read reflects that.
+    }
+
+    /**
+     * Writes the judgement of a row whose retries are over, asking for it first unless an earlier call did and its write
+     * failed (LLD-failure-handler §4.2). A row the stop left unjudged is handed back instead.
+     */
+    private void judgeAndWrite(OutboxRecord record, Throwable cause) {
+        if (judged == null) {
+            if (stopBegun.getAsBoolean()) {
+                handBack(record, null);
+                return;
+            }
+            judged = judge(record, cause);
+            if (judged == null) {
+                return;
+            }
+        }
+        // The stop interrupts this thread, and a connection pool may refuse an interrupted one: the judgement must be
+        // written all the same, since its action may have run already.
+        boolean interrupted = Thread.interrupted();
+        try {
+            if (judged == Outcome.BLOCK) {
+                block(record, cause);
+            } else {
+                discard(record, cause, judged.discardReason());
+            }
+        } finally {
+            restoreInterrupt(interrupted);
+        }
+    }
+
+    private void discard(OutboxRecord record, Throwable cause, String reason) {
+        if (!store.markDiscarded(record, DISCARD_REASON_PREFIX + reason, cause.getMessage())) {
+            LOG.log(Level.DEBUG, "Discard not written, this attempt no longer holds the row " + describe(record));
+            return;
+        }
+        LOG.log(Level.WARNING, "Outbox row discarded, its aggregate goes on without it " + describeAttempt(record), cause);
+        if (metrics.isEnabled()) {
+            metrics.incrementDiscarded();
+        }
+    }
+
+    /**
+     * The outcome of a row the handler has not judged yet, or {@code null} if the stop came first and the row was handed
+     * back. An {@link Error} still ends the thread, but is kept as a block before: the restarted thread writes it, and
+     * does not call again a handler that cannot run.
+     */
+    private Outcome judge(OutboxRecord record, Throwable cause) {
+        FailureDecision decision;
+        try {
+            decision = failureHandler.onFailure(FailedDelivery.builder().record(record).error(cause).build());
+        } catch (Exception failure) {
+            return failedToJudge(record, HANDLER_FAILED, failure);
+        } catch (Error fatal) {
+            blockAfterFatal(record, HANDLER_FAILED, fatal);
+            throw fatal;
+        }
+        if (decision == null) {
+            return failedToJudge(record, "Failure handler answered null", null);
+        }
+        if (!decision.isDiscard()) {
+            return Outcome.BLOCK;
+        }
+        Outcome discard = new Outcome(decision.reason().orElseThrow());
+        DiscardAction action = decision.action().orElse(null);
+        if (action != null && stopBegun.getAsBoolean()) {
+            handBack(record, null);   // before the guard, so it takes no place
+            return null;
+        }
+        if (!discardGuard.admit(record)) {
+            return Outcome.BLOCK;
+        }
+        if (action != null) {
+            try {
+                action.run();
+            } catch (Exception failure) {
+                return failedToJudge(record, ACTION_FAILED, failure);
+            } catch (Error fatal) {
+                blockAfterFatal(record, ACTION_FAILED, fatal);
+                throw fatal;
+            }
+        }
+        return discard;
+    }
+
+    /**
+     * A handler or an action that failed blocks the row. Once the stop has begun it is taken as interrupted by it, and
+     * the next relay judges the row.
+     */
+    private Outcome failedToJudge(OutboxRecord record, String what, Exception failure) {
+        if (stopBegun.getAsBoolean()) {
+            handBack(record, failure);
+            return null;
+        }
+        logBlocked(record, what, failure);
+        return Outcome.BLOCK;
+    }
+
+    private void blockAfterFatal(OutboxRecord record, String what, Error fatal) {
+        judged = Outcome.BLOCK;
+        logBlocked(record, what, fatal);
+    }
+
+    private static void logBlocked(OutboxRecord record, String what, Throwable failure) {
+        LOG.log(Level.ERROR, what + "; the row is blocked " + describeAttempt(record), failure);
+    }
+
+    /** Joins the rows never sent, so that one statement returns it together with the rest of its run. */
+    private void handBack(OutboxRecord record, Exception failure) {
+        LOG.log(Level.DEBUG, "Failed row handed back unjudged, the relay is stopping " + describe(record), failure);
+        unsent.add(record);
+    }
+
+    private static String describe(OutboxRecord record) {
+        return "rowId:" + record.id() + ", aggregateType:" + record.aggregateType()
+                + ", aggregateId:" + record.aggregateId();
+    }
+
+    private static String describeAttempt(OutboxRecord record) {
+        return describe(record) + ", attempts:" + (record.attempts() + 1);
+    }
+
+    private static void restoreInterrupt(boolean interrupted) {
+        if (interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -783,14 +949,15 @@ final class RelayWorker {
     }
 
     /**
-     * Process the failures captured by the completion handler: mark each row for retry or FAILED on
-     * <b>this</b> (worker) thread, keeping the JDBC writes off the dispatcher's I/O thread. Returns the
-     * number of failures processed.
+     * Process the failures captured by the completion handler: mark each row for retry, FAILED or DISCARDED
+     * on <b>this</b> (worker) thread, keeping the JDBC writes off the dispatcher's I/O thread, and the
+     * failure handler with them. Returns the number of failures processed.
      *
      * <p>A failure leaves the queue only once its write succeeded. If handling one throws, it and the
      * ones behind it stay queued and are handled again on the next call, and the exception still
      * propagates; the retry is safe because the write is fenced to the claim's lease (§3.4.2). The
-     * failure's log line is written before the write, so one that fails is logged again on the retry.
+     * failure's log line is written before the write, so one that fails is logged again on the retry. What the
+     * failure handler decided is kept with the failure, so neither it nor its action is called again.
      */
     int flushFailures() {
         int processed = 0;
@@ -798,9 +965,10 @@ final class RelayWorker {
         while ((failure = failures.peek()) != null) {
             handleFailure(failure.record(), failure.error());
             failures.poll();
+            judged = null;
             processed++;
         }
-        processed += releaseUnsent() + writeAndWakePutOff();
+        processed += releaseUnsentAfterFailures() + writeAndWakePutOff();
         if (metrics.isEnabled() && !heldBackDestinations.equals(rowsPutOff.names())) {
             heldBackDestinations = Set.copyOf(rowsPutOff.names());
         }
@@ -880,6 +1048,22 @@ final class RelayWorker {
         }
         putOff.clear();
         return count;
+    }
+
+    /**
+     * With a failure handler the rows may include one the stop left unjudged, whose release is worth as much as a
+     * judgement's write: the interrupt is cleared for it too.
+     */
+    private int releaseUnsentAfterFailures() {
+        if (failureHandler == null) {
+            return releaseUnsent();
+        }
+        boolean interrupted = Thread.interrupted();
+        try {
+            return releaseUnsent();
+        } finally {
+            restoreInterrupt(interrupted);
+        }
     }
 
     /** Releases the rows of ended runs that were never sent, kept for the next call if the write fails. */

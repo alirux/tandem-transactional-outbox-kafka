@@ -258,7 +258,8 @@ rearmIfCalm():
 - **Time.** The pool passes `System::nanoTime`, a test its own `LongSupplier`. Instants are compared by difference.
   `TimeUnit.NANOSECONDS.convert(Duration)` turns the window into nanoseconds and saturates. The calm is five times that
   number, and `Long.MAX_VALUE` when the product would overflow: never `Duration.multipliedBy`, which throws.
-  `calm()` returns `Duration.ofNanos` of that same number.
+  `calm()` returns `Duration.ofNanos` of that same number. The milliseconds in the log lines saturate the same way, in
+  the starting line of the pool too, since `Duration.toMillis` throws on a window that long.
 - **Limits from 1 to 4** give a re-arm limit of 0: any request restarts the calm.
 - `synchronized` is enough, `suspended()` included: only the workers, the jobs thread and the metrics thread call it,
   all platform threads, and nothing inside does I/O.
@@ -614,6 +615,8 @@ No mocks; `InMemoryOutbox`, `RecordingDispatcher` and `RecordingMetrics` as coll
 
 | Class | Scenarios |
 |---|---|
+| `VirtualThreadFootprintTest`, `MicrometerReferenceTest` | the guard is listed among the relay's own classes that may hold a monitor; the port's methods are called with a `boolean` too |
+| `RecordingDispatcherTest` | a record fails with exactly the exception given |
 | `ExceptionHierarchyTest` | `GIVEN_a_fault_of_the_message_WHEN_reported_THEN_it_is_permanent`; `GIVEN_a_permanent_failure_WHEN_reported_without_saying_whose_fault_THEN_it_is_not_the_message` |
 | `FailedDeliveryTest` (new) | attempts and verdicts derived from the row and the error; `GIVEN_sensitive_payload_headers_and_error_WHEN_printed_THEN_none_of_them_appears` |
 | `FailureDecisionTest` (new) | each answer tells its kind and reason; a missing or blank reason and a missing action are refused; `GIVEN_a_sensitive_reason_WHEN_printed_THEN_it_does_not_appear` |
@@ -625,6 +628,7 @@ No mocks; `InMemoryOutbox`, `RecordingDispatcher` and `RecordingMetrics` as coll
 | `JdbcOutboxStoreIT` | `GIVEN_an_error_that_quotes_a_NUL_WHEN_the_failure_is_recorded_THEN_it_is_stored_without_it`, for each outcome, with an error without a message stored as `NULL`; the discard writes reason, error and attempt and frees the next row; `GIVEN_a_row_claimed_again_WHEN_the_old_attempt_discards_it_THEN_nothing_changes`; a release leaves attempts, error and due time |
 | `JdbcDiscardServiceIT` | an operator's reason that holds a NUL is stored without it |
 | `RelayWorkerStaleOutcomeIT` | `GIVEN_an_expired_lease_WHEN_the_discard_is_written_THEN_it_is_not_reported` |
+| `RunClaimIT` | a run whose middle row is given up goes on in order; one whose middle row the stop leaves unjudged goes back whole, that row included |
 | `JdbcReplayServiceIT`, `InMemoryOutboxReplayAndDiscardTest` | a discarded row named by status is replayed, its reason cleared, its error kept, its replay counted; skipped behind a later row in flight; left alone without statuses, for a single id as for an aggregate. The comments of the existing tests that call `DISCARDED` terminal or never replayed are corrected |
 | `InMemoryOutboxTest` | the two store operations and their fence |
 | `CloudEventFactoryTest`, `DefaultErrorClassifierTest` | the verdicts of §8 |

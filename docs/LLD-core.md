@@ -44,8 +44,8 @@ public enum OutboxStatus {
 }
 ```
 
-`DISCARDED` (4) is reachable only via the Admin API on a `FAILED` row; it is never polled and
-does not block the aggregate (HLD §5.3). A replay that names it brings it back to `PENDING`
+`DISCARDED` (4) is reached from `FAILED` via the Admin API, or from `IN_FLIGHT` when the application's
+failure handler gives the event up (since 1.1); it is never polled and does not block the aggregate (HLD §5.3). A replay that names it brings it back to `PENDING`
 (HLD-admin-api §6.1).
 
 ### 1.3 `OutboxMessage` (write-side value)
@@ -323,6 +323,8 @@ public interface TandemMetrics {                       // §7
     void recordActiveWorkers(int n);
     void recordUncoveredBuckets(int n);   // buckets with PENDING rows but no live owner (§7)
     void recordStoppedDestinations(int n);   // destinations that do not answer and whose rows are held back (§7)
+    void incrementDiscarded();            // the relay discarded an event; an operator's discard is not counted (since 1.1)
+    void recordDiscardSuspended(boolean suspended);  // this instance's guard is refusing discards (since 1.1)
     void recordConfigInvalid(String check); // startup config invariant violated (e.g. rowLease ≤ delivery.timeout.ms); LLD-jdbc §3.5
 }
 
@@ -399,7 +401,8 @@ public class TandemConfigurationException  extends TandemException { ... }
 
 `OutboxDispatchException` **carries the retriable-vs-permanent verdict** (`isRetriable()`): the
 `tandem-kafka` dispatcher classifies the Kafka error (LLD-kafka §4) and sets it, so the `tandem-jdbc`
-relay routes the failure to `markForRetry` (retriable) or `markFailed` (permanent) without knowing
+relay routes the failure to `markForRetry` (retriable) or `markFailed` (permanent; or `markDiscarded`, if
+a failure handler says so, [LLD-failure-handler.md](LLD-failure-handler.md) §4.2) without knowing
 Kafka exception types — the seam that connects Q17 to Q9/Q10.
 
 **A permanent failure may also be the message's fault** (`isMessageFault()`, since 1.1): sent again

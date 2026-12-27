@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Pins the defaults of the relay engine as an application wiring it without Spring gets them
  * (LLD-api-stability §8.3): every public accessor of {@code RelayConfig.defaults()}, read by reflection so
- * an accessor added without its line fails here, and the bounds of the default retry backoff. The
+ * an accessor added without its line fails here, the bounds of the default retry backoff, and the thresholds
+ * at which a suspended discard guard allows discards again. The
  * default computed at run time is recorded as its rule, once the test has checked the value follows it.
  */
 class RelayDefaultsReferenceTest {
@@ -39,6 +40,12 @@ class RelayDefaultsReferenceTest {
         FullJitterBackoff backoff = (FullJitterBackoff) BackoffStrategy.fullJitter();
         lines.add("BackoffStrategy.fullJitter.base=" + ReferenceValues.of(backoff.base()));
         lines.add("BackoffStrategy.fullJitter.cap=" + ReferenceValues.of(backoff.cap()));
+
+        // They decide when discards are allowed again, and follow from the two settings of the guard.
+        DiscardGuard guard = new DiscardGuard(defaults.instanceId(), defaults.discardGuardLimit(),
+                defaults.discardGuardWindow(), System::nanoTime);
+        lines.add("DiscardGuard.calm=" + ReferenceValues.of(guard.calm()));
+        lines.add("DiscardGuard.rearmLimit=" + ReferenceValues.of(guard.rearmLimit()));
 
         ReferenceFile.of("defaults.txt", RelayDefaultsReferenceTest.class).assertMatches(lines.stream().sorted().toList());
     }

@@ -109,6 +109,23 @@ public interface TandemMetrics {
     default void recordStoppedDestinations(int n) {
     }
 
+    /**
+     * The relay discarded an event a failure handler gave up: one call per row written. An operator's discard is not
+     * counted.
+     *
+     * @since 1.1
+     */
+    default void incrementDiscarded() {
+    }
+
+    /**
+     * @param suspended whether this instance is refusing to discard events, having discarded too many in a short time;
+     *                  always {@code false} without a failure handler
+     * @since 1.1
+     */
+    default void recordDiscardSuspended(boolean suspended) {
+    }
+
     /** A startup config invariant was violated, e.g. {@code rowLease <= delivery.timeout.ms} (LLD-jdbc §3.5). */
     default void recordConfigInvalid(String check) {
     }

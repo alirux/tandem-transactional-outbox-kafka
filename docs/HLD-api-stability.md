@@ -139,7 +139,7 @@ Every public interface is one of two kinds, and its javadoc says which:
 
 | Kind | Interfaces |
 |---|---|
-| SPI | `OutboxDispatcher`, `MessageEncoder`, `TopicRouter`, `PayloadSerializer`, `TracePropagator`, `TandemMetrics`, `TandemSpanRecorder` and its `Span`, `TandemAggregate`, `BucketCountReconciliation` (core); `BackoffStrategy`, `BucketSource`, `WakeupSource`, `RelayControlSource` (jdbc); `KafkaMessageEncoder` (kafka); `OutboxEventMapper` (spring-producer) |
+| SPI | `OutboxDispatcher`, `MessageEncoder`, `TopicRouter`, `PayloadSerializer`, `TracePropagator`, `TandemMetrics`, `TandemSpanRecorder` and its `Span`, `TandemAggregate`, `BucketCountReconciliation` (core); `BackoffStrategy`, `BucketSource`, `WakeupSource`, `RelayControlSource`, `FailureHandler`, `DiscardAction` (jdbc); `KafkaMessageEncoder` (kafka); `OutboxEventMapper` (spring-producer) |
 | Provided | `OutboxRepository`, `OutboxStore`, `OutboxQuery`, `ReplayService`, `DiscardService`, `RelayQuery`, `RelayControl`, `BucketCountStore` (core); `WakeupSource.Listener` (jdbc); `TransactionalOutboxTemplate`, `OutboxCollector` (spring-producer) |
 
 A nested interface has a kind of its own: `WakeupSource.Listener` is provided although `WakeupSource`

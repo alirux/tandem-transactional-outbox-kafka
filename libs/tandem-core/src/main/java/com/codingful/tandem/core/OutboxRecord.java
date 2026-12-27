@@ -24,7 +24,7 @@ public final class OutboxRecord {
     private final String lastError;       // nullable
     private final Instant nextAttemptAt;  // nullable
     private final Instant createdAt;
-    private final String discardReason;   // nullable; set only by the Admin API's DiscardService, never the relay
+    private final String discardReason;   // nullable; set only on a DISCARDED row, by an operator or by the relay
 
     private OutboxRecord(Builder b) {
         this.id = b.id;
@@ -75,7 +75,10 @@ public final class OutboxRecord {
         return createdAt;
     }
 
-    /** Operator-supplied reason recorded when this row was discarded; {@code null} otherwise (HLD-admin-api §4). */
+    /**
+     * Why this row was discarded, by an operator or by the relay, whose reasons start with {@code relay: };
+     * {@code null} unless the row is {@code DISCARDED} (HLD-admin-api §6.1).
+     */
     public String discardReason() {
         return discardReason;
     }

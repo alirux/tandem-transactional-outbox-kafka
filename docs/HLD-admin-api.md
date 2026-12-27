@@ -398,7 +398,7 @@ two versions of the provider's own document, so it is consistent with this stanc
   artifact to maintain, for a problem (drift) the CI conformance gate already solves. No other
   Tandem module uses codegen; hand-writing keeps `tandem-admin` consistent with the rest of the codebase.
 - **Discard on a non-`FAILED` row — `409 message-not-discardable`,** mirroring `replayMessage`'s
-  `409 message-not-replayable`. `DISCARDED` is reachable only from `FAILED` (LLD-core §1.2), and an
+  `409 message-not-replayable`. An operator discards only a `FAILED` row (LLD-core §1.2), and an
   attempt from any other state is worth surfacing. Rejected: a silent no-op (hides a state the
   operator would want to see) and forcing the transition regardless (breaks the precondition).
 - **Relay control storage — reuse `tandem_meta`, no `tandem_relay_control` table.** `tandem_meta` is

@@ -285,6 +285,8 @@ Duplicates are a known, managed outcome. Data loss is not.
 
 **Operator path:** Failed messages are visible via metrics (`tandem.outbox.failed.count`, and `tandem.outbox.blocked.count` for the rows queued behind them) and are resolved by a replay or, acknowledging the ordering break, a discard (§5.3, §7.2).
 
+**The application may decide otherwise (since 1.1):** an optional `FailureHandler` is asked before a row becomes `FAILED`, and answers that it blocks or that it is discarded, so the aggregate goes on without it. A guard limits the discards of an instance: too many in a short time, and the relay blocks instead. Without a handler every such row blocks. See [HLD-failure-handler.md](HLD-failure-handler.md).
+
 ### 4.7 Immutable Rows, Deferred Cleanup
 
 **Decision:** Outbox rows are never updated in their event content and never deleted on delivery. Successful rows are marked `DONE`; the relay's maintenance job deletes terminal rows (`DONE`, `DISCARDED`) in batches once they are older than the retention window, and time-partitioning on `created_at` is an opt-in alternative for high volume (LLD-jdbc §3.7).
@@ -375,8 +377,9 @@ JSON (a `BYTEA` column is not supported).
            (gone)
 ```
 
-`DISCARDED` (4) is reachable **only** via the Admin API discard operation on a `FAILED` row,
-with an explicit ordering-break acknowledgement (HLD-admin-api). A discarded row is never
+`DISCARDED` (4) is reached in two ways: from `FAILED` by the Admin API discard operation, with an
+explicit ordering-break acknowledgement (HLD-admin-api), and, since 1.1, straight from `IN_FLIGHT`
+when the application's failure handler gives the event up (§4.6). A discarded row is never
 polled and is **not** counted by the head-of-chain check (§6, statuses 0/1/3), so it unblocks
 the aggregate. It is subject to the same cleanup/retention as `DONE`.
 
