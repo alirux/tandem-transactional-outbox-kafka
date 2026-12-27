@@ -1,6 +1,12 @@
 ## tandem-cli outbox replay-bulk
 
-Replay all DONE/FAILED messages matching criteria
+Replay the DONE and FAILED messages matching criteria
+
+### Synopsis
+
+Replay the DONE and FAILED messages matching criteria
+
+DISCARDED messages are replayed only when --status lists them. That needs an Admin API of 1.1: an older one matches none of them.
 
 ```
 tandem-cli outbox replay-bulk [flags]
@@ -14,7 +20,7 @@ tandem-cli outbox replay-bulk [flags]
       --dry-run                 preview the matched count without changing anything
       --from-id int             selector: outbox id range start
   -h, --help                    help for replay-bulk
-      --status stringArray      selector: eligible status (DONE or FAILED), repeatable
+      --status stringArray      selector: eligible status (DONE, FAILED or DISCARDED), repeatable; default DONE and FAILED
       --to-id int               selector: outbox id range end
 ```
 

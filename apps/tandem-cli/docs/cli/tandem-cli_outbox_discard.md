@@ -1,6 +1,6 @@
 ## tandem-cli outbox discard
 
-Discard a FAILED message (irreversible; unblocks the aggregate)
+Discard a FAILED message (skip it and unblock the aggregate)
 
 ```
 tandem-cli outbox discard <id> [flags]
