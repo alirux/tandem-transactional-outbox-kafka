@@ -242,3 +242,117 @@ groups:
           description: No instance reports any active workers, so the relay is likely down. Check the Admin API summary, which reads the outbox table directly and stays up even when the relay does not.
         labels:
           severity: critical
+
+      # The relay gave events up. See guide/observability.md 3.3: tandem_outbox_discarded_count increasing.
+      # Quiet in this demo, which configures no failure handler.
+      - uid: tandem-events-discarded
+        title: Events discarded
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Alerting
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 60
+              to: 0
+            datasourceUid: tandem-prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: tandem-prometheus
+              editorMode: code
+              expr: sum(increase(tandem_outbox_discarded_count_total[5m]))
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: C
+            relativeTimeRange:
+              from: 60
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                name: Expression
+                type: __expr__
+                uid: __expr__
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+        annotations:
+          summary: The relay discarded one or more events
+          description: Their aggregates went on without them and failed.count does not show them. See the WARN log for the row ids, then replay the ones that matter.
+        labels:
+          severity: warning
+
+      # Too many discards in a short time. See guide/observability.md 3.3: tandem_outbox_discard_suspended > 0
+      # on any instance. Quiet in this demo, for the same reason.
+      - uid: tandem-discards-suspended
+        title: Discards suspended
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Alerting
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 60
+              to: 0
+            datasourceUid: tandem-prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: tandem-prometheus
+              editorMode: code
+              expr: max(tandem_outbox_discard_suspended)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: C
+            relativeTimeRange:
+              from: 60
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                name: Expression
+                type: __expr__
+                uid: __expr__
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+        annotations:
+          summary: A relay instance stopped discarding events and blocks them instead
+          description: Many events could not be delivered in a short time, which looks like an incident. Find the common cause, then replay the FAILED rows.
+        labels:
+          severity: critical

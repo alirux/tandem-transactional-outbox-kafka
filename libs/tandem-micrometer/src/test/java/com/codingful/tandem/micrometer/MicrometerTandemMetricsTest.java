@@ -97,6 +97,27 @@ class MicrometerTandemMetricsTest {
     }
 
     @Test
+    void GIVEN_events_discarded_by_the_relay_WHEN_read_THEN_the_counter_accumulates_them() {
+        assertThat(registry.get("tandem.outbox.discarded.count").counter().count()).isZero();
+
+        metrics.incrementDiscarded();
+        metrics.incrementDiscarded();
+
+        assertThat(registry.get("tandem.outbox.discarded.count").counter().count()).isEqualTo(2);
+    }
+
+    @Test
+    void GIVEN_suspended_discards_WHEN_they_are_allowed_again_THEN_the_gauge_goes_back_to_zero() {
+        assertThat(registry.get("tandem.outbox.discard.suspended").gauge().value()).isZero();
+
+        metrics.recordDiscardSuspended(true);
+        assertThat(registry.get("tandem.outbox.discard.suspended").gauge().value()).isEqualTo(1);
+
+        metrics.recordDiscardSuspended(false);
+        assertThat(registry.get("tandem.outbox.discard.suspended").gauge().value()).isZero();
+    }
+
+    @Test
     void GIVEN_a_worker_cycle_age_reported_twice_WHEN_read_THEN_the_same_gauge_reflects_the_latest_value() {
         metrics.recordWorkerCycleAgeSeconds(12.5);
         assertThat(registry.get("tandem.outbox.workers.cycle_age_seconds").gauge().value()).isEqualTo(12.5);
