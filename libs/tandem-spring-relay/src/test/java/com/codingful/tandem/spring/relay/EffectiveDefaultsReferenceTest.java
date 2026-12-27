@@ -131,6 +131,10 @@ class EffectiveDefaultsReferenceTest {
             String value = switch (setting) {
                 case "enabled" -> ReferenceValues.of(!context.getBeansOfType(WorkerPool.class).isEmpty());
                 case "instanceId" -> instanceId(config.instanceId());
+                case "discard.aggregateTypes" ->
+                        ReferenceValues.of(context.getBean(TandemRelayProperties.class).discard().aggregateTypes());
+                case "discard.guardLimit" -> ReferenceValues.of(config.discardGuardLimit());
+                case "discard.guardWindow" -> ReferenceValues.of(config.discardGuardWindow());
                 default -> ReferenceValues.of(RelayConfig.class.getMethod(setting).invoke(config));
             };
             lines.put(key, value);

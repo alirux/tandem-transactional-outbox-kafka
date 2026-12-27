@@ -39,6 +39,9 @@ dependencies {
     // A binding whose appenders a test can read, for the warnings this module logs; also the one Spring
     // Boot itself brings.
     testImplementation(libs.logback.classic)
+    // A key written as null reaches the binder as whatever the YAML loader of that Boot line makes of it,
+    // so the test that clears a list reads real YAML on every line.
+    testRuntimeOnly(libs.snakeyaml)
     // AbstractDataSource is the real base the wiring tests' stub DataSource extends (test-only).
     testImplementation(libs.spring.jdbc)
     testImplementation(project(":tandem-test"))
@@ -103,6 +106,7 @@ dependencies {
     bootLatestThreeTestRuntimeClasspath(libs.spring.jdbc)
     bootLatestThreeTestRuntimeClasspath(libs.slf4j.api)
     bootLatestThreeTestRuntimeClasspath(libs.logback.classic)
+    bootLatestThreeTestRuntimeClasspath(libs.snakeyaml)
     bootLatestThreeTestRuntimeClasspath(project(":tandem-test"))
     bootLatestThreeTestRuntimeClasspath(testFixtures(project(":tandem-test")))
     bootLatestThreeTestRuntimeClasspath(project(":tandem-micrometer"))
@@ -126,6 +130,7 @@ dependencies {
     bootFourTestRuntimeClasspath(libs.spring.jdbc)
     bootFourTestRuntimeClasspath(libs.slf4j.api)
     bootFourTestRuntimeClasspath(libs.logback.classic)
+    bootFourTestRuntimeClasspath(libs.snakeyaml)
     bootFourTestRuntimeClasspath(project(":tandem-test"))
     bootFourTestRuntimeClasspath(testFixtures(project(":tandem-test")))
     bootFourTestRuntimeClasspath(project(":tandem-micrometer"))

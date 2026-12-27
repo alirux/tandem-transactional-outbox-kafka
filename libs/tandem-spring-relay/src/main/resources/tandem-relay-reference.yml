@@ -81,6 +81,25 @@ tandem:
     # tandem.relay.max-attempts — delivery attempts before a row is quarantined. Default: 10.
     # max-attempts: 10
 
+    # tandem.relay.discard (since 1.1): events the relay may give up. By default an event that can no
+    # longer be delivered blocks the later events of its aggregate until an operator replays or
+    # discards it. A FailureHandler bean of the application decides alone, and aggregate-types is then
+    # ignored with a warning; the guard limits both.
+    #
+    # tandem.relay.discard.aggregate-types (since 1.1): aggregate types whose events are discarded
+    # when the message itself cannot be delivered, such as one too large for its topic; the aggregate
+    # goes on without the event. Names match exactly, case included; a blank one fails the start.
+    # Default: none.
+    # tandem.relay.discard.guard-limit (since 1.1): how many discards an instance allows in one
+    # guard-window; past it the relay blocks the aggregate instead, until a calm period. 0 never
+    # discards. Must not be negative. Default: 10.
+    # tandem.relay.discard.guard-window (since 1.1): the window guard-limit counts in. Must be positive.
+    # Default: 1m.
+    # discard:
+    #   aggregate-types: [ActivityNote]
+    #   guard-limit: 10
+    #   guard-window: 1m
+
     # tandem.relay.retention — how long DONE and DISCARDED rows are kept before cleanup. Must not be
     # negative; 0 keeps none. Default: 14d.
     # retention: 14d
