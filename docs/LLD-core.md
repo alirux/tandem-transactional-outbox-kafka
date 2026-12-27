@@ -45,7 +45,8 @@ public enum OutboxStatus {
 ```
 
 `DISCARDED` (4) is reachable only via the Admin API on a `FAILED` row; it is never polled and
-does not block the aggregate (HLD §5.3).
+does not block the aggregate (HLD §5.3). A replay that names it brings it back to `PENDING`
+(HLD-admin-api §6.1).
 
 ### 1.3 `OutboxMessage` (write-side value)
 

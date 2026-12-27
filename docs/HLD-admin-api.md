@@ -429,7 +429,14 @@ two versions of the provider's own document, so it is consistent with this stanc
   delivery-failure reason the moment a row is discarded, which is exactly the context an
   operator most wants preserved. A new nullable `discard_reason` column keeps the two
   independent, mirrors the additive-only schema-evolution rule (§1), and is exposed as an
-  optional field on `OutboxEntry`/the core read model, visible via `getOutboxMessage`.
+  optional field on `OutboxEntry`/the core read model, visible via `getOutboxMessage`. A replay
+  clears it, so it is set on a `DISCARDED` row only.
+- **A discarded message can be replayed, only by name.** Its row is whole until the retention deletes
+  it, so a discard made by mistake can be undone, under the rules and with the risk of a replay of a
+  `DONE` one: it reaches the consumer after later events. The replay of that single message takes it, and
+  so does a bulk replay that lists `DISCARDED` among its `statuses`. A bulk replay without statuses takes
+  `DONE` and `FAILED` only, and `ReplayService` follows the same rule for Java callers, even when the id
+  range holds a single row, so no existing script starts resending discarded events.
 - **`last_error` survives a replay.** Every other field a replay resets is needed for delivery:
   `attempts = 0` restores the retry budget (without it a row at `maxAttempts` returns to `FAILED` on
   its first retriable failure), and `next_attempt_at` and the lease columns make the row claimable
@@ -441,10 +448,10 @@ two versions of the provider's own document, so it is consistent with this stanc
 
 ### 6.2 Replay: the reset and why it is safe
 
-Replay resets DONE or FAILED rows back to PENDING, causing the relay to re-process and re-publish
-them (the per-aggregate `ReplayService`, defined in `tandem-core`, implemented by `tandem-jdbc`; it
-wraps the queries below with parameter validation, and the replay endpoints call it). It is safe
-because:
+Replay resets DONE or FAILED rows back to PENDING, and DISCARDED ones when they are named (§6.1),
+causing the relay to re-process and re-publish them (the per-aggregate `ReplayService`, defined in
+`tandem-core`, implemented by `tandem-jdbc`; it wraps the queries below with parameter validation, and
+the replay endpoints call it). It is safe because:
 
 1. The event itself is immutable: replay rewrites only *delivery* state (`status`, `attempts`, the
    lease, the retry schedule); `payload`, `headers`, `seq` and the aggregate identity are never
@@ -461,10 +468,10 @@ because:
 -- Replay a specific aggregate, optional ID range
 UPDATE tandem_outbox
    SET status = 0, attempts = 0, replays = replays + 1,
-       next_attempt_at = NULL, locked_by = NULL, locked_until = NULL
+       next_attempt_at = NULL, locked_by = NULL, locked_until = NULL, discard_reason = NULL
  WHERE aggregate_id = ?
    AND id BETWEEN :from_id AND :to_id
-   AND status IN (2, 3)    -- DONE or FAILED
+   AND status IN (2, 3)    -- DONE or FAILED; 4, DISCARDED, only when the request lists it
    AND NOT EXISTS (SELECT 1 FROM tandem_outbox f   -- no later row of the aggregate in flight
                     WHERE f.aggregate_id = tandem_outbox.aggregate_id
                       AND f.status = 1 AND f.id > tandem_outbox.id);
@@ -472,7 +479,7 @@ UPDATE tandem_outbox
 -- Replay all FAILED rows for an aggregate type
 UPDATE tandem_outbox
    SET status = 0, attempts = 0, replays = replays + 1,
-       next_attempt_at = NULL, locked_by = NULL, locked_until = NULL
+       next_attempt_at = NULL, locked_by = NULL, locked_until = NULL, discard_reason = NULL
  WHERE aggregate_type = ?
    AND status = 3
    AND NOT EXISTS (...);   -- the same in-flight guard

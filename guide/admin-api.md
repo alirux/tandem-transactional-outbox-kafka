@@ -109,7 +109,7 @@ Every row has a status, and most of what this API does is move a row between the
 | `IN_FLIGHT` | Claimed by the relay, being published right now. |
 | `DONE` | Published and acknowledged by Kafka. |
 | `FAILED` | Every delivery attempt failed. The row waits for an operator. |
-| `DISCARDED` | Abandoned by an operator. Final. |
+| `DISCARDED` | Given up by an operator. The relay skips it. **Since 1.1** you can still replay it, by naming it; in 1.0 it is final. |
 
 A `FAILED` row blocks **its own aggregate** and nothing else, because later events of that aggregate
 must not overtake it. Every other aggregate keeps flowing. You resolve a `FAILED` row in one of two
@@ -447,10 +447,13 @@ replay.
 
 Resets one `DONE` or `FAILED` message to `PENDING`, so the relay publishes it again. Use it after you
 have fixed whatever made a row fail, or to deliver an event to consumers a second time on purpose.
-The answer is the updated message.
+**Since 1.1** it takes a `DISCARDED` message too, for an event discarded by mistake, until the retention
+deletes the row. The answer is the updated message.
 
 Replaying a `DONE` row publishes a **duplicate**: consumers must be idempotent, as
 [Getting Started](getting-started.md#8-step-6-write-your-consumer-to-tolerate-repeats) recommends.
+A `DISCARDED` row reaches them **after** the later events of its aggregate, if those have already been
+published. Its `discardReason` is cleared; its `lastError` stays.
 
 === "curl"
 
@@ -478,7 +481,8 @@ Replaying a `DONE` row publishes a **duplicate**: consumers must be idempotent, 
     String message = call("POST", "/outbox/messages/1/replay", null);
     ```
 
-A row in any other status answers `409` (`message-not-replayable`).
+A row in any other status answers `409` (`message-not-replayable`), and so does any row while a later one
+of its aggregate is `IN_FLIGHT`: replay it once that one has settled.
 
 #### `POST /outbox/replay`
 
@@ -491,7 +495,7 @@ selector is required**: a request that would replay the whole outbox is refused 
 | `aggregateId` | Replay this aggregate's rows. |
 | `aggregateType` | Replay every row of this type. |
 | `fromId`, `toId` | Replay an id range. |
-| `statuses` | Restrict to `DONE`, `FAILED`, or both. When left out, both are eligible. |
+| `statuses` | Restrict to `DONE`, `FAILED`, or both. When left out, both are eligible. **Since 1.1** also `DISCARDED`, which is replayed only when you list it. |
 | `dryRun` | `true` returns how many rows match without changing anything. |
 
 **Run it with `dryRun` first.** A bulk replay can touch a very large number of rows.
@@ -551,13 +555,14 @@ selector is required**: a request that would replay the whole outbox is refused 
 
 #### `POST /outbox/messages/{id}/discard`
 
-Abandons a `FAILED` message for good, so the relay stops holding its aggregate back.
+Gives up on a `FAILED` message, so the relay stops holding its aggregate back.
 
 !!! warning "Discarding skips an event"
-    The aggregate's consumers never receive it, so per-aggregate ordering is broken for that
-    aggregate, permanently. It cannot be undone. The request must say you know:
-    `acknowledgeOrderingBreak` has to be `true`, or the call is refused with `400`
-    (`ordering-break-not-acknowledged`). Prefer replay whenever the cause can be fixed.
+    The aggregate's later events go out without it, so per-aggregate ordering is broken for that
+    aggregate, permanently. **Since 1.1** you can still replay the message, by naming it, until the
+    retention deletes it, but that does not restore the order; in 1.0 a discard cannot be undone.
+    The request must say you know: `acknowledgeOrderingBreak` has to be `true`, or the call is refused
+    with `400` (`ordering-break-not-acknowledged`). Prefer replay whenever the cause can be fixed.
 
 | Body field | Meaning |
 |---|---|
@@ -845,7 +850,7 @@ resolves to a page at `https://tandem.codingful.com/problems/{slug}`.
 | `not-found` | 404 | No such message or bucket, or no operation at this path. | Check the id, the bucket number or the path. |
 | `method-not-allowed` | 405 | The path does not accept this HTTP method. | Use a method from the `Allow` header. |
 | `not-acceptable` | 406 | The `Accept` header admits nothing the operation returns. | Accept `application/json`. |
-| `message-not-replayable` | 409 | Replay of a row that is not `DONE` or `FAILED`. | Check its status first. |
+| `message-not-replayable` | 409 | Replay of a row that is not `DONE`, `FAILED` or (**Since 1.1**) `DISCARDED`, or that has a later row of its aggregate `IN_FLIGHT`. | Check its status first; for a later row in flight, try again once it has settled. |
 | `message-not-discardable` | 409 | Discard of a row that is not `FAILED`. | Check its status first. |
 | `relay-coordination-unsupported` | 409 | A bucket or worker operation under `SINGLE`. | Not applicable here; do not retry. |
 | `internal-error` | 500 | Unexpected failure on the server. | Read the application log. |

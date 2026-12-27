@@ -109,7 +109,7 @@ type OutboxEntry struct {
 	CorrelationId *string   `json:"correlationId,omitempty"`
 	CreatedAt     time.Time `json:"createdAt"`
 
-	// DiscardReason Operator-supplied reason recorded when this message was discarded (DISCARDED only)
+	// DiscardReason Why this message was discarded; null for one that is not DISCARDED. Written by the operator who discarded it, or by the relay, whose reasons start with "relay: ". A replay clears it.
 	DiscardReason *string            `json:"discardReason,omitempty"`
 	Headers       *map[string]string `json:"headers,omitempty"`
 	Id            int64              `json:"id"`
@@ -218,7 +218,7 @@ type ReplayRequest struct {
 	DryRun *bool  `json:"dryRun,omitempty"`
 	FromId *int64 `json:"fromId,omitempty"`
 
-	// Statuses Which statuses are eligible for replay (only DONE/FAILED are valid). When omitted alongside another selector, both DONE and FAILED rows matching that selector are replayed.
+	// Statuses Which statuses to replay: DONE, FAILED and DISCARDED are eligible, any other matches nothing. When omitted alongside another selector, DONE and FAILED rows matching that selector are replayed, never DISCARDED ones.
 	Statuses *[]OutboxStatus `json:"statuses,omitempty"`
 	ToId     *int64          `json:"toId,omitempty"`
 }
@@ -572,7 +572,7 @@ type ClientInterface interface {
 
 	// DiscardMessageWithBody Discard a message (abandon delivery)
 	//
-	// Marks a FAILED message as permanently discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true.
+	// Marks a FAILED message as discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true. A discarded message can still be replayed, by naming it, until the retention deletes it.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -581,7 +581,7 @@ type ClientInterface interface {
 
 	// DiscardMessage Discard a message (abandon delivery)
 	//
-	// Marks a FAILED message as permanently discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true.
+	// Marks a FAILED message as discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true. A discarded message can still be replayed, by naming it, until the retention deletes it.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -590,14 +590,14 @@ type ClientInterface interface {
 
 	// ReplayMessage Replay a single message
 	//
-	// Resets a DONE or FAILED message to PENDING so the relay re-publishes it.
+	// Resets a DONE, FAILED or DISCARDED message to PENDING so the relay re-publishes it.
 	//
 	// Corresponds with POST /outbox/messages/{id}/replay (the `ReplayMessage` operationId).
 	ReplayMessage(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ReplayBulkWithBody Bulk replay by criteria
 	//
-	// Replays all DONE/FAILED messages matching the criteria. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
+	// Replays the DONE and FAILED messages matching the criteria, and the DISCARDED ones only when `statuses` lists them. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -606,7 +606,7 @@ type ClientInterface interface {
 
 	// ReplayBulk Bulk replay by criteria
 	//
-	// Replays all DONE/FAILED messages matching the criteria. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
+	// Replays the DONE and FAILED messages matching the criteria, and the DISCARDED ones only when `statuses` lists them. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -722,7 +722,7 @@ func (c *Client) GetOutboxMessage(ctx context.Context, id int64, reqEditors ...R
 
 // DiscardMessageWithBody Discard a message (abandon delivery)
 //
-// Marks a FAILED message as permanently discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true.
+// Marks a FAILED message as discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true. A discarded message can still be replayed, by naming it, until the retention deletes it.
 //
 // Takes any type of body and a specified content type.
 //
@@ -741,7 +741,7 @@ func (c *Client) DiscardMessageWithBody(ctx context.Context, id int64, contentTy
 
 // DiscardMessage Discard a message (abandon delivery)
 //
-// Marks a FAILED message as permanently discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true.
+// Marks a FAILED message as discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true. A discarded message can still be replayed, by naming it, until the retention deletes it.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -760,7 +760,7 @@ func (c *Client) DiscardMessage(ctx context.Context, id int64, body DiscardMessa
 
 // ReplayMessage Replay a single message
 //
-// Resets a DONE or FAILED message to PENDING so the relay re-publishes it.
+// Resets a DONE, FAILED or DISCARDED message to PENDING so the relay re-publishes it.
 //
 // Corresponds with POST /outbox/messages/{id}/replay (the `ReplayMessage` operationId).
 func (c *Client) ReplayMessage(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -777,7 +777,7 @@ func (c *Client) ReplayMessage(ctx context.Context, id int64, reqEditors ...Requ
 
 // ReplayBulkWithBody Bulk replay by criteria
 //
-// Replays all DONE/FAILED messages matching the criteria. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
+// Replays the DONE and FAILED messages matching the criteria, and the DISCARDED ones only when `statuses` lists them. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
 //
 // Takes any type of body and a specified content type.
 //
@@ -796,7 +796,7 @@ func (c *Client) ReplayBulkWithBody(ctx context.Context, contentType string, bod
 
 // ReplayBulk Bulk replay by criteria
 //
-// Replays all DONE/FAILED messages matching the criteria. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
+// Replays the DONE and FAILED messages matching the criteria, and the DISCARDED ones only when `statuses` lists them. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1637,7 +1637,7 @@ type ClientWithResponsesInterface interface {
 
 	// DiscardMessageWithBodyWithResponse Discard a message (abandon delivery)
 	//
-	// Marks a FAILED message as permanently discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true.
+	// Marks a FAILED message as discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true. A discarded message can still be replayed, by naming it, until the retention deletes it.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1646,7 +1646,7 @@ type ClientWithResponsesInterface interface {
 
 	// DiscardMessageWithResponse Discard a message (abandon delivery)
 	//
-	// Marks a FAILED message as permanently discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true.
+	// Marks a FAILED message as discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true. A discarded message can still be replayed, by naming it, until the retention deletes it.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1655,7 +1655,7 @@ type ClientWithResponsesInterface interface {
 
 	// ReplayMessageWithResponse Replay a single message
 	//
-	// Resets a DONE or FAILED message to PENDING so the relay re-publishes it.
+	// Resets a DONE, FAILED or DISCARDED message to PENDING so the relay re-publishes it.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -1664,7 +1664,7 @@ type ClientWithResponsesInterface interface {
 
 	// ReplayBulkWithBodyWithResponse Bulk replay by criteria
 	//
-	// Replays all DONE/FAILED messages matching the criteria. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
+	// Replays the DONE and FAILED messages matching the criteria, and the DISCARDED ones only when `statuses` lists them. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1673,7 +1673,7 @@ type ClientWithResponsesInterface interface {
 
 	// ReplayBulkWithResponse Bulk replay by criteria
 	//
-	// Replays all DONE/FAILED messages matching the criteria. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
+	// Replays the DONE and FAILED messages matching the criteria, and the DISCARDED ones only when `statuses` lists them. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2778,7 +2778,7 @@ func (c *ClientWithResponses) GetOutboxMessageWithResponse(ctx context.Context, 
 
 // DiscardMessageWithBodyWithResponse Discard a message (abandon delivery)
 //
-// Marks a FAILED message as permanently discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true.
+// Marks a FAILED message as discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true. A discarded message can still be replayed, by naming it, until the retention deletes it.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2793,7 +2793,7 @@ func (c *ClientWithResponses) DiscardMessageWithBodyWithResponse(ctx context.Con
 
 // DiscardMessageWithResponse Discard a message (abandon delivery)
 //
-// Marks a FAILED message as permanently discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true.
+// Marks a FAILED message as discarded so the relay stops blocking the aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true. A discarded message can still be replayed, by naming it, until the retention deletes it.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2808,7 +2808,7 @@ func (c *ClientWithResponses) DiscardMessageWithResponse(ctx context.Context, id
 
 // ReplayMessageWithResponse Replay a single message
 //
-// Resets a DONE or FAILED message to PENDING so the relay re-publishes it.
+// Resets a DONE, FAILED or DISCARDED message to PENDING so the relay re-publishes it.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -2823,7 +2823,7 @@ func (c *ClientWithResponses) ReplayMessageWithResponse(ctx context.Context, id 
 
 // ReplayBulkWithBodyWithResponse Bulk replay by criteria
 //
-// Replays all DONE/FAILED messages matching the criteria. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
+// Replays the DONE and FAILED messages matching the criteria, and the DISCARDED ones only when `statuses` lists them. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2838,7 +2838,7 @@ func (c *ClientWithResponses) ReplayBulkWithBodyWithResponse(ctx context.Context
 
 // ReplayBulkWithResponse Bulk replay by criteria
 //
-// Replays all DONE/FAILED messages matching the criteria. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
+// Replays the DONE and FAILED messages matching the criteria, and the DISCARDED ones only when `statuses` lists them. Supports dryRun to preview the matched count without changing anything. At least one selector is required.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

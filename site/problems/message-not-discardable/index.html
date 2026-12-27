@@ -43,7 +43,9 @@
     <h2>What to do</h2>
     <p>Check the message's status first. If it is <code>PENDING</code> or <code>IN_FLIGHT</code>,
       let the relay finish; if it is <code>DONE</code>, it was already delivered; if it is
-      <code>DISCARDED</code>, someone got there first: the audit log records who and why.</p>
+      <code>DISCARDED</code>, an operator or the relay got there first: its
+      <code>discardReason</code> tells which, since the relay's start with <code>relay:</code>, and
+      for an operator the audit log records who.</p>
 
     <h2>Example</h2>
 <pre>{

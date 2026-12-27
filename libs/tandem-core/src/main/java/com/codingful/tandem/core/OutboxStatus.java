@@ -3,8 +3,9 @@ package com.codingful.tandem.core;
 /**
  * Delivery state of an outbox row, mapped to the {@code status SMALLINT} column (LLD-core §1.2).
  *
- * <p>{@code DISCARDED} (4) is reachable only via the Admin API on a {@code FAILED} row; it is never
- * polled and does not block the aggregate (HLD §5.3).
+ * <p>{@code DISCARDED} (4) is reached from {@code FAILED}, when an operator discards the row; it is never
+ * polled and does not block the aggregate (HLD §5.3). A replay that names it brings it back to
+ * {@code PENDING}.
  *
  * <p>A minor version may add constants, so a {@code switch} over this enum keeps a {@code default}
  * branch (HLD-api-stability §4.2).

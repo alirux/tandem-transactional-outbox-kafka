@@ -36,7 +36,7 @@
     <p class="uri">https://tandem.codingful.com/problems/ordering-break-not-acknowledged</p>
     <h2>What it means</h2>
     <p>A discard was requested without <code>acknowledgeOrderingBreak: true</code> in the body.</p>
-    <p>Discarding abandons an event permanently so the relay stops blocking its aggregate. That
+    <p>Discarding gives up on an event so the relay stops blocking its aggregate. That
       unblocks delivery, but it also means the events after it are published <em>without</em> the
       one you skipped: the per-aggregate happens-before guarantee, the core promise of the
       library, is broken for that aggregate from then on. Consumers that rely on it may already

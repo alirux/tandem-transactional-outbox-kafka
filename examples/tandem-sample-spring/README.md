@@ -24,6 +24,9 @@ curl -X POST http://localhost:8080/tandem/admin/v1/outbox/messages/1/discard \
      -H 'Content-Type: application/json' \
      -d '{"acknowledgeOrderingBreak": true, "reason": "demo"}'
 
+# Since 1.1 a discarded message can still be replayed, by naming it
+curl -X POST http://localhost:8080/tandem/admin/v1/outbox/messages/1/replay
+
 # Relay control, under the default SINGLE coordination
 curl http://localhost:8080/tandem/admin/v1/relay/status
 curl -X POST http://localhost:8080/tandem/admin/v1/relay/pause

@@ -63,7 +63,11 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class InMemoryOutbox implements OutboxRepository, OutboxStore, OutboxQuery, ReplayService, DiscardService {
 
     /** Replayable statuses — mirrors {@code JdbcReplayService}'s own restriction. */
-    private static final Set<OutboxStatus> REPLAYABLE = Set.of(OutboxStatus.DONE, OutboxStatus.FAILED);
+    private static final Set<OutboxStatus> REPLAYABLE = Set.of(OutboxStatus.DONE, OutboxStatus.FAILED,
+            OutboxStatus.DISCARDED);
+
+    /** What no statuses means, as in {@code JdbcReplayService}: a discarded row is replayed only when named. */
+    private static final Set<OutboxStatus> REPLAYED_BY_DEFAULT = Set.of(OutboxStatus.DONE, OutboxStatus.FAILED);
 
     /** Default virtual-bucket count — matches the baseline {@code B = 256} (schema). */
     public static final int DEFAULT_BUCKET_COUNT = 256;
@@ -682,6 +686,7 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
                         .nextAttemptAt(null)   // lastError kept, mirroring the JDBC adapter (HLD §8)
                         .lockedBy(null)
                         .lockedUntil(null)
+                        .discardReason(null)
                         .build();
                 entry.replays++;   // attempts resets, the lifetime replay count does not (HLD §8)
             }
@@ -700,10 +705,10 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
         return false;
     }
 
-    /** Requested statuses intersected with the replayable set; defaults to all replayable when unset. */
+    /** Requested statuses intersected with the replayable set; {@link #REPLAYED_BY_DEFAULT} when unset. */
     private static Set<OutboxStatus> effectiveReplayStatuses(ReplayCriteria criteria) {
         if (criteria.statuses().isEmpty()) {
-            return REPLAYABLE;
+            return REPLAYED_BY_DEFAULT;
         }
         Set<OutboxStatus> effective = new LinkedHashSet<>(criteria.statuses());
         effective.retainAll(REPLAYABLE);

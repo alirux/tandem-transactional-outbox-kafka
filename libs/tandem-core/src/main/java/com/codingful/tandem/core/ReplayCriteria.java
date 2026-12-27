@@ -7,6 +7,9 @@ import java.util.Set;
  * At least one selector ({@code aggregateId}, {@code aggregateType}, an id bound, or a status set)
  * must be present — a criteria-less replay would re-publish the entire outbox.
  *
+ * @param statuses which statuses to replay, among {@code DONE}, {@code FAILED} and {@code DISCARDED}; any
+ *                 other matches nothing. Empty or {@code null} means {@code DONE} and {@code FAILED}:
+ *                 {@code DISCARDED} rows are replayed only when listed.
  * @param dryRun when {@code true}, the service reports what would match without changing any row.
  */
 public record ReplayCriteria(AggregateId aggregateId,

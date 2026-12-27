@@ -1,8 +1,9 @@
 package com.codingful.tandem.core.port;
 
 /**
- * Marks a {@code FAILED} outbox row {@code DISCARDED}, permanently abandoning delivery
- * (LLD-core §1.2; HLD-admin-api §4). Admin-only: never called by the relay, which is why this is
+ * Marks a {@code FAILED} outbox row {@code DISCARDED}: it is skipped, and its aggregate goes on without
+ * it (LLD-core §1.2; HLD-admin-api §4). It can still be replayed by naming it, until the retention
+ * deletes it. Admin-only: never called by the relay, which is why this is
  * its own port rather than a method on {@link OutboxStore} — the same reasoning that keeps
  * {@link OutboxQuery} off {@link OutboxStore} (IMPLEMENTATION-PLAN-admin-api.md §3.3/§8.3).
  *
