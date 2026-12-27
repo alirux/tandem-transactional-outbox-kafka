@@ -51,8 +51,10 @@ MarkStore store = new JdbcMarkStore(connectionSource);
 - `find`: the read of §4.3.
 - Every `SQLException` becomes a `MarkStoreException` with it as the cause.
 - **Schema check on first use.** The first `advance` or `find` of an instance reads `schema_version`
-  from `tandem_inbox_meta` (§4.4) in the caller's transaction, once. A missing table or a version below
-  the one needed is an `IllegalStateException` naming the version found and the one needed, before any write.
+  from `tandem_inbox_meta` (§4.4) in the caller's transaction, once. A missing table, one the
+  database user may not read (SQL state class 42) or a version below the one needed is an
+  `IllegalStateException` naming the version needed, and the one found if any, before any write. Any other
+  `SQLException` says nothing about the schema: it is a `MarkStoreException`, and the next use checks again.
   ([Why](background.md#205-why-the-schema-is-checked-on-first-use))
 - Thread safe; one instance serves every consumer name on its database.
 - **The guarded form** of [HLD-data-model §5](HLD-data-model.md#5-open-questions) exists only behind a

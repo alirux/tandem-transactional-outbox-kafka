@@ -5,10 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.MarkKey;
+import com.codingful.tandem.inbox.core.MarkStoreException;
 import com.codingful.tandem.inbox.core.Position;
+import com.codingful.tandem.inbox.test.TandemInboxTestContainer;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -113,6 +117,49 @@ class SchemaIT extends AbstractPostgresIT {
                     .hasMessageContaining("version 0");
             connection.rollback();
         }
+    }
+
+    @Test
+    void GIVEN_a_session_the_database_drops_WHEN_either_store_is_first_used_THEN_the_store_is_unavailable_not_the_schema_missing()
+            throws Exception {
+        JdbcTransactions transactions = new JdbcTransactions(TandemInboxTestContainer.dataSource());
+        JdbcMarkStore store = new JdbcMarkStore(transactions);
+        JdbcMarkAdminStore adminStore = new JdbcMarkAdminStore(transactions);
+
+        assertUnavailable(() -> onADroppedSession(transactions, store::checkSchema));
+        assertUnavailable(() -> onADroppedSession(transactions, () -> store.advance("c", event(), 8)));
+        assertUnavailable(() -> onADroppedSession(transactions, () -> adminStore.count("c")));
+
+        // The failure is not remembered: the same stores work once the database answers.
+        assertThat(transactions.<Boolean>call(connection -> store.advance("c", event(), 8).advanced())).isTrue();
+        assertThat(transactions.<Long>call(connection -> adminStore.count("c"))).isEqualTo(1);
+    }
+
+    @Test
+    void GIVEN_a_user_without_grants_on_the_tables_WHEN_the_schema_is_checked_THEN_it_is_refused_with_the_missing_permission_as_cause()
+            throws Exception {
+        try (Connection connection = begin()) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("CREATE ROLE without_grants");
+                statement.execute("SET LOCAL ROLE without_grants");
+            }
+
+            assertThatThrownBy(() -> new JdbcMarkStore(new FixedConnection(connection)).checkSchema())
+                    .isInstanceOf(IllegalStateException.class)
+                    .rootCause().hasMessageContaining("permission denied");
+            connection.rollback();
+        }
+    }
+
+    private static void onADroppedSession(JdbcTransactions transactions, Runnable use) throws Exception {
+        transactions.run(connection -> {
+            execute("SELECT pg_terminate_backend(" + backendPid(connection) + ")");
+            use.run();
+        });
+    }
+
+    private static void assertUnavailable(ThrowingCallable use) {
+        assertThatThrownBy(use).isInstanceOf(MarkStoreException.class).hasCauseInstanceOf(SQLException.class);
     }
 
     private static InboxEvent event() {

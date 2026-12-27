@@ -44,13 +44,13 @@ first use of the store. Either way the failure is an `IllegalStateException`:
 
 | Message starts with | Cause | Fix |
 |---|---|---|
-| `the Tandem Inbox schema is missing (tandem_inbox_meta unreadable)` | The tables were never created, or the connection points at another database or schema. | Apply the changelog with your migration tool ([Getting Started](getting-started.md#3-create-the-schema)). Check the `search_path` of the connection. |
+| `the Tandem Inbox schema is missing (tandem_inbox_meta unreadable)` | The tables were never created, the connection points at another database or schema, or its user has no `SELECT` on the table. | Apply the changelog with your migration tool ([Getting Started](getting-started.md#3-create-the-schema)). Check the `search_path` of the connection and the grants of its user. |
 | `the Tandem Inbox schema is at version N, this release needs M` | The library was upgraded before its new changeset was applied. | Apply the new files of the changelog, in order. Never edit one you already applied. |
 
-The original `SQLException` is the cause of the first one: read it to tell a missing table from a refused
-connection. On Spring, a database that cannot be reached at startup does not fail the context: it is
-logged at `WARN` ("the Tandem Inbox schema could not be checked at startup") and checked again on the
-first record.
+The original `SQLException` is the cause of the first one: read it to tell a missing table from a missing
+permission. A database that cannot be reached is a `MarkStoreException` instead. On Spring it does not fail
+the context at startup: it is logged at `WARN` ("the Tandem Inbox schema could not be checked at startup")
+and checked again on the first record.
 
 ### 2.2 What Spring refuses
 

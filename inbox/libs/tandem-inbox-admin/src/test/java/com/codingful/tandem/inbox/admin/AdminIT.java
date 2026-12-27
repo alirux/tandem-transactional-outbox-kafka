@@ -13,6 +13,9 @@ import com.codingful.tandem.inbox.jdbc.JdbcMarkStore;
 import com.codingful.tandem.inbox.spring.SpringTransactions;
 import com.codingful.tandem.inbox.spring.TandemInboxAutoConfiguration;
 import com.codingful.tandem.inbox.test.TandemInboxTestContainer;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -24,6 +27,7 @@ import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -40,6 +44,10 @@ class AdminIT {
     private final String consumer = "admin-it-" + UUID.randomUUID();
 
     private WebApplicationContextRunner runner() {
+        return runner(dataSource);
+    }
+
+    private static WebApplicationContextRunner runner(DataSource dataSource) {
         return new WebApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(TandemInboxAutoConfiguration.class,
                         TandemInboxAdminAutoConfiguration.class))
@@ -133,5 +141,33 @@ class AdminIT {
                         .andExpect(status().isServiceUnavailable())
                         .andExpect(jsonPath("$.type").value("https://tandem.codingful.com/inbox/problems/store-unavailable"))
                         .andExpect(conformsToTheContract())));
+    }
+
+    @Test
+    void GIVEN_a_migration_holding_the_schema_table_WHEN_the_first_request_times_out_THEN_the_store_is_unavailable_until_it_ends() {
+        DataSource impatient = new DelegatingDataSource(dataSource) {
+            @Override
+            public Connection getConnection() throws SQLException {
+                Connection connection = super.getConnection();
+                try (Statement statement = connection.createStatement()) {
+                    statement.execute("SET lock_timeout = '200ms'");
+                }
+                return connection;
+            }
+        };
+        runner(impatient).run(AdminWeb.mvc(mvc -> {
+            try (Connection migration = dataSource.getConnection(); Statement statement = migration.createStatement()) {
+                migration.setAutoCommit(false);
+                statement.execute("LOCK TABLE tandem_inbox_meta IN ACCESS EXCLUSIVE MODE");
+
+                mvc.perform(get(API + "/operations").param("consumer", consumer))
+                        .andExpect(status().isServiceUnavailable())
+                        .andExpect(jsonPath("$.type").value("https://tandem.codingful.com/inbox/problems/store-unavailable"))
+                        .andExpect(conformsToTheContract());
+                migration.rollback();
+            }
+            mvc.perform(get(API + "/operations").param("consumer", consumer))
+                    .andExpect(status().isOk());
+        }));
     }
 }

@@ -76,8 +76,9 @@ public final class JdbcMarkStore implements MarkStore {
      * calling thread, so an application can fail at startup instead of at its first record (HLD-data-model
      * §4). Idempotent: once the schema is accepted, later calls (and the first use) do not touch the database.
      *
-     * @throws IllegalStateException when the schema is missing or older than this release needs
-     * @throws MarkStoreException    when the database cannot be reached
+     * @throws IllegalStateException when the schema is missing, not readable by the database user, or older
+     *                               than this release needs
+     * @throws MarkStoreException    when the database cannot be reached or does not answer
      */
     public void checkSchema() {
         try {
@@ -183,7 +184,7 @@ public final class JdbcMarkStore implements MarkStore {
     }
 
     /** Fails fast on a missing or older schema (HLD-data-model §4), once per instance. */
-    private void checkSchema(Connection connection) {
+    private void checkSchema(Connection connection) throws SQLException {
         if (!schemaChecked) {
             Schema.check(connection);
             schemaChecked = true;
