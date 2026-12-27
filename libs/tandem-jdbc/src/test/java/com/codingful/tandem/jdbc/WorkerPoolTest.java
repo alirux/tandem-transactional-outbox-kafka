@@ -660,6 +660,127 @@ class WorkerPoolTest {
     }
 
     @Test
+    void GIVEN_a_lease_reclaim_that_fails_WHEN_the_database_is_back_THEN_the_abandoned_event_is_delivered_and_counted() {
+        // A scheduled job that lets a failure escape is never run again: one refused reclaim would leave every
+        // event of a crashed relay in flight, and its aggregate blocked, until a restart.
+        ControllableClock clock = ControllableClock.atEpochDay();
+        InMemoryOutbox outbox = new InMemoryOutbox(BUCKETS, InMemoryOutbox.DEFAULT_MAX_ATTEMPTS, clock);
+        outbox.insert(OutboxMessage.builder()
+                .aggregateId("order-1").aggregateType("Order").seq(1).payload("{}".getBytes()).build());
+        Duration rowLease = Duration.ofSeconds(60);
+        Set<Integer> everyBucket = BucketSource.embedded(BUCKETS).ownedBuckets();
+        assertThat(outbox.claimBatch(everyBucket, "crashed-relay", rowLease, 1)).hasSize(1);
+        clock.advance(rowLease.plusSeconds(1));
+        MaintenanceRefusedTwice store = new MaintenanceRefusedTwice(outbox);
+        RecordingMetrics metrics = new RecordingMetrics();
+        WorkerPool pool = WorkerPool.builder(store, new RecordingDispatcher(), RelayConfig.builder()
+                        .bucketCount(BUCKETS).workersPerInstance(1).pollInterval(Duration.ofMillis(10))
+                        .rowLease(rowLease).reclaimInterval(Duration.ofMillis(50)).build())
+                .metrics(metrics).clock(clock).bucketSource(BucketSource.embedded(BUCKETS)).build();
+
+        pool.start();
+        try {
+            awaitUpTo(Duration.ofSeconds(20), () -> "the abandoned event delivered, got " + outbox.statusCounts(),
+                    () -> outbox.byStatus(OutboxStatus.DONE).size() == 1);
+        } finally {
+            pool.stop();
+        }
+
+        assertThat(metrics.leaseExpired()).isEqualTo(1);
+    }
+
+    @Test
+    void GIVEN_a_cleanup_that_fails_WHEN_the_database_is_back_THEN_the_expired_events_are_still_purged() {
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        outbox.insert(OutboxMessage.builder()
+                .aggregateId("order-1").aggregateType("Order").seq(1).payload("{}".getBytes()).build());
+        WorkerPool pool = new WorkerPool(new MaintenanceRefusedTwice(outbox), new RecordingDispatcher(),
+                RelayConfig.builder().bucketCount(BUCKETS).workersPerInstance(1).pollInterval(Duration.ofMillis(10))
+                        .retention(Duration.ZERO).cleanupInterval(Duration.ofMillis(50)).build());
+
+        pool.start();
+        try {
+            awaitUpTo(Duration.ofSeconds(20), () -> "an empty outbox, still holding " + outbox.statusCounts(),
+                    () -> outbox.size() == 0);
+        } finally {
+            pool.stop();
+        }
+    }
+
+    @Test
+    void GIVEN_a_pause_state_that_cannot_be_read_WHEN_the_database_is_back_THEN_an_operators_pause_still_takes_effect() {
+        // Without the next refresh the relay would go on publishing after an operator paused it.
+        AtomicInteger refreshes = new AtomicInteger();
+        AtomicInteger heartbeats = new AtomicInteger();
+        MutableControlSource control = new MutableControlSource() {
+            @Override
+            public void refresh() {
+                int refresh = refreshes.incrementAndGet();
+                if (refresh == 1) {
+                    return;   // the reading of the start, which has to succeed
+                }
+                if (refresh <= 3) {
+                    throw new RuntimeException("simulated failure reading the pause state");
+                }
+                setWholeRelayPaused(true);
+            }
+
+            @Override
+            public void heartbeat() {
+                heartbeats.incrementAndGet();
+            }
+        };
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        WorkerPool pool = WorkerPool.builder(outbox, new RecordingDispatcher(), RelayConfig.builder()
+                        .bucketCount(BUCKETS).workersPerInstance(1).pollInterval(Duration.ofMillis(10))
+                        .reclaimInterval(Duration.ofMillis(50)).build())
+                .bucketSource(BucketSource.embedded(BUCKETS)).controlSource(control).build();
+
+        pool.start();
+        try {
+            awaitUpTo(Duration.ofSeconds(20), () -> "a refresh after the failed ones, got " + refreshes.get(),
+                    () -> control.wholeRelayPaused() && heartbeats.get() > 0);
+        } finally {
+            pool.stop();
+        }
+    }
+
+    @Test
+    void GIVEN_buckets_that_cannot_be_released_WHEN_the_relay_stops_THEN_it_is_stopped_and_can_start_again() {
+        // The database is often what is going away during a shutdown; the leases then expire by themselves.
+        BucketSource unreleasable = new BucketSource() {
+            @Override
+            public Set<Integer> ownedBuckets() {
+                return BucketSource.embedded(BUCKETS).ownedBuckets();
+            }
+
+            @Override
+            public void release() {
+                throw new RuntimeException("simulated failure releasing the buckets");
+            }
+        };
+        InMemoryOutbox outbox = new InMemoryOutbox();
+        WorkerPool pool = WorkerPool.builder(outbox, new RecordingDispatcher(), RelayConfig.builder()
+                        .bucketCount(BUCKETS).workersPerInstance(1).pollInterval(Duration.ofMillis(10)).build())
+                .bucketSource(unreleasable).build();
+        pool.start();
+
+        pool.stop();
+
+        assertThat(pool.status().state()).isEqualTo(RelayStatus.State.STOPPED);
+        assertThat(pool.status().workersAlive()).isZero();
+        pool.start();
+        try {
+            outbox.insert(OutboxMessage.builder()
+                    .aggregateId("order-1").aggregateType("Order").seq(1).payload("{}".getBytes()).build());
+            awaitUpTo(Duration.ofSeconds(20), () -> "a delivery after the restart, got " + outbox.statusCounts(),
+                    () -> outbox.byStatus(OutboxStatus.DONE).size() == 1);
+        } finally {
+            pool.stop();
+        }
+    }
+
+    @Test
     void GIVEN_a_relay_with_a_wakeup_source_WHEN_it_starts_and_stops_THEN_the_source_follows_its_lifecycle() {
         // Both halves matter and neither fails loudly: a source never started delivers nothing, and one
         // never stopped leaves a connection and a thread behind every relay restart.
@@ -2083,6 +2204,32 @@ class WorkerPoolTest {
         }
     }
 
+    /** A database that refuses the first two reclaims and the first two cleanups, then recovers. */
+    private static final class MaintenanceRefusedTwice extends DelegatingStore {
+        private final AtomicInteger reclaims = new AtomicInteger();
+        private final AtomicInteger cleanups = new AtomicInteger();
+
+        MaintenanceRefusedTwice(InMemoryOutbox delegate) {
+            super(delegate);
+        }
+
+        @Override
+        public int reclaimExpiredLeases() {
+            if (reclaims.incrementAndGet() <= 2) {
+                throw new RuntimeException("simulated failure reclaiming expired leases");
+            }
+            return super.reclaimExpiredLeases();
+        }
+
+        @Override
+        public int cleanup(Instant doneBefore, int batchSize) {
+            if (cleanups.incrementAndGet() <= 2) {
+                throw new RuntimeException("simulated failure deleting old events");
+            }
+            return super.cleanup(doneBefore, batchSize);
+        }
+    }
+
     /** A database that refuses to record a delivery, and only that: every other write goes through. */
     private static final class DoneUnwritable extends DelegatingStore {
 
@@ -2547,7 +2694,7 @@ class WorkerPoolTest {
     }
 
     /** A real, mutable {@link RelayControlSource} for tests — no scheduled refresh, set directly. */
-    private static final class MutableControlSource implements RelayControlSource {
+    private static class MutableControlSource implements RelayControlSource {
         private volatile boolean wholeRelayPaused;
         private final Set<Integer> pausedBuckets = ConcurrentHashMap.newKeySet();
 

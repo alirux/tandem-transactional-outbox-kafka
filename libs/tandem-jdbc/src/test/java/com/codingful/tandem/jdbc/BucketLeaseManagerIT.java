@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -52,6 +53,28 @@ class BucketLeaseManagerIT extends AbstractPostgresIT {
                 .hasMessageContaining("128");
         assertThat(metrics.configInvalidChecks())
                 .containsExactly(BucketLeaseManager.CHECK_BUCKET_LEASE_SEEDED);
+    }
+
+    @Test
+    void GIVEN_a_database_without_the_tables_several_relays_share_WHEN_validated_on_start_THEN_it_names_the_missing_one_and_the_remedy() {
+        // The usual mistake: lease coordination turned on over a schema that has only part of the baseline.
+        execute("DROP SCHEMA IF EXISTS without_leases CASCADE", "CREATE SCHEMA without_leases",
+                "DROP SCHEMA IF EXISTS without_members CASCADE", "CREATE SCHEMA without_members",
+                "CREATE TABLE without_members.tandem_bucket_lease AS TABLE public.tandem_bucket_lease");
+
+        for (Map.Entry<String, String> missing : Map.of("without_leases", "tandem_bucket_lease table is missing",
+                "without_members", "tandem_relay_member table is missing").entrySet()) {
+            RecordingMetrics metrics = new RecordingMetrics();
+            BucketLeaseManager manager = new BucketLeaseManager(
+                    dataSourceWith("currentSchema=" + missing.getKey()), "instance-1", BUCKETS, LEASE);
+
+            assertThatThrownBy(() -> manager.validateOnStart(metrics, LOG))
+                    .isInstanceOf(TandemConfigurationException.class)
+                    .hasMessageContaining(missing.getValue())
+                    .hasMessageContaining("tandem-baseline.sql");
+            assertThat(metrics.configInvalidChecks())
+                    .containsExactly(BucketLeaseManager.CHECK_BUCKET_LEASE_SEEDED);
+        }
     }
 
     @Test
