@@ -157,6 +157,9 @@ slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
 # No version of its own: managed by the already-imported Spring Boot BOM, matching every other
 # Spring-line coordinate below.
 logback-classic = { module = "ch.qos.logback:logback-classic" }
+# Test-only, tandem-spring-relay: how Spring Boot reads an application.yml, which spring-boot-starter
+# brings to an application and the bare autoconfigure module does not. Managed by the Boot BOM.
+snakeyaml = { module = "org.yaml:snakeyaml" }
 
 # Spring: the BOM aligns every module version; the individual coordinates carry no version of their own.
 # spring-boot-dependencies-v3-latest and -v4 are the same BOM at the latest-3.x and 4.x lines, each

@@ -337,7 +337,8 @@ mismatch, a wakeup mismatch cannot corrupt anything, it only leaves discovery to
 ### 2.2 `tandem.relay.*` — relay engine
 
 One key per `RelayConfig` setting, 1:1 in name and default, so the property contract and the
-programmatic builder never drift:
+programmatic builder never drift (`discard.guard-limit` is `discardGuardLimit`, `discard.guard-window`
+`discardGuardWindow`; `enabled` and `discard.aggregate-types` have no counterpart there):
 
 | Property | Type | Default |
 |---|---|---|
@@ -353,6 +354,9 @@ programmatic builder never drift:
 | `tandem.relay.max-rows-per-aggregate` | int | `16` |
 | `tandem.relay.row-lease` | Duration | `60s` |
 | `tandem.relay.max-attempts` | int | `10` |
+| `tandem.relay.discard.aggregate-types` | list of String | empty |
+| `tandem.relay.discard.guard-limit` | int | `10` |
+| `tandem.relay.discard.guard-window` | Duration | `1m` |
 | `tandem.relay.retention` | Duration | `14d` |
 | `tandem.relay.cleanup-batch-size` | int | `1000` |
 | `tandem.relay.reclaim-interval` | Duration | `5s` |
@@ -365,6 +369,12 @@ programmatic builder never drift:
 write-side ordering precondition is otherwise completely silent (LLD-jdbc §3.9), and switchable off
 where writers to one aggregate are serialised by construction — the detection is bounded and therefore
 partial, and costs one tracked entry per recently-published aggregate per worker.
+
+The three `discard` keys (since 1.1) decide which undeliverable events the relay gives up instead of
+blocking their aggregate, and how many of them it accepts in a short time (HLD-failure-handler §4.1,
+§5.3). `aggregate-types` selects the built-in failure handler for the types it lists (§4.4); empty, the
+default, discards nothing. The two guard keys limit every discard, whoever decided it. A blank type name, a
+negative limit and a window that is not positive stop the start.
 
 `poll-interval` is a **ceiling**, not the wait itself: the idle backoff starts at
 `poll-interval-floor` after every claim that found work and climbs by `poll-backoff-factor` towards
@@ -606,9 +616,10 @@ of truth for names, defaults and Javadoc (§2.4):
 
 Their only job is to be **mapped onto the core configuration objects**, which stay the source of truth
 for behaviour: `TandemRelayProperties` (+ `tandem.outbox.bucket-count`) is copied field-for-field onto
-`RelayConfig.builder()` — the 1:1 naming of §2.2 is what keeps that mapping mechanical and driftless —
-and `TandemKafkaProperties` becomes a `KafkaRelayConfig(source, defaultContentType, defaultDataSchema)`
-plus the raw `producer` map. The properties types carry no logic beyond binding; all validation stays
+`RelayConfig.builder()`, a mapping the 1:1 naming of §2.2 keeps mechanical and driftless (its nested
+`Discard` holds the three `discard` keys: the guard's two go the same way, the aggregate types to the
+failure handler of §4.4), and `TandemKafkaProperties` becomes a
+`KafkaRelayConfig(source, defaultContentType, defaultDataSchema)` plus the raw `producer` map. The properties types carry no logic beyond binding; all validation stays
 where it already lives (`RelayConfig`'s row-lease invariant, the Kafka producer hardening).
 
 Every `@ConfigurationProperties` record is package-private, and so are the adapters the
@@ -726,7 +737,15 @@ source set** runs the module on a classpath that genuinely lacks the adapter, an
    `tandem.tracing.publish-span=true` and the application has a `Propagator` bean (§2.6); absent, the
    relay emits no span and instrumented mode stays off;
 8. `WorkerPool` = `WorkerPool.builder(outboxStore, outboxDispatcher, relayConfig)` with `metrics`,
-   `bucketSource`, `controlSource` and `wakeupSource` set from the beans above.
+   `bucketSource`, `controlSource` and `wakeupSource` set from the beans above, and the failure handler:
+   the application's `FailureHandler` bean, else `FailureHandler.discardMessageFaults` for
+   `tandem.relay.discard.aggregate-types`, else none, and a failed row blocks its aggregate
+   (LLD-failure-handler §9.2).
+
+   **Tandem contributes no `FailureHandler` bean**, unlike every other piece. The choice is made where the
+   pool is built, through an `ObjectProvider`, because a method behind `@ConditionalOnMissingBean` would not
+   run when the application has a handler of its own, and nothing could then warn that `aggregate-types` is
+   ignored. Two such beans with no `@Primary` stop the start with Spring's own error.
 
 `tandem.relay.enabled=false` contributes none of these — the supported way to load the relay module
 without running a relay (§2.2).

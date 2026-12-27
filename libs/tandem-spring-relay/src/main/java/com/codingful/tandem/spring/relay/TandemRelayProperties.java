@@ -2,12 +2,14 @@ package com.codingful.tandem.spring.relay;
 
 import com.codingful.tandem.jdbc.Coordination;
 import java.time.Duration;
+import java.util.List;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
  * Binds {@code tandem.relay.*} — the relay engine settings (LLD-spring-config §2.2), one key per
  * {@link com.codingful.tandem.jdbc.RelayConfig} setting.
  *
- * <p>Every component is <b>nullable</b> on purpose: an unset property leaves {@code RelayConfig}'s own
+ * <p>Every setting is <b>nullable</b> on purpose: an unset property leaves {@code RelayConfig}'s own
  * default in force, so the config object stays the single source of truth for behaviour and the two can
  * never drift. {@code tandem.relay.enabled} is <em>not</em> here — it gates the whole autoconfiguration
  * via {@code @ConditionalOnProperty} rather than binding into a config object.
@@ -44,6 +46,7 @@ import java.time.Duration;
  *                           construction: the detection is bounded and therefore partial (a restart or
  *                           LRU eviction loses a watermark) and costs one entry per tracked aggregate
  *                           per worker
+ * @param discard            which undeliverable events are discarded, and how many (HLD-failure-handler §4.1, §5.3)
  */
 @org.springframework.boot.context.properties.ConfigurationProperties("tandem.relay")
 record TandemRelayProperties(
@@ -64,5 +67,20 @@ record TandemRelayProperties(
         Duration cleanupInterval,
         Duration metricsInterval,
         Long logEveryRows,
-        Boolean orderViolationDetection) {
+        Boolean orderViolationDetection,
+        @DefaultValue Discard discard) {
+
+    /**
+     * @param aggregateTypes aggregate types whose events are discarded when the message itself cannot be
+     *                       delivered, names as written, case included; default none (since 1.1)
+     * @param guardLimit     discards allowed in one window; past it the relay blocks the aggregate instead.
+     *                       Default {@code 10}, {@code 0} never discards (since 1.1)
+     * @param guardWindow    the window {@code guard-limit} counts in; default {@code 1m} (since 1.1)
+     */
+    record Discard(@DefaultValue List<String> aggregateTypes, Integer guardLimit, Duration guardWindow) {
+
+        Discard {
+            aggregateTypes = aggregateTypes == null ? List.of() : List.copyOf(aggregateTypes);
+        }
+    }
 }

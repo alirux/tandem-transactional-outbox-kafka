@@ -6,6 +6,7 @@ import com.codingful.tandem.core.port.OutboxStore;
 import com.codingful.tandem.core.port.TandemMetrics;
 import com.codingful.tandem.core.port.TandemSpanRecorder;
 import com.codingful.tandem.jdbc.BucketSource;
+import com.codingful.tandem.jdbc.FailureHandler;
 import com.codingful.tandem.jdbc.JdbcOutboxStore;
 import com.codingful.tandem.jdbc.JdbcRelayControlSource;
 import com.codingful.tandem.jdbc.RelayConfig;
@@ -13,7 +14,11 @@ import com.codingful.tandem.jdbc.RelayControlSource;
 import com.codingful.tandem.jdbc.WakeupSource;
 import com.codingful.tandem.jdbc.WorkerPool;
 import io.micrometer.tracing.propagation.Propagator;
+import java.util.List;
+import java.util.Optional;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -60,6 +65,7 @@ import org.springframework.context.annotation.Bean;
         TandemTracingProperties.class})
 public class TandemRelayAutoConfiguration {
 
+    private static final Logger LOG = LoggerFactory.getLogger(TandemRelayAutoConfiguration.class);
     private static final String PROPAGATOR = "io.micrometer.tracing.propagation.Propagator";
 
     @Bean
@@ -130,6 +136,12 @@ public class TandemRelayAutoConfiguration {
         }
         if (relay.orderViolationDetection() != null) {
             builder.orderViolationDetection(relay.orderViolationDetection());
+        }
+        if (relay.discard().guardLimit() != null) {
+            builder.discardGuardLimit(relay.discard().guardLimit());
+        }
+        if (relay.discard().guardWindow() != null) {
+            builder.discardGuardWindow(relay.discard().guardWindow());
         }
         return builder.build();
     }
@@ -222,13 +234,34 @@ public class TandemRelayAutoConfiguration {
     @ConditionalOnMissingBean
     WorkerPool tandemWorkerPool(OutboxStore outboxStore, OutboxDispatcher outboxDispatcher, RelayConfig relayConfig,
             TandemMetrics tandemMetrics, BucketSource bucketSource, RelayControlSource relayControlSource,
-            WakeupSource wakeupSource) {
-        return WorkerPool.builder(outboxStore, outboxDispatcher, relayConfig)
+            WakeupSource wakeupSource, ObjectProvider<FailureHandler> failureHandlers, TandemRelayProperties relay) {
+        WorkerPool.Builder pool = WorkerPool.builder(outboxStore, outboxDispatcher, relayConfig)
                 .metrics(tandemMetrics)
                 .bucketSource(bucketSource)
                 .controlSource(relayControlSource)
-                .wakeupSource(wakeupSource)
-                .build();
+                .wakeupSource(wakeupSource);
+        failureHandler(failureHandlers, relay.discard().aggregateTypes()).ifPresent(pool::failureHandler);
+        return pool.build();
+    }
+
+    /**
+     * Who decides about an event that can no longer be delivered: the application's {@link FailureHandler}
+     * alone, else the built-in one for the listed types, else nobody and the event blocks its aggregate
+     * (HLD-failure-handler §4.1). Not a bean of Tandem's: behind {@link ConditionalOnMissingBean} its method
+     * would not run when the application has a handler, and nothing would say that the list is ignored.
+     */
+    private static Optional<FailureHandler> failureHandler(ObjectProvider<FailureHandler> application,
+            List<String> aggregateTypes) {
+        FailureHandler own = application.getIfAvailable();
+        if (own == null) {
+            return aggregateTypes.isEmpty() ? Optional.empty()
+                    : Optional.of(FailureHandler.discardMessageFaults(aggregateTypes));
+        }
+        if (!aggregateTypes.isEmpty()) {
+            LOG.warn("The application's FailureHandler decides alone, `tandem.relay.discard.aggregate-types`"
+                    + " is ignored handler:{}, aggregateTypes:{}", own.getClass().getName(), aggregateTypes);
+        }
+        return Optional.of(own);
     }
 
     @Bean

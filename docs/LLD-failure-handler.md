@@ -547,8 +547,14 @@ record Discard(@DefaultValue List<String> aggregateTypes, Integer guardLimit, Du
 ```
 
 The two `@DefaultValue` give an empty list and a `Discard` when Spring binds none of the keys, or only the guard's. The
-compact constructor makes the list immutable, and empty for a key set to `null`, as a profile may do to clear it. A test
-that builds `TandemRelayProperties` by hand passes a `Discard`.
+compact constructor makes the list immutable, and empty when it is missing. A key set to `null` in YAML, as a profile
+may do to clear the list, reaches the binder as an empty string on every supported Boot line and binds to an empty list,
+as `[]` does; the test reads real YAML, since that is up to the loader. A test that builds `TandemRelayProperties` by
+hand passes a `Discard`.
+
+A `discard:` section left with no key under it stops the start on Boot 3, whose binder cannot turn an empty string into
+a nested record, and is ignored on Boot 4. That is Spring's rule for every nested section, so Tandem adds nothing; the
+reference file comments the section out with its keys.
 
 `buildRelayConfig` copies the two guard settings when set, like every other one. The generated metadata lists
 `tandem.relay.discard.aggregate-types`, `…guard-limit` and `…guard-window`; `checkSpringMetadata` accepts new keys.
@@ -636,7 +642,8 @@ No mocks; `InMemoryOutbox`, `RecordingDispatcher` and `RecordingMetrics` as coll
 | `EndToEndIT` | `GIVEN_an_event_too_large_for_the_topic_WHEN_its_type_may_be_discarded_THEN_the_next_event_of_the_aggregate_is_delivered`, on a real broker, with a pool built by the test since `TandemTestContainer.newRelay` takes no handler |
 | `OutboxAdminServiceTest`, `OutboxAdminControllerTest`, `OutboxAdminIT` | the replay of one discarded message; a bulk replay with and without the status |
 | `MicrometerTandemMetricsTest` | the counter; the gauge up and back to 0 |
-| `TandemRelayConfigMappingTest`, `TandemRelayAutoConfigurationTest` | the guard settings; no handler by default; the property alone; a bean alone; both, with the `WARN`; a blank name stops the start; a list cleared with `null` discards nothing |
+| `TandemRelayConfigMappingTest` | the guard settings, set and unset |
+| `DiscardSettingsTest` (new, on every Boot line) | the autoconfigured pool on an in-memory outbox, configured with real YAML: no handler by default; the property alone, for a listed and an unlisted type; a bean alone; both, with the `WARN`; two beans and a blank name stop the start; a list cleared with `null` or `[]` discards nothing |
 
 **`DiscardGuardTest`**, on a controlled time:
 

@@ -12,10 +12,13 @@ class TandemRelayConfigMappingTest {
 
     private static final TandemOutboxProperties OUTBOX = new TandemOutboxProperties(256, Wakeup.NONE);
 
+    private static final TandemRelayProperties.Discard NO_DISCARD =
+            new TandemRelayProperties.Discard(null, null, null);
+
     private static TandemRelayProperties allUnset() {
         return new TandemRelayProperties(
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null);
+                null, null, null, NO_DISCARD);
     }
 
     @Test
@@ -35,6 +38,8 @@ class TandemRelayConfigMappingTest {
         assertThat(config.metricsInterval()).isEqualTo(defaults.metricsInterval());
         assertThat(config.logEveryRows()).isEqualTo(defaults.logEveryRows());
         assertThat(config.orderViolationDetection()).isEqualTo(defaults.orderViolationDetection());
+        assertThat(config.discardGuardLimit()).isEqualTo(defaults.discardGuardLimit());
+        assertThat(config.discardGuardWindow()).isEqualTo(defaults.discardGuardWindow());
         assertThat(config.bucketCount()).isEqualTo(256);
     }
 
@@ -43,7 +48,8 @@ class TandemRelayConfigMappingTest {
         TandemRelayProperties relay = new TandemRelayProperties(
                 Coordination.LEASE, "relay-1", Duration.ofSeconds(45), 8, Duration.ofMillis(250),
                 Duration.ofMillis(25), 1.5, 50, 4, Duration.ofSeconds(90), 5, Duration.ofDays(7), 500,
-                Duration.ofSeconds(10), Duration.ofMinutes(30), Duration.ofSeconds(30), 5_000L, false);
+                Duration.ofSeconds(10), Duration.ofMinutes(30), Duration.ofSeconds(30), 5_000L, false,
+                new TandemRelayProperties.Discard(null, 3, Duration.ofSeconds(20)));
 
         RelayConfig config = TandemRelayAutoConfiguration.buildRelayConfig(OUTBOX, relay);
 
@@ -65,5 +71,7 @@ class TandemRelayConfigMappingTest {
         assertThat(config.metricsInterval()).isEqualTo(Duration.ofSeconds(30));
         assertThat(config.logEveryRows()).isEqualTo(5_000L);
         assertThat(config.orderViolationDetection()).isFalse();
+        assertThat(config.discardGuardLimit()).isEqualTo(3);
+        assertThat(config.discardGuardWindow()).isEqualTo(Duration.ofSeconds(20));
     }
 }
