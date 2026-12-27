@@ -480,7 +480,7 @@ final class RelayWorker {
 
     /**
      * The row's destination if it has stopped, or empty if it goes out now. Only a {@link JdbcOutboxStore} can
-     * take a row back unsent, so with any other store the dispatcher is not even asked. The dispatcher may be the
+     * put a row off, so with any other store the dispatcher is not even asked. The dispatcher may be the
      * application's own: one that breaks its contract here is treated as one that cannot tell.
      */
     private Optional<StoppedDestination> stopped(OutboxRecord record) {
@@ -534,7 +534,7 @@ final class RelayWorker {
     /**
      * Whether the run's next row may go out: not once the worker is stopping, nor once the lease no longer covers a
      * whole send, since the row may be reclaimed and claimed again by another worker before this send settles (§3.5).
-     * Only a {@link JdbcOutboxStore} can take a row back unsent; with any other store every claimed row is sent.
+     * The rule applies with a {@link JdbcOutboxStore}; with any other store every claimed row is sent.
      */
     private boolean maySend(Run run) {
         return !(store instanceof JdbcOutboxStore)
@@ -891,9 +891,7 @@ final class RelayWorker {
         if (unreleased.isEmpty()) {
             return 0;
         }
-        // Only a JdbcOutboxStore claims runs of more than one row, and only with one is a first row held back (maySend,
-        // stopped).
-        int released = ((JdbcOutboxStore) store).releaseUnsent(unreleased);
+        int released = store.release(unreleased);
         if (LOG.isLoggable(Level.DEBUG)) {
             LOG.log(Level.DEBUG, "Released the unsent rows of a run workerId:" + workerId + ", rows:" + unreleased.size()
                     + ", released:" + released);

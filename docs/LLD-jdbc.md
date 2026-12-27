@@ -831,8 +831,8 @@ blocked, the first rule and the §3.3 list left latency and CPU as they were (p5
   `buffer.memory` is full. The second rule is what keeps it from filling: a stopped partition receives no
   new sends. Without it (a dispatcher that cannot tell) rows of tens of KB can fill the default 32 MB
   before the ceiling is reached, and the healthy partitions wait as they do without either rule.
-- **Other stores.** The first rule applies to any store. The second needs a row to be taken back unsent, so
-  only a `JdbcOutboxStore` has it; with any other store every claimed row is sent.
+- **Other stores.** The first rule applies to any store. The second needs a row to be put off, so only
+  a `JdbcOutboxStore` has it; with any other store every claimed row is sent.
 - **Several relays, old and new.** Each relay judges by its own producer; nothing is shared or stored. An
   older relay on the same database reads a row put off as one waiting for its retry, and honours it.
 
@@ -879,7 +879,7 @@ out before that publish lands; or it would cancel a replay an operator requested
 The cost is narrow: an ack arriving after the reclaim, while the row is still `PENDING`, is dropped, so
 the row is published once more, in order, which consumer dedup already absorbs.
 
-**3.4.2 `markForRetry` / `markFailed`:**
+**3.4.2 `markForRetry` / `markFailed` / `markDiscarded`, and `release`:**
 ```sql
 -- retry (attempts < max): back to PENDING with backoff
 UPDATE tandem_outbox
@@ -890,22 +890,36 @@ UPDATE tandem_outbox
 UPDATE tandem_outbox
    SET status = 3, attempts = attempts + 1, last_error = :err, locked_by = NULL, locked_until = NULL
  WHERE id = :id AND locked_until = :claimed_lease;
+-- given up (since 1.1): DISCARDED, which head-of-chain skips, so the aggregate goes on
+UPDATE tandem_outbox
+   SET status = 4, attempts = attempts + 1, last_error = :err, discard_reason = :reason,
+       locked_by = NULL, locked_until = NULL
+ WHERE id = :id AND locked_until = :claimed_lease;
+-- release (since 1.1 on the port): no outcome, the rows are PENDING again as they were claimed
+UPDATE tandem_outbox o
+   SET status = 0, locked_by = NULL, locked_until = NULL
+  FROM unnest(:ids, :claimed_leases) AS unsent(id, lease)
+ WHERE o.id = unsent.id AND o.locked_until = unsent.lease;
 ```
-**Both are fenced to the attempt that failed**, like the ack (§3.4.1). The port takes the record the claim returned, and the
-update applies only while the row still carries that claim's lease (`locked_until`). A worker stalled
+`markDiscarded` returns whether it wrote the row and `release` how many it wrote, so the caller can tell a lost
+lease. The relay calls `release` for the rows of a run it never sent (§3.4); it does not call `markDiscarded`.
+
+**All are fenced to the attempt that holds the row**, like the ack (§3.4.1). The port takes the record the claim
+returned, and the update applies only while the row still carries that claim's lease (`locked_until`). A worker stalled
 between the broker's answer and this write can find its lease reclaimed (§3.5) and the row claimed again,
 and perhaps delivered, by another worker; its outcome then belongs to a superseded attempt and updates
 nothing. Unfenced, it would reverse the newer attempt: back to `PENDING`, the row would be republished
-behind the aggregate's later events; to `FAILED`, it would block a chain that is in fact delivered.
+behind the aggregate's later events; to `FAILED`, it would block a chain that is in fact delivered; to
+`DISCARDED`, it would report as given up an event that was delivered.
 
 The lease is the token because it identifies one claim: each claim stamps it from the DB's `now()`, and
-every way out of `IN_FLIGHT` (done, retry, failure, reclaim) clears it. `attempts` would not do: a replay
-resets it to 0 ([HLD-seq.md](HLD-seq.md) §6.2), so a claim after a replay can carry the count of a much older one.
+every way out of `IN_FLIGHT` (done, retry, failure, discard, release, reclaim) clears it. `attempts` would not
+do: a replay resets it to 0 ([HLD-seq.md](HLD-seq.md) §6.2), so a claim after a replay can carry the count of a much older one.
 
-**A NUL character in the error is stored as U+FFFD.** PostgreSQL text cannot hold one, so the write would be
-refused at every attempt, the row would stay `IN_FLIGHT` until its lease runs out, and the worker's later
+**A NUL character in the error or the discard reason is stored as U+FFFD.** PostgreSQL text cannot hold one,
+so the write would be refused at every attempt, the row would stay `IN_FLIGHT` until its lease runs out, and the worker's later
 failures would wait behind it. An error carries one when it quotes a payload that does. An operator's discard
-reason (`JdbcDiscardService`) is stored the same way.
+reason (`JdbcDiscardService`) is treated the same way.
 
 The classification *retriable vs non-retriable* of the dispatch error is a `tandem-kafka` concern (Q17);
 `tandem-jdbc` just records the outcome.
@@ -986,7 +1000,7 @@ and could land after newer events of their aggregate if another worker took the 
   budget shorter than the claim itself would leave the worker claiming and releasing the same rows for ever.
 - **Giving a slot back does not touch the lease.** A slow row was sent once, inside its budget, and settles
   within `delivery.timeout.ms`, so `rowLease > delivery.timeout.ms` covers it as any other row.
-- **Only a `JdbcOutboxStore` can take a row back unsent**, so with any other store every claimed row is sent.
+- **The budget applies with a `JdbcOutboxStore`**; with any other store every claimed row is sent.
 - **A lease with no room for `maxBlock`** (`rowLease ≤ maxBlock + deliveryTimeout`) is a `WARN` at start,
   not a refusal: 1.0 accepted it, and it is unsafe only while the broker makes a send wait. The budget is
   then `rowLease − deliveryTimeout`, which keeps the relay delivering.

@@ -27,9 +27,10 @@ A faithful in-memory implementation of **both** `OutboxRepository` (write-side) 
 - `claimBatch(buckets, worker, lease, n)`: return the **head of each aggregate's pending chain** in the
   given buckets (earliest not-DONE row, eligible by `next_attempt_at`), mark `IN_FLIGHT` — mirrors the
   SQL semantics of LLD-jdbc §3.3.
-- `markDone` / `markForRetry` / `markFailed` / `reclaimExpiredLeases` / `cleanup`: mutate the map.
-  `markDone`, `markForRetry` and `markFailed` are fenced to the claim like the JDBC adapter's (LLD-jdbc
-  §3.4.1, §3.4.2): a record whose lease the row no longer carries changes nothing.
+- `markDone` / `markForRetry` / `markFailed` / `markDiscarded` / `release` / `reclaimExpiredLeases` /
+  `cleanup`: mutate the map. All but the last two are fenced to the claim like the JDBC adapter's (LLD-jdbc
+  §3.4.1, §3.4.2): a record whose lease the row no longer carries changes nothing, which `markDiscarded` and
+  `release` report.
 - Test affordances: inspect rows by status, advance a controllable clock (to test backoff/lease
   expiry deterministically), and `forceDone(id)` / `forceFailed(id, error)`, which put any row in `DONE`
   or `FAILED` for a test that needs one without driving a claim and its outcome first.

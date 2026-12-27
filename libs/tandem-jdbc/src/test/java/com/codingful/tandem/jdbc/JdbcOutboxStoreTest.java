@@ -48,6 +48,14 @@ class JdbcOutboxStoreTest {
     }
 
     @Test
+    void GIVEN_no_claimed_rows_WHEN_released_THEN_none_is_and_the_database_is_not_touched() {
+        JdbcOutboxStore store = new JdbcOutboxStore(neverQueried, 10);
+
+        assertThat(store.release(List.of())).isZero();
+        assertThatThrownBy(() -> store.release(null)).isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
     void GIVEN_a_non_positive_batchSize_WHEN_cleaning_up_THEN_nothing_is_deleted_without_touching_the_database() {
         JdbcOutboxStore store = new JdbcOutboxStore(neverQueried, 10);
 

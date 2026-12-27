@@ -36,6 +36,7 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -317,6 +318,39 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
         mutateAttempt(claimed, r -> failed(r, error));
     }
 
+    @Override
+    public boolean markDiscarded(OutboxRecord claimed, String reason, String error) {
+        return mutateAttempt(claimed, r -> r.toBuilder()
+                .status(OutboxStatus.DISCARDED)
+                .attempts(r.attempts() + 1)
+                .lastError(error)
+                .discardReason(reason)
+                .lockedBy(null)
+                .lockedUntil(null)
+                .build());
+    }
+
+    @Override
+    public int release(Collection<OutboxRecord> claimed) {
+        int released = 0;
+        synchronized (lock) {
+            for (OutboxRecord record : claimed) {
+                if (mutateAttempt(record, InMemoryOutbox::released)) {
+                    released++;
+                }
+            }
+        }
+        return released;
+    }
+
+    private static OutboxRecord released(OutboxRecord r) {
+        return r.toBuilder()
+                .status(OutboxStatus.PENDING)
+                .lockedBy(null)
+                .lockedUntil(null)
+                .build();
+    }
+
     private static OutboxRecord failed(OutboxRecord r, String error) {
         return r.toBuilder()
                 .status(OutboxStatus.FAILED)
@@ -399,10 +433,16 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
      * The fence of the JDBC adapter (LLD-jdbc §3.4.2): an outcome changes the row only while it still
      * carries the lease the reporting attempt's claim stamped. Anything else means the attempt was
      * superseded, and its outcome is dropped.
+     *
+     * @return whether the attempt still held the row, so that the change was made
      */
-    private void mutateAttempt(OutboxRecord claimed, java.util.function.UnaryOperator<OutboxRecord> change) {
-        mutate(claimed.id(), r -> r.lockedUntil() != null && r.lockedUntil().equals(claimed.lockedUntil())
-                ? change.apply(r) : r);
+    private boolean mutateAttempt(OutboxRecord claimed, java.util.function.UnaryOperator<OutboxRecord> change) {
+        AtomicBoolean held = new AtomicBoolean();
+        mutate(claimed.id(), r -> {
+            held.set(r.lockedUntil() != null && r.lockedUntil().equals(claimed.lockedUntil()));
+            return held.get() ? change.apply(r) : r;
+        });
+        return held.get();
     }
 
     // --- test affordances ---

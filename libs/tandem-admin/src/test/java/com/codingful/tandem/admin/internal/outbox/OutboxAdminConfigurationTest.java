@@ -19,6 +19,7 @@ import java.sql.Connection;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -126,6 +127,16 @@ class OutboxAdminConfigurationTest {
 
         @Override
         public void markFailed(OutboxRecord claimed, String error) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean markDiscarded(OutboxRecord claimed, String reason, String error) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public int release(Collection<OutboxRecord> claimed) {
             throw new UnsupportedOperationException();
         }
 

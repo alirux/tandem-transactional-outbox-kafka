@@ -233,7 +233,7 @@ class RunClaimIT extends AbstractPostgresIT {
             List<Long> chain = insertChain(HOT, 3);
             List<OutboxRecord> run = store.claimRuns(allBuckets(), WORKER, LEASE, 100, 3, share(100));
 
-            assertThat(store.releaseUnsent(run)).isEqualTo(3);
+            assertThat(store.release(run)).isEqualTo(3);
 
             assertThat(chain).allSatisfy(id -> {
                 assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
@@ -252,7 +252,7 @@ class RunClaimIT extends AbstractPostgresIT {
             assertThat(store.reclaimExpiredLeases()).isEqualTo(3);
             assertThat(store.claimRuns(allBuckets(), OTHER_WORKER, LEASE, 100, 3, share(100))).hasSize(3);
 
-            assertThat(store.releaseUnsent(old)).isZero();
+            assertThat(store.release(old)).isZero();
 
             assertThat(chain).allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.IN_FLIGHT.code()));
         }
