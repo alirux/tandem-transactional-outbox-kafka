@@ -163,11 +163,11 @@ verified rather than assumed.
 
 - **Tandem's write path holds no monitor.** Read from the compiled classes: `tandem-core`,
   `tandem-spring-producer`, `tandem-kafka` and `tandem-cloudevents` contain no `monitorenter` and no
-  `synchronized` method at all, and the only three in `tandem-jdbc` (`WorkerPool`,
-  `WorkerWakeups$Slot`, `PgNotifyWakeup`) are relay-side. The outbox insert, which is what runs on the
-  caller's thread, can therefore never pin a carrier on any JDK from 21 up.
+  `synchronized` method at all, and the only four in `tandem-jdbc` (`WorkerPool`,
+  `WorkerWakeups$Slot`, `PgNotifyWakeup`, `DiscardGuard`) are relay-side. The outbox insert, which is what
+  runs on the caller's thread, can therefore never pin a carrier on any JDK from 21 up.
   `VirtualThreadFootprintTest` keeps it that way: it disassembles every compiled class of
-  `tandem-core` and `tandem-jdbc` on each test run and fails on a monitor outside those three. The
+  `tandem-core` and `tandem-jdbc` on each test run and fails on a monitor outside those four. The
   guard exists because this property breaks in silence, the same reason `JacksonFootprintTest` reads
   bytecode instead of sources.
 - **The relay is unaffected by the host's thread configuration.** `WorkerPool` creates its own

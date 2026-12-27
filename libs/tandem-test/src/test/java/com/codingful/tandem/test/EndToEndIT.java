@@ -7,9 +7,11 @@ import com.codingful.tandem.core.OutboxMessage;
 import com.codingful.tandem.core.TandemHeaders;
 import com.codingful.tandem.core.port.TopicRouter;
 import com.codingful.tandem.jdbc.Coordination;
+import com.codingful.tandem.jdbc.FailureHandler;
 import com.codingful.tandem.jdbc.RelayConfig;
 import com.codingful.tandem.jdbc.WorkerPool;
 import com.codingful.tandem.kafka.KafkaMessageEncoder;
+import com.codingful.tandem.kafka.KafkaRelay;
 import com.codingful.tandem.kafka.KafkaRelayConfig;
 import com.codingful.tandem.test.encoder.DebeziumStyleEncoder;
 import java.nio.charset.StandardCharsets;
@@ -24,9 +26,14 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.AdminClientConfig;
+import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.common.config.TopicConfig;
+import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.header.Header;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -193,6 +200,61 @@ class EndToEndIT {
                 } finally {
                     relay.stop();
                 }
+            }
+        }
+    }
+
+    @Test
+    void GIVEN_an_event_too_large_for_the_topic_WHEN_its_type_may_be_discarded_THEN_the_next_event_of_the_aggregate_is_delivered()
+            throws Exception {
+        String aggregate = "order-with-a-large-event";
+        String tooLarge = "x".repeat(50_000);
+        try (TandemTestContainer tandem = new TandemTestContainer()) {
+            tandem.start();
+            // The broker's own limit, not the producer's: the producer accepts the event and the topic refuses it.
+            try (Admin admin = Admin.create(
+                    Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, tandem.bootstrapServers()))) {
+                admin.createTopics(List.of(new NewTopic(TOPIC, 1, (short) 1)
+                        .configs(Map.of(TopicConfig.MAX_MESSAGE_BYTES_CONFIG, "10000")))).all().get();
+            }
+            tandem.newRepository(BUCKETS).insertAll(List.of(
+                    orderEvent(aggregate, 1, "{\"agg\":\"" + aggregate + "\",\"seq\":1,\"note\":\"" + tooLarge + "\"}"),
+                    orderEvent(aggregate, 2, "{\"agg\":\"" + aggregate + "\",\"seq\":2}")));
+
+            RelayConfig cfg = RelayConfig.builder().bucketCount(BUCKETS).pollInterval(Duration.ofMillis(50)).build();
+            try (KafkaRelay dispatcher = KafkaRelay.builder(tandem.producerConfig(), KafkaMessageEncoder.cloudEvents(
+                         TopicRouter.kebabWithSuffix("-topic"), KafkaRelayConfig.of("/tandem/orders"))).build();
+                 KafkaConsumer<String, byte[]> consumer = tandem.newConsumer("e2e-discard", TOPIC)) {
+                WorkerPool relay = WorkerPool.builder(tandem.newStore(cfg.maxAttempts()), dispatcher, cfg)
+                        .failureHandler(FailureHandler.discardMessageFaults(List.of("Order"))).build();
+                relay.start();
+                try {
+                    List<ConsumerRecord<String, byte[]>> records = pollAll(consumer, 1);
+
+                    assertThat(records).extracting(EndToEndIT::payloadSeq).containsExactly(2L);
+                    assertThat(discardReasonOf(tandem, aggregate, 1)).startsWith("relay: ")
+                            .endsWith(RecordTooLargeException.class.getName());
+                } finally {
+                    relay.stop();
+                }
+            }
+        }
+    }
+
+    private static OutboxMessage orderEvent(String aggregateId, long seq, String payload) {
+        return OutboxMessage.builder().aggregateId(aggregateId).aggregateType("Order").type("com.acme.order.changed")
+                .seq(seq).payload(payload.getBytes(StandardCharsets.UTF_8)).contentType("application/json").build();
+    }
+
+    private static String discardReasonOf(TandemTestContainer tandem, String aggregateId, long seq) throws Exception {
+        try (Connection conn = tandem.dataSource().getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT discard_reason FROM tandem_outbox WHERE aggregate_id = ? AND seq = ? AND status = 4")) {
+            ps.setString(1, aggregateId);
+            ps.setLong(2, seq);
+            try (ResultSet rs = ps.executeQuery()) {
+                assertThat(rs.next()).as("The event is discarded").isTrue();
+                return rs.getString(1);
             }
         }
     }

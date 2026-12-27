@@ -1,6 +1,8 @@
 # Rendered by RelayDefaultsReferenceTest; regenerate with ./gradlew :tandem-jdbc:test -PupdateReferenceFiles
 BackoffStrategy.fullJitter.base=1s
 BackoffStrategy.fullJitter.cap=5m
+DiscardGuard.calm=5m
+DiscardGuard.rearmLimit=2
 RelayConfig.batchSize=100
 RelayConfig.bucketCount=256
 RelayConfig.bucketLease=30s
@@ -8,6 +10,8 @@ RelayConfig.cleanupBatchSize=1000
 RelayConfig.cleanupInterval=15m
 RelayConfig.coordination=SINGLE
 RelayConfig.deliveryTimeoutMs=30000
+RelayConfig.discardGuardLimit=10
+RelayConfig.discardGuardWindow=1m
 RelayConfig.instanceId=<derived: tandem-{host}-{pid}-{random hex}>
 RelayConfig.logEveryRows=10000
 RelayConfig.maxAttempts=10

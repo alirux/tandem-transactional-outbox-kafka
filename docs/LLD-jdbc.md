@@ -114,7 +114,7 @@ status keeps it small even as `DONE` rows accumulate between cleanup passes.
 | `seq` | The application's number for the event, or `NULL` where the row declares none (HLD §4.2); enforced by `UNIQUE(aggregate_id, seq)`, which a `NULL` sits outside. No default: an INSERT that leaves it out stores `NULL` |
 | `payload` | Event data. The core treats it as `byte[]` produced by a pluggable `PayloadSerializer` (no JSON library forced on the client, HLD §1.3). Stored as `JSONB` (readable/inspectable), so it must be valid JSON: a binary format (Avro/Protobuf) is encoded into JSON by the application, for instance as a base64 string. A `BYTEA` column is not supported, since the bundled adapters bind and read the column as JSON; the `BYTEA` mention in the comment of the `v1` changeset is immutable with that changeset and does not describe a supported option. Becomes CloudEvents `data`. |
 | `headers` | Optional Kafka headers (e.g. `correlation-id`, `traceparent`); merged alongside the CloudEvents `ce_*` headers. Also where the payload's content type is stored: the `content-type` entry becomes CloudEvents `datacontenttype`, `application/json` when absent. The reserved names are listed in HLD-write-side-sdks §4.4 |
-| `status` | State machine: `PENDING → IN_FLIGHT → DONE` / `FAILED`; `FAILED → DISCARDED` (admin only); back to `PENDING` by a replay. See HLD §5.3 |
+| `status` | State machine: `PENDING → IN_FLIGHT → DONE` / `FAILED`; `FAILED → DISCARDED` by the Admin API; `IN_FLIGHT → DISCARDED` by the relay, when a failure handler gives the event up (since 1.1); back to `PENDING` by a replay. See HLD §5.3 |
 | `locked_by` | Worker identity (e.g. `worker-0@hostname`); enables lease-based failover. A long instance id is shortened (its tail is kept) to fit the column |
 | `locked_until` | Lease expiry timestamp; if elapsed, another worker can reclaim the row |
 | `attempts` | Publish attempts in the **current** delivery round; used for backoff and max-retry threshold. Reset by a replay; for the lifetime count of operator replays see `replays` |
@@ -122,10 +122,10 @@ status keeps it small even as `DONE` rows accumulate between cleanup passes.
 | `last_error` | Error message from the last failed attempt; operational diagnostics. Read by nothing functional, only by the operator through the Admin API, which is why a replay keeps it ([HLD-admin-api.md](HLD-admin-api.md) §6.1) |
 | `next_attempt_at` | Earliest timestamp for the next attempt: a retry (exponential backoff), or a row put off because its destination had stopped, with `attempts` still 0. A row woken when that destination answered again has it one day earlier than it was (§3.6), so before `created_at` for a recent one. Delivery leaves it as it is, and the Admin API shows it so |
 | `created_at` | Insertion timestamp; used for lag age metrics and the retention cleanup (HLD §4.7) |
-| `discard_reason` | Operator-supplied reason recorded when the Admin API discards a `FAILED` row (HLD-admin-api §6.1). Distinct from `last_error`, which stays the original delivery failure: the two answer different questions and neither overwrites the other. A replay clears it, so it is set on a `DISCARDED` row only |
+| `discard_reason` | Why the row was discarded: supplied by the operator when the Admin API discards a `FAILED` row (HLD-admin-api §6.1), or by the relay's failure handler, whose reasons start with `relay: ` (since 1.1). Distinct from `last_error`, which stays the original delivery failure: the two answer different questions and neither overwrites the other. A replay clears it, so it is set on a `DISCARDED` row only |
 | `correlation_id` | Searchable copy of `headers['correlation-id']`, in its own indexed column so the list view can return it without reading the JSONB (HLD-tracing §4). `headers` stays the source of truth for what reaches Kafka. `NULL` for rows written with tracing off. Bounded length on purpose: the value typically arrives from outside the application, so it is untrusted input and must not widen an index without limit |
 
-**Status transitions.** A replay (Admin API or `ReplayService`) resets a `DONE` or `FAILED` row to `PENDING`: it resets `attempts`, `next_attempt_at` and the lease, counts the replay in `replays`, clears `discard_reason` and keeps `last_error` ([HLD-admin-api.md](HLD-admin-api.md) §6.2). It resets a `DISCARDED` row the same way, but only when the criteria list that status: without statuses a replay takes `DONE` and `FAILED` only. These are the only backward transitions. A replay skips a row with a later row of its aggregate still `IN_FLIGHT`: the claim waits only on earlier rows, so the replayed row would be published after that successor. `DISCARDED` is reachable only through the Admin API discard of a `FAILED` row.
+**Status transitions.** A replay (Admin API or `ReplayService`) resets a `DONE` or `FAILED` row to `PENDING`: it resets `attempts`, `next_attempt_at` and the lease, counts the replay in `replays`, clears `discard_reason` and keeps `last_error` ([HLD-admin-api.md](HLD-admin-api.md) §6.2). It resets a `DISCARDED` row the same way, but only when the criteria list that status: without statuses a replay takes `DONE` and `FAILED` only. These are the only backward transitions. A replay skips a row with a later row of its aggregate still `IN_FLIGHT`: the claim waits only on earlier rows, so the replayed row would be published after that successor. `DISCARDED` is reached through the Admin API discard of a `FAILED` row, or from `IN_FLIGHT` through the relay's failure handler (§3.4.2).
 
 ### 1.3 `tandem_meta` keys
 
@@ -351,13 +351,18 @@ operator copies in full from the inbound request still finds its rows.
   failing the process rather than running with a coverage gap.
 - **Graceful shutdown:** stop polling; no further row of a claimed run is sent, and each worker waits
   **up to 5 s** for its sends in flight to settle, then writes the acks it holds as `DONE`, the failures
-  as retry or `FAILED`, and returns the rows its runs never sent to `PENDING` (the acks and the rest each
+  as retry or `FAILED`, and returns the rows its runs never sent to `PENDING` (with a failure handler, also a
+  failed row it has not judged yet, LLD-failure-handler §5; the acks and the rest each
   attempted whatever the other does, a refusal logged as a `WARN`, never taken for a worker death). Then
   wait for a bucket heartbeat already running (bounded, like the worker join: the interrupt does not stop
   a JDBC call blocked in I/O, and a heartbeat finishing after the release would register the stopped
   instance again and claim buckets nobody serves until their lease expires), release owned buckets
   (`LEASE` mode; no-op under `SINGLE`), then close. A send still without an outcome after the 5 s keeps
   its row `IN_FLIGHT`, and the lease reclaim (§3.5) recovers it: no event is lost.
+- **A failure handler runs on the worker's thread (since 1.1).** `WorkerPool.Builder.failureHandler` is asked
+  once a row's retries are over (§3.4.2). Every start gives its workers one `DiscardGuard`, which limits the
+  discards of the instance; the maintenance thread checks every `reclaimInterval` whether a suspended guard may
+  allow them again, as a tick of its own that a failed reclaim does not skip (LLD-failure-handler §3).
 - **Connections:** plain pooled connections (HikariCP or the app's `DataSource`). **No dedicated/affined
   connection** is required (the bucket-lease design removed the advisory-lock connection-affinity of the
   rejected claim model).
@@ -902,7 +907,14 @@ UPDATE tandem_outbox o
  WHERE o.id = unsent.id AND o.locked_until = unsent.lease;
 ```
 `markDiscarded` returns whether it wrote the row and `release` how many it wrote, so the caller can tell a lost
-lease. The relay calls `release` for the rows of a run it never sent (§3.4); it does not call `markDiscarded`.
+lease. The relay calls `release` for the rows of a run it never sent (§3.4), and for a failed row a stop leaves
+unjudged.
+
+**Which outcome a failure gets.** A retriable one with attempts left is a retry. Past that the row becomes `FAILED`,
+unless `WorkerPool.Builder.failureHandler` was given a handler (since 1.1): it is then asked, and `markDiscarded`
+follows its answer to discard, if the guard of the instance admits one more. The answer is kept until it is written,
+so a write the database refuses repeats neither the handler nor the guard. The flow, the guard and the stop are in
+[LLD-failure-handler.md](LLD-failure-handler.md) §3 to §5.
 
 **All are fenced to the attempt that holds the row**, like the ack (§3.4.1). The port takes the record the claim
 returned, and the update applies only while the row still carries that claim's lease (`locked_until`). A worker stalled
@@ -1370,7 +1382,10 @@ has `PENDING` rows waiting; the `EXISTS` against `tandem_outbox` rides the exist
 new index needed. Empty under `SINGLE` — there is no lease table to stall; `BucketLeaseManager` is the
 only implementation), `recordStoppedDestinations` (in-process too: the distinct names among the rows the workers
 remember having put off, §3.6. Each worker publishes its own set at the end of a cycle, and only with an adapter
-wired; the reading merges them, since two workers may hold rows back for the same destination).
+wired; the reading merges them, since two workers may hold rows back for the same destination),
+`incrementDiscarded` (one call per row the relay itself wrote as `DISCARDED`, never for an operator's discard) and
+`recordDiscardSuspended` (in-process: whether the instance's guard is refusing discards, after giving it the chance
+to allow them again; always `false` without a failure handler; both since 1.1).
 
 **No adapter = no cost.** With no `tandem-micrometer` adapter wired, the `TandemMetrics` port is
 the no-op default ([HLD-monitoring.md](HLD-monitoring.md) §1), so each metric's **computation is guarded on `isEnabled()`** — the lag,
@@ -1542,6 +1557,9 @@ The defaults the basic round needs (the full property reference is the `tandem.*
 | `maxRowsPerAggregate` | 16 | consecutive rows of one aggregate a claim takes, head included, within `batchSize`; also the crash duplicate bound (§3.3) |
 | `rowLease` | 60 s | row IN_FLIGHT lease; **hard invariant `rowLease > delivery.timeout.ms`** (default = 2×); relay fail-fasts otherwise; should also exceed `max.block.ms` + `delivery.timeout.ms`, `WARN` otherwise (§3.5) |
 | backoff | base 1 s, ×2, cap ~5 min, max 10 attempts | full jitter (§3.6) |
+| failure handler | none | an event whose retries are over blocks its aggregate (§3.4.2). A collaborator of `WorkerPool`, not a `RelayConfig` field |
+| `discardGuardLimit` | 10 | discards a failure handler may have in one window, for the whole instance; 0 never discards (LLD-failure-handler §3) |
+| `discardGuardWindow` | 1 min | that window; must be positive |
 | `retention` | 14 days | cleanup of DONE/DISCARDED (§3.7) |
 | `metricsInterval` | 10 s | how often the lag gauges are read, on a thread of its own; the job is **only scheduled when a metrics adapter is wired** (§4) |
 | `logEveryRows` | 10,000 | per-worker `INFO` progress log every N dispatch outcomes (ok + ko combined) — a row-count cadence, not a clock one, so an idle relay stays silent; unlike `metricsInterval`, always on, no adapter needed |

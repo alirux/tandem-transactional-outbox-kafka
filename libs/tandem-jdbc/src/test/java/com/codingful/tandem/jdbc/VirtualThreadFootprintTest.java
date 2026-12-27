@@ -45,7 +45,8 @@ class VirtualThreadFootprintTest {
     private static final Set<String> RELAY_OWNED_THREADS = Set.of(
             "com.codingful.tandem.jdbc.WorkerPool",
             "com.codingful.tandem.jdbc.WorkerWakeups$Slot",
-            "com.codingful.tandem.jdbc.PgNotifyWakeup");
+            "com.codingful.tandem.jdbc.PgNotifyWakeup",
+            "com.codingful.tandem.jdbc.DiscardGuard");
 
     @Test
     void GIVEN_an_application_running_on_virtual_threads_WHEN_it_writes_to_the_outbox_THEN_nothing_it_executes_can_pin_a_carrier() {

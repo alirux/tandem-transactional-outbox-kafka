@@ -675,6 +675,52 @@ class RunClaimIT extends AbstractPostgresIT {
     }
 
     @Test
+    void GIVEN_a_run_whose_middle_row_is_given_up_WHEN_the_relay_goes_on_THEN_the_rest_of_the_chain_is_delivered_in_order() {
+        List<Long> chain = insertChain(HOT, 4);
+        RecordingDispatcher dispatcher = new RecordingDispatcher().failRecord(chain.get(1), false);
+        RelayWorker worker = runWorker(store(), dispatcher, config(), WORKER);
+        discardingUntil(worker, new AtomicBoolean());
+        assertThat(worker.cycle(true).claimed()).isEqualTo(4);
+
+        worker.flushDone();
+        worker.flushFailures();
+        assertThat(worker.cycle(true).claimed()).isEqualTo(2);
+        worker.flushDone();
+
+        assertThat(status(chain.get(1))).isEqualTo(OutboxStatus.DISCARDED.code());
+        assertThat(dispatcher.dispatchedIds()).containsExactlyElementsOf(chain);
+        assertThat(List.of(chain.get(0), chain.get(2), chain.get(3)))
+                .allSatisfy(id -> assertThat(status(id)).isEqualTo(OutboxStatus.DONE.code()));
+    }
+
+    @Test
+    void GIVEN_a_run_whose_middle_row_failed_WHEN_the_relay_stops_before_judging_it_THEN_it_goes_back_with_the_rest_of_its_run() {
+        List<Long> chain = insertChain(HOT, 4);
+        RecordingDispatcher dispatcher = new RecordingDispatcher().failRecord(chain.get(1), false);
+        RelayWorker worker = runWorker(store(), dispatcher, config(), WORKER);
+        AtomicBoolean stopBegun = new AtomicBoolean();
+        discardingUntil(worker, stopBegun);
+        worker.cycle(true);
+        stopBegun.set(true);
+
+        worker.flushDone();
+        worker.flushFailures();
+
+        assertThat(status(chain.get(0))).isEqualTo(OutboxStatus.DONE.code());
+        assertThat(chain.subList(1, 4)).allSatisfy(id -> {
+            assertThat(status(id)).isEqualTo(OutboxStatus.PENDING.code());
+            assertThat(attempts(id)).isZero();
+        });
+        assertThat(ids(store().claimRuns(allBuckets(), OTHER_WORKER, LEASE, 100, MAX_RUN, JdbcOutboxStore.ONE_GROUP)))
+                .as("The next relay takes the whole rest of the chain").containsExactlyElementsOf(chain.subList(1, 4));
+    }
+
+    private static void discardingUntil(RelayWorker worker, AtomicBoolean stopBegun) {
+        worker.failureHandler(failure -> FailureDecision.discard("Given up"),
+                new DiscardGuard("relay-a", 10, Duration.ofMinutes(1), System::nanoTime), stopBegun::get);
+    }
+
+    @Test
     void GIVEN_a_run_whose_lease_expires_mid_run_WHEN_another_worker_claims_it_again_THEN_the_old_worker_sends_no_more_and_redelivery_keeps_the_order()
             throws InterruptedException {
         JdbcOutboxStore store = store();

@@ -224,6 +224,25 @@ class RelayConfigTest {
     }
 
     @Test
+    void GIVEN_a_negative_limit_of_discards_WHEN_built_THEN_it_is_rejected_but_zero_is_accepted() {
+        assertThatThrownBy(() -> RelayConfig.builder().discardGuardLimit(-1))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("discardGuardLimit must not be negative");
+        assertThat(RelayConfig.builder().discardGuardLimit(0).build().discardGuardLimit()).isZero();
+    }
+
+    @Test
+    void GIVEN_a_non_positive_window_of_discards_WHEN_built_THEN_it_is_rejected_but_positive_is_accepted() {
+        for (Duration refused : new Duration[] {Duration.ZERO, Duration.ofNanos(-1)}) {
+            assertThatThrownBy(() -> RelayConfig.builder().discardGuardWindow(refused))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("discardGuardWindow must be positive");
+        }
+        assertThatCode(() -> RelayConfig.builder().discardGuardWindow(Duration.ofNanos(1)).build())
+                .doesNotThrowAnyException();
+    }
+
+    @Test
     void GIVEN_a_backoff_factor_that_would_never_climb_WHEN_built_THEN_it_is_rejected() {
         // At 1.0 the wait would sit on the floor for ever and the configured interval would stop
         // bounding the idle query load, which is the guarantee an operator sizes against.
@@ -293,6 +312,8 @@ class RelayConfigTest {
                 .pollBackoffFactor(1.5)
                 .rowLease(Duration.ofSeconds(90))
                 .maxAttempts(5)
+                .discardGuardLimit(3)
+                .discardGuardWindow(Duration.ofSeconds(20))
                 .retention(Duration.ofDays(7))
                 .cleanupBatchSize(500)
                 .reclaimInterval(Duration.ofSeconds(10))
@@ -313,6 +334,8 @@ class RelayConfigTest {
         assertThat(cfg.pollBackoffFactor()).isEqualTo(1.5);
         assertThat(cfg.rowLease()).isEqualTo(Duration.ofSeconds(90));
         assertThat(cfg.maxAttempts()).isEqualTo(5);
+        assertThat(cfg.discardGuardLimit()).isEqualTo(3);
+        assertThat(cfg.discardGuardWindow()).isEqualTo(Duration.ofSeconds(20));
         assertThat(cfg.retention()).isEqualTo(Duration.ofDays(7));
         assertThat(cfg.cleanupBatchSize()).isEqualTo(500);
         assertThat(cfg.reclaimInterval()).isEqualTo(Duration.ofSeconds(10));

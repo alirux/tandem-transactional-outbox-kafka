@@ -39,6 +39,8 @@ public final class RelayConfig {
     private final int maxRowsPerAggregate;
     private final Duration rowLease;
     private final int maxAttempts;
+    private final int discardGuardLimit;
+    private final Duration discardGuardWindow;
     private final Duration retention;
     private final int cleanupBatchSize;
     private final Duration reclaimInterval;
@@ -69,6 +71,8 @@ public final class RelayConfig {
         this.maxRowsPerAggregate = b.maxRowsPerAggregate;
         this.rowLease = b.rowLease;
         this.maxAttempts = b.maxAttempts;
+        this.discardGuardLimit = b.discardGuardLimit;
+        this.discardGuardWindow = b.discardGuardWindow;
         this.retention = b.retention;
         this.cleanupBatchSize = b.cleanupBatchSize;
         this.reclaimInterval = b.reclaimInterval;
@@ -145,6 +149,20 @@ public final class RelayConfig {
 
     public int maxAttempts() {
         return maxAttempts;
+    }
+
+    /**
+     * How many events a {@link FailureHandler} may have discarded in one {@link #discardGuardWindow()}.
+     *
+     * @since 1.1
+     */
+    public int discardGuardLimit() {
+        return discardGuardLimit;
+    }
+
+    /** @since 1.1 */
+    public Duration discardGuardWindow() {
+        return discardGuardWindow;
     }
 
     public Duration retention() {
@@ -287,6 +305,8 @@ public final class RelayConfig {
         private int maxRowsPerAggregate = 16;
         private Duration rowLease = Duration.ofSeconds(60);
         private int maxAttempts = 10;
+        private int discardGuardLimit = 10;
+        private Duration discardGuardWindow = Duration.ofMinutes(1);
         private Duration retention = Duration.ofDays(14);
         private int cleanupBatchSize = 1000;
         private Duration reclaimInterval = Duration.ofSeconds(5);
@@ -443,6 +463,37 @@ public final class RelayConfig {
         /** Retriable failures allowed before a row is quarantined to {@code FAILED}. Default 10. */
         public Builder maxAttempts(int maxAttempts) {
             this.maxAttempts = positive(maxAttempts, "maxAttempts");
+            return this;
+        }
+
+        /**
+         * How many events a {@link FailureHandler} may have discarded in one {@link #discardGuardWindow}, over all the
+         * workers of this instance. Past it, failed rows are blocked instead, until no window held more than a fifth
+         * of this limit for five windows in a row. 0 never discards. Default 10.
+         *
+         * @throws IllegalArgumentException if negative
+         * @since 1.1
+         */
+        public Builder discardGuardLimit(int discardGuardLimit) {
+            if (discardGuardLimit < 0) {
+                throw new IllegalArgumentException("discardGuardLimit must not be negative");
+            }
+            this.discardGuardLimit = discardGuardLimit;
+            return this;
+        }
+
+        /**
+         * The time over which {@link #discardGuardLimit} counts. Default 1 minute.
+         *
+         * @throws IllegalArgumentException if not positive
+         * @since 1.1
+         */
+        public Builder discardGuardWindow(Duration discardGuardWindow) {
+            Objects.requireNonNull(discardGuardWindow, "discardGuardWindow");
+            if (discardGuardWindow.isNegative() || discardGuardWindow.isZero()) {
+                throw new IllegalArgumentException("discardGuardWindow must be positive");
+            }
+            this.discardGuardWindow = discardGuardWindow;
             return this;
         }
 

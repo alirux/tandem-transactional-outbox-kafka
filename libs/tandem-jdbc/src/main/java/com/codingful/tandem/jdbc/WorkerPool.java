@@ -38,6 +38,7 @@ public final class WorkerPool {
     private final TandemMetrics metrics;
     private final Clock clock;
     private final BackoffStrategy backoff;
+    private final FailureHandler failureHandler;   // null when none is set
     private final BucketSource bucketSource;
     private final boolean bucketSourceGiven;
     private final RelayControlSource controlSource;
@@ -113,6 +114,7 @@ public final class WorkerPool {
         this.metrics = builder.metrics;
         this.clock = builder.clock;
         this.backoff = builder.backoff;
+        this.failureHandler = builder.failureHandler;
         this.bucketSource = builder.bucketSource;
         this.bucketSourceGiven = builder.bucketSourceGiven;
         this.controlSource = builder.controlSource;
@@ -221,24 +223,40 @@ public final class WorkerPool {
                 + ", pollBackoffFactor:" + cfg.pollBackoffFactor()
                 + ", wakeup:" + wakeupName()
                 + ", maxRowsPerAggregate:" + cfg.maxRowsPerAggregate()
-                + ", maxAttempts:" + cfg.maxAttempts() + ", rowLeaseMs:" + cfg.rowLease().toMillis());
+                + ", maxAttempts:" + cfg.maxAttempts() + ", rowLeaseMs:" + cfg.rowLease().toMillis()
+                + ", failureHandler:" + (failureHandler == null ? "none" : failureHandler.getClass().getName())
+                + ", discardGuardLimit:" + cfg.discardGuardLimit()
+                + ", discardGuardWindowMs:" + TimeUnit.MILLISECONDS.convert(cfg.discardGuardWindow()));   // saturates
+        long workerRun = run;
+        // One per start, held by the workers and jobs of that start alone: a worker of an earlier run that outlived its
+        // stop() keeps the old one and cannot take places in this one (LLD-failure-handler §3).
+        DiscardGuard discardGuard = new DiscardGuard(instanceId, cfg.discardGuardLimit(), cfg.discardGuardWindow(),
+                System::nanoTime);
         for (int i = 0; i < workerCount; i++) {
             int index = i;
             String workerId = workerId(instanceId, index);
             workers[i] = new RelayWorker(store, dispatcher, cfg, backoff, metrics, clock, workerId,
                     () -> sliceFor(index));
             workers[i].onSettled(() -> wakeups.wakeWorker(index));
+            if (failureHandler != null) {
+                // beginHalt() clears running before it interrupts, so a handler woken by the interrupt finds the stop begun.
+                workers[i].failureHandler(failureHandler, discardGuard, () -> !isCurrent(workerRun));
+            }
             int claimRun = cfg.maxRowsPerAggregate();
             if (claimRun > 1) {
                 workers[i].claimRun(claimRun, Executors.newSingleThreadExecutor(
                         r -> daemon(r, "tandem-relay-" + instanceId + "-w" + index + "-runs")));
             }
-            startWorkerThread(index, run);
+            startWorkerThread(index, workerRun);
         }
         startWakeups();
         scheduler = Executors.newSingleThreadScheduledExecutor(r -> daemon(r, "tandem-relay-" + instanceId + "-jobs"));
         long reclaimMs = cfg.reclaimInterval().toMillis();
         scheduler.scheduleWithFixedDelay(this::reclaimTick, reclaimMs, reclaimMs, TimeUnit.MILLISECONDS);
+        if (failureHandler != null) {
+            // A tick of its own, so a reclaim that fails does not skip it.
+            scheduler.scheduleWithFixedDelay(discardGuard::rearmIfCalm, reclaimMs, reclaimMs, TimeUnit.MILLISECONDS);
+        }
         cleanupScheduler = Executors.newSingleThreadScheduledExecutor(
                 r -> daemon(r, "tandem-relay-" + instanceId + "-cleanup"));
         long cleanupMs = cfg.cleanupInterval().toMillis();
@@ -256,7 +274,7 @@ public final class WorkerPool {
             metricsScheduler = Executors.newSingleThreadScheduledExecutor(
                     r -> daemon(r, "tandem-relay-" + instanceId + "-metrics"));
             long metricsMs = cfg.metricsInterval().toMillis();
-            metricsScheduler.scheduleWithFixedDelay(this::metricsTick, 0, metricsMs, TimeUnit.MILLISECONDS);
+            metricsScheduler.scheduleWithFixedDelay(() -> metricsTick(discardGuard), 0, metricsMs, TimeUnit.MILLISECONDS);
         }
     }
 
@@ -464,9 +482,9 @@ public final class WorkerPool {
      *
      * <p>The worker gauges come first and apart from the database readings: they are the ones that show
      * a relay making no progress, and a database outage, which fails every reading below them, is
-     * exactly when they must keep moving.
+     * exactly when they must keep moving. The discard guard is read there too, since it needs no database.
      */
-    private void metricsTick() {
+    private void metricsTick(DiscardGuard discardGuard) {
         try {
             // One status() call for both gauges below: it is already an in-process, database-free
             // snapshot (§3.8), so there is no cost split to weigh — only two readings of one moment
@@ -480,6 +498,8 @@ public final class WorkerPool {
                 stopped.addAll(workers[i].heldBackDestinations());
             }
             metrics.recordStoppedDestinations(stopped.size());
+            discardGuard.rearmIfCalm();   // first, so the gauge does not wait for a longer reclaimInterval to go down
+            metrics.recordDiscardSuspended(discardGuard.suspended());
         } catch (Exception e) {
             LOG.log(Level.ERROR, "Reading relay worker metrics failed instanceId:" + instanceId, e);
         }
@@ -797,6 +817,7 @@ public final class WorkerPool {
         private TandemMetrics metrics = TandemMetrics.NOOP;
         private Clock clock = Clock.systemUTC();
         private BackoffStrategy backoff = BackoffStrategy.fullJitter();
+        private FailureHandler failureHandler;
         private BucketSource bucketSource;
         private boolean bucketSourceGiven;
         private RelayControlSource controlSource = RelayControlSource.NOOP;
@@ -827,6 +848,18 @@ public final class WorkerPool {
         /** Retry delay for retriable dispatch failures. Default {@link BackoffStrategy#fullJitter()}. */
         public Builder backoff(BackoffStrategy backoff) {
             this.backoff = Objects.requireNonNull(backoff, "backoff");
+            return this;
+        }
+
+        /**
+         * Decides whether an event that can no longer be delivered blocks its aggregate or is discarded, within the
+         * limit of {@link RelayConfig.Builder#discardGuardLimit} (LLD-failure-handler §2). Default none: every such
+         * event blocks its aggregate.
+         *
+         * @since 1.1
+         */
+        public Builder failureHandler(FailureHandler failureHandler) {
+            this.failureHandler = Objects.requireNonNull(failureHandler, "failureHandler");
             return this;
         }
 

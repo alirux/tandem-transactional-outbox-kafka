@@ -163,6 +163,8 @@ The flow below is shown as a single sequence for clarity. The boundary after `CO
     │     attempts++
     │     If attempts < max_attempts: status=0 (PENDING), next_attempt_at = now()+backoff
     │     Else:                       status=3 (FAILED)   ← this aggregate is now blocked
+    │       or, if the application's failure handler gives the event up (since 1.1):
+    │                                 status=4 (DISCARDED) ← this aggregate goes on (HLD §4.6)
     │
     └── Per-aggregate order is STRUCTURAL, not an inner loop: the head-of-chain claim keeps
         at most one run per aggregate claimed, its rows sent one at a time, and the rows after
