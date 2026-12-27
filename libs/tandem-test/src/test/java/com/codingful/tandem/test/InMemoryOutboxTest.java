@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -212,6 +213,26 @@ class InMemoryOutboxTest {
             assertThat(r.lockedBy()).isEqualTo(WORKER);
             assertThat(r.lockedUntil()).isEqualTo(clock.instant().plus(LEASE));
         });
+    }
+
+    @Test
+    void GIVEN_a_text_holding_half_a_character_WHEN_inserted_THEN_it_is_refused_and_nothing_is_stored() {
+        String half = "acme\uD83D";   // the first half of a surrogate pair, without the second
+        Map<String, OutboxMessage.Builder> broken = Map.of(
+                "aggregateId", order().aggregateId(half),
+                "aggregateType", order().aggregateType(half),
+                "type", order().type(half),
+                "contentType", order().contentType(half),
+                "header name", order().header(half, "acme"),
+                "header value", order().header("x-tenant", half));
+
+        broken.forEach((field, message) -> {
+            assertThatThrownBy(() -> outbox.insert(message.build())).as(field)
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> outbox.insertAll(List.of(order().build(), message.build()))).as(field)
+                    .isInstanceOf(IllegalArgumentException.class);
+        });
+        assertThat(outbox.all()).isEmpty();
     }
 
     @Test
@@ -731,5 +752,10 @@ class InMemoryOutboxTest {
         outbox.forceDone(3);
 
         assertThat(outbox.blockedCount()).hasValue(1);
+    }
+
+    private static OutboxMessage.Builder order() {
+        return OutboxMessage.builder().aggregateId("order-7").aggregateType("Order").unsequenced()
+                .payload("{}".getBytes(StandardCharsets.UTF_8));
     }
 }

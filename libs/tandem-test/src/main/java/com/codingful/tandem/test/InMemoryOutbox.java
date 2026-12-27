@@ -136,6 +136,7 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
 
     @Override
     public void insert(OutboxMessage message) {
+        requireUnicodeText(message);
         requirePublishable(message);
         requireTextPayload(message);
         synchronized (lock) {
@@ -146,6 +147,7 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
     @Override
     public void insertAll(Collection<OutboxMessage> messages) {
         for (OutboxMessage message : messages) {   // all of them, before any row is stored
+            requireUnicodeText(message);
             requirePublishable(message);
             requireTextPayload(message);
         }
@@ -180,6 +182,25 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
         } catch (URISyntaxException e) {
             throw new IllegalArgumentException("The " + TandemHeaders.DATA_SCHEMA + " header is not a URI ("
                     + e.getReason() + " at index " + e.getIndex() + ") aggregateId:" + message.aggregateId().value());
+        }
+    }
+
+    /** Like the JDBC adapter, refuses a text field holding an unpaired surrogate (LLD-jdbc §2). */
+    private static void requireUnicodeText(OutboxMessage message) {
+        requireUnicodeText("aggregateId", message.aggregateId().value(), message);
+        requireUnicodeText("aggregateType", message.aggregateType(), message);
+        requireUnicodeText("type", message.type(), message);
+        requireUnicodeText("contentType", message.contentType(), message);
+        message.headers().forEach((name, value) -> {
+            requireUnicodeText("header name", name, message);
+            requireUnicodeText("header value", value, message);
+        });
+    }
+
+    private static void requireUnicodeText(String field, String text, OutboxMessage message) {
+        if (text != null && !StandardCharsets.UTF_8.newEncoder().canEncode(text)) {
+            throw new IllegalArgumentException("A text field holds an unpaired surrogate field:" + field
+                    + ", aggregateId:" + message.aggregateId().value());
         }
     }
 

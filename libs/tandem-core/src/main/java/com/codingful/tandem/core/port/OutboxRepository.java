@@ -18,8 +18,8 @@ public interface OutboxRepository {
      *
      * @param message the row to insert
      * @throws IllegalArgumentException if the relay could never publish it (its
-     *         {@link com.codingful.tandem.core.TandemHeaders#DATA_SCHEMA} header is not a URI), or if its
-     *         payload is not UTF-8. Nothing is written
+     *         {@link com.codingful.tandem.core.TandemHeaders#DATA_SCHEMA} header is not a URI), if one of its
+     *         text fields holds an unpaired surrogate, or if its payload is not UTF-8. Nothing is written
      * @throws com.codingful.tandem.core.exception.OutboxInsertException if the insert fails
      */
     void insert(OutboxMessage message);

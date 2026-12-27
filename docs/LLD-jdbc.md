@@ -172,6 +172,11 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?);
   `insertAll` with one such message writes none. It is checked on insert rather than when the message is
   built, because the relay rebuilds every row it claims through the same builder (§3.3): a row stored
   that way by another writer is still read, and fails alone on the relay.
+- **A text field holding an unpaired surrogate is refused the same way**: aggregate id and type, event
+  type, content type, header names and values. Such a string has no UTF-8 form, and both the bucket and the
+  driver would encode it as `?`: the row would hold another value, and two aggregates could become one.
+  Trace headers captured at insert are not checked, since they must never fail the application's
+  transaction.
 - **A payload that is not UTF-8 is refused the same way**, with an `IllegalArgumentException` before
   anything is written. The payload is bound as text, and a lenient decoder would replace the bytes it
   cannot read, storing and publishing valid JSON that is not what the application wrote. Whether the text
