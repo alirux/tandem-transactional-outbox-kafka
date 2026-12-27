@@ -753,7 +753,8 @@ gate guards keys and types, and the effective defaults have the reference files 
 ### 8.1 Mechanism
 
 - **Location.** `src/test/resources/reference/` of the module whose test renders the file. Each file
-  belongs to one test, which compares it whole.
+  belongs to one test, which compares it whole. The write-side vectors use the same mechanism from
+  `schema/write-side/`, in a format of their own (LLD-write-side-vectors §3, §5).
 - **The test** renders the output from production code and compares it with the file as text, with
   AssertJ. On a difference it fails with the two texts, which the IDE and the test report show as a diff,
   and the command that regenerates the file.
@@ -1056,9 +1057,11 @@ These land with the gates:
   `check` is green with the previous release as baseline. The **Breaking** section of the notes is
   the entries of `gradle/accepted-breaks.txt`, plus every line changed or removed in a reference file
   (except a default HLD-api-stability §2 lets a minor version change, which goes under **New**) since the
-  baseline tag (`git diff v<baseline> -- '*/src/test/resources/reference/*'`), plus every
-  released interface whose `<b>SPI:</b>` paragraph was removed since then (§4.3), plus any change to the
-  names review guards (HLD-api-stability §2). After the release reaches Maven Central,
+  baseline tag (`git diff v<baseline> -- '*/src/test/resources/reference/*'`), plus every case changed or
+  removed in the write-side vectors since then (`git diff v<baseline> -- schema/write-side/`,
+  LLD-write-side-vectors §7), plus every released interface whose `<b>SPI:</b>` paragraph was removed since
+  then (§4.3), plus any change to the names review guards (HLD-api-stability §2). After the release reaches
+  Maven Central,
   one commit moves `tandemBaseline` to it and empties the declared breaks, setting their `baseline`
   line to the new value.
 - **AGENTS.md, Adding a module**: a published library module gets `checkJavaApi` and

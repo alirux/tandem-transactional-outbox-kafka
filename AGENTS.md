@@ -484,6 +484,8 @@ Before creating a release tag:
      (`git diff v<baseline> -- '*/src/test/resources/reference/*'`), except a default HLD-api-stability §2
      lets a minor version change: that one goes under **New**, with the old value, the new one and how to
      keep the old;
+   - every case changed or removed in a write-side vector file since the baseline tag
+     (`git diff v<baseline> -- schema/write-side/`), as LLD-write-side-vectors §7 reads it;
    - every released interface whose `<b>SPI:</b>` paragraph was removed since then
      (`git diff v<baseline> -- '*.java' | grep '^-.*<b>SPI:</b>'`);
    - any change to the names review guards (HLD-api-stability §2), such as the

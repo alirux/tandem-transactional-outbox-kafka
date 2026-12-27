@@ -83,8 +83,9 @@ val siblingPaths = subprojects.filter { it.name !in unpublishedModules }.associa
 val dockerBoundTestTasks = setOf("integrationTest", "floorTest", "pinnedTest", "noKafkaTest", "schemaCompatTest")
 
 // Reference files (LLD-api-stability §8.1): `./gradlew test -PupdateReferenceFiles` runs the reference tests in
-// write mode, each rewriting its file under src/test/resources/reference instead of comparing with it. CI always
-// compares, so the property is refused there. Any value but `false` turns write mode on, the bare flag included.
+// write mode, each rewriting its file under src/test/resources/reference, or schema/write-side for the write-side
+// vectors, instead of comparing with it. CI always compares, so the property is refused there. Any value but
+// `false` turns write mode on, the bare flag included.
 val updateReferenceFiles = providers.gradleProperty("updateReferenceFiles").map { it != "false" }.getOrElse(false)
 if (updateReferenceFiles && providers.environmentVariable("CI").isPresent) {
     throw GradleException("-PupdateReferenceFiles is refused when the CI environment variable is set: a CI run " +

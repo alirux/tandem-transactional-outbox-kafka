@@ -1,7 +1,7 @@
 # Tandem: Write-side SDKs for Other Languages
 
 **Version:** 0.5  
-**Status:** Accepted. Designed, not implemented.  
+**Status:** Accepted. The test vectors (§6) and the guide page (§7.2) are implemented, the SDKs (§7.1) are not.  
 **Companion to:** [HLD.md](../HLD.md) §1.3, §1.4, §3.2, §4.2, §4.3, §5;
 [HLD-seq.md](../HLD-seq.md); [LLD-jdbc.md](../LLD-jdbc.md) §2;
 [LLD-bucket-count-guard.md](../LLD-bucket-count-guard.md); [guide/relay-image.md](../../guide/relay-image.md)
@@ -141,9 +141,10 @@ accepts it.
 
 **Text is Unicode text.** `aggregate_id`, `aggregate_type`, `type` and every header name and value are
 sequences of Unicode scalar values without U+0000, which PostgreSQL refuses in `text`. A writer whose
-strings can hold anything else (bytes that are not UTF-8, in Go, for example) refuses such a value
-before computing the bucket, so that the failure names the field instead of surfacing as a database
-error.
+strings can hold anything else (bytes that are not UTF-8 in Go, unpaired surrogates in Java, C# and Python)
+refuses such a value before computing the bucket, so that the failure names the field, instead of
+surfacing as a database error or storing another value: an encoder that replaces what it cannot encode
+would give two aggregates one identifier.
 
 ### 4.2 The bucket
 
@@ -212,7 +213,8 @@ happens to be present.
   an entry of the same name in the caller's header map. An empty value counts as not set, and overrides
   nothing. `dataschema` is set as a header.
 - **Header names and values** are any text (§4.1), the empty string included, as in Java; a value is
-  never absent (`NULL`), only empty. The writer does not otherwise check them.
+  never absent (`NULL`), only empty. The writer does not otherwise check them. A name is compared exactly,
+  letter case included: `Content-Type` is not `content-type`, and passes through as any other header.
 - **`dataschema`**, when present, must be a URI the relay can build the CloudEvent with. A value it
   cannot parse would make every publication of the row fail, leaving the row `FAILED` and its
   aggregate blocked behind it, so the writer refuses it before any statement. The accepted values are
@@ -233,7 +235,8 @@ happens to be present.
   relay treats it as no `dataschema`. The vectors pin the rule from both sides (§6).
 - **`correlation_id`** repeats `headers["correlation-id"]` so the Admin API can search by it. The
   value usually comes from outside the application, so it is untrusted: the column copy is truncated
-  to its first 255 code points (§4.1); the header keeps the full value.
+  to its first 255 code points (§4.1); the header keeps the full value. An empty value is present, and
+  is copied as it is.
 
 ### 4.5 The statements
 
@@ -423,15 +426,15 @@ published artifact.
 - **bucket vectors:** the largest bucket count a writer accepts, and
   `(aggregate_id, bucket_count) → bucket`, covering ASCII, two-, three- and four-byte UTF-8 characters, a 255-character identifier, hashes with the top bit set, and bucket
   counts that are not powers of two (1, 7, 100, 1000, 32767) as well as the default 256;
-- **row vectors:** a message, a bucket count and the expected stored row: `bucket`, `seq`,
-  `type`, `headers` compared as a JSON object, and `correlation_id`, including every
+- **row vectors:** a message, a bucket count and the expected stored row: `aggregate_id`,
+  `aggregate_type`, `bucket`, `seq`, `type`, `headers` and `payload` compared as JSON, and `correlation_id`, including every
   `seq` mode, a truncated correlation id, and one whose 255th code point lies above U+FFFF;
 - **rejection vectors:** messages an SDK must refuse before any statement, and rows the database
   must refuse (a duplicate `seq`, a non-JSON payload). The length unit of §4.1 is pinned from both
   sides: an `aggregate_id` of 255 code points that is longer than 255 in UTF-16 code units and in
   bytes is accepted, and one of 256 code points is refused. The blank rule is pinned on the code
-  points where the whitespace sets of §4.1 differ, text that is not Unicode on raw bytes (encoded in
-  hex, since JSON cannot hold them), and an empty header name as accepted;
+  points where the whitespace sets of §4.1 differ, text that is not Unicode on raw bytes and on
+  UTF-16 code units (in hex, since JSON cannot hold them), and an empty header name as accepted;
 - **`dataschema` vectors:** values the grammar of §4.4 accepts and values it refuses, among them
   values `java.net.URI` accepts and the grammar refuses;
 - **lock order vectors:** a batch of identifiers and the order its locks are taken in, with a pair on

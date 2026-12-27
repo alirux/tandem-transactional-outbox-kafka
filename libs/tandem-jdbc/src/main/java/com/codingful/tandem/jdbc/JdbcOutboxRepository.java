@@ -314,15 +314,23 @@ public final class JdbcOutboxRepository implements OutboxRepository {
      * two transactions locking the same two aggregates in different order (HLD-seq §5).
      */
     private static void lockAggregatesInOrder(Connection conn, Collection<OutboxMessage> messages) throws SQLException {
+        for (String aggregateId : lockOrder(messages)) {
+            lockAggregate(conn, aggregateId);
+        }
+    }
+
+    /**
+     * The aggregates a batch locks, each once, in the order it locks them: ascending by UTF-16 code units, the
+     * order every writer in any language follows (HLD-write-side-sdks §4.6).
+     */
+    static SortedSet<String> lockOrder(Collection<OutboxMessage> messages) {
         SortedSet<String> aggregateIds = new TreeSet<>();
         for (OutboxMessage message : messages) {
             if (message.lockedWrite()) {
                 aggregateIds.add(message.aggregateId().value());
             }
         }
-        for (String aggregateId : aggregateIds) {
-            lockAggregate(conn, aggregateId);
-        }
+        return aggregateIds;
     }
 
     /**
