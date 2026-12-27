@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Read by `go get` for every Go module under this host, and the same in every page under /sdks/go/:
+     tools/check-go-import.sh (docs/write-side-sdks/LLD-go-sdk.md §2.2). -->
+<meta name="go-import" content="tandem.codingful.com git https://github.com/alirux/tandem-transactional-outbox-kafka">
 <title>Tandem: transactional outbox and inbox for Java and Kafka</title>
 <meta name="description" content="Reliable events between Java services on Apache Kafka: a transactional outbox publishes them in per-aggregate order, an inbox applies each one once. No CDC, no Kafka Connect, no two-phase commit.">
 <meta property="og:type" content="website">

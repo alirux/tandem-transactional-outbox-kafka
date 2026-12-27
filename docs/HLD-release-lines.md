@@ -80,6 +80,9 @@ guide for the rest. It is deployed from `main`, so a correction goes online as s
 - A problem-type page is the exception: it goes online with the contract change that adds the type, so
   its URL already resolves when the minor is released.
 - The quickstart's `git clone` and the link to the README name the maintenance branch of the last
+- So are the pages under `sdks/`, and the `go-import` tag of the home page: `go get` resolves a module through
+  them, so they go online before its first tag
+  ([LLD-go-sdk](write-side-sdks/LLD-go-sdk.md) §2.2).
   released minor, since `main` holds code not released yet.
 
 Deploying from the maintenance branch was rejected: every correction and every problem-type page would
