@@ -91,6 +91,29 @@ public interface OutboxStore {
      */
     void markFailed(OutboxRecord claimed, String error);
 
+    /**
+     * One delivery attempt failed for good and the event is given up: {@code DISCARDED}, which does not
+     * block the aggregate. Counts the attempt. Fenced to the attempt exactly like {@link #markForRetry}.
+     *
+     * @param claimed the row exactly as {@link #claimBatch} returned it to the failing attempt
+     * @param reason  why the event is given up, recorded as the row's {@code discard_reason}
+     * @param error   the failure reason, recorded as the row's {@code last_error}; may be {@code null}
+     * @return whether the row was written; {@code false} when the attempt no longer holds it
+     * @since 1.1
+     */
+    boolean markDiscarded(OutboxRecord claimed, String reason, String error);
+
+    /**
+     * Hand claimed rows back to {@code PENDING}, with their attempts, last error and due time as they
+     * were: no outcome of theirs is recorded. Each row is fenced to its attempt like {@link #markForRetry}.
+     *
+     * @param claimed the rows exactly as {@link #claimBatch} returned them; empty does nothing
+     * @return the rows released; fewer than given when an attempt no longer holds its row
+     * @throws NullPointerException if {@code claimed} is {@code null}
+     * @since 1.1
+     */
+    int release(Collection<OutboxRecord> claimed);
+
     /** Reclaim rows whose lease expired back to {@code PENDING}; returns the count reclaimed. */
     int reclaimExpiredLeases();
 

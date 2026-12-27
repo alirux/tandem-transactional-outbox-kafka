@@ -20,6 +20,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -420,6 +421,16 @@ class OutboxAdminServiceTest {
 
         @Override
         public void markFailed(OutboxRecord claimed, String error) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean markDiscarded(OutboxRecord claimed, String reason, String error) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public int release(Collection<OutboxRecord> claimed) {
             throw new UnsupportedOperationException();
         }
 

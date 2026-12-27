@@ -321,6 +321,66 @@ class InMemoryOutboxTest {
     }
 
     @Test
+    void GIVEN_a_head_that_cannot_be_delivered_WHEN_it_is_discarded_THEN_the_row_says_why_and_the_aggregate_goes_on() {
+        outbox.insert(message("order-1", 1));
+        outbox.insert(message("order-1", 2));
+        OutboxRecord head = claimAll(10).get(0);
+
+        assertThat(outbox.markDiscarded(head, "given up", "too large")).isTrue();
+
+        OutboxRecord r = outbox.byId(head.id());
+        assertThat(r.status()).isEqualTo(OutboxStatus.DISCARDED);
+        assertThat(r.attempts()).isEqualTo(1);
+        assertThat(r.discardReason()).isEqualTo("given up");
+        assertThat(r.lastError()).isEqualTo("too large");
+        assertThat(r.lockedBy()).isNull();
+        assertThat(r.lockedUntil()).isNull();
+        assertThat(claimAll(10)).extracting(OutboxRecord::id).containsExactly(2L);
+    }
+
+    @Test
+    void GIVEN_retried_rows_claimed_again_WHEN_they_are_released_THEN_they_are_pending_as_they_were_claimed() {
+        outbox.insert(message("order-1", 1));
+        outbox.insert(message("order-2", 1));
+        for (OutboxRecord failing : claimAll(10)) {
+            outbox.markForRetry(failing, "transient", Duration.ofSeconds(5));
+        }
+        Instant due = outbox.byId(1).nextAttemptAt();
+        clock.advance(Duration.ofSeconds(6));
+
+        assertThat(outbox.release(claimAll(10))).isEqualTo(2);
+
+        assertThat(outbox.byStatus(OutboxStatus.PENDING)).hasSize(2).allSatisfy(r -> {
+            assertThat(r.attempts()).isEqualTo(1);
+            assertThat(r.lastError()).isEqualTo("transient");
+            assertThat(r.nextAttemptAt()).isEqualTo(due);
+            assertThat(r.lockedBy()).isNull();
+            assertThat(r.lockedUntil()).isNull();
+        });
+    }
+
+    @Test
+    void GIVEN_a_row_another_worker_claimed_after_the_lease_expired_WHEN_the_first_attempt_gives_it_up_or_back_THEN_the_newer_attempt_keeps_the_row() {
+        outbox.insert(message("order-1", 1));
+        OutboxRecord superseded = claimAll(10).get(0);
+        clock.advance(LEASE.plusSeconds(1));
+        outbox.reclaimExpiredLeases();
+        OutboxRecord current = claimAll(10).get(0);
+        outbox.insert(message("order-2", 1));
+        OutboxRecord held = claimAll(10).get(0);
+
+        assertThat(outbox.markDiscarded(superseded, "given up", "late")).isFalse();
+        assertThat(outbox.release(List.of(superseded, held))).as("only the row still held").isEqualTo(1);
+
+        OutboxRecord r = outbox.byId(current.id());
+        assertThat(r.status()).isEqualTo(OutboxStatus.IN_FLIGHT);
+        assertThat(r.lockedUntil()).isEqualTo(current.lockedUntil());
+        assertThat(r.attempts()).isEqualTo(current.attempts());
+        assertThat(r.discardReason()).isNull();
+        assertThat(outbox.byId(held.id()).status()).isEqualTo(OutboxStatus.PENDING);
+    }
+
+    @Test
     void GIVEN_a_row_another_worker_claimed_after_the_lease_expired_WHEN_the_first_attempt_reports_its_failure_THEN_the_newer_attempt_keeps_the_row() {
         outbox.insert(message("order-1", 1));
         OutboxRecord superseded = claimAll(10).get(0);

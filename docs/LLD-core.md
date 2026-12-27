@@ -184,8 +184,13 @@ public interface OutboxStore {
                       Duration retryDelay);                           // relative, the adapter
                                                                       // anchors it on the DB clock
     void markFailed(OutboxRecord claimed, String error);              // → FAILED
-                                                                      // all three fenced to the
-                                                                      // claim (LLD-jdbc §3.4.1-2)
+    boolean markDiscarded(OutboxRecord claimed, String reason,        // → DISCARDED, whether it was
+                          String error);                              // written (since 1.1)
+    int  release(Collection<OutboxRecord> claimed);                   // → PENDING as they were, no
+                                                                      // attempt; returns count
+                                                                      // (since 1.1)
+                                                                      // all fenced to the claim
+                                                                      // (LLD-jdbc §3.4.1-2)
     int  reclaimExpiredLeases();                                       // → PENDING; returns count
     int  cleanup(Instant doneBefore, int batchSize);                  // housekeeping (Q12)
     default Optional<LagSnapshot> lag() { return Optional.empty(); }   // backlog reading for the

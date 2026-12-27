@@ -393,6 +393,16 @@ class RelayWorkerOrderViolationTest {
         }
 
         @Override
+        public boolean markDiscarded(OutboxRecord claimed, String reason, String error) {
+            return delegate.markDiscarded(claimed, reason, error);
+        }
+
+        @Override
+        public int release(Collection<OutboxRecord> claimed) {
+            return delegate.release(claimed);
+        }
+
+        @Override
         public int reclaimExpiredLeases() {
             return delegate.reclaimExpiredLeases();
         }
@@ -441,6 +451,16 @@ class RelayWorkerOrderViolationTest {
         @Override
         public void markFailed(OutboxRecord claimed, String error) {
             delegate.markFailed(claimed, error);
+        }
+
+        @Override
+        public boolean markDiscarded(OutboxRecord claimed, String reason, String error) {
+            return delegate.markDiscarded(claimed, reason, error);
+        }
+
+        @Override
+        public int release(Collection<OutboxRecord> claimed) {
+            return delegate.release(claimed);
         }
 
         @Override

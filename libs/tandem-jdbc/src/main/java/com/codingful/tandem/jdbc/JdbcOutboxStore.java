@@ -253,13 +253,13 @@ public final class JdbcOutboxStore implements OutboxStore {
                     + "  FROM unnest(?::bigint[], ?::timestamptz[]) AS acked(id, lease)"
                     + " WHERE o.id = acked.id AND o.locked_until = acked.lease";
 
-    // Both failure transitions are fenced to the attempt that failed (§3.4.2): the row must still carry
+    // The failure transitions are all fenced to the attempt that failed (§3.4.2): the row must still carry
     // the lease that attempt's claim stamped. Each claim stamps locked_until from the DB's now(), and
     // every way out of IN_FLIGHT clears it, so the value identifies one claim; attempts would not, an
     // operator replay resets it. Once the lease expired the row may have been reclaimed, claimed again
     // and delivered by another worker, and a late outcome of the superseded attempt must not reverse
     // that (back to PENDING: a republish behind the aggregate's later events; to FAILED: a blocked
-    // chain). Such an outcome updates nothing.
+    // chain; to DISCARDED: a delivered event reported as given up). Such an outcome updates nothing.
     //
     // next_attempt_at is anchored on the DB clock (like locked_until above), not on the relay's: the
     // claim compares it with the DB's now(), so anchoring it locally would shift a row's due time by
@@ -274,6 +274,13 @@ public final class JdbcOutboxStore implements OutboxStore {
     private static final String MARK_FAILED_SQL =
             "UPDATE tandem_outbox"
                     + "   SET status = 3, attempts = attempts + 1, last_error = ?,"
+                    + "       locked_by = NULL, locked_until = NULL"
+                    + " WHERE id = ? AND locked_until = ?";
+
+    // The claim's head gate skips a DISCARDED row, so the aggregate goes on with its next one.
+    private static final String MARK_DISCARDED_SQL =
+            "UPDATE tandem_outbox"
+                    + "   SET status = 4, attempts = attempts + 1, last_error = ?, discard_reason = ?,"
                     + "       locked_by = NULL, locked_until = NULL"
                     + " WHERE id = ? AND locked_until = ?";
 
@@ -495,23 +502,6 @@ public final class JdbcOutboxStore implements OutboxStore {
     }
 
     /**
-     * Returns claimed rows that were never sent to PENDING, with their attempts and due time as they were, in one
-     * statement fenced to each row's lease (see {@code RELEASE_UNSENT_SQL}).
-     *
-     * @return the rows released; fewer than given when a lease was reclaimed first
-     */
-    int releaseUnsent(Collection<OutboxRecord> unsent) {
-        Object[] ids = unsent.stream().map(OutboxRecord::id).toArray();
-        Object[] leases = unsent.stream().map(JdbcOutboxStore::leaseOf).toArray();
-        return Jdbc.runCommitted(dataSource, "releaseUnsent failed", conn ->
-                Jdbc.withStatement(conn, RELEASE_UNSENT_SQL, ps -> {
-                    ps.setArray(1, conn.createArrayOf("bigint", ids));
-                    ps.setArray(2, conn.createArrayOf("timestamptz", leases));
-                    return ps.executeUpdate();
-                }));
-    }
-
-    /**
      * A claimed row to hand back unsent, and how long it waits before it can be claimed again.
      *
      * @param destination the stopped destination it is for, which the table does not record
@@ -627,6 +617,34 @@ public final class JdbcOutboxStore implements OutboxStore {
                     ps.setLong(2, claimed.id());
                     ps.setObject(3, leaseOf(claimed), Types.TIMESTAMP_WITH_TIMEZONE);
                     ps.executeUpdate();
+                }));
+    }
+
+    @Override
+    public boolean markDiscarded(OutboxRecord claimed, String reason, String error) {
+        return Jdbc.runCommitted(dataSource, "markDiscarded failed for id " + claimed.id(), conn ->
+                Jdbc.withStatement(conn, MARK_DISCARDED_SQL, ps -> {
+                    ps.setString(1, Jdbc.storable(error));
+                    ps.setString(2, Jdbc.storable(reason));
+                    ps.setLong(3, claimed.id());
+                    ps.setObject(4, leaseOf(claimed), Types.TIMESTAMP_WITH_TIMEZONE);
+                    return ps.executeUpdate() == 1;
+                }));
+    }
+
+    /** Release the rows in one statement, each fenced to its own lease (§3.4.2). */
+    @Override
+    public int release(Collection<OutboxRecord> claimed) {
+        if (claimed.isEmpty()) {
+            return 0;
+        }
+        Object[] ids = claimed.stream().map(OutboxRecord::id).toArray();
+        Object[] leases = claimed.stream().map(JdbcOutboxStore::leaseOf).toArray();
+        return Jdbc.runCommitted(dataSource, "release failed", conn ->
+                Jdbc.withStatement(conn, RELEASE_UNSENT_SQL, ps -> {
+                    ps.setArray(1, conn.createArrayOf("bigint", ids));
+                    ps.setArray(2, conn.createArrayOf("timestamptz", leases));
+                    return ps.executeUpdate();
                 }));
     }
 

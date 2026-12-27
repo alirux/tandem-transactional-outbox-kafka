@@ -46,6 +46,16 @@ class OutboxStoreDefaultTest {
             }
 
             @Override
+            public boolean markDiscarded(OutboxRecord claimed, String reason, String error) {
+                return false;
+            }
+
+            @Override
+            public int release(Collection<OutboxRecord> claimed) {
+                return 0;
+            }
+
+            @Override
             public int reclaimExpiredLeases() {
                 return 0;
             }
@@ -71,6 +81,8 @@ class OutboxStoreDefaultTest {
             @Override public void markDone(OutboxRecord claimed) { markedDone.add(claimed.id()); }
             @Override public void markForRetry(OutboxRecord claimed, String error, Duration retryDelay) {}
             @Override public void markFailed(OutboxRecord claimed, String error) {}
+            @Override public boolean markDiscarded(OutboxRecord claimed, String reason, String error) { return false; }
+            @Override public int release(Collection<OutboxRecord> claimed) { return 0; }
             @Override public int reclaimExpiredLeases() { return 0; }
             @Override public int cleanup(Instant doneBefore, int batchSize) { return 0; }
         };

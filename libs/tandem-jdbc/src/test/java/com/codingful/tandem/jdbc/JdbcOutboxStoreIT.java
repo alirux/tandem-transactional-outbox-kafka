@@ -276,6 +276,8 @@ class JdbcOutboxStoreIT extends AbstractPostgresIT {
 
         store.markFailed(withoutLease, "poison");
         store.markForRetry(withoutLease, "transient", null);
+        assertThat(store.markDiscarded(withoutLease, "given up", "poison")).isFalse();
+        assertThat(store.release(List.of(withoutLease))).isZero();
 
         assertThat(statusOf(claimed.id())).isEqualTo(OutboxStatus.DONE.code());
         assertThat(attemptsOf(claimed.id())).isZero();
@@ -318,6 +320,12 @@ class JdbcOutboxStoreIT extends AbstractPostgresIT {
             void record(JdbcOutboxStore store, OutboxRecord claimed, String error) {
                 store.markFailed(claimed, error);
             }
+        },
+        DISCARDED(OutboxStatus.DISCARDED) {
+            @Override
+            void record(JdbcOutboxStore store, OutboxRecord claimed, String error) {
+                store.markDiscarded(claimed, "given up", error);
+            }
         };
 
         final OutboxStatus status;
@@ -327,6 +335,81 @@ class JdbcOutboxStoreIT extends AbstractPostgresIT {
         }
 
         abstract void record(JdbcOutboxStore store, OutboxRecord claimed, String error);
+    }
+
+    @Test
+    void GIVEN_a_head_that_cannot_be_delivered_WHEN_it_is_discarded_THEN_the_row_says_why_and_the_aggregate_goes_on() {
+        insert("order-1", 1);
+        insert("order-1", 2);
+        OutboxRecord head = claim(10).get(0);
+
+        assertThat(store.markDiscarded(head, "too large \0 for the topic", "record too large")).isTrue();
+
+        assertThat(statusOf(head.id())).isEqualTo(OutboxStatus.DISCARDED.code());
+        assertThat(discardReasonOf(head.id())).isEqualTo("too large \uFFFD for the topic");
+        assertThat(lastErrorOf(head.id())).isEqualTo("record too large");
+        assertThat(attemptsOf(head.id())).isEqualTo(1);
+        assertThat(holdsALease(head.id())).isFalse();
+        assertThat(claim(10)).extracting(OutboxRecord::id).containsExactly(2L);
+    }
+
+    @Test
+    void GIVEN_a_row_claimed_again_WHEN_the_old_attempt_discards_it_THEN_nothing_changes() {
+        insert("order-1", 1);
+        OutboxRecord superseded = claim(10).get(0);
+        execute("UPDATE tandem_outbox SET locked_until = now() - interval '1 second'");
+        assertThat(store.reclaimExpiredLeases()).isEqualTo(1);
+        OutboxRecord current = claim(10).get(0);
+
+        assertThat(store.markDiscarded(superseded, "given up", "late")).isFalse();
+
+        assertThat(statusOf(current.id())).isEqualTo(OutboxStatus.IN_FLIGHT.code());
+        assertThat(attemptsOf(current.id())).isEqualTo(current.attempts());
+        assertThat(lastErrorOf(current.id())).isEqualTo(current.lastError());
+        assertThat(discardReasonOf(current.id())).isNull();
+        assertThat(store.markDiscarded(current, "given up", "poison")).as("the attempt that holds it can").isTrue();
+    }
+
+    @Test
+    void GIVEN_retried_rows_claimed_again_WHEN_they_are_released_THEN_attempts_error_and_due_time_are_as_they_were() {
+        insert("order-1", 1);
+        insert("order-2", 1);
+        for (OutboxRecord failing : claim(10)) {
+            store.markForRetry(failing, "transient", Duration.ZERO);
+        }
+        List<OutboxRecord> claimed = claim(10);
+        assertThat(claimed).hasSize(2).allSatisfy(r -> assertThat(r.nextAttemptAt()).isNotNull());
+
+        assertThat(store.release(claimed)).isEqualTo(2);
+
+        assertThat(claimed).allSatisfy(r -> {
+            assertThat(statusOf(r.id())).isEqualTo(OutboxStatus.PENDING.code());
+            assertThat(holdsALease(r.id())).isFalse();
+        });
+        List<OutboxRecord> again = claim(10);
+        assertThat(again).hasSize(2).allSatisfy(r -> {
+            assertThat(r.attempts()).isEqualTo(1);
+            assertThat(r.lastError()).isEqualTo("transient");
+        });
+        assertThat(again).extracting(OutboxRecord::nextAttemptAt)
+                .containsExactlyInAnyOrderElementsOf(claimed.stream().map(OutboxRecord::nextAttemptAt).toList());
+    }
+
+    @Test
+    void GIVEN_claimed_rows_one_of_them_superseded_WHEN_they_are_released_THEN_only_the_one_still_held_goes_back() {
+        insert("order-1", 1);
+        insert("order-2", 1);
+        List<OutboxRecord> claimed = claim(10);
+        OutboxRecord superseded = claimed.get(0);
+        OutboxRecord held = claimed.get(1);
+        execute("UPDATE tandem_outbox SET locked_until = now() - interval '1 second' WHERE id = " + superseded.id());
+        store.reclaimExpiredLeases();
+        assertThat(claim(10)).extracting(OutboxRecord::id).containsExactly(superseded.id());
+
+        assertThat(store.release(claimed)).isEqualTo(1);
+
+        assertThat(statusOf(superseded.id())).isEqualTo(OutboxStatus.IN_FLIGHT.code());
+        assertThat(statusOf(held.id())).isEqualTo(OutboxStatus.PENDING.code());
     }
 
     @Test
@@ -718,6 +801,10 @@ class JdbcOutboxStoreIT extends AbstractPostgresIT {
 
     private static String lastErrorOf(long id) {
         return textColumn("SELECT last_error FROM tandem_outbox WHERE id = ?", id);
+    }
+
+    private static String discardReasonOf(long id) {
+        return textColumn("SELECT discard_reason FROM tandem_outbox WHERE id = ?", id);
     }
 
     private static String textColumn(String sql, long id) {
