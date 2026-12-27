@@ -250,27 +250,27 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
      * this rebuild still copies it across so the stored message keeps every flag the caller set.
      *
      * <p>The typed field is the single source of truth for the media type, exactly as in the JDBC
-     * adapter: when set it overrides a {@code content-type} the caller also put in {@code headers}
-     * (LLD-jdbc §2).
+     * adapter: when set it overrides a {@code content-type} the caller also put in {@code headers}. An
+     * empty one counts as not set, and the stored message then takes it from that header, as a row read
+     * back from the database does (LLD-jdbc §2).
      */
     private OutboxMessage asPersisted(OutboxMessage message) {
-        if (message.contentType() == null) {
-            return message;
-        }
+        boolean set = message.contentType() != null && !message.contentType().isEmpty();
+        String contentType = set ? message.contentType() : message.headers().get(TandemHeaders.CONTENT_TYPE);
         OutboxMessage.Builder b = OutboxMessage.builder()
                 .aggregateId(message.aggregateId())
                 .aggregateType(message.aggregateType())
                 .type(message.type())
                 .payload(message.payload())
-                .contentType(message.contentType())
+                .contentType(contentType)
                 .headers(message.headers());
         if (message.hasSeq()) {
             b.seq(message.seq());
         } else {
             b.unsequenced();
         }
-        if (message.contentType() != null) {
-            b.header(TandemHeaders.CONTENT_TYPE, message.contentType());
+        if (set) {
+            b.header(TandemHeaders.CONTENT_TYPE, contentType);
         }
         if (message.lockedWrite()) {
             b.lockedWrite();

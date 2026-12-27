@@ -346,6 +346,16 @@ class JdbcOutboxRepositoryIT extends AbstractPostgresIT {
     }
 
     @Test
+    void GIVEN_an_empty_content_type_WHEN_inserted_THEN_it_counts_as_not_set_and_a_header_keeps_its_value() {
+        repository.insert(order().aggregateId("order-1").contentType("").build());
+        repository.insert(order().aggregateId("order-2").contentType("")
+                .header(TandemHeaders.CONTENT_TYPE, "text/plain").build());
+
+        assertThat(contentTypeOf("order-1")).isNull();
+        assertThat(contentTypeOf("order-2")).isEqualTo("text/plain");
+    }
+
+    @Test
     void GIVEN_a_payload_holding_a_replacement_character_or_an_emoji_WHEN_inserted_THEN_it_is_stored_as_written() {
         String note = "unreadable \uFFFD, smile \uD83D\uDE00";
         byte[] payload = ("{\"note\": \"" + note + "\"}").getBytes(StandardCharsets.UTF_8);

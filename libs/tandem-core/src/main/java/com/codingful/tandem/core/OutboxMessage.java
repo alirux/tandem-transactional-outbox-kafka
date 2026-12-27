@@ -295,7 +295,10 @@ public final class OutboxMessage {
             return this;
         }
 
-        /** e.g. {@code "application/json"}; persisted into {@code headers["content-type"]} (overrides any existing entry). */
+        /**
+         * e.g. {@code "application/json"}; persisted into {@code headers["content-type"]} (overrides any
+         * existing entry). Since 1.1 an empty one counts as not set; before, it overrode the entry too.
+         */
         public Builder contentType(String contentType) {
             this.contentType = contentType;
             return this;

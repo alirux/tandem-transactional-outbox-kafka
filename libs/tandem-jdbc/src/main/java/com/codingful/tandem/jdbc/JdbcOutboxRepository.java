@@ -418,9 +418,10 @@ public final class JdbcOutboxRepository implements OutboxRepository {
     /**
      * The headers actually stored: the message headers with {@code contentType} folded into
      * {@code headers["content-type"]} (the typed field is the single source of truth — it overrides
-     * any {@code content-type} already in the map), plus any trace/correlation context captured from
-     * {@link #tracePropagator} for a key not already present — an explicit header the caller set is
-     * never overwritten by captured context (LLD-jdbc §2, HLD-tracing.md §5).
+     * any {@code content-type} already in the map, and an empty one counts as not set), plus any
+     * trace/correlation context captured from {@link #tracePropagator} for a key not already present:
+     * an explicit header the caller set is never overwritten by captured context (LLD-jdbc §2,
+     * HLD-tracing.md §5).
      *
      * <p>Also the source of the {@code correlation_id} column: whatever ends up under
      * {@code headers["correlation-id"]} here is copied into it, so the column can never disagree with
@@ -428,7 +429,7 @@ public final class JdbcOutboxRepository implements OutboxRepository {
      */
     private Map<String, String> effectiveHeaders(OutboxMessage message) {
         Map<String, String> headers = new LinkedHashMap<>(message.headers());
-        if (message.contentType() != null) {
+        if (message.contentType() != null && !message.contentType().isEmpty()) {
             headers.put(TandemHeaders.CONTENT_TYPE, message.contentType());
         }
         if (tracePropagator.isEnabled()) {

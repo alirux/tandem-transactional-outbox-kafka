@@ -236,6 +236,25 @@ class InMemoryOutboxTest {
     }
 
     @Test
+    void GIVEN_an_empty_content_type_WHEN_inserted_THEN_it_counts_as_not_set_and_a_header_keeps_its_value() {
+        outbox.insert(order().contentType("").build());
+        outbox.insert(order().contentType("").header(TandemHeaders.CONTENT_TYPE, "text/plain").build());
+
+        assertThat(outbox.all().get(0).headers()).doesNotContainKey(TandemHeaders.CONTENT_TYPE);
+        assertThat(outbox.all().get(1).headers()).containsEntry(TandemHeaders.CONTENT_TYPE, "text/plain");
+    }
+
+    @Test
+    void GIVEN_a_media_type_only_in_the_headers_WHEN_the_stored_event_is_read_THEN_it_is_the_event_s_content_type() {
+        String mediaType = "text/plain";
+        outbox.insert(order().header(TandemHeaders.CONTENT_TYPE, mediaType).build());
+        outbox.insert(order().contentType("").header(TandemHeaders.CONTENT_TYPE, mediaType).build());
+        outbox.insert(order().contentType("").build());
+
+        assertThat(outbox.all()).extracting(OutboxRecord::contentType).containsExactly(mediaType, mediaType, null);
+    }
+
+    @Test
     void GIVEN_a_payload_that_is_not_utf_8_text_WHEN_inserted_THEN_it_is_refused_and_nothing_is_stored() {
         byte[] notUtf8 = "{\"note\":\"\u00FF\"}".getBytes(StandardCharsets.ISO_8859_1);
         OutboxMessage unreadable = OutboxMessage.builder()

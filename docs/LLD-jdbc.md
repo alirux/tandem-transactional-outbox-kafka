@@ -158,9 +158,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 - `payload` is the `byte[]` from the `PayloadSerializer`, bound as JSON text into the `JSONB` column; a `BYTEA` column is not supported (§1.2).
 - **`contentType`, when set, is merged into `headers["content-type"]`** before the INSERT — the key the
   relay reads for the CloudEvents `datacontenttype` (LLD-kafka §3.2). The typed field is the **single
-  source of truth**: if a `content-type` entry is also present in `headers`, the field overrides it. No
-  dedicated column (Pareto). (Causation is not handled here — it belongs to the opt-in causal-ordering
-  feature, LLD-core §1.3.)
+  source of truth**: if a `content-type` entry is also present in `headers`, the field overrides it. An
+  empty field counts as not set, and overrides nothing. No dedicated
+  column (Pareto). (Causation is not handled here: it belongs to the opt-in causal-ordering feature,
+  LLD-core §1.3.)
 - A `UNIQUE(aggregate_id, seq)` violation is translated to `DuplicateSeqException` (Q5). A failed
   `insertAll` batch names an event only when it is certain which one failed: the batch held just that
   event, or it repeats an `(aggregate_id, seq)` of its own. Otherwise the exception names the batch: a
