@@ -13,6 +13,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
@@ -216,6 +219,31 @@ class PartitionRetryIT {
         }
     }
 
+    @Test
+    void GIVEN_an_event_being_handled_WHEN_the_consumer_is_stopped_and_the_event_then_fails_THEN_it_stops_and_the_event_is_not_lost() throws Exception {
+        try (Scenario run = new Scenario(1, LONG_PAUSE)) {
+            CountDownLatch finish = new CountDownLatch(1);
+            run.holdUntil = finish;
+            run.poison("slow");
+            run.send(0, "slow", "behind");
+            ConcurrentMessageListenerContainer<String, String> container = run.start();
+            run.await(DEADLINE, () -> run.deliveries("slow") == 1);
+
+            CompletableFuture<Void> stopped = CompletableFuture.runAsync(container::stop);
+            run.await(SOON, () -> !container.isRunning());
+            finish.countDown();
+
+            // Neither the pause of five minutes nor the lock the stopping container holds keeps it alive.
+            stopped.get(5, TimeUnit.SECONDS);
+            assertThat(run.delivered(0)).containsExactly("slow");
+
+            run.heal("slow");
+            run.start();
+            run.await(DEADLINE, () -> run.delivered(0).contains("behind"));
+            assertThat(run.delivered(0)).containsExactly("slow", "slow", "behind");
+        }
+    }
+
     /** The autoconfiguration asks for one; the listeners of this test have no effect to store. */
     private static final class UnusedDataSource extends AbstractDataSource {
         @Override
@@ -241,6 +269,8 @@ class PartitionRetryIT {
         private final KafkaProducer<String, String> producer = new KafkaProducer<>(
                 Map.of(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers), new StringSerializer(), new StringSerializer());
         private Duration maxPollInterval = Duration.ofMinutes(5);
+        /** Holds every event in its handler until it opens; open unless a scenario sets one. */
+        private volatile CountDownLatch holdUntil = new CountDownLatch(0);
 
         private Scenario(int partitions, Duration pause) throws Exception {
             this.pause = pause;
@@ -294,6 +324,11 @@ class PartitionRetryIT {
         private void on(ConsumerRecord<String, String> record) {
             delivered.computeIfAbsent(record.partition(), p -> new CopyOnWriteArrayList<>()).add(record.value());
             times.computeIfAbsent(record.value(), v -> new CopyOnWriteArrayList<>()).add(System.nanoTime());
+            try {
+                holdUntil.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
             if (poisoned.contains(record.value())) {
                 throw new IllegalStateException("injected failure");
             }

@@ -3,6 +3,10 @@ package com.codingful.tandem.inbox.jdbc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.codingful.tandem.inbox.core.InboxEvent;
+import com.codingful.tandem.inbox.core.MarkStoreException;
+import com.codingful.tandem.inbox.core.Position;
+import com.codingful.tandem.inbox.core.Advance;
 import com.codingful.tandem.inbox.test.TandemInboxTestContainer;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -189,6 +193,52 @@ class JdbcTransactionsIT extends AbstractPostgresIT {
         // A new unit of work starts fine afterwards.
         transactions.run(connection -> insert(connection, "thing", 2));
         assertThat(count("thing")).isEqualTo(1);
+    }
+
+    @Test
+    void GIVEN_a_session_the_database_drops_midway_WHEN_the_effect_fails_THEN_its_failure_surfaces_and_the_next_one_commits()
+            throws Exception {
+        List<Boolean> outcomes = new ArrayList<>();
+        IllegalStateException failure = new IllegalStateException("the effect failed on the dead session");
+
+        // The rollback fails too, on the same dead session: it must not hide what went wrong first.
+        assertThatThrownBy(() -> transactions.run(connection -> {
+            transactions.afterCompletion(outcomes::add);
+            insert(connection, "thing", 1);
+            execute("SELECT pg_terminate_backend(" + backendPid(connection) + ")");
+            assertThatThrownBy(() -> insert(connection, "thing", 2)).isInstanceOf(SQLException.class);
+            throw failure;
+        })).isSameAs(failure)
+                .satisfies(e -> assertThat(e.getSuppressed()).singleElement().isInstanceOf(SQLException.class));
+
+        assertThat(outcomes).containsExactly(false);
+        assertThat(count("thing")).isZero();
+        transactions.run(connection -> insert(connection, "thing", 3));
+        assertThat(count("thing")).isEqualTo(1);
+    }
+
+    @Test
+    void GIVEN_a_consumer_already_working_WHEN_the_database_drops_its_session_THEN_the_store_names_the_event_it_could_not_mark()
+            throws Exception {
+        JdbcMarkStore store = new JdbcMarkStore(transactions);
+        InboxEvent event = InboxEvent.of("/orders", 7, "order-1", "orders", new Position(0, 1));
+        transactions.run(connection -> store.checkSchema());
+
+        assertThatThrownBy(() -> transactions.run(connection -> {
+            execute("SELECT pg_terminate_backend(" + backendPid(connection) + ")");
+            store.advance("billing", event, 8);
+        })).isInstanceOf(MarkStoreException.class).hasCauseInstanceOf(SQLException.class)
+                .hasMessageContaining("consumer=billing").hasMessageContaining("id=7")
+                .hasMessageContaining("subject=order-1");
+        assertThatThrownBy(() -> transactions.run(connection -> {
+            execute("SELECT pg_terminate_backend(" + backendPid(connection) + ")");
+            store.find("billing", event.key());
+        })).isInstanceOf(MarkStoreException.class).hasCauseInstanceOf(SQLException.class)
+                .hasMessageContaining("consumer=billing");
+
+        // Nothing was marked, so the redelivery is applied.
+        Advance redelivered = transactions.call(connection -> store.advance("billing", event, 8));
+        assertThat(redelivered.advanced()).isTrue();
     }
 
     private static void insert(Connection connection, String table, int value) throws SQLException {

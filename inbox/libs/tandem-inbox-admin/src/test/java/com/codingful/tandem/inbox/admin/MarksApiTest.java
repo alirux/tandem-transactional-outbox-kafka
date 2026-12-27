@@ -193,6 +193,37 @@ class MarksApiTest {
     }
 
     @Test
+    void GIVEN_an_operator_whose_name_is_longer_than_the_trail_holds_WHEN_an_event_is_skipped_THEN_it_is_done_under_the_name_cut_short() {
+        // A certificate's distinguished name or a federated subject, cut between characters and never inside one.
+        String kept = "é😀".repeat(127) + "é";
+        web.run(mvc -> mvc.perform(json("/marks/skip", """
+                        {"consumer":"billing","source":"/orders","stream":"orders","aggregateId":"order-7",
+                         "eventId":1,"reason":"poison"}""").principal(() -> kept + "😀, O=Acme"))
+                .andExpect(status().isOk()));
+        assertThat(web.store.operations()).singleElement()
+                .satisfies(op -> assertThat(op.audit().operator()).isEqualTo(kept));
+    }
+
+    @Test
+    void GIVEN_a_reason_at_the_limit_of_the_trail_WHEN_one_character_is_added_THEN_the_skip_is_refused_and_nothing_is_written() {
+        String longest = "x".repeat(Audit.MAX_REASON);
+        String skip = """
+                {"consumer":"billing","source":"/orders","stream":"orders","aggregateId":"order-7",
+                 "eventId":1,"reason":"%s"}""";
+        web.run(mvc -> {
+            mvc.perform(json("/marks/skip", skip.formatted(longest + "x")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("reason exceeds " + Audit.MAX_REASON + " characters"));
+            assertThat(web.store.operations()).isEmpty();
+            assertThat(web.store.marks()).isEmpty();
+
+            mvc.perform(json("/marks/skip", skip.formatted(longest))).andExpect(status().isOk());
+        });
+        assertThat(web.store.operations()).singleElement()
+                .satisfies(op -> assertThat(op.audit().reason()).isEqualTo(longest));
+    }
+
+    @Test
     void skipRefusesAMissingFieldOrReasonAndWritesNothing() {
         web.run(mvc -> {
             mvc.perform(json("/marks/skip", """

@@ -49,6 +49,12 @@ class TransactionalInboxInterceptorTest {
         }
 
         @Listens
+        @TransactionalInbox(orderViolationPolicy = TransactionalInbox.Policy.DISCARD)
+        public void discarding(Msg msg) {
+            ran.add("discarding" + msg.id());
+        }
+
+        @Listens
         @TransactionalInbox(consumer = "${test.consumer}", stream = "billing")
         public void named(Msg msg) {
             ran.add("named" + msg.id());
@@ -122,6 +128,21 @@ class TransactionalInboxInterceptorTest {
             assertThatThrownBy(() -> handlers.failing(new Msg("b", 2L, 9L))).isInstanceOf(OrderViolationException.class);
 
             assertThat(handlers.ran()).containsExactly("a5", "failing5");
+        });
+    }
+
+    @Test
+    void GIVEN_an_application_that_stops_on_order_violations_WHEN_one_listener_discards_them_THEN_only_that_listener_moves_on() {
+        runner.withPropertyValues("tandem.inbox.order-violation-policy=fail").run(context -> {
+            Handlers handlers = context.getBean(Handlers.class);
+            handlers.applied(new Msg("a", 5L));
+            handlers.discarding(new Msg("b", 5L));
+
+            assertThatThrownBy(() -> handlers.applied(new Msg("a", 2L, 9L))).isInstanceOf(OrderViolationException.class);
+            handlers.discarding(new Msg("b", 2L, 9L));
+            handlers.discarding(new Msg("b", 6L, 10L));
+
+            assertThat(handlers.ran()).containsExactly("a5", "discarding5", "discarding6");
         });
     }
 

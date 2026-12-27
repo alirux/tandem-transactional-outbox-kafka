@@ -12,6 +12,8 @@ import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /** The span recorder around {@code apply} and its composite (LLD-observability §2.1, §2.4). */
 class InboxSpanTest {
@@ -103,6 +105,89 @@ class InboxSpanTest {
         journal.failOnStart = new IllegalStateException("broken recorder");
         MarkInbox inbox = inbox(journal);
         assertThat(transactions.call(() -> inbox.apply(event("A", 2, 10), () -> { }))).isEqualTo(Outcome.APPLIED);
+    }
+
+    /** Where in the life of a span a tracing library breaks. */
+    private enum Stage { MAKE_CURRENT, CLOSE, END, FAIL }
+
+    /** A recorder that starts its span and then breaks at one stage, as an exporter shut down too early does. */
+    private static InboxSpanRecorder breakingAt(Stage broken) {
+        return new InboxSpanRecorder() {
+            @Override
+            public boolean isEnabled() {
+                return true;
+            }
+
+            @Override
+            public Span start(String consumer, InboxEvent event) {
+                return new Span() {
+                    @Override
+                    public Scope makeCurrent() {
+                        breakIf(Stage.MAKE_CURRENT);
+                        return () -> breakIf(Stage.CLOSE);
+                    }
+
+                    @Override
+                    public void end(Outcome outcome) {
+                        breakIf(Stage.END);
+                    }
+
+                    @Override
+                    public void fail(Throwable failure) {
+                        breakIf(Stage.FAIL);
+                    }
+                };
+            }
+
+            private void breakIf(Stage stage) {
+                if (stage == broken) {
+                    throw new IllegalStateException("tracing broken at " + stage);
+                }
+            }
+        };
+    }
+
+    @ParameterizedTest
+    @EnumSource(Stage.class)
+    void GIVEN_tracing_that_breaks_midway_WHEN_an_event_is_consumed_THEN_it_is_applied_once_and_committed(Stage broken) {
+        MarkInbox inbox = inbox(breakingAt(broken));
+        int[] effects = new int[1];
+
+        Outcome first = transactions.call(() -> inbox.apply(event("A", 2, 10), () -> effects[0]++));
+        Outcome repeated = transactions.call(() -> inbox.apply(event("A", 2, 10), () -> effects[0]++));
+
+        assertThat(first).isEqualTo(Outcome.APPLIED);
+        assertThat(repeated).isEqualTo(Outcome.DUPLICATE);
+        assertThat(effects[0]).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Stage.class)
+    void GIVEN_tracing_that_breaks_midway_WHEN_the_effect_fails_THEN_the_caller_sees_the_effects_own_failure(Stage broken) {
+        MarkInbox inbox = inbox(breakingAt(broken));
+        IllegalArgumentException failure = new IllegalArgumentException("the effect failed");
+
+        assertThatThrownBy(() -> transactions.run(() -> inbox.apply(event("A", 2, 10), () -> {
+            throw failure;
+        }))).isSameAs(failure);
+
+        // Rolled back, so the retry applies it.
+        assertThat(transactions.call(() -> inbox.apply(event("A", 2, 10), () -> { }))).isEqualTo(Outcome.APPLIED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Stage.class)
+    void GIVEN_two_tracers_one_of_which_breaks_WHEN_events_are_consumed_THEN_the_other_still_gets_whole_spans(Stage broken) {
+        MarkInbox inbox = inbox(InboxSpanRecorder.composite(breakingAt(broken), journal));
+
+        transactions.run(() -> inbox.apply(event("A", 2, 10), () -> { }));
+        assertThatThrownBy(() -> transactions.run(() -> inbox.apply(event("A", 3, 11), () -> {
+            throw new IllegalArgumentException("the effect failed");
+        }))).isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(calls).containsExactly(
+                "j start billing 2", "j open", "j close", "j end APPLIED",
+                "j start billing 3", "j open", "j close", "j fail IllegalArgumentException");
     }
 
     @Test
