@@ -1,10 +1,11 @@
 # Tandem: Write-side SDKs for Other Languages
 
-**Version:** 0.5  
+**Version:** 0.6  
 **Status:** Accepted. The test vectors (§6) and the guide page (§7.2) are implemented, the SDKs (§7.1) are not.  
 **Companion to:** [HLD.md](../HLD.md) §1.3, §1.4, §3.2, §4.2, §4.3, §5;
 [HLD-seq.md](../HLD-seq.md); [LLD-jdbc.md](../LLD-jdbc.md) §2;
-[LLD-bucket-count-guard.md](../LLD-bucket-count-guard.md); [guide/relay-image.md](../../guide/relay-image.md)
+[LLD-bucket-count-guard.md](../LLD-bucket-count-guard.md); [guide/relay-image.md](../../guide/relay-image.md);
+[LLD-write-side-vectors.md](LLD-write-side-vectors.md); [LLD-go-sdk.md](LLD-go-sdk.md)
 
 This note decides how a service written in a language other than Java writes to the Tandem outbox:
 what the write contract is, how an implementation proves it honours it, which languages come first,
@@ -186,6 +187,9 @@ The column has no default, and Tandem never assigns a number (HLD-seq §4.5). Th
 `seq`, so the statement states the mode it means; a mode is never inferred from whether a value
 happens to be present.
 
+Any signed 64-bit integer is a valid number, zero and negative ones included: neither the Java writer nor
+the column bounds it, and a writer does not check it.
+
 ### 4.4 Payload and headers
 
 - **`payload`** is the already-serialized event, sent as UTF-8 JSON text and cast to `jsonb`.
@@ -215,6 +219,11 @@ happens to be present.
 - **Header names and values** are any text (§4.1), the empty string included, as in Java; a value is
   never absent (`NULL`), only empty. The writer does not otherwise check them. A name is compared exactly,
   letter case included: `Content-Type` is not `content-type`, and passes through as any other header.
+- **A header named like an attribute of the published event** (`ce_id`, `ce_type`, `ce_seq`,
+  `ce_partitionkey` and the others the CloudEvents envelope owns) is stored like any other, and the relay does
+  not publish it, whether or not the event carries that attribute. The part after `ce_` is compared in any
+  letter case. Any other `ce_*` header is published ([LLD-kafka.md](../LLD-kafka.md) §3.3). A writer does not
+  check these names.
 - **`dataschema`**, when present, must be a URI the relay can build the CloudEvent with. A value it
   cannot parse would make every publication of the row fail, leaving the row `FAILED` and its
   aggregate blocked behind it, so the writer refuses it before any statement. The accepted values are
@@ -396,7 +405,8 @@ Further rows are added by the design of each language (§7).
 
 The first Go release supports `database/sql` only. An application using `pgx` through its
 `database/sql` driver (`pgx/v5/stdlib`) uses the SDK as it is; one that holds a native `pgx.Tx`
-waits for the optional `pgx` package, which follows when there is demand for it.
+waits for the optional `pgx` package. That package is released after the first version of the SDK and
+before its 1.0.0: `pgx` used natively is common enough in Go that a stable SDK must serve it.
 
 ### 5.3 The same message model as Java
 
