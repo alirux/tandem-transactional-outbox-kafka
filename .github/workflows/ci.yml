@@ -102,6 +102,28 @@ jobs:
           fi
           docker compose -f apps/tandem-relay/docker-compose.example.yml down -v
 
+  guide-buckets:
+    # The bucket functions a reader copies out of guide/other-languages.md, run on every case of
+    # schema/write-side/bucket.json (HLD-write-side-sdks §7.2). Rust and Ruby come with the runner.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '28'
+          elixir-version: '1.19'
+
+      - name: Run the bucket functions of the guide on the vectors
+        run: node tools/check-guide-buckets.mjs
+
   tandem-cli:
     # tandem-cli is a separate Go module (apps/tandem-cli/go.mod) entirely outside the Gradle
     # build (LLD-cli.md §2) - its own job, its own toolchain, never gated on the build above.

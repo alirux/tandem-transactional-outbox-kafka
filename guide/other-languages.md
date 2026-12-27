@@ -167,7 +167,9 @@ Your function must return exactly these values:
 | `注文-1` | 185 | 5 | 105 | 1257 |
 | `😀-1` | 234 | 30 | 130 | 4983 |
 
-Put them in a test of your service. A bucket is stored with its event and never recomputed, so a change
+Put them in a test of your service. More cases, in JSON, are in
+[bucket.json](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/schema/write-side/bucket.json).
+A bucket is stored with its event and never recomputed, so a change
 in this function later would split an aggregate between two buckets.
 
 ---
