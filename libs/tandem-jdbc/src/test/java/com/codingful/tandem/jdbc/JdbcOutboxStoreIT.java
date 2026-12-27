@@ -25,6 +25,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class JdbcOutboxStoreIT extends AbstractPostgresIT {
 
@@ -277,6 +279,54 @@ class JdbcOutboxStoreIT extends AbstractPostgresIT {
 
         assertThat(statusOf(claimed.id())).isEqualTo(OutboxStatus.DONE.code());
         assertThat(attemptsOf(claimed.id())).isZero();
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void GIVEN_an_error_that_quotes_a_NUL_WHEN_the_failure_is_recorded_THEN_it_is_stored_without_it(Failure failure) {
+        insert("order-1", 1);
+        OutboxRecord claimed = claim(10).get(0);
+
+        failure.record(store, claimed, "cannot parse \0 at 3");
+
+        assertThat(statusOf(claimed.id())).isEqualTo(failure.status.code());
+        assertThat(lastErrorOf(claimed.id())).isEqualTo("cannot parse \uFFFD at 3");
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void GIVEN_an_error_without_a_message_WHEN_the_failure_is_recorded_THEN_none_is_stored(Failure failure) {
+        insert("order-1", 1);
+        OutboxRecord claimed = claim(10).get(0);
+
+        failure.record(store, claimed, null);
+
+        assertThat(statusOf(claimed.id())).isEqualTo(failure.status.code());
+        assertThat(lastErrorOf(claimed.id())).isNull();
+    }
+
+    /** The outcomes of a failed attempt, each with the status it leaves. */
+    private enum Failure {
+        RETRIED(OutboxStatus.PENDING) {
+            @Override
+            void record(JdbcOutboxStore store, OutboxRecord claimed, String error) {
+                store.markForRetry(claimed, error, Duration.ZERO);
+            }
+        },
+        BLOCKED(OutboxStatus.FAILED) {
+            @Override
+            void record(JdbcOutboxStore store, OutboxRecord claimed, String error) {
+                store.markFailed(claimed, error);
+            }
+        };
+
+        final OutboxStatus status;
+
+        Failure(OutboxStatus status) {
+            this.status = status;
+        }
+
+        abstract void record(JdbcOutboxStore store, OutboxRecord claimed, String error);
     }
 
     @Test
@@ -661,6 +711,23 @@ class JdbcOutboxStoreIT extends AbstractPostgresIT {
             ps.setInt(1, statusCode);
             ps.setLong(2, id);
             ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String lastErrorOf(long id) {
+        return textColumn("SELECT last_error FROM tandem_outbox WHERE id = ?", id);
+    }
+
+    private static String textColumn(String sql, long id) {
+        try (Connection conn = DATA_SOURCE.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getString(1);
+            }
         } catch (SQLException e) {
             throw new IllegalStateException(e);
         }
