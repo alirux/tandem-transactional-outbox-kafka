@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 class InMemoryOutboxReplayAndDiscardTest {
 
     private static final String LAST_FAILURE_REASON = "broker unreachable";
+    private static final String DISCARD_REASON = "no longer needed";
 
     private InMemoryOutbox outbox;
 
@@ -38,10 +39,17 @@ class InMemoryOutboxReplayAndDiscardTest {
         return outbox.byId(outbox.size()).id();
     }
 
+    private long insertDiscarded(String aggregateId) {
+        long id = insert(aggregateId);
+        outbox.forceFailed(id, LAST_FAILURE_REASON);
+        outbox.discard(id, DISCARD_REASON);
+        return id;
+    }
+
     // --- replay ---
 
     @Test
-    void GIVEN_done_and_failed_and_discarded_rows_WHEN_replayed_by_aggregate_THEN_only_the_replayable_ones_reset() {
+    void GIVEN_done_and_failed_and_discarded_rows_WHEN_replayed_by_aggregate_THEN_the_discarded_one_is_left_alone() {
         long done = insert("order-1");
         outbox.forceDone(done);
         long failed = insert("order-2");
@@ -56,7 +64,48 @@ class InMemoryOutboxReplayAndDiscardTest {
         assertThat(result.replayed()).isEqualTo(2);
         assertThat(outbox.byId(done).status()).isEqualTo(OutboxStatus.PENDING);
         assertThat(outbox.byId(failed).status()).isEqualTo(OutboxStatus.PENDING);
-        assertThat(outbox.byId(discarded).status()).isEqualTo(OutboxStatus.DISCARDED);   // terminal, untouched
+        assertThat(outbox.byId(discarded).status()).isEqualTo(OutboxStatus.DISCARDED);   // not named, untouched
+    }
+
+    @Test
+    void GIVEN_a_discarded_row_WHEN_it_is_replayed_by_name_THEN_it_is_queued_again_without_its_discard_reason() {
+        long id = insertDiscarded("order-1");
+
+        ReplayResult result = outbox.replay(
+                new ReplayCriteria(null, null, id, id, Set.of(OutboxStatus.DISCARDED), false));
+
+        assertThat(result.replayed()).isEqualTo(1);
+        OutboxRecord replayed = outbox.byId(id);
+        assertThat(replayed.status()).isEqualTo(OutboxStatus.PENDING);
+        assertThat(replayed.attempts()).isZero();
+        assertThat(replayed.discardReason()).isNull();   // a reason belongs to a discarded row only
+        assertThat(replayed.lastError()).isEqualTo(LAST_FAILURE_REASON);
+        assertThat(outbox.findById(id).orElseThrow().replays()).isEqualTo(1);
+    }
+
+    @Test
+    void GIVEN_a_discarded_row_behind_a_later_one_in_flight_WHEN_it_is_replayed_by_name_THEN_it_is_skipped() {
+        long id = insertDiscarded("order-1");
+        insert("order-1", 2);
+        outbox.claimBatch(outbox.allBuckets(), "relay-1", Duration.ofMinutes(1), 10);
+
+        ReplayResult result = outbox.replay(
+                new ReplayCriteria(null, null, id, id, Set.of(OutboxStatus.DISCARDED), false));
+
+        assertThat(result.matched()).isZero();
+        assertThat(outbox.byId(id).status()).isEqualTo(OutboxStatus.DISCARDED);
+        assertThat(outbox.byId(id).discardReason()).isEqualTo(DISCARD_REASON);
+    }
+
+    @Test
+    void GIVEN_a_discarded_row_WHEN_its_id_is_replayed_without_naming_its_status_THEN_it_is_left_alone() {
+        long id = insertDiscarded("order-1");
+
+        ReplayResult result = outbox.replay(new ReplayCriteria(null, null, id, id, Set.of(), false));
+
+        assertThat(result.matched()).isZero();
+        assertThat(outbox.byId(id).status()).isEqualTo(OutboxStatus.DISCARDED);
+        assertThat(outbox.byId(id).discardReason()).isEqualTo(DISCARD_REASON);
     }
 
     @Test
@@ -188,7 +237,7 @@ class InMemoryOutboxReplayAndDiscardTest {
         long id = insert("order-1");
         outbox.forceFailed(id, "boom");
 
-        // PENDING is not a replayable status - intersecting it with {DONE, FAILED} leaves nothing eligible.
+        // PENDING is not a replayable status - intersecting it with {DONE, FAILED, DISCARDED} leaves nothing eligible.
         ReplayResult result = outbox.replay(new ReplayCriteria(null, null, null, null, Set.of(OutboxStatus.PENDING), false));
 
         assertThat(result.matched()).isZero();

@@ -42,7 +42,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * bytecode is re-run against the Boot 4.x/Spring 7 classpath — the very first chained method after
  * the bare static factory ({@code post(uri)}), regardless of which one. Every request that needs
  * only the static factory (every {@code GET} here, and the two body-less {@code POST} replay calls)
- * is unaffected; only the six tests that chain {@code .contentType(...).content(...)} to send a JSON
+ * is unaffected; only the tests that chain {@code .contentType(...).content(...)} to send a JSON
  * body are excluded from {@code bootFourTest}. This is a test-support-only binary-compatibility gap
  * in {@code MockMvc} itself, not a {@code tandem-admin} production-code compatibility gap.
  */
@@ -208,6 +208,42 @@ class OutboxAdminControllerTest {
         mockMvc.perform(post("/tandem/admin/v1/outbox/messages/{id}/replay", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(OpenApiConformance.conformsToOpenApi());
+    }
+
+    @Test
+    void GIVEN_a_discarded_message_WHEN_replayed_THEN_it_is_reset_to_pending_without_its_discard_reason() throws Exception {
+        insert("order-1", "{}");
+        long id = outbox.all().get(0).id();
+        outbox.forceFailed(id, "boom");
+        outbox.discard(id, "no longer needed");
+
+        mockMvc.perform(post("/tandem/admin/v1/outbox/messages/{id}/replay", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.discardReason").doesNotExist())
+                .andExpect(OpenApiConformance.conformsToOpenApi());
+    }
+
+    @Test
+    @Tag("boot3-only")   // POSTs a JSON body, as the class javadoc explains
+    void GIVEN_a_discarded_message_WHEN_bulk_replay_is_requested_THEN_it_is_taken_only_when_its_status_is_listed() throws Exception {
+        insert("order-1", "{}");
+        long id = outbox.all().get(0).id();
+        outbox.forceFailed(id, "boom");
+        outbox.discard(id, "no longer needed");
+
+        mockMvc.perform(post("/tandem/admin/v1/outbox/replay")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"aggregateId\":\"order-1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.matched").value(0))
+                .andExpect(OpenApiConformance.conformsToOpenApi());
+        mockMvc.perform(post("/tandem/admin/v1/outbox/replay")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"aggregateId\":\"order-1\",\"statuses\":[\"DISCARDED\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.replayed").value(1))
                 .andExpect(OpenApiConformance.conformsToOpenApi());
     }
 

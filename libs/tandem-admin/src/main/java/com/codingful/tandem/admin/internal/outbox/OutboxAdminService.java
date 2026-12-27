@@ -58,7 +58,7 @@ final class OutboxAdminService {
     /**
      * @param outboxQuery     the read side (counts, search, single-row detail)
      * @param outboxStore     only {@link OutboxStore#lag()} is called, for the summary's backlog reading
-     * @param replayService   resets a matching selection of {@code DONE}/{@code FAILED} rows to {@code PENDING}
+     * @param replayService   resets a matching selection of finished rows to {@code PENDING}
      * @param discardService  transitions one {@code FAILED} row to {@code DISCARDED}
      * @param clock           the time {@link #summary()} measures backlog age against; inject a fixed
      *                        clock in tests for a deterministic reading
@@ -107,13 +107,17 @@ final class OutboxAdminService {
     }
 
     /**
-     * {@code POST /outbox/messages/{id}/replay}: resets one {@code DONE}/{@code FAILED} row to
-     * {@code PENDING}. {@code fromId = toId = id} both scopes the replay to this one row and
-     * satisfies {@link ReplayCriteria}'s "at least one selector" invariant for free; no status
-     * filter is needed since {@code ReplayService} already restricts to {@code DONE}/{@code FAILED}.
+     * {@code POST /outbox/messages/{id}/replay}: resets one {@code DONE}, {@code FAILED} or
+     * {@code DISCARDED} row to {@code PENDING}. {@code fromId = toId = id} scopes the replay to this one
+     * row; the statuses are listed because {@code ReplayService} takes a {@code DISCARDED} row only when
+     * its status is.
      */
     OutboxEntryResponse replayMessage(long id, String actor) {
-        ReplayResult result = replayService.replay(ReplayCriteria.builder().fromId(id).toId(id).build());
+        ReplayResult result = replayService.replay(ReplayCriteria.builder()
+                .fromId(id)
+                .toId(id)
+                .statuses(Set.of(OutboxStatus.DONE, OutboxStatus.FAILED, OutboxStatus.DISCARDED))
+                .build());
         if (result.replayed() == 0) {
             requireExists(id, () -> new MessageNotReplayableException(id));
         }
@@ -136,7 +140,8 @@ final class OutboxAdminService {
 
     /**
      * {@code POST /outbox/replay}: replays every {@code DONE}/{@code FAILED} row matching the given
-     * criteria, or previews the match count when {@code dryRun} is set.
+     * criteria, and the {@code DISCARDED} ones only when its statuses list them, or previews the match
+     * count when {@code dryRun} is set.
      */
     ReplayResultResponse replayBulk(ReplayRequest request, String actor) {
         Set<OutboxStatus> statuses = parseStatuses(request.statuses());

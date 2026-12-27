@@ -36,7 +36,9 @@
     <p class="uri">https://tandem.codingful.com/problems/message-not-replayable</p>
     <h2>What it means</h2>
     <p>Replay was requested for a message that is not in a replayable state. Only
-      <code>DONE</code> and <code>FAILED</code> messages can be replayed.</p>
+      <code>DONE</code>, <code>FAILED</code> and <code>DISCARDED</code> messages can be replayed. A
+      bulk replay takes a <code>DISCARDED</code> message only when its <code>statuses</code> list
+      it.</p>
     <p>A <code>PENDING</code> or <code>IN_FLIGHT</code> message is already on its way to the
       broker: replaying it would queue a second delivery of an event the relay is about to publish
       anyway, and, worse, would reorder it against the rest of its aggregate.</p>
@@ -46,16 +48,16 @@
       on it, and if it fails it will land in <code>FAILED</code>, where replay applies. Retrying
       the replay call immediately is not useful: this is a state conflict, not a transient
       error.</p>
-    <p>A <code>DONE</code> or <code>FAILED</code> message is refused too while a later message of
-      its aggregate is <code>IN_FLIGHT</code>: replayed then, it would reach the broker after that
-      later message. Replay it once the later message has settled.</p>
+    <p>A <code>DONE</code>, <code>FAILED</code> or <code>DISCARDED</code> message is refused too
+      while a later message of its aggregate is <code>IN_FLIGHT</code>: replayed then, it would reach
+      the broker after that later message. Replay it once the later message has settled.</p>
 
     <h2>Example</h2>
 <pre>{
   "type": "https://tandem.codingful.com/problems/message-not-replayable",
   "title": "Message is not in a replayable state",
   "status": 409,
-  "detail": "Message 4711 is IN_FLIGHT; only DONE or FAILED can be replayed"
+  "detail": "Message 4711 is IN_FLIGHT; only DONE, FAILED or DISCARDED can be replayed"
 }</pre>
     <p class="note">Match on the slug, never on the title or the detail. More in the <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/admin-api.openapi.yaml">OpenAPI contract</a> and in the <a href="https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/HLD-admin-api.md">design of the Admin API</a>.</p>
   </div>

@@ -378,9 +378,10 @@ JSON (a `BYTEA` column is not supported).
 `DISCARDED` (4) is reachable **only** via the Admin API discard operation on a `FAILED` row,
 with an explicit ordering-break acknowledgement (HLD-admin-api). A discarded row is never
 polled and is **not** counted by the head-of-chain check (§6, statuses 0/1/3), so it unblocks
-the aggregate. It is otherwise immutable (subject to the same cleanup/retention as `DONE`).
+the aggregate. It is subject to the same cleanup/retention as `DONE`.
 
-A replay moves a `DONE` or `FAILED` row back to `PENDING` (§8, LLD-jdbc §1.2); `DISCARDED` is terminal.
+A replay moves a `DONE`, `FAILED` or `DISCARDED` row back to `PENDING` (§8, LLD-jdbc §1.2), a `DISCARDED` one only
+when it is named.
 
 ### 5.4 MySQL Considerations
 
@@ -447,7 +448,7 @@ An optional REST operations layer over the outbox and the relay (read, replay, d
 
 ## 8. Replay
 
-Replay resets `DONE` or `FAILED` rows to `PENDING` so the relay re-publishes them. It is safe because the event is immutable (only delivery state changes, never `payload`, `headers` or `seq`), the row keeps its bucket so order is preserved by the head-of-chain claim, and consumers dedupe on the unchanged event identity `(ce_source, ce_id)`. `last_error` survives a replay, and `replays` counts operator replays on the row. A `ReplayService` port (`tandem-core`, implemented by `tandem-jdbc`) wraps the reset and backs the Admin API's replay endpoints. The reset SQL and its rationale are in [HLD-admin-api.md](HLD-admin-api.md) §6.2, §6.1 and §3.
+Replay resets `DONE` or `FAILED` rows to `PENDING` so the relay re-publishes them, and `DISCARDED` ones when they are named: by the replay of that single message, or by a bulk replay that lists the status. It is safe because the event is immutable (only delivery state changes, never `payload`, `headers` or `seq`), the row keeps its bucket so order is preserved by the head-of-chain claim, and consumers dedupe on the unchanged event identity `(ce_source, ce_id)`. `last_error` survives a replay, `discard_reason` is cleared, and `replays` counts operator replays on the row. A `ReplayService` port (`tandem-core`, implemented by `tandem-jdbc`) wraps the reset and backs the Admin API's replay endpoints. The reset SQL and its rationale are in [HLD-admin-api.md](HLD-admin-api.md) §6.2, §6.1 and §3.
 
 ---
 

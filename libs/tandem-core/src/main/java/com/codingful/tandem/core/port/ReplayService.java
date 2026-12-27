@@ -5,6 +5,8 @@ import com.codingful.tandem.core.ReplayResult;
 
 /**
  * Replay matching rows back to {@code PENDING} for re-delivery (LLD-core §2.6, §8). Honours {@code dryRun}.
+ * {@code DONE}, {@code FAILED} and {@code DISCARDED} rows can be replayed. Criteria without statuses take
+ * the {@code DONE} and {@code FAILED} ones only, even for a single id: {@code DISCARDED} must be listed.
  *
  * <p><b>Provided:</b> Tandem implements this interface and the application calls it. A minor version
  * may add abstract methods, so an application implementing it follows Tandem's minor versions

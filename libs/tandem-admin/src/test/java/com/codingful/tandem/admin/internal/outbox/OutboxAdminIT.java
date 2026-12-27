@@ -156,6 +156,38 @@ class OutboxAdminIT {
     }
 
     @Test
+    void GIVEN_a_discarded_row_WHEN_replayed_over_http_THEN_it_is_reset_to_pending_without_its_discard_reason() throws Exception {
+        long id = insertDiscarded("order-it-9");
+
+        mockMvc.perform(post("/tandem/admin/v1/outbox/messages/{id}/replay", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.discardReason").doesNotExist())
+                .andExpect(jsonPath("$.lastError").value("boom"))
+                .andExpect(jsonPath("$.replays").value(1))
+                .andExpect(OpenApiConformance.conformsToOpenApi());
+    }
+
+    @Test
+    void GIVEN_a_discarded_row_WHEN_bulk_replayed_over_http_THEN_it_is_taken_only_when_its_status_is_listed() throws Exception {
+        long id = insertDiscarded("order-it-10");
+
+        mockMvc.perform(post("/tandem/admin/v1/outbox/replay")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"aggregateId\":\"order-it-10\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.matched").value(0));
+        mockMvc.perform(post("/tandem/admin/v1/outbox/replay")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"aggregateId\":\"order-it-10\",\"statuses\":[\"DISCARDED\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.replayed").value(1))
+                .andExpect(OpenApiConformance.conformsToOpenApi());
+        mockMvc.perform(get("/tandem/admin/v1/outbox/messages/{id}", id))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+    }
+
+    @Test
     void GIVEN_the_ordering_break_is_not_acknowledged_WHEN_discarded_over_http_THEN_a_problem_json_400_is_returned() throws Exception {
         repository.insert(OutboxMessage.builder()
                 .aggregateId("order-it-7").aggregateType("Order").seq(1).payload("{}".getBytes()).build());
@@ -196,6 +228,15 @@ class OutboxAdminIT {
                 .andExpect(OpenApiConformance.conformsToOpenApi());
         mockMvc.perform(get("/tandem/admin/v1/outbox/messages/{id}", idOf("order-it-8")))
                 .andExpect(jsonPath("$.status").value("PENDING"));
+    }
+
+    private static long insertDiscarded(String aggregateId) throws SQLException {
+        repository.insert(OutboxMessage.builder()
+                .aggregateId(aggregateId).aggregateType("Order").seq(1).payload("{}".getBytes()).build());
+        long id = idOf(aggregateId);
+        setStatus(id, "boom");
+        new JdbcDiscardService(container.dataSource()).discard(id, "no longer needed");
+        return id;
     }
 
     private static void setStatus(long id, String error) throws SQLException {

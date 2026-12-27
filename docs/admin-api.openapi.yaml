@@ -185,7 +185,7 @@ paths:
       tags:
         - Outbox
       summary: Replay a single message
-      description: Resets a DONE or FAILED message to PENDING so the relay re-publishes it.
+      description: Resets a DONE, FAILED or DISCARDED message to PENDING so the relay re-publishes it.
       operationId: replayMessage
       parameters:
         - name: id
@@ -213,8 +213,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: >
-            Message is not in a replayable state: it must be DONE or FAILED, with no later
-            message of its aggregate IN_FLIGHT
+            Message is not in a replayable state: it must be DONE, FAILED or DISCARDED, with no
+            later message of its aggregate IN_FLIGHT
           content:
             application/problem+json:
               schema:
@@ -230,9 +230,10 @@ paths:
         - Outbox
       summary: Discard a message (abandon delivery)
       description: >
-        Marks a FAILED message as permanently discarded so the relay stops blocking the
-        aggregate. WARNING: discarding skips an event and therefore breaks per-aggregate
-        happens-before ordering for that aggregate - acknowledgeOrderingBreak must be true.
+        Marks a FAILED message as discarded so the relay stops blocking the aggregate. WARNING:
+        discarding skips an event and therefore breaks per-aggregate happens-before ordering for
+        that aggregate - acknowledgeOrderingBreak must be true. A discarded message can still be
+        replayed, by naming it, until the retention deletes it.
       operationId: discardMessage
       parameters:
         - name: id
@@ -289,8 +290,9 @@ paths:
         - Outbox
       summary: Bulk replay by criteria
       description: >
-        Replays all DONE/FAILED messages matching the criteria. Supports dryRun to preview
-        the matched count without changing anything. At least one selector is required.
+        Replays the DONE and FAILED messages matching the criteria, and the DISCARDED ones only
+        when `statuses` lists them. Supports dryRun to preview the matched count without changing
+        anything. At least one selector is required.
       operationId: replayBulk
       requestBody:
         required: true
@@ -727,7 +729,10 @@ components:
         discardReason:
           type: string
           nullable: true
-          description: Operator-supplied reason recorded when this message was discarded (DISCARDED only)
+          description: >
+            Why this message was discarded; null for one that is not DISCARDED. Written by the
+            operator who discarded it, or by the relay, whose reasons start with "relay: ". A
+            replay clears it.
         nextAttemptAt:
           type: string
           format: date-time
@@ -836,9 +841,9 @@ components:
         statuses:
           type: array
           description: >
-            Which statuses are eligible for replay (only DONE/FAILED are valid). When omitted
-            alongside another selector, both DONE and FAILED rows matching that selector are
-            replayed.
+            Which statuses to replay: DONE, FAILED and DISCARDED are eligible, any other matches
+            nothing. When omitted alongside another selector, DONE and FAILED rows matching that
+            selector are replayed, never DISCARDED ones.
           items:
             $ref: '#/components/schemas/OutboxStatus'
         dryRun:

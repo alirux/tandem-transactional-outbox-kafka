@@ -174,6 +174,14 @@ class OutboxAdminServiceTest {
         assertThat(summary.lagAgeSeconds()).isEqualTo(30.0);
     }
 
+    private long insertDiscarded(String aggregateId) {
+        insert(aggregateId, 1, "{}");
+        long id = outbox.all().get(0).id();
+        outbox.forceFailed(id, "boom");
+        outbox.discard(id, "no longer needed");
+        return id;
+    }
+
     // --- replayMessage ---
 
     @Test
@@ -185,6 +193,27 @@ class OutboxAdminServiceTest {
         OutboxEntryResponse replayed = service.replayMessage(id, "test-user");
 
         assertThat(replayed.status()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void GIVEN_a_discarded_row_WHEN_replayed_THEN_it_is_reset_to_pending_without_its_discard_reason() {
+        long id = insertDiscarded("order-1");
+
+        OutboxEntryResponse replayed = service.replayMessage(id, "test-user");
+
+        assertThat(replayed.status()).isEqualTo("PENDING");
+        assertThat(replayed.discardReason()).isNull();
+        assertThat(replayed.lastError()).isEqualTo("boom");
+        assertThat(replayed.replays()).isEqualTo(1);
+    }
+
+    @Test
+    void GIVEN_a_delivered_row_WHEN_replayed_THEN_it_is_reset_to_pending() {
+        insert("order-1", 1, "{}");
+        long id = outbox.all().get(0).id();
+        outbox.forceDone(id);
+
+        assertThat(service.replayMessage(id, "test-user").status()).isEqualTo("PENDING");
     }
 
     @Test
@@ -286,6 +315,27 @@ class OutboxAdminServiceTest {
                 service.replayBulk(new ReplayRequest(null, "Order", null, null, List.of("FAILED"), false), "test-user");
 
         assertThat(result.matched()).isEqualTo(1);
+        assertThat(outbox.byId(id).status().name()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void GIVEN_a_discarded_row_WHEN_replayed_in_bulk_without_naming_its_status_THEN_it_is_left_alone() {
+        long id = insertDiscarded("order-1");
+
+        ReplayResultResponse result = service.replayBulk(new ReplayRequest("order-1", null, null, null, null, false), "test-user");
+
+        assertThat(result.matched()).isZero();
+        assertThat(outbox.byId(id).status().name()).isEqualTo("DISCARDED");
+    }
+
+    @Test
+    void GIVEN_a_discarded_row_WHEN_replayed_in_bulk_naming_its_status_THEN_it_is_reset() {
+        long id = insertDiscarded("order-1");
+
+        ReplayResultResponse result =
+                service.replayBulk(new ReplayRequest("order-1", null, null, null, List.of("DISCARDED"), false), "test-user");
+
+        assertThat(result.replayed()).isEqualTo(1);
         assertThat(outbox.byId(id).status().name()).isEqualTo("PENDING");
     }
 

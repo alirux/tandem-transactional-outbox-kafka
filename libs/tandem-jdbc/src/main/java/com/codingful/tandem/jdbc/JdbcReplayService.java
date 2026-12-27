@@ -16,9 +16,10 @@ import javax.sql.DataSource;
 
 /**
  * Replays matching rows back to {@code PENDING} so the relay re-publishes them (LLD-core §2.6, HLD §8).
- * Only {@code DONE} and {@code FAILED} rows are replayable — the only backward transitions;
- * {@code DISCARDED} is terminal and never replayed (HLD §6). Reset mirrors HLD §8:
- * {@code status=PENDING, attempts=0, next_attempt_at=NULL} (and clears any stale lease).
+ * {@code DONE}, {@code FAILED} and {@code DISCARDED} rows are replayable, the only backward transitions;
+ * a {@code DISCARDED} one only when the criteria list its status. Reset mirrors HLD §8:
+ * {@code status=PENDING, attempts=0, next_attempt_at=NULL} (and clears any stale lease), with
+ * {@code discard_reason=NULL}, since a reason belongs to a {@code DISCARDED} row only.
  * {@code last_error} is deliberately <em>kept</em> — nothing branches on it, so clearing it would only
  * destroy the operator's answer to "why did this fail?" at the moment they are acting on it; a
  * {@code PENDING} row carrying a {@code last_error} is the same state {@code markForRetry} produces.
@@ -35,7 +36,11 @@ import javax.sql.DataSource;
  */
 public final class JdbcReplayService implements ReplayService {
 
-    private static final Set<OutboxStatus> REPLAYABLE = Set.of(OutboxStatus.DONE, OutboxStatus.FAILED);
+    private static final Set<OutboxStatus> REPLAYABLE = Set.of(OutboxStatus.DONE, OutboxStatus.FAILED,
+            OutboxStatus.DISCARDED);
+
+    /** What no statuses means: a discarded row is replayed only when it is named. */
+    private static final Set<OutboxStatus> REPLAYED_BY_DEFAULT = Set.of(OutboxStatus.DONE, OutboxStatus.FAILED);
 
     /**
      * Skips a row with a later row of its aggregate in flight: the claim waits only on earlier rows, so the
@@ -74,10 +79,10 @@ public final class JdbcReplayService implements ReplayService {
         });
     }
 
-    /** Requested statuses intersected with the replayable set; defaults to all replayable when unset. */
+    /** Requested statuses intersected with the replayable set; {@link #REPLAYED_BY_DEFAULT} when unset. */
     private static Set<OutboxStatus> effectiveStatuses(ReplayCriteria criteria) {
         if (criteria.statuses().isEmpty()) {
-            return REPLAYABLE;
+            return REPLAYED_BY_DEFAULT;
         }
         Set<OutboxStatus> effective = new LinkedHashSet<>(criteria.statuses());
         effective.retainAll(REPLAYABLE);
@@ -125,7 +130,7 @@ public final class JdbcReplayService implements ReplayService {
     private static int resetToPending(Connection conn, String where, List<Object> params) throws SQLException {
         String sql = "UPDATE tandem_outbox"
                 + "   SET status = 0, attempts = 0, replays = replays + 1, next_attempt_at = NULL,"
-                + "       locked_by = NULL, locked_until = NULL"
+                + "       locked_by = NULL, locked_until = NULL, discard_reason = NULL"
                 + " WHERE " + where;
         return Jdbc.withStatement(conn, sql, ps -> {
             bind(ps, params);

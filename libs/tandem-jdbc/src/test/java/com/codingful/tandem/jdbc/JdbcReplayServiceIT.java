@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 class JdbcReplayServiceIT extends AbstractPostgresIT {
 
     private static final String LAST_FAILURE_REASON = "broker unreachable";
+    private static final String DISCARD_REASON = "no longer needed";
 
     private final JdbcOutboxRepository repository = new JdbcOutboxRepository(DATA_SOURCE, 256);
     private final JdbcReplayService replay = new JdbcReplayService(DATA_SOURCE);
@@ -31,11 +32,17 @@ class JdbcReplayServiceIT extends AbstractPostgresIT {
                 + " WHERE id = " + id);
     }
 
+    private static void discard(long id) {
+        execute("UPDATE tandem_outbox SET status = " + OutboxStatus.DISCARDED.code() + ", attempts = 5,"
+                + " last_error = '" + LAST_FAILURE_REASON + "', discard_reason = '" + DISCARD_REASON + "'"
+                + " WHERE id = " + id);
+    }
+
     @Test
-    void GIVEN_done_and_failed_and_discarded_rows_WHEN_replayed_by_aggregate_THEN_only_the_replayable_ones_reset() {
+    void GIVEN_done_and_failed_and_discarded_rows_WHEN_replayed_by_aggregate_THEN_the_discarded_one_is_left_alone() {
         insert("order-1", 1);   // id 1 → DONE
         insert("order-1", 2);   // id 2 → FAILED
-        insert("order-1", 3);   // id 3 → DISCARDED (never replayed)
+        insert("order-1", 3);   // id 3 → DISCARDED (replayed only when named)
         setStatus(1, OutboxStatus.DONE, 5);
         setStatus(2, OutboxStatus.FAILED, 5);
         setStatus(3, OutboxStatus.DISCARDED, 5);
@@ -48,7 +55,50 @@ class JdbcReplayServiceIT extends AbstractPostgresIT {
         assertThat(statusOf(1)).isEqualTo(OutboxStatus.PENDING.code());
         assertThat(attemptsOf(1)).isZero();   // reset to a fresh attempt budget
         assertThat(statusOf(2)).isEqualTo(OutboxStatus.PENDING.code());
-        assertThat(statusOf(3)).isEqualTo(OutboxStatus.DISCARDED.code());   // terminal, untouched
+        assertThat(statusOf(3)).isEqualTo(OutboxStatus.DISCARDED.code());   // not named, untouched
+    }
+
+    @Test
+    void GIVEN_a_discarded_row_WHEN_it_is_replayed_by_name_THEN_it_is_queued_again_without_its_discard_reason() {
+        insert("order-1", 1);
+        discard(1);
+
+        ReplayResult result = replay.replay(new ReplayCriteria(
+                null, null, 1L, 1L, Set.of(OutboxStatus.DISCARDED), false));
+
+        assertThat(result.replayed()).isEqualTo(1);
+        assertThat(statusOf(1)).isEqualTo(OutboxStatus.PENDING.code());
+        assertThat(attemptsOf(1)).isZero();
+        assertThat(discardReasonOf(1)).isNull();   // a reason belongs to a discarded row only
+        assertThat(lastErrorOf(1)).isEqualTo(LAST_FAILURE_REASON);
+        assertThat(replaysOf(1)).isEqualTo(1);
+    }
+
+    @Test
+    void GIVEN_a_discarded_row_behind_a_later_one_in_flight_WHEN_it_is_replayed_by_name_THEN_it_is_skipped() {
+        insert("order-1", 1);
+        insert("order-1", 2);
+        discard(1);
+        setStatus(2, OutboxStatus.IN_FLIGHT, 0);
+
+        ReplayResult result = replay.replay(new ReplayCriteria(
+                null, null, 1L, 1L, Set.of(OutboxStatus.DISCARDED), false));
+
+        assertThat(result.matched()).isZero();
+        assertThat(statusOf(1)).isEqualTo(OutboxStatus.DISCARDED.code());
+        assertThat(discardReasonOf(1)).isEqualTo(DISCARD_REASON);
+    }
+
+    @Test
+    void GIVEN_a_discarded_row_WHEN_its_id_is_replayed_without_naming_its_status_THEN_it_is_left_alone() {
+        insert("order-1", 1);
+        discard(1);
+
+        ReplayResult result = replay.replay(new ReplayCriteria(null, null, 1L, 1L, Set.of(), false));
+
+        assertThat(result.matched()).isZero();
+        assertThat(statusOf(1)).isEqualTo(OutboxStatus.DISCARDED.code());
+        assertThat(discardReasonOf(1)).isEqualTo(DISCARD_REASON);
     }
 
     @Test
@@ -155,7 +205,8 @@ class JdbcReplayServiceIT extends AbstractPostgresIT {
         // them alone is observable.
         execute("UPDATE tandem_outbox SET status = " + OutboxStatus.FAILED.code() + ", attempts = 3, replays = 2,"
                 + " last_error = '" + LAST_FAILURE_REASON + "', next_attempt_at = TIMESTAMPTZ '2026-01-01 00:00:00+00',"
-                + " locked_by = 'relay-1', locked_until = TIMESTAMPTZ '2026-01-01 00:01:00+00' WHERE id = 1");
+                + " locked_by = 'relay-1', locked_until = TIMESTAMPTZ '2026-01-01 00:01:00+00',"
+                + " discard_reason = '" + DISCARD_REASON + "' WHERE id = 1");
         String before = replayedColumnsOf(1);
 
         ReplayResult result = replay.replay(new ReplayCriteria(
@@ -172,7 +223,7 @@ class JdbcReplayServiceIT extends AbstractPostgresIT {
         insert("order-1", 1);
         setStatus(1, OutboxStatus.FAILED, 3);
 
-        // PENDING is not a replayable status - intersecting it with {DONE, FAILED} leaves nothing eligible.
+        // PENDING is not a replayable status - intersecting it with {DONE, FAILED, DISCARDED} leaves nothing eligible.
         ReplayResult result = replay.replay(new ReplayCriteria(null, null, null, null, Set.of(OutboxStatus.PENDING), false));
 
         assertThat(result.matched()).isZero();
@@ -214,7 +265,7 @@ class JdbcReplayServiceIT extends AbstractPostgresIT {
     private static String replayedColumnsOf(long id) {
         try (Connection conn = DATA_SOURCE.getConnection();
              PreparedStatement ps = conn.prepareStatement("SELECT concat_ws('|', status, attempts, replays,"
-                     + " last_error, next_attempt_at, locked_by, locked_until) FROM tandem_outbox WHERE id = ?")) {
+                     + " last_error, next_attempt_at, locked_by, locked_until, discard_reason) FROM tandem_outbox WHERE id = ?")) {
             ps.setLong(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
@@ -226,8 +277,16 @@ class JdbcReplayServiceIT extends AbstractPostgresIT {
     }
 
     private static String lastErrorOf(long id) {
+        return textColumn("SELECT last_error FROM tandem_outbox WHERE id = ?", id);
+    }
+
+    private static String discardReasonOf(long id) {
+        return textColumn("SELECT discard_reason FROM tandem_outbox WHERE id = ?", id);
+    }
+
+    private static String textColumn(String sql, long id) {
         try (Connection conn = DATA_SOURCE.getConnection();
-             PreparedStatement ps = conn.prepareStatement("SELECT last_error FROM tandem_outbox WHERE id = ?")) {
+             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
