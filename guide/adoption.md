@@ -384,7 +384,9 @@ Kafka cutover, an aggregate-less event) stay opt-in rather than baked into the c
 **Why a permanently failed message blocks its aggregate instead of being skipped.** Skipping it
 would let a later event for the same aggregate publish before the failed one is fixed, breaking
 the one guarantee this whole design exists to provide: commit order equals publish order. A
-stuck row is a visible, fixable problem; a silently reordered aggregate is not.
+stuck row is a visible, fixable problem; a silently reordered aggregate is not. Where an event is worth less
+than the ones behind it, you can say so per aggregate type, **since 1.1**
+([Reliability](reliability.md#27-discarding-an-event-instead-of-blocking)).
 
 ---
 

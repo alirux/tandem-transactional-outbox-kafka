@@ -24,6 +24,10 @@ Other aggregates are not affected. The `blocked.count` metric shows how many eve
 failure. Replay or discard the failed row to unblock them: see
 [Recovering messages](admin-api.md#33-recovering-messages).
 
+**Since 1.1** you can list the aggregate types that may go on without an event that can never be delivered. Those
+consumers then miss the event, and a guard stops the discards when there are too many at once: see
+[Discarding an event instead of blocking](reliability.md#27-discarding-an-event-instead-of-blocking).
+
 ### 1.2 Tandem preserves order, it does not create it
 
 Concurrent writers to one aggregate must be serialized by your write side: with a row lock, with an explicit

@@ -88,7 +88,7 @@ Levels follow how often a line can occur, not how important it is.
 | Level | What it holds | When you want it |
 |---|---|---|
 | `ERROR` | A failure the current attempt cannot recover from: a row that failed for good, a worker that died, a startup check that failed. | Always. Alert on it. |
-| `WARN` | Abnormal but handled automatically: a publish attempt that will be retried, a lost race for a bucket. | Always. Worth a look if it recurs. |
+| `WARN` | Abnormal but handled automatically: a publish attempt that will be retried, a lost race for a bucket, an event the relay discarded because you allow it. | Always. Worth a look if it recurs. |
 | `INFO` | Once per lifecycle or coordination event: relay started and stopped, buckets claimed or released, periodic progress. | Normal operation. |
 | `DEBUG` | Once per poll or batch cycle: what each claim, reclaim or flush did. | While troubleshooting a stalled relay. |
 | `TRACE` | Once per row. | Rarely, on a narrow scope, because a busy outbox floods it. |
@@ -115,6 +115,10 @@ identifiers noted for each.
 | `Relay claimed buckets`, `Relay released ...` | `INFO` | Bucket ownership changing under `LEASE`. Useful to date a rebalance. |
 | `Outbox row dispatch failed, retrying` | `WARN` | One publish attempt failed and will be retried with backoff. Carries `rowId`, `aggregateId`, `attempts`. Occasional is normal; a run of them for the same row is not. |
 | `Outbox row dispatch failed permanently` | `ERROR` | The row is now `FAILED` and its aggregate is blocked. Read the attached exception, fix the cause, then replay (see [Admin API](admin-api.md#33-recovering-messages)). Carries `rowId`, `aggregateId`. |
+| `Outbox row discarded, its aggregate goes on without it` (**Since 1.1**) | `WARN` | The relay gave the event up, as you [told it to](reliability.md#27-discarding-an-event-instead-of-blocking), and the aggregate went on. The attached exception says why it could not be delivered. Carries `rowId`, `aggregateType`, `aggregateId`, `attempts`: keep it, it is how you find the row to replay. |
+| `Too many discards; failed rows are blocked instead` (**Since 1.1**) | `ERROR` | Once, when the guard stops the discards of this instance. Look for one cause behind many failures. Carries `instanceId`, `limit`, `windowMs` and the row it refused. |
+| `Discards allowed again after a calm period` (**Since 1.1**) | `INFO` | The guard lets this instance discard again. The rows blocked meanwhile still wait for you. |
+| `Failure handler failed; ...`, `Failure handler answered null; ...`, `Discard action failed; ...` (**Since 1.1**) | `ERROR` | Your `FailureHandler`, or the work it asked for before a discard, did not succeed, so the row is blocked and not lost. Carries `rowId`, `aggregateType`, `aggregateId`, `attempts`. |
 | `Publishing outbox row failed`, `Sending outbox row failed synchronously`, `Encoding outbox row failed` | `ERROR` | The Kafka side of a failure, with `rowId` and `topic`. The exception says whether the broker refused it, the topic is missing, or the row could not be encoded. |
 | `Kafka partition stopped answering`, `Kafka partition no longer stopped` (**Since 1.1**) | `WARN`, `INFO` | One partition's sends get no answer, and its events wait in the outbox while the others flow ([Reliability](reliability.md#23-kafka-unavailable-for-a-while)). Look at the broker that leads it. Carries `topic`, `partition` and `silentForMs`. |
 | `Relay worker died; restarting`, `Relay worker iteration failed` | `ERROR` | A worker thread hit an unexpected error and is supervised back to life. Carries `workerIndex`. If it repeats, the exception tells you why. |
@@ -225,6 +229,8 @@ suffixes, shown in the second column.
 | `tandem.outbox.workers.cycle_age_seconds` (`tandem_outbox_workers_cycle_age_seconds`) | Gauge | Time since the slowest live worker last finished a cycle. Rises when a worker is alive but stuck. |
 | `tandem.outbox.bucket.uncovered` (`tandem_outbox_bucket_uncovered`) | Gauge | Buckets with waiting rows and no owner. Reported under `LEASE` coordination. |
 | `tandem.outbox.destination.stopped` (`tandem_outbox_destination_stopped`) (**Since 1.1**) | Gauge | Kafka partitions that do not answer and whose events the relay is holding back ([Reliability](reliability.md#23-kafka-unavailable-for-a-while)). |
+| `tandem.outbox.discarded.count` (`tandem_outbox_discarded_count_total`) (**Since 1.1**) | Counter | Events the relay discarded because you [allow it](reliability.md#27-discarding-an-event-instead-of-blocking). An operator's discard is not counted. These rows never enter `failed.count`. |
+| `tandem.outbox.discard.suspended` (`tandem_outbox_discard_suspended`) (**Since 1.1**) | Gauge | `1` while this instance refuses to discard more events and blocks them instead, after too many in a short time. |
 | `tandem.relay.config.invalid` (`tandem_relay_config_invalid`) | Gauge | Set to `1`, tagged with the failed check, just before the relay aborts on a bad configuration. |
 
 The publish latency histogram has a ceiling of 5 minutes by default; a longer wait is still counted
@@ -250,6 +256,8 @@ the first failure and never clears.
 | `destination.stopped` > 0 (**Since 1.1**) | Some partitions do not answer. The others keep flowing, for as long as the backlog stays within what the relay and the database can handle. | Look at the broker that leads them; the relay's `WARN` names each partition. |
 | `blocked.count` > 0 | Not a relay fault: an aggregate is stuck behind a failed event. | Find it with `failed.count`, then replay or discard. |
 | `failed.count` > 0 | A row exhausted its attempts and needs an operator. | The `ERROR` log names the row; see [Admin API](admin-api.md#5-a-worked-case-recovering-a-failed-event). |
+| `increase(discarded.count)` > 0 (**Since 1.1**) | The relay gave up on an event, and its aggregate went on without it. Only if you [turned discards on](reliability.md#27-discarding-an-event-instead-of-blocking); `failed.count` does not show it. | The `WARN` log names the row. Fix the cause, then replay it by name if its consumers need it. |
+| `discard.suspended` > 0 on any instance (**Since 1.1**) | Too many events could not be delivered in a short time, so the relay blocks them instead of discarding them. | Treat it as an incident: find the common cause, then replay the `FAILED` rows. It clears by itself, those rows do not. |
 | `increase(order_violation.count)` > 0 | A write-side ordering bug. It never clears on its own. | Read the `ERROR` log for the aggregate, then fix the writers. |
 | `workers.cycle_age_seconds` high | A worker is alive but not progressing. | Look for a database call or a broker handshake that never returns. |
 | `lease_expired.count` growing | Workers are dying mid-send. | Check the JVM and the relay's `ERROR` logs. |
@@ -273,6 +281,12 @@ max(tandem_outbox_destination_stopped) > 0
 
 # an aggregate is stuck behind a failure
 tandem_outbox_blocked_count > 0
+
+# the relay gave events up (since 1.1, with discards turned on)
+sum(increase(tandem_outbox_discarded_count_total[5m])) > 0
+
+# an instance stopped discarding and blocks instead (since 1.1)
+max(tandem_outbox_discard_suspended) > 0
 
 # writers to one aggregate are not serialized
 increase(tandem_outbox_order_violation_count_total[15m]) > 0
@@ -530,6 +544,7 @@ An alert fires: `blocked.count` is above zero.
 - [ ] `tandem-micrometer` is on the relay, and the meters reach your backend.
 - [ ] Alerts exist for stalled delivery (with the blocked qualifier), nothing published while events wait,
   late events, partitions that do not answer, blocked, failed, order violations, and the relay not reporting.
+- [ ] If the relay may discard events, alerts exist for a discarded event and for suspended discards.
 - [ ] A correlation id is set where events are written, if you want to search by it.
 - [ ] Trace propagation is enabled on the write side, and the publish span on the relay if you want
   the outbox wait visible.

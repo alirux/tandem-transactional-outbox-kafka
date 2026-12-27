@@ -228,7 +228,11 @@ The ones you will usually set as well:
 | `TANDEM_RELAY_COORDINATION` | `SINGLE` | §6 |
 | `TANDEM_RELAY_INSTANCE_ID` | derived | §6.2 |
 | `TANDEM_OUTBOX_WAKEUP` | `none` | §7 |
+| `TANDEM_RELAY_DISCARD_AGGREGATE_TYPES` (**Since 1.1**) | none | A comma-separated list of the aggregate types that may lose an event that can never be delivered ([Reliability](reliability.md#27-discarding-an-event-instead-of-blocking)). Needs an image that contains Tandem 1.1 (§11.1) |
 | `TANDEM_ADMIN_ENABLED` | `false` | §9 |
+
+The image runs no code of yours, so a `FailureHandler` of your own needs [a relay you build](reliability.md#32-split);
+the setting above, with `TANDEM_RELAY_DISCARD_GUARD_LIMIT` and `TANDEM_RELAY_DISCARD_GUARD_WINDOW`, is what it offers.
 
 **Kafka producer settings** are reachable the same way. `tandem.kafka.producer` is passed to the
 producer as it is, and the words after `TANDEM_KAFKA_PRODUCER_` become Kafka's own dotted name:

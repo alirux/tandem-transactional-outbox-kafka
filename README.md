@@ -295,6 +295,7 @@ Deliberate trade-offs that can surprise you. Each is explained in
 [Known Limitations](guide/known-limitations.md).
 
 - **A permanently failed event stops its aggregate** until you replay or discard it. The others keep flowing.
+  **Since 1.1** you can list the aggregate types that may go on without an event that can never be delivered.
 - **Order is preserved, not created**: concurrent writers to one aggregate must be serialized by your write side.
 - **The first event after a quiet stretch waits for a poll**, up to 100 ms by default; an opt-in wakeup removes it.
 - **The bucket count cannot change** after the first deployment.
