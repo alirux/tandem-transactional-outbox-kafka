@@ -410,7 +410,7 @@ specific. See docs/HLD-monorepo.md.
     their own case (`fix(admin): answer a body not sent as JSON with 400`).
   - **breaking change**: `!` before the colon (`feat(jdbc)!: …`). It is what the tag's **Breaking**
     section is built from (Releases), so it is never omitted when a published contract breaks.
-  - Why: four independent release schemes (library, `cli-v*`, `rabbitmq-v*`, `relay-v*`) collect their
+  - Why: the independent release schemes (library, `cli-v*`, `rabbitmq-v*`, `relay-v*`, `sdks/go/v*`) collect their
     notes from the log, and the scope is how a component's commits are found
     (`git log --grep '^[a-z]*(cli)'`).
   - **Enforced in CI** by `.github/workflows/commitlint.yml` against `commitlint.config.mjs`, which holds
@@ -627,5 +627,31 @@ a rebuild, a dependency or base image patch, a fix in the module, or the pin mov
 a patch; the pin moving to a library minor, or a new capability of the module, is a minor and never a
 patch; a change to the contract above, or a pinned library release that itself asks something of an
 operator (a schema migration to apply first, a change in the published envelope), is breaking. Same
+annotated-tag-as-release-notes convention (first line = title, body = notes) and the same "ask before
+tagging" rule.
+
+### `sdks/go` releases: the fifth scheme
+
+The Go write-side SDK (`tandem.codingful.com/sdks/go`) is versioned independently of the library
+(LLD-go-sdk §12): tags follow `sdks/go/v<semver>`, the form Go requires for a module in a subdirectory.
+
+**The tag is the publication, and cannot be taken back**: the module proxy and the checksum database keep a
+version from the first request. Never move or delete one; a broken version is followed by a patch whose
+`go.mod` retracts it. `.github/workflows/sdk-go-release.yml` only completes the release: it repeats the tests
+without a database, resolves the module through the site, asks the proxy for it and creates the GitHub Release.
+Everything else is checked before tagging:
+
+1. `ci.yml` green on the commit, the job `sdk-go` included;
+2. the exported API compared with the previous tag (`gorelease`), and the version bumped to match. The
+   breaking-change check is scoped to the SDK's own contract (LLD-go-sdk §12.1): exported names and
+   signatures, which condition gives which sentinel, the values of `Field`, the schema floor, the Go version
+   and the promised drivers, **not** the text of an error. Raising the floor or the Go version is a minor,
+   never a patch;
+3. the pages `go get` reads online: `/`, `/sdks/go/` and `/sdks/go/tandem/` of `tandem.codingful.com`, with
+   the same `go-import` tag (`tools/check-go-import.sh`). They are part of the contract and stay reachable.
+
+The release notes state the schema floor. Native `pgx` support is a module of its own,
+`tandem.codingful.com/sdks/go/pgx`, tagged `sdks/go/pgx/v<semver>`, and `v1.0.0` of the SDK waits for it
+(LLD-go-sdk §3.2). A major from 2 needs the `/v2` suffix in the module path. Same
 annotated-tag-as-release-notes convention (first line = title, body = notes) and the same "ask before
 tagging" rule.

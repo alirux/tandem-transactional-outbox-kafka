@@ -170,3 +170,60 @@ jobs:
           files: ./apps/tandem-cli/coverage.out
           disable_search: true
           flags: cli
+
+  sdk-go:
+    # The Go write-side SDK (sdks/go/go.mod), outside the Gradle build like tandem-cli (LLD-go-sdk §11).
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: sdks/go
+
+    steps:
+      - uses: actions/checkout@v6
+
+      # The current Go first: every later step runs on the Go of go.mod, the oldest a caller may use.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: sdks/go/conformance/go.sum
+
+      - name: Test on the current stable Go
+        run: make test
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: sdks/go/go.mod
+          cache-dependency-path: sdks/go/conformance/go.sum
+
+      - name: Lint
+        run: make lint
+
+      - name: Test on the Go of go.mod
+        run: make test
+
+      - name: Check that the module requires nothing and is tidy
+        run: make check-module
+
+      - name: Check that the site's pages carry the same go-import tag
+        working-directory: .
+        run: tools/check-go-import.sh
+
+      - uses: ./.github/actions/docker-hub-mirror
+
+      - name: Test on PostgreSQL 14, 16 and 18
+        run: make conformance
+
+      # On the latest released relay image: a failure without a change of the SDK means that a relay
+      # release changed what it publishes, which this test is there to find.
+      - name: Test end to end with the relay image
+        run: make e2e
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./sdks/go/coverage.out,./sdks/go/coverage-conformance.out
+          disable_search: true
+          flags: sdk-go

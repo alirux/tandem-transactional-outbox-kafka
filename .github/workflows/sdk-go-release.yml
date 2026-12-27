@@ -1,0 +1,109 @@
+name: Go SDK Release
+
+# The Go write-side SDK is versioned and released independently of the library (LLD-go-sdk §12): its own
+# tag prefix, its own workflow. The globs are anchored and * does not match a slash, so no other release
+# workflow matches sdks/go/v*, and this one matches no other tag, sdks/go/pgx/v* included.
+#
+# The tag is already the publication: the module proxy and the checksum database keep a version from the
+# first request, whoever makes it. The checks that decide a release come before the tag (AGENTS.md
+# §Releases); this workflow completes it, and can be run again after a failure.
+on:
+  push:
+    tags:
+      - 'sdks/go/v*'
+
+permissions:
+  contents: write   # the GitHub Release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    env:
+      MODULE: tandem.codingful.com/sdks/go
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0   # annotated tag objects, so the tag message is readable below
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: sdks/go/go.mod
+          cache: false   # the SDK has no dependency, and the steps below must not find it in a cache
+
+      # Go accepts no build metadata (+...) in a version, hence the pattern.
+      - name: Extract version from tag
+        run: |
+          version="${GITHUB_REF_NAME#sdks/go/}"
+          if ! [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag $GITHUB_REF_NAME does not carry a version of the form sdks/go/v<major>.<minor>.<patch>[-<pre-release>]" >&2
+            exit 1
+          fi
+          echo "SDK_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Test
+        working-directory: sdks/go
+        run: make test
+
+      # What a caller does, through the pages of the site and the repository, without the module proxy.
+      # GONOSUMDB keeps the checksum database out too: it would record the version before this step has
+      # passed.
+      - name: Resolve the module from its import path
+        env:
+          GOPROXY: direct
+          GONOSUMDB: tandem.codingful.com
+        run: |
+          mkdir "$RUNNER_TEMP/caller"
+          cd "$RUNNER_TEMP/caller"
+          go mod init example.com/caller
+          printf '%s\n' \
+            'package main' \
+            '' \
+            "import \"$MODULE/tandem\"" \
+            '' \
+            'func main() { println(tandem.Unsequenced().String()) }' > main.go
+          go get "$MODULE/tandem@$SDK_VERSION"
+          go build -o caller .
+          ./caller
+
+      # Asking the proxy for the version makes it available there and to pkg.go.dev, and checks it against
+      # the checksum database. An empty module cache, or go would answer from the download above. The proxy
+      # may remember for some minutes that the version did not exist, hence the attempts.
+      - name: Make the version available on the module proxy
+        env:
+          GOPROXY: https://proxy.golang.org
+        run: |
+          GOMODCACHE="$RUNNER_TEMP/proxy-modcache"
+          export GOMODCACHE
+          for attempt in {1..20}; do
+            if go mod download "$MODULE@$SDK_VERSION"; then
+              exit 0
+            fi
+            echo "The module proxy does not serve the version yet attempt:$attempt"
+            sleep 120
+          done
+          exit 1
+
+      # The annotated tag's message becomes the release notes, same convention as the other release
+      # workflows (AGENTS.md §Releases): its first line is the title, everything below it the body.
+      - name: Extract tag message
+        id: tag_message
+        run: |
+          git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > RELEASE_BODY.md
+          echo "title=$(git tag -l --format='%(contents:subject)' "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
+
+      # --latest=false: "Latest" is a single repo-wide badge, and it stays on the library's newest release.
+      # A version with a pre-release suffix (vX.Y.Z-rc.N) is published as a pre-release.
+      - name: Create GitHub Release
+        run: |
+          prerelease=()
+          if [[ "$SDK_VERSION" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" \
+            --title "${TITLE:-$GITHUB_REF_NAME}" \
+            --notes-file RELEASE_BODY.md \
+            --latest=false \
+            "${prerelease[@]}"
+        env:
+          TITLE: ${{ steps.tag_message.outputs.title }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
