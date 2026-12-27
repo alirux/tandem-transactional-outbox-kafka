@@ -39,14 +39,30 @@ class NotUnicodeVectorsTest {
             new IllFormed("overlong-encoding-of-four-bytes", "f08080af"),
             new IllFormed("byte-never-used", "ff"),
             new IllFormed("encoded-surrogate", "eda080"),
+            new IllFormed("encoded-surrogate-pair", "eda0bdedb880"),
             new IllFormed("above-u-10ffff", "f4908080"));
 
-    /** Code units that belong to no character: a pair cut on either side, and one in the wrong order. A text cut short ends on the first. */
+    /**
+     * Code units that belong to no character: a pair cut on either side, one in the wrong order, and a unit left
+     * over beside a whole pair. A text cut short ends on the first.
+     */
     private static final Map<String, String> UNPAIRED = new TreeMap<>(Map.of(
             "unpaired-high-surrogate", "\uD83D7",
             "unpaired-high-surrogate-at-the-end", "\uD83D",
             "unpaired-low-surrogate", "\uDE007",
-            "surrogates-in-reverse-order", "\uDE00\uD83D7"));
+            "surrogates-in-reverse-order", "\uDE00\uD83D7",
+            "high-surrogate-before-a-pair", "\uD83D\uD83D\uDE00",
+            "low-surrogate-after-a-pair", "\uD83D\uDE00\uDE00"));
+
+    /**
+     * The first and the last unit of the high range and of the low one, in one field: they try the limits of the
+     * check itself, and {@link #UNPAIRED} already tries that every field goes through it.
+     */
+    private static final Map<String, String> UNPAIRED_BOUNDS = new TreeMap<>(Map.of(
+            "unpaired-first-high-surrogate", "\uD8007",
+            "unpaired-last-high-surrogate", "\uDBFF7",
+            "unpaired-first-low-surrogate", "\uDC007",
+            "unpaired-last-low-surrogate", "\uDFFF7"));
 
     /** No database behind it: opening a connection fails with another exception than a refused message. */
     private final JdbcOutboxRepository repository =
@@ -70,18 +86,25 @@ class NotUnicodeVectorsTest {
                     .isInstanceOf(IllegalArgumentException.class);
         }
 
+        for (Map.Entry<String, String> bound : UNPAIRED_BOUNDS.entrySet()) {
+            add(file, bound, "aggregate_id");
+        }
         for (Map.Entry<String, String> unpaired : UNPAIRED.entrySet()) {
             for (String field : TEXT_FIELDS) {
-                String value = "order-" + unpaired.getValue();
-                String name = unpaired.getKey() + "-in-" + field.replace('_', '-');
-                assertThatThrownBy(() -> repository.insert(with(field, value).build()))
-                        .as(name)
-                        .isInstanceOf(IllegalArgumentException.class);
-                file.add(name, object("field", field, "utf16", utf16(value)));
+                add(file, unpaired, field);
             }
         }
 
         file.assertMatches();
+    }
+
+    private void add(VectorFile file, Map.Entry<String, String> unpaired, String field) {
+        String value = "order-" + unpaired.getValue();
+        String name = unpaired.getKey() + "-in-" + field.replace('_', '-');
+        assertThatThrownBy(() -> repository.insert(with(field, value).build()))
+                .as(name)
+                .isInstanceOf(IllegalArgumentException.class);
+        file.add(name, object("field", field, "utf16", utf16(value)));
     }
 
     private static VectorMessage with(String field, String value) {

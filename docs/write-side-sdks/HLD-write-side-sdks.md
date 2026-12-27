@@ -219,11 +219,12 @@ the column bounds it, and a writer does not check it.
 - **Header names and values** are any text (§4.1), the empty string included, as in Java; a value is
   never absent (`NULL`), only empty. The writer does not otherwise check them. A name is compared exactly,
   letter case included: `Content-Type` is not `content-type`, and passes through as any other header.
-- **A header named like an attribute of the published event** (`ce_id`, `ce_type`, `ce_seq`,
-  `ce_partitionkey` and the others the CloudEvents envelope owns) is stored like any other, and the relay does
-  not publish it, whether or not the event carries that attribute. The part after `ce_` is compared in any
-  letter case. Any other `ce_*` header is published ([LLD-kafka.md](../LLD-kafka.md) §3.3). A writer does not
-  check these names.
+- **A header named like an attribute of the published event** is stored like any other, and the relay does
+  not publish it, whether or not the event carries that attribute. The names are `ce_id`, `ce_source`,
+  `ce_specversion`, `ce_type`, `ce_datacontenttype`, `ce_dataschema`, `ce_subject`, `ce_time`, `ce_seq` and
+  `ce_partitionkey`. The prefix is compared as written, and the part after it in any letter case. Any other
+  `ce_*` header is published ([LLD-kafka.md](../LLD-kafka.md) §3.3). A writer does not check
+  these names.
 - **`dataschema`**, when present, must be a URI the relay can build the CloudEvent with. A value it
   cannot parse would make every publication of the row fail, leaving the row `FAILED` and its
   aggregate blocked behind it, so the writer refuses it before any statement. The accepted values are

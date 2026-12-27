@@ -55,6 +55,8 @@ class EnvelopeVectorsIT {
     /** They change on every publication. */
     private static final Set<String> VOLATILE_HEADERS = Set.of("ce_id", "ce_time");
 
+    private static final String CALLER_EVENT_ID = "evt-1";
+
     private static final PostgreSQLContainer<?> POSTGRES = TandemTestContainer.newPostgresContainer();
 
     private final VectorFile file = VectorFile.of("envelope.json", EnvelopeVectorsIT.class, "integrationTest")
@@ -102,6 +104,9 @@ class EnvelopeVectorsIT {
         add("header-name-empty", VectorMessage.order().header("", "acme"));
         add("header-value-empty", VectorMessage.order().header("x-tenant", ""));
         add("header-value-not-ascii", VectorMessage.order().header("x-tenant", "città 注文 😀"));
+        add("header-named-like-the-event-id", VectorMessage.order().header("ce_id", CALLER_EVENT_ID));
+        add("header-named-like-the-event-seq-in-another-case", VectorMessage.order().header("ce_Seq", "7"));
+        add("header-with-the-event-prefix-only", VectorMessage.order().header("ce_tenant", "acme"));
         add("payload-normalized", VectorMessage.order()
                 .payload("{ \"total\":1.50, \"id\":\"città 注文 😀\", \"lines\":[1,true,null] }"));
 
@@ -123,15 +128,19 @@ class EnvelopeVectorsIT {
                 "body", new String(published.value(), StandardCharsets.UTF_8))));
     }
 
-    /** Sorted by name, since the binary mode gives their order no meaning. */
+    /**
+     * Sorted by name, since the binary mode gives their order no meaning. The file leaves the volatile ones out,
+     * so what it cannot show is checked here: each is published once, and the id is never the caller's.
+     */
     private static Map<String, String> headers(ProducerRecord<String, byte[]> published) {
         Map<String, String> headers = new TreeMap<>();
         for (Header header : published.headers()) {
-            if (!VOLATILE_HEADERS.contains(header.key())) {
-                assertThat(headers.put(header.key(), new String(header.value(), StandardCharsets.UTF_8)))
-                        .as("a header published twice: %s", header.key()).isNull();
-            }
+            assertThat(headers.put(header.key(), new String(header.value(), StandardCharsets.UTF_8)))
+                    .as("a header published twice: %s", header.key()).isNull();
         }
+        assertThat(headers).containsKeys(VOLATILE_HEADERS.toArray(String[]::new))
+                .doesNotContainEntry("ce_id", CALLER_EVENT_ID);
+        headers.keySet().removeAll(VOLATILE_HEADERS);
         return headers;
     }
 

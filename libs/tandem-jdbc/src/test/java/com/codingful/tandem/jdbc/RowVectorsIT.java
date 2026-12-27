@@ -27,6 +27,8 @@ class RowVectorsIT extends AbstractPostgresIT {
         add("sequenced-without-type", VectorMessage.order().seq(3));
         add("seq-zero", VectorMessage.order().seq(0));
         add("seq-largest", VectorMessage.order().seq(Long.MAX_VALUE));
+        add("seq-negative", VectorMessage.order().seq(-1));
+        add("seq-smallest", VectorMessage.order().seq(Long.MIN_VALUE));
         add("locked-write", VectorMessage.order().lockedWrite());
         add("bucket-count-not-a-power-of-two", 100, VectorMessage.order());
 
@@ -41,6 +43,10 @@ class RowVectorsIT extends AbstractPostgresIT {
         add("header-name-empty", VectorMessage.order().header("", "acme"));
         add("header-value-empty", VectorMessage.order().header("x-tenant", ""));
         add("header-escaped-characters", VectorMessage.order().header("x-\"quoted\"", "a\\b\t\n<é&😀>"));
+        // The relay publishes the last one only, which is no concern of the writer.
+        add("header-named-like-the-event-id", VectorMessage.order().header("ce_id", "evt-1"));
+        add("header-named-like-the-event-seq-in-another-case", VectorMessage.order().header("ce_Seq", "7"));
+        add("header-with-the-event-prefix-only", VectorMessage.order().header("ce_tenant", "acme"));
         add("dataschema-valid", VectorMessage.order().header(TandemHeaders.DATA_SCHEMA, "urn:example:order:v1"));
         add("dataschema-empty", VectorMessage.order().header(TandemHeaders.DATA_SCHEMA, ""));
 

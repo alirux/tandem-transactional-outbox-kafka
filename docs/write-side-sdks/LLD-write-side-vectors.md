@@ -186,9 +186,12 @@ hand in the test, and Java checks that each `bytes` value fails to decode as UTF
 decoder. A `payload` case, which Java receives as bytes, also goes through `JdbcOutboxRepository`, which
 must refuse it, and so does every `utf16` case. The `bytes` cases: a lone continuation byte, a truncated
 multi-byte sequence, an overlong encoding of each length, a byte UTF-8 never uses, an encoded surrogate
-(`ed a0 80`), and a value above U+10FFFF. The `utf16` ones: a high surrogate alone, in the middle
-and at the end of the text (what cutting a string inside a character leaves), a low one alone, and a pair
-in reverse order.
+(`ed a0 80`), an encoded surrogate pair (`ed a0 bd ed b8 80`, what converting UTF-16 one unit at a time gives),
+and a value above U+10FFFF. The `utf16` ones: a high surrogate alone, in the middle
+and at the end of the text (what cutting a string inside a character leaves), a low one alone, a pair
+in reverse order, a high one before a whole pair, and a low one after a whole pair. The first and the last unit
+of each range (U+D800, U+DBFF, U+DC00, U+DFFF), alone, are cases of `aggregate_id` only: they try the limits of
+the check, and the other cases already try that every field goes through it.
 
 ### 4.5 `dataschema.json`
 
@@ -206,7 +209,9 @@ pinned on both sides, 65535 and 65536, and on an IPv6 host with a port too long 
 Java refuses there and accepts on a named host. A port is bounded by its value, so one with leading zeros is
 accepted however long it is. The empty string is an accepted case. Each rule is broken in every component it
 governs (an escape, a space or a non-ASCII character in the query, the fragment and the authority as well as in
-the path), since a hand-written check often treats the components apart.
+the path), since a hand-written check often treats the components apart. An escape is refused in the scheme, where
+no rule allows one, and an empty query after an empty authority (`http://?`) is accepted, because the `?` is
+the character the authority needs after it, whatever follows.
 
 Beyond the committed cases, a unit test generates values from the grammar's own symbols with a fixed
 seed, long runs of digits in the port included, keeps those a regular expression of the grammar accepts, and fails if Java refuses one. It looks
@@ -227,14 +232,19 @@ and what the relay publishes is the same.
 
 Java inserts each message with `JdbcOutboxRepository` into the schema of
 `schema/postgres/tandem-baseline.sql`, in a transaction it rolls back, and reads the row by named
-columns. The cases: each `seq` mode, with and without `type`, 0 and the largest `seq`, a bucket count that is
+columns. The cases: each `seq` mode, with and without `type`, 0 and the largest `seq`, -1 and the smallest `seq`, a bucket count that is
 not a power of two, `content_type` overriding a header, an empty header map, an empty header name
 (HLD-write-side-sdks §4.4) and value, a value made only of each code point that is whitespace in Unicode's set
 and not in the contract's (U+0085, U+00A0, U+2007, U+202F), an `aggregate_id`, an `aggregate_type` and a `type`
 of 255 code points longer than 255 UTF-16 code units, the `correlation_id` copy untruncated, truncated, and
 truncated where the 255th code point lies above U+FFFF, and a payload whose text `jsonb` rewrites. An
 identifier and a type with surrounding spaces, and with a decomposed character, are stored as given, and a
-header whose name differs from a contract name in letter case only is a header like any other.
+header whose name differs from a contract name in letter case only is a header like any other. So is one named
+like an attribute of the published event (`ce_id`, `ce_Seq`) or with its prefix only (`ce_tenant`).
+
+`seq` is a JSON number over the whole signed 64-bit range, as in `message`. A reader parses it as an integer: a
+parser that turns every number into a double (`JSON.parse` in JavaScript, Go's `encoding/json` into an `any`)
+changes the largest one, and an SDK in such a language reads the file with one that keeps integers exact.
 
 ### 4.7 `database-rejections.json`
 
@@ -257,6 +267,11 @@ Java inserts the message with `JdbcOutboxRepository`, reads the row back as the 
 encodes it with `KafkaMessageEncoder.cloudEvents` under the `relay` settings. The broker adds nothing
 to a record, which `KafkaRelayIT` already pins, so the test stops at the encoded record. The row goes
 through PostgreSQL because the body the relay publishes is the payload as `jsonb` returns it.
+
+Three cases carry a caller header under the `ce_` prefix: `ce_id`, `ce_Seq` on an unsequenced message, and
+`ce_tenant`. Only the last is in `published`. The file leaves `ce_id` out of every case, so it cannot show that the
+caller's was dropped: the Java test checks that `ce_id` is published once and is not the caller's value, and
+an end-to-end test checks the same on the event it consumes.
 
 A case that needs a relay feature not yet in a released image is added after that image is out
 (HLD-write-side-sdks §6): the file is rendered from the working tree, while an SDK checks it against the
@@ -313,11 +328,11 @@ and looks for what the cases fail to cover:
 |---|---|
 | `bucket.json` | recomputes `hash` and `bucket` with an implementation written from §4.2 of the HLD alone, in a language other than Java, and checks the hash against published FNV-1a 64 values; checks that the cases include top bit set and clear and counts that are not powers of two |
 | `lock-order.json` | derives each order from the UTF-16 rule and the `locked_write` flags; checks a case exists where UTF-16 and byte order disagree |
-| `rejections.json`, `rows.json` | checks each accepted or refused value against the blank set, the code point lengths, the Unicode text rule and the seq modes of HLD §4.1 and §4.3; checks each expected row column by column against §4.1 and §4.4 (`content_type` overriding the header, the `correlation_id` truncation point) |
-| `not-unicode.json` | checks each `bytes` value is ill-formed under the UTF-8 definition of the Unicode standard, and that each class of ill-formed sequence appears; checks each `utf16` value holds a surrogate without its pair, and that a high one alone (in the middle and at the end), a low one alone and a pair in reverse order appear in every field |
+| `rejections.json`, `rows.json` | checks each accepted or refused value against the blank set, the code point lengths, the Unicode text rule and the seq modes of HLD §4.1 and §4.3; checks each expected row column by column against §4.1 and §4.4 (`content_type` overriding the header, the `correlation_id` truncation point); checks that `seq` appears at both ends of the signed 64-bit range |
+| `not-unicode.json` | checks each `bytes` value is ill-formed under the UTF-8 definition of the Unicode standard, and that each class of ill-formed sequence appears; checks each `utf16` value holds a surrogate without its pair, that a high one alone (in the middle and at the end), a low one alone, a pair in reverse order, a high one before a whole pair and a low one after one appear in every field, and that the bounds of both ranges appear in one |
 | `dataschema.json` | derives the `grammar` verdict of each value from the RFC 3986 `URI-reference` grammar and the four narrowing rules of HLD §4.4 |
 | `database-rejections.json` | checks each SQLSTATE against PostgreSQL's documented error codes |
-| `envelope.json` | derives each published header and the topic from the CloudEvents Kafka binding, HLD-cloudevents and the `relay` settings, and the body from the payload |
+| `envelope.json` | derives each published header and the topic from the CloudEvents Kafka binding, HLD-cloudevents and the `relay` settings, and the body from the payload; checks that a caller header named like an attribute of the envelope, in any letter case after `ce_`, is absent and that any other `ce_*` header is present |
 
 **Outcome.** The findings are recorded in the pull request. A disagreement is resolved by deciding
 which side is wrong, never by editing a file by hand: when Java is wrong, Java is fixed and the files
