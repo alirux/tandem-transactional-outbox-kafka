@@ -91,4 +91,24 @@ class ExceptionHierarchyTest {
         assertThat(ex.getCause()).isSameAs(cause);
         assertThat(ex.isRetriable()).isTrue();
     }
+
+    @Test
+    void GIVEN_a_fault_of_the_message_WHEN_reported_THEN_it_is_permanent() {
+        Throwable cause = new RuntimeException("too large");
+        OutboxDispatchException withCause = OutboxDispatchException.messageFault("refused", cause);
+        assertThat(withCause.isMessageFault()).isTrue();
+        assertThat(withCause.isRetriable()).isFalse();
+        assertThat(withCause).hasMessage("refused").hasCause(cause);
+
+        OutboxDispatchException withoutCause = OutboxDispatchException.messageFault("refused");
+        assertThat(withoutCause.isMessageFault()).isTrue();
+        assertThat(withoutCause.isRetriable()).isFalse();
+        assertThat(withoutCause).hasMessage("refused").hasNoCause();
+    }
+
+    @Test
+    void GIVEN_a_permanent_failure_WHEN_reported_without_saying_whose_fault_THEN_it_is_not_the_message() {
+        assertThat(new OutboxDispatchException("denied", false).isMessageFault()).isFalse();
+        assertThat(new OutboxDispatchException("denied", false, new RuntimeException()).isMessageFault()).isFalse();
+    }
 }

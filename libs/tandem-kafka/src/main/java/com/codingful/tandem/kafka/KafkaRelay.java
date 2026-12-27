@@ -29,9 +29,9 @@ import org.slf4j.LoggerFactory;
  * {@link OutboxRecord} to a {@link KafkaMessageEncoder} ({@link KafkaMessageEncoder#cloudEvents}
  * unless the caller supplies another) and sending the result <b>asynchronously</b> on one Kafka
  * producer. The returned future completes on the broker ack ({@code acks=all}), or completes
- * <b>exceptionally</b> with an {@code OutboxDispatchException} carrying the retriable/permanent
- * verdict (§4) — never blocking, so the relay overlaps many records of distinct aggregates on a
- * single producer.
+ * <b>exceptionally</b> with an {@code OutboxDispatchException} carrying the verdict (§4): retriable,
+ * permanent, or permanent because of the message itself. It does not wait for the ack, so the relay
+ * overlaps many records of distinct aggregates on a single producer.
  */
 public final class KafkaRelay implements OutboxDispatcher, AutoCloseable {
 
@@ -132,7 +132,7 @@ public final class KafkaRelay implements OutboxDispatcher, AutoCloseable {
             // blocked for the whole backoff ladder while the row still looks merely PENDING (§4).
             LOG.error("Encoding outbox row failed rowId:{}, aggregateType:{}, aggregateId:{}", record.id(),
                     record.aggregateType(), record.aggregateId(), encodeFailure);
-            ack.completeExceptionally(permanent(encodeFailure));
+            ack.completeExceptionally(encodingVerdict(encodeFailure));
             return ack;
         }
         // §6.2: the relay dispatches asynchronously and does not await per record, so the span handle
@@ -264,6 +264,12 @@ public final class KafkaRelay implements OutboxDispatcher, AutoCloseable {
         } catch (NumberFormatException notAPartition) {
             return true;
         }
+    }
+
+    /** The encoder's own word that the message is at fault; anything else is permanent, whoever's fault it is. */
+    private static OutboxDispatchException encodingVerdict(RuntimeException encodeFailure) {
+        return encodeFailure instanceof OutboxDispatchException verdict && verdict.isMessageFault()
+                ? verdict : permanent(encodeFailure);
     }
 
     private static OutboxDispatchException permanent(RuntimeException encodeFailure) {

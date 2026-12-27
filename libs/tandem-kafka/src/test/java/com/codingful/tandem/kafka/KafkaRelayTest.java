@@ -128,8 +128,53 @@ class KafkaRelayTest {
         // classifier would call this unknown exception retriable.
         OutboxDispatchException failure = catchDispatchException(ack);
         assertThat(failure.isRetriable()).isFalse();
+        assertThat(failure.isMessageFault()).isFalse();   // a wrong routing rule fails every event
         assertThat(failure).hasRootCauseInstanceOf(IllegalStateException.class);
         assertThat(producer.history()).isEmpty();   // the row is never half-published
+    }
+
+    @Test
+    void GIVEN_a_format_that_blames_the_message_WHEN_the_relay_publishes_THEN_its_verdict_arrives_as_it_is() {
+        MockProducer<String, byte[]> producer = mockProducer(true);
+        OutboxDispatchException verdict = OutboxDispatchException.messageFault("a field is missing");
+
+        CompletableFuture<Void> ack = relayFailingToEncode(producer, verdict).dispatch(RECORD);
+
+        assertThat(catchDispatchException(ack)).isSameAs(verdict);
+        assertThat(producer.history()).isEmpty();
+    }
+
+    @Test
+    void GIVEN_a_format_that_asks_for_a_retry_WHEN_the_relay_publishes_THEN_the_failure_stays_permanent_and_not_the_message_s_fault() {
+        OutboxDispatchException retriable = new OutboxDispatchException("schema registry down", true);
+
+        CompletableFuture<Void> ack = relayFailingToEncode(mockProducer(true), retriable).dispatch(RECORD);
+
+        OutboxDispatchException failure = catchDispatchException(ack);
+        assertThat(failure.isRetriable()).isFalse();
+        assertThat(failure.isMessageFault()).isFalse();
+        assertThat(failure).hasCause(retriable);
+    }
+
+    @Test
+    void GIVEN_a_row_whose_schema_is_not_a_URI_WHEN_the_relay_publishes_THEN_the_message_is_at_fault() {
+        MockProducer<String, byte[]> producer = mockProducer(true);
+        OutboxRecord malformed = OutboxRecord.builder().id(4).createdAt(Instant.EPOCH)
+                .message(OutboxMessage.builder().aggregateId("order-4").aggregateType("Order").unsequenced()
+                        .payload("{}".getBytes()).header(TandemHeaders.DATA_SCHEMA, "not a uri").build())
+                .build();
+
+        CompletableFuture<Void> ack = relayOver(producer).dispatch(malformed);
+
+        assertThat(catchDispatchException(ack).isMessageFault()).isTrue();
+        assertThat(producer.history()).isEmpty();
+    }
+
+    private static KafkaRelay relayFailingToEncode(MockProducer<String, byte[]> producer, RuntimeException failure) {
+        KafkaMessageEncoder failing = record -> {
+            throw failure;
+        };
+        return new KafkaRelay(producer, failing, new DefaultErrorClassifier(), 30_000);
     }
 
     @Test
