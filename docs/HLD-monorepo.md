@@ -201,7 +201,8 @@ copies under `inbox/` stay, because that build must stand alone.
     A file of its own under `inbox/`.
 16. Dependency graph: a submission from `inbox-ci.yml` with `build-root-directory: inbox`, runtime classpaths
     only, examples and benchmark excluded, the server included because its image is distributed.
-17. Coverage: the inbox measures none today. Add it with a Codecov flag of its own, or state that it has none.
+17. Coverage: `inbox-ci.yml` uploads the inbox's with Codecov flags of its own, `inbox-java` and `inbox-cli`
+    (inbox LLD-release §4).
 18. `LICENSE-docs` applies to `inbox/guide/`: say so in it.
 19. Read the Docs: create the project and set the configuration path, the active versions and `stable`.
 20. `tools/javadoc-io-sync.sh`: the inbox's modules.

@@ -220,7 +220,8 @@ names, environment variables and exit codes, not the json output (the API's) nor
 ## 10. CI
 
 A `cli` job: `make generate` and `make docs` with `git diff --exit-code`, `make lint`, `make test` (race
-detector). A `cli-e2e` job: the server's jar and image built with Gradle and Docker, then the end to end test.
+detector), then the coverage upload to Codecov. A `cli-e2e` job: the server's jar and image built with Gradle
+and Docker, then the end to end test.
 
 ## 11. Decisions to confirm
 

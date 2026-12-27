@@ -70,7 +70,7 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 
 | Job | Runs |
 |---|---|
-| `build` | `./gradlew check` on JDK 17 (the libraries, the Boot matrix, the gates, the smoke of the benchmark on its own JDK 25 toolchain). |
+| `build` | `./gradlew check aggregatedCoverageReport` on JDK 17 (the libraries, the Boot matrix, the gates, the smoke of the benchmark on its own JDK 25 toolchain). |
 | `java-latest` | The unit and integration tests of the libraries on JDK 25: `-Ptandem.inbox.test.java=25` sets the launcher of every `Test` task. |
 | `postgres` | `./gradlew integrationTest` with `-Ptandem.inbox.test.postgres.image=` `postgres:14-alpine` and `postgres:18-alpine` (16 is the default of `build`). |
 | `kafka-latest` | The integration tests with `-Ptandem.inbox.test.kafka=4.2.2`: `kafka-clients` forced to the version Spring Boot 4 manages on the test runtime classpaths. |
@@ -79,7 +79,11 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 | `cli-e2e` | Increment 12: the standalone server's image built from its jar, then the CLI's end to end test against it. |
 
 - The two `-Ptandem.inbox.test.*` properties are new and change only test tasks.
-- Jobs that start containers run the repository's Docker Hub mirror action first. No coverage upload.
+- Jobs that start containers run the repository's Docker Hub mirror action first.
+- Coverage goes to Codecov from two jobs: `build` uploads one JaCoCo report of all the library modules and test
+  phases (`gradle/coverage.gradle.kts`, flag `inbox-java`), `cli` its Go profile (flag `inbox-cli`). The server,
+  the examples and the benchmark are not measured. `.github/codecov.yml` carries every flag forward, because
+  the outbox and the inbox upload on different commits.
 - `.github/workflows/inbox-early-warning.yml` runs the unit tests on the outbox's working tree when the outbox
   changes ([HLD-monorepo §7](../../docs/HLD-monorepo.md#7-continuous-integration)).
 

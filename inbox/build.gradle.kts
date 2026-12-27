@@ -209,3 +209,6 @@ subprojects {
 
 // The references of the adoption skill, generated from the guide (docs/LLD-release.md §6).
 apply(from = "gradle/skill-references.gradle.kts")
+
+// The aggregated coverage report CI uploads to Codecov (docs/LLD-release.md §4).
+apply(from = "gradle/coverage.gradle.kts")

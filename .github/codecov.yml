@@ -7,3 +7,14 @@
 # the Go CLI alone.
 codecov:
   max_report_age: false
+
+# The outbox (ci.yml) and the inbox (inbox-ci.yml) run on different paths, so most commits upload the
+# coverage of one side only. Carryforward keeps the other side's last coverage in the report; without it the
+# project total would switch between the two from commit to commit.
+flag_management:
+  default_rules:
+    carryforward: true
+
+# No comment on pull requests: each one is an email, and it opens with a request to install Codecov's GitHub
+# App. The coverage stays on codecov.io.
+comment: false

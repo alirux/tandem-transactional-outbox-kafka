@@ -41,7 +41,16 @@ jobs:
       - uses: ./.github/actions/docker-hub-mirror
 
       - name: Build, test and verify
-        run: ./gradlew check
+        run: ./gradlew check aggregatedCoverageReport
+
+      # The aggregated report only: disable_search keeps Codecov from picking up any other file.
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./inbox/build/reports/jacoco/aggregated/aggregated.xml
+          disable_search: true
+          flags: inbox-java
 
   # The unit and integration tests of the libraries on the latest JDK:
   # -Ptandem.inbox.test.java sets the launcher of every Test task.
@@ -160,6 +169,14 @@ jobs:
 
       - name: Test
         run: make test
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./inbox/apps/tandem-inbox-cli/coverage.out
+          disable_search: true
+          flags: inbox-cli
 
   # The CLI as a built binary against the standalone server's image of this commit and PostgreSQL
   # (docs/LLD-cli.md section 8): the image is built from the jar Gradle builds, as a release builds it.
