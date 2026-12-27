@@ -1,10 +1,10 @@
 # Tandem: Write-side SDKs for Other Languages
 
-**Version:** 0.3  
+**Version:** 0.5  
 **Status:** Accepted. Designed, not implemented.  
 **Companion to:** [HLD.md](../HLD.md) §1.3, §1.4, §3.2, §4.2, §4.3, §5;
 [HLD-seq.md](../HLD-seq.md); [LLD-jdbc.md](../LLD-jdbc.md) §2;
-[LLD-bucket-count-guard.md](../LLD-bucket-count-guard.md); [../guide/relay-image.md](../../guide/relay-image.md)
+[LLD-bucket-count-guard.md](../LLD-bucket-count-guard.md); [guide/relay-image.md](../../guide/relay-image.md)
 
 This note decides how a service written in a language other than Java writes to the Tandem outbox:
 what the write contract is, how an implementation proves it honours it, which languages come first,
@@ -22,7 +22,9 @@ and what stays Java-only.
   `seq` modes, a header map, and two optional statements (an advisory lock and a wakeup signal).
 - Decided: the write side becomes a **published contract** of its own (§4), checked by
   **conformance vectors** that the Java implementation verifies in its own build (§6), and
-  implemented by **zero-dependency SDKs**, one per language, starting with **Go** (§7).
+  implemented by **zero-dependency SDKs** for **Go**, **Python** and **C#**, in that order (§7).
+- Every other language writes the row itself, following a guide page that explains the statement and
+  the bucket step by step and gives a table of values to check the result against (§7.2).
 - A service in another language deploys the SDK in-process and the relay image beside it: the split
   topology of HLD §3.2, with no new runtime component.
 - Out of scope: porting the relay or the Admin API, framework tiers in the style of the Spring
@@ -62,7 +64,7 @@ and what stays Java-only.
 
 ```mermaid
 flowchart LR
-    subgraph other["Go, Python, … service"]
+    subgraph other["Go, Python, C#, … service"]
         tx["BEGIN<br/>UPDATE orders (business change)<br/>tandem.Insert(tx, message)<br/>COMMIT"]
     end
     subgraph java["Java service (unchanged)"]
@@ -76,7 +78,7 @@ flowchart LR
         workers["Relay workers"]
         admin["Admin API, probes, metrics"]
     end
-    broker["Kafka / RabbitMQ"]
+    broker["Kafka"]
 
     tx -->|"INSERT, same transaction"| outbox
     meta -.->|"bucket_count, reconciled at construction"| tx
@@ -85,6 +87,9 @@ flowchart LR
     workers -->|publish| broker
     admin -.->|"read, replay, discard"| outbox
 ```
+
+The relay image publishes to Kafka. Publishing to RabbitMQ takes a relay assembled in Java with
+`tandem-rabbitmq`; the write side is the same.
 
 The database is the only coordination point, as it already is between a Java write side and a
 standalone relay (HLD §3.2). The SDK never talks to the relay, the broker or the Admin API.
@@ -106,7 +111,7 @@ A writer names its columns explicitly, never relies on column position, and sets
 |---|---|---|
 | `aggregate_id` | always | Non-blank, at most 255 characters (below). Hashed into `bucket` (§4.2). |
 | `aggregate_type` | always | Non-blank, at most 255 characters (below). |
-| `type` | optional | The CloudEvents `type`; at most 255 characters. `NULL` makes the relay fall back to `aggregate_type`. |
+| `type` | optional | The CloudEvents `type`; at most 255 characters. `NULL` makes the relay fall back to `aggregate_type`, and so does a blank value. An SDK writes `NULL` for an empty one, so that a language whose strings cannot be null has one way to say "no type". |
 | `bucket` | always | Computed by the writer (§4.2). |
 | `seq` | always | See §4.3: bound to the caller's value, or to `NULL`. |
 | `payload` | always | UTF-8 JSON text, cast to `jsonb` (§4.4). |
@@ -183,11 +188,16 @@ happens to be present.
 ### 4.4 Payload and headers
 
 - **`payload`** is the already-serialized event, sent as UTF-8 JSON text and cast to `jsonb`.
-  PostgreSQL rejects anything that is not JSON. It stores the parsed value, so what the relay
+  An empty payload, or one that is not valid UTF-8, is refused by an SDK before any statement: the
+  first is never JSON, and the second could be stored altered by a decoder that replaces what it cannot
+  read. The Java writer refuses the second before any statement too, and leaves the first to PostgreSQL.
+  Whether the text is JSON is left to PostgreSQL, which rejects anything that is not. It stores the parsed value, so what the relay
   publishes is semantically equal to what was written but not byte-identical. A `bytea` payload
   column is not supported ([LLD-jdbc.md](../LLD-jdbc.md) §1.2), by the Java writer or by the SDKs.
 - **`headers`** is a JSON object of string to string, written as `{}` when empty, never `NULL`.
-  These names are part of the contract (`TandemHeaders`):
+  These names are part of the contract. `causation_id` is only reserved
+  ([HLD-causal-ordering.md](../HLD-causal-ordering.md) §0.1); the others are the constants of
+  `TandemHeaders`:
 
   | Header | Read by the relay as |
   |---|---|
@@ -199,24 +209,28 @@ happens to be present.
   | `tandem-destination` | the topic the writer names for this row, since 1.1; never on the wire ([HLD-row-destination](../HLD-row-destination.md)) |
 
   An SDK offers a typed setter for `content-type`, as Java does; a value set through it overrides
-  an entry of the same name in the caller's header map. `dataschema` is set as a header.
+  an entry of the same name in the caller's header map. An empty value counts as not set, and overrides
+  nothing. `dataschema` is set as a header.
 - **Header names and values** are any text (§4.1), the empty string included, as in Java; a value is
   never absent (`NULL`), only empty. The writer does not otherwise check them.
 - **`dataschema`**, when present, must be a URI the relay can build the CloudEvent with. A value it
   cannot parse would make every publication of the row fail, leaving the row `FAILED` and its
   aggregate blocked behind it, so the writer refuses it before any statement. The accepted values are
-  the RFC 3986 `URI-reference` grammar, narrowed by three rules:
+  the RFC 3986 `URI-reference` grammar, narrowed by four rules:
   - a scheme is followed by at least one character before the end or the `#` (`mailto:` and
     `x:#f` are refused);
   - an authority that is empty is followed by at least one character before the end or the `#`
     (`//` and `http://` are refused, `file:///schema.json` is accepted);
-  - a host in brackets is an IPv6 address (the `IPvFuture` form is refused).
+  - a host in brackets is an IPv6 address (the `IPvFuture` form is refused);
+  - a port, when it has digits, is at most 65535 (`http://[::1]:99999999999/` is refused).
 
   That grammar accepts only ASCII, valid `%XX` escapes and at most one `#`, so it refuses, among
-  others, `http://example.com/a b`, `http://example.com/{v}` and `C:\schemas\order.json`. It is
-  narrower than the Java writer's own check (`java.net.URI`), which also accepts some values outside
+  others, `http://example.com/a b`, `http://example.com/{v}`, `C:\schemas\order.json` and a square
+  bracket outside an IPv6 host (`http://example.com/[v1]`). A writer implements the grammar itself: the
+  URL parser of its standard library usually accepts more. It is narrower than the Java writer's own check (`java.net.URI`), which also accepts some values outside
   RFC 3986, such as a non-ASCII path; an SDK refusing those is the safe direction, since every value
-  it accepts is one the relay publishes. The vectors pin the rule from both sides (§6).
+  it accepts is one the relay publishes. The empty string belongs to the grammar and is accepted; the
+  relay treats it as no `dataschema`. The vectors pin the rule from both sides (§6).
 - **`correlation_id`** repeats `headers["correlation-id"]` so the Admin API can search by it. The
   value usually comes from outside the application, so it is untrusted: the column copy is truncated
   to its first 255 code points (§4.1); the header keeps the full value.
@@ -232,7 +246,8 @@ VALUES ($1, $2, $3, $4, $5, CAST($6 AS jsonb), CAST($7 AS jsonb), $8)
 ```
 
 A batch may mix modes and runs the rows in the order given, so insert order, and with it commit order
-within one transaction, is the order the caller supplied.
+within one transaction, is the order the caller supplied. An empty batch runs no statement: no insert,
+no lock, no wakeup.
 
 ### 4.6 Serialising writers: `lockedWrite`
 
@@ -254,6 +269,9 @@ SELECT pg_advisory_xact_lock(hashtext($1))   -- $1 = aggregate_id
   otherwise: two writers taking the same locks in different orders deadlock, and although PostgreSQL
   detects the deadlock and aborts one transaction, an application sees it as a failure it did nothing
   to cause.
+- The order holds within one call. An SDK cannot reorder locks across separate calls in one
+  transaction: a caller that locks several aggregates that way takes them in this order itself, or
+  passes the messages as one batch.
 - The lock is released by the commit or rollback of the caller's transaction; there is no unlock
   statement.
 
@@ -267,6 +285,9 @@ An SDK handles it exactly as the Java write side does:
 
 - The count is an optional setting with the Java default, **256**, so a deployment that keeps the
   default configures nothing, in any language.
+- It must be between 1 and **32767**, the bound the Java components apply because `bucket` is a
+  `SMALLINT` column. A value outside the range is refused before the first statement: seeded, it would
+  be stored for good, and no relay would start against it.
 - When the SDK is constructed it runs the reconciliation the Java components run (`seedOrValidate`,
   LLD-bucket-count-guard §3.1): it seeds the configured value when none is stored, proceeds when the
   two are equal, and fails construction when they differ. The failure names both values and says that
@@ -281,13 +302,23 @@ SELECT value FROM tandem_meta WHERE key = 'bucket_count'
 INSERT INTO tandem_meta (key, value) VALUES ('bucket_count', $1) ON CONFLICT (key) DO NOTHING
 ```
 
-The value is stored as decimal text. After seeding, the SDK reads the value again and reconciles
+The value is stored as decimal text, read ignoring surrounding whitespace. A stored value that is not an
+integer is a configuration error; a failure of the check itself (no `tandem_meta` table, an unreachable
+database) fails construction with an error whose cause is the driver's, under the rule of §4.9. After
+seeding, the SDK reads the value again and reconciles
 against what it finds there, so of two writers seeding a new database at the same moment with
 different counts, the one that lost the insert fails instead of writing rows with its own count.
 
 Because this check needs a connection outside any transaction, an SDK's constructor takes the
 language's connection pool (in Go, the `*sql.DB`), while every insert takes the caller's transaction
-(§5.1). The Java writer cannot read at construction, since its `DataSource` may only yield a
+(§5.1). In a language with no standard pool, or where construction cannot wait for I/O, its design names
+what the SDK takes instead and the call that runs the check; no insert is possible before it has run.
+
+**A writer is built once, at startup, and shared by the whole process.** Built per request it would read
+`tandem_meta` at every request. The cost of this choice is that a writer cannot be built while the
+database is unreachable; it is accepted, because a check left to the caller is one that can be forgotten.
+
+The Java writer cannot read at construction, since its `DataSource` may only yield a
 connection inside a caller transaction; its Spring tier runs the same guard on the underlying pool
 before building it. The behaviour is the same; only where the check sits differs.
 
@@ -310,14 +341,18 @@ notify fails the transaction.
 
 | Condition | Detected by | SDK reports |
 |---|---|---|
-| Invalid message: blank `aggregate_id` or `aggregate_type` (§4.1), `aggregate_id`, `aggregate_type` or `type` over 255 characters, a value that is not Unicode text, a `dataschema` outside the grammar of §4.4, no payload, no `seq` mode or more than one | the SDK, before any statement; in a batch, for every message before the first | a validation error |
+| Invalid message: blank `aggregate_id` or `aggregate_type` (§4.1), `aggregate_id`, `aggregate_type` or `type` over 255 characters, a value that is not Unicode text, a `dataschema` outside the grammar of §4.4, a payload missing, empty or not valid UTF-8, no `seq` mode or more than one | the SDK, before any statement; in a batch, for every message before the first | a validation error |
 | `(aggregate_id, seq)` already exists | SQLSTATE `23505` | a duplicate-seq error |
-| Payload is not JSON | SQLSTATE `22P02` | an insert error |
-| Configured bucket count differs from the stored one | construction (§4.7) | a configuration error |
+| Payload that `jsonb` refuses | SQLSTATE `22P02` (not JSON), `22P05` (a `\u0000` escape), `22003` (a number out of range) | an insert error |
+| Configured bucket count outside 1 to 32767 | construction, before any statement (§4.7) | a configuration error |
+| Configured bucket count differs from the stored one, or the stored one is not an integer | construction (§4.7) | a configuration error |
 | Any other database error | the driver | an insert error wrapping the driver's |
 
-Every error carries `aggregate_type`, `aggregate_id` and the `seq` value, or `none` for an unsequenced
-message, and never the payload or a header value (the logging rules apply to error text as they do to
+An error about a message (validation or insert) carries its `aggregate_type`, its `aggregate_id` and its
+`seq` value, or `none` for an unsequenced message, each when the message has it. When a batch fails and
+the SDK cannot tell which message was at fault, the error says so and gives the size of the batch
+instead of naming one. A configuration error is about no message and names the bucket counts. No error
+ever carries the payload or a header value (the logging rules apply to error text as they do to
 `toString()`).
 
 **The driver's text stays out of the SDK's error text.** A driver may quote bound values in its
@@ -385,8 +420,8 @@ supports, and an SDK's tests take both the schema to apply and the cases to chec
 Only `schema/postgres/changelog/` is packaged into `tandem-jdbc`, so the vectors never reach a
 published artifact.
 
-- **bucket vectors:** `(aggregate_id, bucket_count) → bucket`, covering ASCII, two-, three- and
-  four-byte UTF-8 characters, a 255-character identifier, hashes with the top bit set, and bucket
+- **bucket vectors:** the largest bucket count a writer accepts, and
+  `(aggregate_id, bucket_count) → bucket`, covering ASCII, two-, three- and four-byte UTF-8 characters, a 255-character identifier, hashes with the top bit set, and bucket
   counts that are not powers of two (1, 7, 100, 1000, 32767) as well as the default 256;
 - **row vectors:** a message, a bucket count and the expected stored row: `bucket`, `seq`,
   `type`, `headers` compared as a JSON object, and `correlation_id`, including every
@@ -422,13 +457,17 @@ it, so the vectors cannot drift from the reference implementation.
 
 1. the bucket and rejection vectors, as unit tests;
 2. the row vectors, inserted into a real PostgreSQL built from `schema/postgres/tandem-baseline.sql`
-   (the generated current schema) and, separately, from the schema at the SDK's declared floor (§8.3);
+   (the generated current schema) and, separately, from the schema at the SDK's declared floor (§8.3).
+   The floor's schema is the files of `schema/postgres/changelog/` up to the floor's changeset, in the
+   order of the master changelog and without the Liquibase directives: a released file never changes, so
+   they always give the schema of that release;
 3. one end-to-end test: the SDK writes, the latest released `tandem-relay` image publishes to Kafka,
    and the test checks that the CloudEvent it reads is the one the envelope vector expects, the one the
    same message produces when written by Java. The vector carries that expectation as data, so an
    SDK's CI needs no JVM. The latest release, not a pinned one, because it is what an adopter runs. A contract
    change ships in a library release first and reaches the image after it, so an SDK adopts the change
-   once the image carrying it is out.
+   once the image carrying it is out. For the same reason a case that needs a relay feature not yet in a
+   released image enters the envelope vectors after that image, not with the feature.
 
 An SDK is conformant when all three pass. That is also the acceptance bar for a contributed one (§7).
 
@@ -436,20 +475,69 @@ An SDK is conformant when all three pass. That is also the acceptance bar for a 
 
 ## 7. Languages
 
-**Go first.** The repository already builds, tests and releases Go (`tandem-cli`), so CI and release
+### 7.1 SDKs: Go, Python, C#
+
+Tandem ships an SDK for three languages, chosen because they are widely used for backend services. They
+are built in this order, each released before the next starts:
+
+| Order | Language | Transaction handle to join | Left to its own design |
+|---|---|---|---|
+| 1 | Go | `*sql.Tx` (§5.1) | module layout, API, CI and release |
+| 2 | Python | the open transaction of the caller's connection | which drivers, synchronous and asynchronous; how a connection in autocommit is refused |
+| 3 | C# | `DbTransaction` of ADO.NET, which Npgsql implements and EF Core exposes | package split, target frameworks, asynchronous API |
+
+**Why Go first.** The repository already builds, tests and releases Go (`tandem-cli`), so CI and release
 tooling exist; Go is a common language for services that run on PostgreSQL and Kafka; and its standard
 library covers the whole writer, including FNV-1a.
 
-**Further languages on demand.** An issue describing a real use case in a language is what starts its
-design. The likely candidates are Python, TypeScript and .NET, each of which has a standard or
-dominant database abstraction to build on. Each one gets a short design of its own (driver
-abstraction, transaction handle, package name and registry, release workflow) before any code.
+**The Go SDK validates the contract.** It is the first writer built from this document and the vectors
+instead of from the Java code, so it is what shows whether they are complete. The contract, the vectors
+and the Go SDK are developed together, and the vectors are final when the Go SDK passes the three
+layers of §6. A question the Go SDK can answer only by reading the Java writer is a gap in this
+document or in the vectors, and is closed there. Python and C# start from the
+contract so validated, and a gap found this way is corrected in the guide page of §7.2 too.
+
+**Python and C# get a short design of their own** (driver abstraction, transaction handle, package
+name and registry, release workflow) before any code. They take the contract and the vectors as they
+are: a point where a language cannot follow the contract is resolved in this document, not in its SDK.
+
+**Each SDK has a page of its own in the user guide**, published with its first release: installing it,
+the first event, the errors it returns, its versions and its schema floor. Until then the guide does not
+mention the SDK.
 
 **Contributed SDKs** are accepted on conformance: the vectors and the end-to-end test of §6 pass, the
 footprint rule of §5.2 holds, and the README states who maintains it. Because the contract only grows
 additively, an SDK that nobody updates keeps producing valid rows against newer releases of Tandem;
 it lacks newer optional features, and it never breaks. A stale SDK therefore never blocks a library
 release.
+
+### 7.2 Every other language: the statement, explained
+
+A language without an SDK is served by documentation. A page of the user guide,
+`guide/other-languages.md`, takes a reader who has never seen Tandem's code from the business
+transaction to a published event:
+
+1. the INSERT of §4.5, with what goes in each column and which columns to leave alone;
+2. the bucket (§4.2), as pseudocode and as code ready to copy in TypeScript, Rust, Ruby and
+   Elixir, with a table of values to check an implementation against;
+3. the bucket count: read it from `tandem_meta`, and stop when it differs from the configured one
+   (§4.7);
+4. the two `seq` modes and when to use each (§4.3);
+5. what to refuse before the INSERT (§4.9), and what happens to the aggregate otherwise;
+6. the optional parts: the lock for concurrent writers (§4.6), with a warning on the UTF-16 order for a
+   transaction that locks several aggregates, and the wakeup (§4.8);
+7. a complete example in SQL, the business change and the event in one transaction, and how to see the event
+   published by the relay image.
+
+The page describes the contract and never adds to it; where the two differ, this document is right.
+The values of its table are cases of `schema/write-side/bucket.json`. CI takes the bucket functions out of
+the page and runs them on every case of that file, so what a reader copies is what was checked.
+
+Another language joins the page with two things: its bucket function and its run in CI. The INSERT is
+plain SQL, the same for all.
+
+A further SDK is started by an issue describing a real use case, or contributed under the rule of
+§7.1.
 
 ---
 
@@ -475,10 +563,14 @@ CLI's is.
 - Module path: `tandem.codingful.com/sdks/go`. The import path is the module's identity, written in
   every import of every caller, so it is not tied to the repository's name or host: renaming or moving
   the repository would otherwise be a breaking change of the SDK. `tandem.codingful.com` answers
-  `go get` with a `go-import` meta tag pointing at the repository, at the module's path and at the path
-  of each of its packages. Those pages are part of the contract and stay reachable, like the problem
-  type pages the site already serves. The path below the host mirrors the module's directory in the
-  repository, which keeps the tag form below.
+  `go get` with a `go-import` meta tag whose prefix is the host, `tandem.codingful.com`, and which points
+  at the repository. The tag is served at the module's path, at the path of each of its packages **and on
+  the site's home page**: when the prefix is shorter than the path asked for, Go also fetches the prefix
+  and refuses the import unless both pages carry the same tag. A prefix equal to the module's path is
+  not used, because without the subdirectory field that Go reads only from 1.25 it would mean that the
+  module sits at the root of the repository. Those pages are part of the contract and stay reachable,
+  like the problem type pages the site already serves. The path below the host mirrors the module's
+  directory in the repository, which keeps the tag form below.
 - Versions are tags of the form `sdks/go/vX.Y.Z`, the form Go requires for a module in a subdirectory.
   They do not match the library's `v*` release trigger, the CLI's `cli-v*` or the relay's `relay-v*`,
   so no release path fires on another's tag.
@@ -535,6 +627,10 @@ of every release. Within a major version a newer schema never breaks an SDK, by 
   would need a second implementation; and the function would be a new schema object to version and
   grant. Computing the bucket in application code is what keeps the stored value independent of the
   engine and its version (HLD §4.3).
+- **The relay computes the bucket** of rows written without one, so that a plain INSERT is enough in any
+  language. Rejected: it makes `bucket` nullable, costs an extra `UPDATE` per row and a longer wait
+  before publication, and leaves rows undelivered when the relay does not have the step enabled. The
+  SDKs compute the bucket for the most used languages, and in any other the hash is a few lines (§7.2).
 - **A write service over HTTP or gRPC.** Rejected: the event would commit in a different transaction
   from the business change, which is the double write the pattern exists to remove (HLD §2.1).
 - **One native core bound into every language (FFI).** Rejected: a native build per platform, binary
@@ -547,6 +643,7 @@ of every release. Within a major version a newer schema never breaks an SDK, by 
 
 ## 11. Open points
 
-- **Python and TypeScript abstractions.** Python's DB-API leaves the placeholder style to each driver,
-  and some widely used drivers are not DB-API at all; TypeScript has no standard database interface.
-  Each is decided in that language's own design (§7).
+- **Python drivers.** Python's DB-API leaves the placeholder style to each driver, and some widely used
+  drivers are not DB-API at all. Which ones the SDK supports is decided in its own design (§7.1).
+- **What the constructor takes in Python and C#.** Python has no standard connection pool, and ADO.NET's
+  `DbDataSource` exists only from .NET 7. Each design decides it under the rule of §4.7.

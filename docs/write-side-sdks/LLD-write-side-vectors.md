@@ -1,6 +1,6 @@
 # Tandem: Write-side Test Vectors (LLD)
 
-**Version:** 0.1  
+**Version:** 0.3  
 **Status:** Draft. Designed, not implemented.  
 **Companion to:** [HLD-write-side-sdks.md](HLD-write-side-sdks.md) §4, §6;
 [LLD-api-stability.md](../LLD-api-stability.md) §8
@@ -79,10 +79,11 @@ A file is one JSON object, UTF-8, LF line endings, a final newline:
   fixed by the renderer, for stable diffs; a reader does not depend on it.
 - **Escapes.** A string writes `"`, `\` and the code points below U+0020 escaped, as JSON requires, and
   also every code point of either whitespace set of HLD-write-side-sdks §4.1 (U+0085, U+00A0, U+1680,
-  U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000), so that a whitespace case is visible in a
-  diff. Everything else is written as UTF-8, characters above U+FFFF included.
-- Additional top-level keys hold what all cases of a file share (the relay settings of
-  `envelope.json`, the base message of `not-unicode.json`).
+  U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000) and of the private use area (U+E000 to
+  U+F8FF), so that a character with no visible form shows in a diff. Everything else is written as
+  UTF-8, characters above U+FFFF included.
+- Additional top-level keys hold what all cases of a file share (the largest count of
+  `bucket.json`, the relay settings of `envelope.json`, the base message of `not-unicode.json`).
 
 ### 3.2 The message
 
@@ -102,7 +103,7 @@ The files that take a message as input write it the same way:
 | `locked_write` | always | `true` when the message asks for the advisory lock (HLD-write-side-sdks §4.6) |
 | `content_type` | optional | the typed setter; it overrides a `content-type` entry of `headers` |
 | `headers` | always | an object of string to string, `{}` when empty; names in insertion order |
-| `payload` | always | the serialized event, as a JSON string holding its UTF-8 text |
+| `payload` | always | the serialized event, as a JSON string holding its UTF-8 text. Only a rejection case writes `null` (no payload) or `""` (an empty one) |
 
 ### 3.3 Reading rules for an SDK
 
@@ -121,7 +122,9 @@ The files that take a message as input write it the same way:
 
 ### 4.1 `bucket.json`
 
-Case: `aggregate_id`, `bucket_count`, `hash` (FNV-1a 64 of the UTF-8 bytes, 16 lowercase hexadecimal
+Top level: `max_bucket_count`, the largest count a writer accepts (32767, HLD-write-side-sdks §4.7),
+rendered from `RelayConfig.MAX_BUCKET_COUNT`. An SDK's test checks that its writer accepts that count
+and refuses the next one, and 0. Case: `aggregate_id`, `bucket_count`, `hash` (FNV-1a 64 of the UTF-8 bytes, 16 lowercase hexadecimal
 digits, unsigned), `bucket`.
 
 The hash is there so that a port that gets the bucket wrong can tell whether its hash or its reduction
@@ -143,7 +146,7 @@ lock the writer takes, in the order it takes them).
 
 It pins three rules of HLD-write-side-sdks §4.6 together: only `locked_write` messages lock, each
 identifier is locked once, and the order compares UTF-16 code units. One case puts `"😀"` against
-`""` and `"Ａ"`, where UTF-16 and byte order disagree. Java computes `lock_order` with the
+`"\uE000"` and `"Ａ"`, where UTF-16 and byte order disagree. Java computes `lock_order` with the
 writer's own ordering, which this design extracts from `JdbcOutboxRepository` into a package-private
 static method so the test calls the code the writer runs.
 
@@ -155,22 +158,23 @@ the message is built, or `insert`, when the insert runs).
 
 Every case is refused by an SDK **before any statement**. `java` records where Java refuses it, which
 is not always that early: Java refuses U+0000 only when the insert runs, in the driver or the database,
-and an SDK refuses it at validation. The test asserts that Java refuses every case somewhere, so no case can claim a
-rejection the reference implementation does not make. It runs against PostgreSQL for that reason.
+and an SDK refuses it at validation. The test asserts that Java refuses every case somewhere, so no case
+can claim a rejection the reference implementation does not make. It runs against PostgreSQL for that reason.
 
 The cases cover the blank rule on each code point where the two whitespace sets differ (a value made
 only of U+00A0 is accepted, so it is a row vector, §4.6, not a rejection), the length bound at 256
-code points for each bounded field, U+0000 in each text field, a missing payload, no `seq` mode and two
+code points for each bounded field, U+0000 in each text field, a missing payload and an empty one, no `seq` mode and two
 modes, and an invalid `dataschema`.
 
 ### 4.4 `not-unicode.json`
 
-Top level: `base_message`, a valid message. Case: `field` (`aggregate_id`, `aggregate_type`, `type`, a
+Top level: `base_message`, a valid message. Case: `field` (`aggregate_id`, `aggregate_type`, `type`, `payload`, a
 header name or a header value) and `bytes`, hexadecimal, that replace that field's value.
 
 These inputs cannot be strings: JSON and Java can hold only valid Unicode. The cases are written by
-hand in the test, and Java checks the one thing it can, that each `bytes` value fails to decode as
-UTF-8 with a reporting decoder. The cases: a lone continuation byte, a truncated multi-byte sequence,
+hand in the test, and Java checks that each `bytes` value fails to decode as UTF-8 with a reporting
+decoder. A `payload` case, which Java receives as bytes, also goes through `JdbcOutboxRepository`, which
+must refuse it. The cases: a lone continuation byte, a truncated multi-byte sequence,
 an overlong encoding, an encoded surrogate (`ed a0 80`), and a value above U+10FFFF.
 
 ### 4.5 `dataschema.json`
@@ -182,8 +186,16 @@ Case: `value`, `grammar` (`accept` or `refuse`: the verdict of the grammar of HL
 test code would make the test check itself. `java` is computed through the writer's own check. The test
 fails on any case with `grammar` `accept` and `java` `refuse`, the one combination the contract forbids
 (a row an SDK writes that the relay cannot publish). The cases include each example of the HLD, the 16
-values of the proof of concept that `net/url` accepts and Java refuses, and values Java accepts that
-the grammar refuses (a non-ASCII path, a non-numeric port).
+values of the proof of concept that `net/url` accepts and Java refuses, values Java accepts that
+the grammar refuses (a non-ASCII path, a non-numeric port), and values a check built on a URL parser
+tends to let through although Java refuses them (`x:#f`, `a[b`, `http://h/[x]`). The port bound is
+pinned on both sides, 65535 and 65536, and on an IPv6 host with a port too long for an integer, which
+Java refuses there and accepts on a named host. The empty string is an accepted case.
+
+Beyond the committed cases, a unit test generates values from the grammar's own symbols with a fixed
+seed, long runs of digits in the port included, keeps those a regular expression of the grammar accepts, and fails if Java refuses one. It looks
+for a gap between the grammar and Java that no case names; it never produces a `grammar` verdict of the
+file, which stays written by hand.
 
 An SDK checks `grammar` only; `java` is there for the reader.
 
@@ -192,6 +204,9 @@ An SDK checks `grammar` only; `java` is there for the reader.
 Case: `bucket_count`, `message`, `row`, the row read back: `bucket`, `seq` (a number, or `null`),
 `type`, `headers`, `correlation_id`, `payload` (the `jsonb` value as PostgreSQL returns it, compared
 as JSON).
+
+No case holds an empty `type` or an empty `content_type`: Java stores them as they are, an SDK writes no
+value (HLD-write-side-sdks §4.1, §4.4), and what the relay publishes is the same.
 
 Java inserts each message with `JdbcOutboxRepository` into the schema of
 `schema/postgres/tandem-baseline.sql`, in a transaction it rolls back, and reads the row by named
@@ -205,9 +220,9 @@ untruncated, truncated, and truncated where the 255th code point lies above U+FF
 Case: `messages`, inserted in order in one transaction, `failing` (the index of the message the
 database refuses), `sqlstate`.
 
-The rows the database refuses even from a correct writer: a duplicate `(aggregate_id, seq)` (`23505`)
-and a payload that is not JSON (`22P02`). Java reads the SQLSTATE from the exception the writer throws,
-which keeps it although it withholds the driver's text (HLD-write-side-sdks §4.9).
+The rows the database refuses even from a correct writer: a duplicate `(aggregate_id, seq)` (`23505`),
+a payload that is not JSON (`22P02`), and one holding a `\u0000` escape (`22P05`). Java reads the
+SQLSTATE from the exception the writer throws, which keeps it although it withholds the driver's text (HLD-write-side-sdks §4.9).
 
 ### 4.8 `envelope.json`
 
@@ -220,6 +235,10 @@ Java inserts the message with `JdbcOutboxRepository`, reads the row back as the 
 encodes it with `KafkaMessageEncoder.cloudEvents` under the `relay` settings. The broker adds nothing
 to a record, which `KafkaRelayIT` already pins, so the test stops at the encoded record. The row goes
 through PostgreSQL because the body the relay publishes is the payload as `jsonb` returns it.
+
+A case that needs a relay feature not yet in a released image is added after that image is out
+(HLD-write-side-sdks §6): the file is rendered from the working tree, while an SDK checks it against the
+latest released image.
 
 An SDK's end-to-end test (HLD-write-side-sdks §6, layer 3) starts the relay image with the `relay`
 settings, writes each case's message, consumes the event, and compares it with `published`.
@@ -268,7 +287,7 @@ and looks for what the cases fail to cover:
 | `lock-order.json` | derives each order from the UTF-16 rule and the `locked_write` flags; checks a case exists where UTF-16 and byte order disagree |
 | `rejections.json`, `rows.json` | checks each accepted or refused value against the blank set, the code point lengths, the Unicode text rule and the seq modes of HLD §4.1 and §4.3; checks each expected row column by column against §4.1 and §4.4 (`content_type` overriding the header, the `correlation_id` truncation point) |
 | `not-unicode.json` | checks each `bytes` value is ill-formed under the UTF-8 definition of the Unicode standard, and that each class of ill-formed sequence appears |
-| `dataschema.json` | derives the `grammar` verdict of each value from the RFC 3986 `URI-reference` grammar and the three narrowing rules of HLD §4.4 |
+| `dataschema.json` | derives the `grammar` verdict of each value from the RFC 3986 `URI-reference` grammar and the four narrowing rules of HLD §4.4 |
 | `database-rejections.json` | checks each SQLSTATE against PostgreSQL's documented error codes |
 | `envelope.json` | derives each published header and the topic from the CloudEvents Kafka binding, HLD-cloudevents and the `relay` settings, and the body from the payload |
 
@@ -287,6 +306,10 @@ change of the contract, a case changed or removed is a breaking one, and `bucket
 (§4.1). The release checklist therefore reads `schema/write-side/` alongside the reference files:
 AGENTS.md (Releases, step 1) and LLD-api-stability §11 gain that path in the change that adds the
 files.
+
+These rules apply from the moment the Go SDK passes every file (HLD-write-side-sdks §7.1). Until then a
+case may still be corrected, `bucket.json` excepted: its values are those of the rows already stored by
+the Java writer.
 
 A new optional field of the message or the row is a new key plus new cases that use it. An SDK that
 does not know the feature keeps passing: it ignores the key in a result, and skips a case whose
