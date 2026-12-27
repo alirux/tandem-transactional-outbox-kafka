@@ -2,6 +2,7 @@ package com.codingful.tandem.kafka;
 
 import com.codingful.tandem.core.EncodedMessage;
 import com.codingful.tandem.core.OutboxRecord;
+import com.codingful.tandem.core.exception.OutboxDispatchException;
 import com.codingful.tandem.core.port.MessageEncoder;
 import com.codingful.tandem.core.port.TopicRouter;
 import java.util.Objects;
@@ -28,7 +29,9 @@ public interface KafkaMessageEncoder {
     /**
      * @param record the row about to be published
      * @return the record to send, keyed by {@code aggregate_id} so an aggregate's events share a partition
-     * @throws RuntimeException if the row cannot be encoded; {@link KafkaRelay} fails it permanently (§4)
+     * @throws RuntimeException if the row cannot be encoded; {@link KafkaRelay} fails it permanently (§4). Throw
+     *         {@link OutboxDispatchException#messageFault(String, Throwable)} when a value of the row is the reason:
+     *         any other exception does not say whose fault it is
      */
     ProducerRecord<String, byte[]> encode(OutboxRecord record);
 

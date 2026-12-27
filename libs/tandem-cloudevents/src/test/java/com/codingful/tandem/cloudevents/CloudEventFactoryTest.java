@@ -1,11 +1,13 @@
 package com.codingful.tandem.cloudevents;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.codingful.tandem.core.CloudEventsHeaders;
 import com.codingful.tandem.core.OutboxMessage;
 import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.TandemHeaders;
+import com.codingful.tandem.core.exception.OutboxDispatchException;
 import io.cloudevents.CloudEvent;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -110,6 +112,20 @@ class CloudEventFactoryTest {
         OutboxRecord record = recordOf(orderMessage().header(TandemHeaders.DATA_SCHEMA, STORED_SCHEMA).build());
 
         assertThat(factory.build(record).getDataSchema()).isEqualTo(URI.create(STORED_SCHEMA));
+    }
+
+    @Test
+    void GIVEN_a_row_that_stored_a_schema_that_is_not_a_URI_WHEN_the_envelope_is_built_THEN_the_message_is_at_fault() {
+        String notAUri = "customer 42 secret";
+        OutboxRecord record = recordOf(orderMessage().header(TandemHeaders.DATA_SCHEMA, notAUri).build());
+
+        assertThatThrownBy(() -> factory.build(record))
+                .isInstanceOfSatisfying(OutboxDispatchException.class, failure -> {
+                    assertThat(failure.isMessageFault()).isTrue();
+                    assertThat(failure).hasCauseInstanceOf(IllegalArgumentException.class);
+                    // Stored with the row and shown to an operator: it names the header, never its value.
+                    assertThat(failure.getMessage()).contains(TandemHeaders.DATA_SCHEMA).doesNotContain(notAUri);
+                });
     }
 
     @Test

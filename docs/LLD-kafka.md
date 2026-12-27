@@ -84,7 +84,7 @@ CompletableFuture<Void> dispatch(OutboxRecord record) {
   concurrency window, §1). The mark-DONE-after-ack flow (Q9) is preserved: the relay marks DONE in
   the future's completion handler.
 - The future completes **exceptionally** with `OutboxDispatchException`, which **carries the
-  retriable/permanent verdict** so `tandem-jdbc` routes it to `markForRetry` (backoff) or
+  verdict of §4** so `tandem-jdbc` routes it to `markForRetry` (backoff) or
   `markFailed` (§4) and stops that aggregate (Q10).
 - **No in-aggregate reordering to guard here:** the relay only ever has one row per aggregate in
   flight (a claimed run's rows are sent one after another, each after the previous one's ack, LLD-jdbc
@@ -214,7 +214,7 @@ ProducerRecord<…> pr = KafkaMessageFactory.createWriter(topic, key=aggregateId
   configured default (`tandem.kafka.default-content-type`, default `application/json`).
 - **`dataschema`** (optional) = `headers["dataschema"]` if present, else config; omitted when neither
   is set. For schema-registry / Avro-Protobuf users (HLD-cloudevents §7). Reuses `headers` (no new
-  column — Pareto).
+  column — Pareto). A stored value that is not a URI is the message's fault (§4).
 
 Event **versioning** lives in the `type` (`.v{n}` suffix), not in the topic — see HLD-cloudevents §7.
 
@@ -254,8 +254,12 @@ required attribute without forcing the user to set `type`. Raw mode applies the 
   `RetriableException` subclasses surfacing after the producer's internal retries exhausted
   (timeouts, `NotEnoughReplicas`, leadership changes), and unknown errors by default.
 - **Permanent → fail-fast** (`markFailed` immediately, no wasted retries): data/config errors that
-  will never succeed — `RecordTooLargeException`, `SerializationException`, authorization/security
+  will never succeed: `RecordTooLargeException`, `SerializationException`, authorization/security
   exceptions, `InvalidTopicException`, `UnsupportedVersionException`.
+- **The message's fault** (since 1.1; `OutboxDispatchException.messageFault`, LLD-core §3): among the
+  permanent ones, `RecordTooLargeException` alone. The others come from the broker or the
+  configuration and would fail every event. That includes `SerializationException`: the relay hands
+  the producer a string and bytes already encoded, so it cannot come from the row.
 
 The mapping lives in a package-private `ErrorClassifier`; it is not a configuration point.
 
@@ -267,6 +271,13 @@ way, so a retry ladder only keeps the aggregate's chain blocked (a `FAILED` head
 successors exactly as a `PENDING` one does) while the row still looks like an ordinary transient
 problem. Failing immediately puts the row in `FAILED` with the error recorded, where an operator
 can see it.
+
+**An encoding failure is the message's fault only when the encoder says so** (since 1.1), by throwing
+`OutboxDispatchException.messageFault`, which `dispatch` passes on as it is. Any other exception is
+wrapped as permanent and not at fault, a retriable `OutboxDispatchException` included: the router runs
+inside the encoder, and an encoder of the application may call a schema registry, so a wrong setting
+fails there for every event. The CloudEvents encoder says it of a stored `dataschema` that is not a URI.
+The error it stores names the header and does not quote the value.
 
 ---
 

@@ -3,6 +3,7 @@ package com.codingful.tandem.cloudevents;
 import com.codingful.tandem.core.CloudEventsHeaders;
 import com.codingful.tandem.core.OutboxRecord;
 import com.codingful.tandem.core.TandemHeaders;
+import com.codingful.tandem.core.exception.OutboxDispatchException;
 import io.cloudevents.CloudEvent;
 import io.cloudevents.core.builder.CloudEventBuilder;
 import java.net.URI;
@@ -48,6 +49,7 @@ public final class CloudEventFactory {
     /**
      * @param record the row about to be published
      * @return the event to put on the wire, with the payload as its {@code data}
+     * @throws OutboxDispatchException as the message's fault, if the row stored a {@code dataschema} that is not a URI
      */
     public CloudEvent build(OutboxRecord record) {
         String subject = record.aggregateId().value();
@@ -118,7 +120,13 @@ public final class CloudEventFactory {
     private URI dataSchemaOf(OutboxRecord record) {
         String stored = record.headers().get(TandemHeaders.DATA_SCHEMA);
         if (stored != null && !stored.isBlank()) {
-            return URI.create(stored);
+            try {
+                return URI.create(stored);
+            } catch (IllegalArgumentException notAUri) {
+                // The message is stored with the row and the value is the application's, so only the cause quotes it.
+                throw OutboxDispatchException.messageFault("The row's " + TandemHeaders.DATA_SCHEMA
+                        + " header is not a URI (permanent)", notAUri);
+            }
         }
         return defaultDataSchema;
     }

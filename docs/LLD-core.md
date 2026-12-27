@@ -206,7 +206,7 @@ public interface OutboxStore {
 public interface OutboxDispatcher {
     /** Publish the record **asynchronously**. The returned future completes when the broker
         acks (acks=all), or completes **exceptionally** with an {@link OutboxDispatchException}
-        carrying the retriable/permanent verdict (Q17). The dispatcher never blocks on the ack,
+        carrying the verdict of §3 (Q17). The dispatcher never blocks on the ack,
         so the relay can keep many records of **distinct aggregates** in flight on a single
         producer — the per-shard concurrency window (LLD-jdbc §3.4). */
     CompletableFuture<Void> dispatch(OutboxRecord record);
@@ -380,7 +380,11 @@ public class DuplicateSeqException     extends OutboxInsertException {} // UNIQU
 public class PayloadSerializationException extends TandemException { ... }
 public class OutboxDispatchException   extends TandemException {         // publish failed (Q17)
     private final boolean retriable;      // the dispatcher's verdict
+    private final boolean messageFault;   // permanent because of the message itself (since 1.1)
     public boolean isRetriable() { return retriable; }
+    public boolean isMessageFault() { return messageFault; }
+    public static OutboxDispatchException messageFault(String message, Throwable cause) { ... }
+    public static OutboxDispatchException messageFault(String message) { ... }
 }
 public class TandemConfigurationException  extends TandemException { ... }
 ```
@@ -392,6 +396,11 @@ public class TandemConfigurationException  extends TandemException { ... }
 `tandem-kafka` dispatcher classifies the Kafka error (LLD-kafka §4) and sets it, so the `tandem-jdbc`
 relay routes the failure to `markForRetry` (retriable) or `markFailed` (permanent) without knowing
 Kafka exception types — the seam that connects Q17 to Q9/Q10.
+
+**A permanent failure may also be the message's fault** (`isMessageFault()`, since 1.1): sent again
+unchanged, to a healthy broker, the message fails again. Only the `messageFault` factories say so. The
+constructors mean "not the message's fault", so a dispatcher that does not know the difference never
+blames the message, and "retriable and at fault" cannot be written.
 
 ---
 

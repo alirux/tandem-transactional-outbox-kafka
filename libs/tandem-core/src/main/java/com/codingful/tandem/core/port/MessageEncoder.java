@@ -2,6 +2,7 @@ package com.codingful.tandem.core.port;
 
 import com.codingful.tandem.core.EncodedMessage;
 import com.codingful.tandem.core.OutboxRecord;
+import com.codingful.tandem.core.exception.OutboxDispatchException;
 
 /**
  * Message-format port (LLD-core §2.4): turns a stored row into the bytes and headers that go on the
@@ -39,7 +40,9 @@ public interface MessageEncoder {
     /**
      * @param record the row about to be published
      * @return the wire-ready message; never {@code null}
-     * @throws RuntimeException if the row cannot be encoded; treated as permanent by the dispatcher
+     * @throws RuntimeException if the row cannot be encoded; treated as permanent by the dispatcher. Throw
+     *         {@link OutboxDispatchException#messageFault(String, Throwable)} when a value of the row is the reason:
+     *         any other exception does not say whose fault it is
      */
     EncodedMessage encode(OutboxRecord record);
 }
