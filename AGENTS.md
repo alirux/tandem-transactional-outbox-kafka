@@ -332,7 +332,7 @@ release). When you add a module, walk the whole list in the same change:
 
 | Register it in | Why, and what breaks if you forget |
 |---|---|
-| `settings.gradle.kts`, under its role's directory in `modulesByDirectory` (`libs/` published, `apps/` deployable, `examples/` sample, `tools/` build tooling) | Gradle ignores the directory entirely otherwise. The module's directory is `<role>/<module>`, and its project path stays flat (`:<module>`). |
+| `settings.gradle.kts`, under its role's directory in `modulesByDirectory` (`libs/` published, `apps/` deployable, `examples/` sample, `tools/` build tooling); `sdks/` (write-side SDKs, one directory per language) is outside the Gradle build | Gradle ignores the directory entirely otherwise. The module's directory is `<role>/<module>`, and its project path stays flat (`:<module>`). |
 | `libs/tandem-bom/build.gradle.kts` | **Published modules on the library's own version only.** The BOM's job is to let a consumer declare any Tandem module without a version; a module missing there cannot be used that way. An **independently versioned** module (see below) is deliberately excluded, and the omission is recorded as a comment there so nobody "fixes" it. |
 | `tandem-coverage`'s `coveredProjects` | **Published, tested modules only.** Only the aggregated report attributes cross-module hits to the owning class, and it is the single report CI uploads to Codecov — a module missing there never reaches Codecov at all. |
 | `unpublishedModules` in the root `build.gradle.kts` | **Only for modules that must NOT be published** (sample/benchmark/coverage). It also opts them out of the shared java-library/publishing convention, so they configure their own toolchain and tasks. |
@@ -341,12 +341,12 @@ release). When you add a module, walk the whole list in the same change:
 | `springMetadataModules` in the root `build.gradle.kts` | **Spring modules that ship configuration metadata only.** It gives the module `checkSpringMetadata` and a non-incremental `compileJava` (LLD-api-stability §7); a module missing there has no gate on its property keys. Such a module also needs an effective-defaults reference test (§8.3), which nothing registers for it. |
 | `THIRD-PARTY-NOTICES.md` per-module table | **Every module whose artifact reaches someone**: the published modules, and a deployable that bundles its dependencies (today `tandem-relay`, whose image and jar redistribute the whole runtime; its section is generated from the jar, see Minimal client footprint). It documents what a consumer or an operator actually receives; a module absent from it makes the redistributed footprint unverifiable (state "none beyond …" when it adds no third-party dependency). |
 
-**Independently versioned modules** are of three kinds today: a Maven artifact (`tandem-rabbitmq`), a Go
-binary (`tandem-cli`) and a container image with its jar (`tandem-relay`). Not every one is a library on
-Maven Central, so the rules below are for the **published** kind; `tandem-relay` is an unpublished
+**Independently versioned modules** are of four kinds today: a Maven artifact (`tandem-rabbitmq`), a Go
+binary (`tandem-cli`), a container image with its jar (`tandem-relay`) and a Go module (`sdks/go`). Not
+every one is a library on Maven Central, so the rules below are for the **published** kind; `tandem-relay` is an unpublished
 application (in `unpublishedModules`, out of the BOM, out of coverage aggregation, released by its own
-workflow, LLD-relay §10), and `tandem-cli` is outside the Gradle build altogether. The published ones follow
-the same checklist with three changes, because their version is not the library's: they stay **out of `tandem-bom`**,
+workflow, LLD-relay §10), and `tandem-cli` and `sdks/go` are outside the Gradle build altogether. The
+published ones follow the same checklist with three changes, because their version is not the library's: they stay **out of `tandem-bom`**,
 they stay **in `coveredProjects`** (they are built and tested in this repository like any other module), and
 every place that documents them states their version explicitly instead of implying the BOM covers it. Such a
 module also goes in `independentlyVersionedModules` in the root `build.gradle.kts`, which keeps it out of the
@@ -396,7 +396,7 @@ specific. See docs/HLD-monorepo.md.
     `ci` (workflows and actions). No `chore`, no others.
   - **scope** is the component the change is about: the module name without `tandem-` (`core`, `jdbc`,
     `kafka`, `cloudevents`, `admin`, `micrometer`, `tracing-otel`, `rabbitmq`, `spring-producer`,
-    `spring-relay`, `spring-modulith`, `test`, `bom`, `cli`, `relay`, `sample`, `sample-spring`, `sample-jpa`, `sample-modulith`, `benchmark`, `coverage`), or,
+    `spring-relay`, `spring-modulith`, `test`, `bom`, `cli`, `relay`, `sample`, `sample-spring`, `sample-jpa`, `sample-modulith`, `benchmark`, `coverage`), `sdk-go` for `sdks/go/`, or,
     for what lives outside a module, one of `schema`, `site`, `guide`, `deps`, `repo` (README, AGENTS,
     CONTRIBUTING, licensing and other repository-wide files). `relay` is the `apps/tandem-relay` image;
     the relay engine is `jdbc`. A change spanning modules takes the scope of the one that carries it; a

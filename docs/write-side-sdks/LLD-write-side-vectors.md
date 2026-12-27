@@ -1,8 +1,8 @@
 # Tandem: Write-side Test Vectors (LLD)
 
 **Version:** 0.4  
-**Status:** Implemented: the files, the Java tests that render them and the check of the guide page. The SDKs
-that read them are not.  
+**Status:** Implemented: the files, the Java tests that render them and the check of the guide page. The Go SDK
+reads them all; the Python and C# ones do not exist yet.  
 **Companion to:** [HLD-write-side-sdks.md](HLD-write-side-sdks.md) §4, §6;
 [LLD-api-stability.md](../LLD-api-stability.md) §8
 

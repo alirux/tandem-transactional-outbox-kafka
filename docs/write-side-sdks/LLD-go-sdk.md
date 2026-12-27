@@ -1,7 +1,7 @@
 # Tandem: Go Write-side SDK (LLD)
 
 **Version:** 0.1  
-**Status:** Accepted, not implemented.  
+**Status:** Implemented, not released. The native `pgx` module (§3.2) is not implemented.  
 **Module:** `tandem.codingful.com/sdks/go`, in `sdks/go/`  
 **Companion to:** [HLD-write-side-sdks.md](HLD-write-side-sdks.md);
 [LLD-write-side-vectors.md](LLD-write-side-vectors.md);
@@ -287,7 +287,12 @@ Header names are sorted, since a Go map has no order, and always quoted. The oth
 rule of §8 for identifiers, so a value from outside cannot add a line to a log.
 
 The methods have value receivers, so they hold for a pointer and for the elements of a slice too.
-`json.Marshal` of a message is an explicit request for its content, and is not covered.
+`json.Marshal` of a message is an explicit request for its content, and is not covered. Three more cases print
+the content, because `fmt` and `slog` do not ask the message, and its documentation names them: the verb `%p` and
+a `%w` outside `fmt.Errorf`, which `go vet` reports; a message in an unexported field of another struct; and a
+slice of messages given to the JSON handler of `slog`.
+
+An empty `Type` or identifier is left out of the text, as in an error (§8).
 
 ---
 
@@ -380,7 +385,7 @@ when told so), and a statement prepared here would override what the application
   other statement. A caller that wants to go on after a duplicate sets its own savepoint before the insert.
 - **The context reaches every statement.** Its deadline is what bounds the wait for an advisory lock. An insert
   interrupted this way fails like any other, and the transaction is lost.
-- A nil `*sql.Tx`, `*sql.DB` or `Option` is a programming error, and panics where it is first used: an invalid
+- A nil `*Writer` refuses every insert like one `NewWriter` did not build. A nil `*sql.Tx`, `*sql.DB` or `Option` is a programming error, and panics where it is first used: an invalid
   message or an empty batch returns before the transaction is touched.
 
 ---
@@ -440,7 +445,9 @@ The driver's text is never rendered.
 **The chain.** `errors.As` reaches the driver's error (`*pgconn.PgError`, `*pq.Error`) for a caller who wants it
 and knows that its detail and context fields quote bound values. When the context of the call has ended,
 `errors.Is` also finds the context's error: a driver may report only SQLSTATE `57014` for it, and a caller
-should not depend on which driver it uses. `Unwrap` therefore returns a list of errors, `Unwrap() []error`.
+should not depend on which driver it uses. `Unwrap` therefore returns a list of errors, `Unwrap() []error`. An
+error keeps its cause inside a function value: `fmt`, asked for a verb such as `%d`, prints the fields of an
+error, and would show the driver's text through any other kind of field.
 
 **No logging** (HLD-write-side-sdks §5.4). The SDK has no logger, no option to set one, and nothing it would
 say that an error does not.
@@ -480,7 +487,7 @@ test, never skipped silently: today the only one is `seq-two-modes`, which the t
 | `bucket.json` | the hash and the bucket of every case, and that `MaxBucketCount` is the largest count of the file |
 | `lock-order.json` | the order of every case |
 | `dataschema.json` | the `grammar` verdict of every value |
-| `rejections.json` | every case refused, with the `field` of the case |
+| `rejections.json` | every case refused, with the `field` of the case; §10.2 repeats it through the public API |
 | `not-unicode.json` | every `bytes` case refused; `utf16` cases do not apply, since a Go string holds bytes |
 
 The parser of §5.3 also runs against a second reading of the grammar, regular expressions built from the
@@ -518,7 +525,8 @@ run on **PostgreSQL 14, 16 and 18**, the versions the library verifies, and on t
 | Lock order | another transaction holds the aggregate that sorts last; a batch that lists it first waits for it, and by then holds all the others |
 | Lock before rows | while the batch waits, it has inserted nothing |
 | Lock and deadline | a wait interrupted by the context fails, and `errors.Is` finds the context's error on both drivers |
-| Wakeup on | a listener receives one notification per distinct bucket after the commit, and none after a rollback |
+| Wakeup on | a listener receives one notification per distinct bucket after the commit, and none after a rollback. PostgreSQL drops repeated notifications of a transaction, so a unit test of §10.1 checks that the statement names each bucket once |
+| Wakeup fails | the error names the message of a single insert, and none of a batch |
 | Wakeup off | a listener receives nothing |
 | Bucket count | seeds an empty `tandem_meta`; accepts an equal value, spaces around it included; refuses 0, 32768, a different value and one that is not an integer; of two writers seeding different counts at once exactly one fails |
 | Bucket count, no table or no database | an `ErrConfiguration` whose driver error is reachable |
@@ -533,7 +541,7 @@ order of the file, one transaction each, consumes every topic the file names, an
 `published` of its case: topic, key, headers without `ce_id` and `ce_time`, and the body as JSON. Events are
 matched to cases **by topic and key**: within each pair the order of the file is the order of arrival, which is
 what the relay guarantees, and nothing is assumed between two pairs. An event that no case expects fails the
-test. The Kafka client is a dependency of `conformance/` only.
+test, and so does one whose `ce_id` is missing, repeated, or the value a caller put in a header of that name. The Kafka client is a dependency of `conformance/` only.
 
 ### 10.4 Vectors added with the Go code
 
@@ -541,7 +549,7 @@ Added by the Java tests that render each file, with the independent review of LL
 
 | File | Cases | Why |
 |---|---|---|
-| `dataschema.json` | a `%XX` escape in the scheme (`x%41y:00`), refused | a parser that uses one character check for every component accepts it, and passes every case of today |
+| `dataschema.json` | a `%XX` escape in the scheme (`x%41y:00`), refused | a parser that uses one character check for every component accepts it, and passes every other case |
 | `dataschema.json` | an empty authority with an empty query (`http://?`), accepted | a parser that looks at the query's text instead of the presence of the `?` refuses it |
 | `not-unicode.json`, `bytes` | a surrogate pair written as two three-byte sequences (`eda0bdedb880`), in every field | the form a wrong conversion from UTF-16 gives; a check of single surrogates alone lets it through |
 | `not-unicode.json`, `utf16` | a high surrogate before a valid pair; a valid pair before a low surrogate; the bounds `d800`, `dbff`, `dc00`, `dfff` | not run by Go, which refuses their `bytes` form; they serve Python and C# |
@@ -641,7 +649,7 @@ Applied in the change that brings the code, except where the row says otherwise.
 | `docs/LLD-base.md` | the note on Go modules that the dependency graph leaves out |
 | `docs/HLD-release-lines.md` | the release group; the exception of §2.2 in its §6 |
 | `THIRD-PARTY-NOTICES.md` | the SDK, with no third-party dependency |
-| `site/` | the pages of §2.2 and the layout table of its README, before the first tag |
+| `site/` | the pages of §2.2 and the layout table of its README, before the first tag. They link to the guide page on other languages, and to the Go one from the first release |
 | `schema/write-side/` and its Java tests | the cases of §10.4 |
 | `docs/write-side-sdks/` | the status of the HLD, of LLD-write-side-vectors and of this document |
 | `README.md`, `mkdocs.yml`, `guide/` | the SDK and its page, with the first release |

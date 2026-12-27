@@ -1,0 +1,106 @@
+# What the tests of this module run against, started and removed by the Makefile of the module above.
+#
+# Profile conformance: the three PostgreSQL versions the library verifies, empty. The tests create a schema of
+# their own in each.
+# Profile e2e: an outbox with the current schema, a broker, and the latest released relay between them.
+#
+# Every port is on the loopback only. PostgreSQL takes any free one; Kafka needs to know its own in advance,
+# because it tells clients where to connect.
+
+x-postgres: &postgres
+  profiles: [conformance]
+  environment:
+    POSTGRES_DB: tandem
+    POSTGRES_USER: tandem
+    POSTGRES_PASSWORD: tandem
+  # The data does not outlive the run, so nothing is gained by waiting for the disk.
+  command: ["-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+  ports:
+    - "127.0.0.1::5432"
+  healthcheck:
+    # Over TCP: the server that runs the initialisation scripts listens on the socket only.
+    test: ["CMD-SHELL", "pg_isready --host 127.0.0.1 --username tandem --dbname tandem"]
+    interval: 5s
+    timeout: 5s
+    retries: 6
+    start_period: 60s
+    start_interval: 500ms
+
+services:
+  postgres-14:
+    <<: *postgres
+    image: postgres:14-alpine
+
+  postgres-16:
+    <<: *postgres
+    image: postgres:16-alpine
+
+  postgres-18:
+    <<: *postgres
+    image: postgres:18-alpine
+
+  outbox:
+    <<: *postgres
+    image: postgres:16-alpine
+    profiles: [e2e]
+    volumes:
+      - ../../../schema/postgres/tandem-baseline.sql:/docker-entrypoint-initdb.d/tandem-baseline.sql:ro
+
+  kafka:
+    image: apache/kafka:4.2.2
+    profiles: [e2e]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,HOST://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,HOST://127.0.0.1:${TANDEM_E2E_KAFKA_PORT:-39394}
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    ports:
+      - "127.0.0.1:${TANDEM_E2E_KAFKA_PORT:-39394}:9094"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+      start_interval: 2s
+
+  relay:
+    image: ghcr.io/alirux/tandem-relay:latest
+    profiles: [e2e]
+    depends_on:
+      outbox:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    # The settings under "relay" in schema/write-side/envelope.json. The two left out are the defaults of the
+    # image: no data schema, and the topic named after the aggregate type in kebab case.
+    environment:
+      TANDEM_KAFKA_SOURCE: /tandem/vectors
+      TANDEM_KAFKA_DEFAULT_CONTENT_TYPE: application/json
+      TANDEM_KAFKA_TOPIC_SUFFIX: -topic
+      TANDEM_KAFKA_PRODUCER_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_DATASOURCE_URL: jdbc:postgresql://outbox:5432/tandem
+      SPRING_DATASOURCE_USERNAME: tandem
+      SPRING_DATASOURCE_PASSWORD: tandem
+    healthcheck:
+      # The image has no curl, and bash can send the request itself.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8081
+          && printf 'GET /actuator/health/readiness HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          && head -n 1 <&3 | grep -q ' 200 '
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+      start_interval: 1s

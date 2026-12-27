@@ -1,7 +1,8 @@
 # Tandem: Write-side SDKs for Other Languages
 
 **Version:** 0.6  
-**Status:** Accepted. The test vectors (§6) and the guide page (§7.2) are implemented, the SDKs (§7.1) are not.  
+**Status:** Accepted. The test vectors (§6) and the guide page (§7.2) are implemented, and so is the Go SDK
+(§7.1), not yet released. Python and C# are not.  
 **Companion to:** [HLD.md](../HLD.md) §1.3, §1.4, §3.2, §4.2, §4.3, §5;
 [HLD-seq.md](../HLD-seq.md); [LLD-jdbc.md](../LLD-jdbc.md) §2;
 [LLD-bucket-count-guard.md](../LLD-bucket-count-guard.md); [guide/relay-image.md](../../guide/relay-image.md);
@@ -315,8 +316,9 @@ SELECT value FROM tandem_meta WHERE key = 'bucket_count'
 INSERT INTO tandem_meta (key, value) VALUES ('bucket_count', $1) ON CONFLICT (key) DO NOTHING
 ```
 
-The value is stored as decimal text, read ignoring surrounding whitespace. A stored value that is not an
-integer is a configuration error; a failure of the check itself (no `tandem_meta` table, an unreachable
+The value is stored as decimal text. It is read ignoring surrounding whitespace, and a leading sign or leading
+zeros do not make it another number (`0256` is 256). A stored value that is not an
+integer is a configuration error, and so is one still missing after seeding; a failure of the check itself (no `tandem_meta` table, an unreachable
 database) fails construction with an error whose cause is the driver's, under the rule of §4.9. After
 seeding, the SDK reads the value again and reconciles
 against what it finds there, so of two writers seeding a new database at the same moment with
@@ -366,7 +368,8 @@ An error about a message (validation or insert) carries its `aggregate_type`, it
 the SDK cannot tell which message was at fault, the error says so and gives the size of the batch
 instead of naming one. A configuration error is about no message and names the bucket counts. No error
 ever carries the payload or a header value (the logging rules apply to error text as they do to
-`toString()`).
+`toString()`). An identifier is printed as it is, blank ones included, unless it holds a character that is not
+printable, which is escaped.
 
 **The driver's text stays out of the SDK's error text.** A driver may quote bound values in its
 error, in the message or in detail fields (PostgreSQL's `DETAIL` names the duplicate key, and its

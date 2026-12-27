@@ -13,6 +13,8 @@ export default {
       'core', 'jdbc', 'kafka', 'cloudevents', 'admin', 'micrometer', 'tracing-otel', 'rabbitmq',
       'spring-producer', 'spring-relay', 'spring-modulith', 'test', 'bom', 'cli', 'relay', 'sample', 'sample-spring', 'sample-modulith',
       'sample-jpa', 'benchmark', 'coverage',
+      // The write-side SDKs (sdks/), one per language.
+      'sdk-go',
       // The inbox (inbox/): the whole, then its modules without their tandem- prefix.
       'inbox', 'inbox-core', 'inbox-jdbc', 'inbox-kafka', 'inbox-test', 'inbox-spring', 'inbox-spring-kafka',
       'inbox-micrometer', 'inbox-tracing-otel', 'inbox-admin', 'inbox-bom', 'inbox-admin-server', 'inbox-cli',

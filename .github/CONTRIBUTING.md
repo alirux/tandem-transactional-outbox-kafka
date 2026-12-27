@@ -32,8 +32,8 @@ request is merged.
   There are no mocks standing in for the database or the broker in this project. The build runs at
   most three container-backed test tasks at a time, so a full `check` does not start a broker per
   module at once.
-- **Go 1.25+**, only for [`tandem-cli`](../apps/tandem-cli/) — a separate toolchain and build, not part
-  of `./gradlew check` (see below).
+- **Go 1.25+**, only for [`tandem-cli`](../apps/tandem-cli/) and the [Go SDK](../sdks/go/): a separate
+  toolchain and builds, not part of `./gradlew check` (see below).
 
 ## Building and testing
 
@@ -179,11 +179,27 @@ python3 hack/fake-admin-api.py 8080   # stays in the foreground
 ./bin/tandem-cli --base-url http://127.0.0.1:8080 relay status
 ```
 
+The Go write-side SDK is outside the Gradle build too. Build and test it from `sdks/go/`:
+
+```bash
+cd sdks/go
+make lint          # golangci-lint on the SDK and on its conformance module
+make fmt           # apply the formatting that make lint checks
+make test          # the tests without a database, on the vectors of schema/write-side/
+make check-module  # the SDK requires no module, and go.mod is tidy
+make conformance   # the tests with PostgreSQL 14, 16 and 18, which it starts itself (needs Docker)
+make e2e           # the tests with the relay image and Kafka (needs Docker)
+```
+
+`go get` resolves the SDK through three pages of the site, which must carry the same `go-import` tag. After a
+change to one of them, run `tools/check-go-import.sh`; CI runs it too.
+
 ## Project layout
 
 Modules are grouped by role: `libs/` holds the published library modules, `apps/` the two
-deployables (`tandem-relay`, `tandem-cli`), `examples/` the sample applications, and `tools/` the
-benchmark, the coverage aggregation and the maintenance scripts. Gradle project paths stay flat
+deployables (`tandem-relay`, `tandem-cli`), `examples/` the sample applications, `tools/` the
+benchmark, the coverage aggregation and the maintenance scripts, and `sdks/` the write-side SDKs for
+other languages, outside the Gradle build. Gradle project paths stay flat
 (`:tandem-core`, not `:libs:tandem-core`), so a task is addressed by module name whatever its
 directory.
 
@@ -211,6 +227,7 @@ directory.
 | `tandem-coverage` | Aggregates JaCoCo coverage across modules for CI. |
 | [`site`](../site/) | **Not a Gradle module** — the source of [tandem.codingful.com](https://tandem.codingful.com): the landing page, the pages of the outbox and the inbox (the latter copied from `inbox/site-section/`), and the dereferenceable RFC 9457 problem-type pages the Admin API's error `type` URLs resolve to. Plain HTML/CSS, assembled by `site/build.sh` and deployed by `.github/workflows/pages.yml`; see [site/README.md](../site/README.md). |
 | [`tandem-cli`](../apps/tandem-cli/) | **Go**, not a Gradle module — a command-line frontend over the Admin API. Its own `go.mod`, own tests (`go test ./...`), own release cadence (`cli-v<semver>`, not the library's `v<semver>`); see [LLD-cli.md](../docs/LLD-cli.md). |
+| [`sdks/go`](../sdks/go/) | **Go**, not a Gradle module: the write-side SDK, which writes an event to the outbox inside the application's `database/sql` transaction. Its own `go.mod`, with no dependency, own tests and own release cadence (`sdks/go/v<semver>`); see [LLD-go-sdk.md](../docs/write-side-sdks/LLD-go-sdk.md). |
 
 [`inbox/`](../inbox/) holds Tandem Inbox, the consumer side: a complete Gradle build of its own, with its
 modules, its Go command line `tandem-inbox-cli`, its design documents and its guide. Run `./gradlew` from
@@ -254,9 +271,9 @@ adapter modules depend on `tandem-core`, never the reverse. See
 | [virtual-threads-decision.md](../docs/virtual-threads-decision.md) | Why the relay's workers stay platform threads, measured rather than argued, and what an application running on virtual threads needs to know (nothing) |
 | [HLD-causal-ordering.md](../docs/HLD-causal-ordering.md) | Cross-aggregate causal ordering (deep-dive) |
 | [HLD-seq.md](../docs/HLD-seq.md) | The two per-message `seq` modes, `seq(long)` (the aggregate's number for the event) and `unsequenced()` (no number at all): what each one costs and detects, how to choose, and why Tandem never assigns the number itself. Also the opt-in write-side advisory lock that serializes concurrent writers (`lockedWrite()`), independent of the mode |
-| [HLD-write-side-sdks.md](../docs/write-side-sdks/HLD-write-side-sdks.md) | Writing to the outbox from languages other than Java: the write contract, the conformance vectors that pin it, the SDKs that implement it (Go, then Python and C#), and how any other language writes the row itself. The vectors and the guide page exist, the SDKs do not yet |
-| [LLD-write-side-vectors.md](../docs/write-side-sdks/LLD-write-side-vectors.md) | The write contract's test vectors: the files under `schema/write-side/`, their JSON format, how the Java build generates and verifies them, and how an SDK reads them. Implemented, except the SDKs that read them |
-| [LLD-go-sdk.md](../docs/write-side-sdks/LLD-go-sdk.md) | The Go write-side SDK: module and import path, public API, validation, what an insert runs, errors, tests on the vectors, CI and releases. Accepted, not implemented |
+| [HLD-write-side-sdks.md](../docs/write-side-sdks/HLD-write-side-sdks.md) | Writing to the outbox from languages other than Java: the write contract, the conformance vectors that pin it, the SDKs that implement it (Go, then Python and C#), and how any other language writes the row itself. The vectors, the guide page and the Go SDK exist, the Python and C# SDKs do not yet |
+| [LLD-write-side-vectors.md](../docs/write-side-sdks/LLD-write-side-vectors.md) | The write contract's test vectors: the files under `schema/write-side/`, their JSON format, how the Java build generates and verifies them, and how an SDK reads them. Implemented, except the Python and C# SDKs that read them |
+| [LLD-go-sdk.md](../docs/write-side-sdks/LLD-go-sdk.md) | The Go write-side SDK: module and import path, public API, validation, what an insert runs, errors, tests on the vectors, CI and releases. Implemented, not released |
 | [HLD-quarkus.md](../docs/HLD-quarkus.md) | The write-side Quarkus extension on Quarkiverse: the transactional guarantee and its scope, startup ordering, the tiers on CDI and JTA and the order they ship in, the shared `tandem.*` keys, native mode, independent versioning with a floor, and the supported Quarkus lines. Designed and prototyped, not released |
 | [LLD-quarkus.md](../docs/LLD-quarkus.md) | The Quarkus extension's first release in detail: modules and POMs, the repository adapter, template and collector, build steps and startup sequence, configuration roots, serializer and tracing, exceptions and log lines, the test plan, CI, and releasing on Quarkiverse. Designed, not released |
 | [HLD-monorepo.md](../docs/HLD-monorepo.md) | Where Tandem Inbox lives in this repository: a build of its own under `inbox/`, how its history entered, and its releases, CI, documentation and site |
@@ -306,9 +323,10 @@ The subject line follows [Conventional Commits](https://www.conventionalcommits.
 - **type** is one of `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build` (Gradle,
   dependencies, release mechanics) or `ci` (workflows).
 - **scope** names the component the change is about: the module without its `tandem-` prefix
-  (`core`, `jdbc`, `kafka`, `admin`, `rabbitmq`, `spring-relay`, `cli`, `relay`, …), or `schema`,
-  `site`, `guide`, `deps` or `repo` for what lives outside a module. The inbox, under `inbox/`, takes
-  `inbox` or the name of one of its modules (`inbox-core`, `inbox-cli`, …). The full list is in
+  (`core`, `jdbc`, `kafka`, `admin`, `rabbitmq`, `spring-relay`, `cli`, `relay`, …), `sdk-go` for the
+  Go SDK, or `schema`, `site`, `guide`, `deps` or `repo` for what lives outside a module. The inbox,
+  under `inbox/`, takes `inbox` or the name of one of its modules (`inbox-core`, `inbox-cli`, …). The
+  full list is in
   [AGENTS.md](../AGENTS.md#commit-messages).
 - **description** is imperative, with no trailing period, and states the resulting behaviour rather
   than how it was reached. Letter case follows the rules of commitlint's `config-conventional`: type
