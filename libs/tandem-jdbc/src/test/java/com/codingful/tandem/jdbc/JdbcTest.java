@@ -1,5 +1,6 @@
 package com.codingful.tandem.jdbc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.codingful.tandem.core.exception.TandemException;
@@ -66,4 +67,15 @@ class JdbcTest {
     // Jdbc*IT already exercises it through real SQL, and duplicating it against a hand-rolled fake
     // Connection would only restate that wiring, not add a case that could fail under mutation
     // (AGENTS Testing §3).
+
+    @Test
+    void GIVEN_text_that_holds_NUL_characters_WHEN_made_storable_THEN_each_is_replaced_and_the_rest_is_kept() {
+        assertThat(Jdbc.storable("\0bad \0 byte\0")).isEqualTo("\uFFFDbad \uFFFD byte\uFFFD");
+        assertThat(Jdbc.storable("plain\ttext")).isEqualTo("plain\ttext");
+    }
+
+    @Test
+    void GIVEN_no_text_WHEN_made_storable_THEN_there_is_still_none() {
+        assertThat(Jdbc.storable(null)).isNull();
+    }
 }

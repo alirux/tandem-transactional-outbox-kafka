@@ -30,7 +30,7 @@ public final class JdbcDiscardService implements DiscardService {
     public boolean discard(long id, String reason) {
         return Jdbc.runCommitted(dataSource, "discard failed for id " + id, conn ->
                 Jdbc.withStatement(conn, DISCARD_SQL, ps -> {
-                    ps.setString(1, reason);
+                    ps.setString(1, Jdbc.storable(reason));
                     ps.setLong(2, id);
                     return ps.executeUpdate() > 0;
                 }));

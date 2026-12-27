@@ -206,4 +206,15 @@ final class Jdbc {
             body.accept(resultSet);
         }
     }
+
+    /**
+     * Free text as a PostgreSQL {@code text} column can hold it: a NUL character, which it refuses, becomes U+FFFD.
+     * For text Tandem does not write itself, such as an exception's message or an operator's reason, where a refused
+     * write would be refused again at every attempt.
+     *
+     * @return the text to bind; {@code null} for {@code null}
+     */
+    static String storable(String text) {
+        return text == null ? null : text.replace('\0', '\uFFFD');
+    }
 }

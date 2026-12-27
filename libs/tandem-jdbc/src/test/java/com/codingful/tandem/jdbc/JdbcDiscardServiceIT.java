@@ -34,6 +34,17 @@ class JdbcDiscardServiceIT extends AbstractPostgresIT {
     }
 
     @Test
+    void GIVEN_a_reason_that_holds_a_NUL_WHEN_discarded_THEN_it_is_stored_without_it() {
+        long id = insert("order-1");
+        setStatus(id, OutboxStatus.FAILED);
+
+        assertThat(discardService.discard(id, "unreadable \0 byte")).isTrue();
+
+        assertThat(statusOf(id)).isEqualTo(OutboxStatus.DISCARDED.code());
+        assertThat(discardReasonOf(id)).isEqualTo("unreadable \uFFFD byte");
+    }
+
+    @Test
     void GIVEN_a_pending_row_WHEN_discarded_THEN_it_is_refused_and_left_unchanged() {
         long id = insert("order-1");   // still PENDING
 

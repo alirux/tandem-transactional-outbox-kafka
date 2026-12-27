@@ -607,7 +607,7 @@ public final class JdbcOutboxStore implements OutboxStore {
     public void markForRetry(OutboxRecord claimed, String error, Duration retryDelay) {
         Jdbc.execCommitted(dataSource, "markForRetry failed for id " + claimed.id(), conn ->
                 Jdbc.exec(conn, MARK_FOR_RETRY_SQL, ps -> {
-                    ps.setString(1, error);
+                    ps.setString(1, Jdbc.storable(error));
                     if (retryDelay == null) {
                         ps.setNull(2, Types.BIGINT);          // now() + NULL = NULL → due immediately
                     } else {
@@ -623,7 +623,7 @@ public final class JdbcOutboxStore implements OutboxStore {
     public void markFailed(OutboxRecord claimed, String error) {
         Jdbc.execCommitted(dataSource, "markFailed failed for id " + claimed.id(), conn ->
                 Jdbc.exec(conn, MARK_FAILED_SQL, ps -> {
-                    ps.setString(1, error);
+                    ps.setString(1, Jdbc.storable(error));
                     ps.setLong(2, claimed.id());
                     ps.setObject(3, leaseOf(claimed), Types.TIMESTAMP_WITH_TIMEZONE);
                     ps.executeUpdate();

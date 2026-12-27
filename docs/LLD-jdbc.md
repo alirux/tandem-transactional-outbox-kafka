@@ -902,6 +902,11 @@ The lease is the token because it identifies one claim: each claim stamps it fro
 every way out of `IN_FLIGHT` (done, retry, failure, reclaim) clears it. `attempts` would not do: a replay
 resets it to 0 ([HLD-seq.md](HLD-seq.md) §6.2), so a claim after a replay can carry the count of a much older one.
 
+**A NUL character in the error is stored as U+FFFD.** PostgreSQL text cannot hold one, so the write would be
+refused at every attempt, the row would stay `IN_FLIGHT` until its lease runs out, and the worker's later
+failures would wait behind it. An error carries one when it quotes a payload that does. An operator's discard
+reason (`JdbcDiscardService`) is stored the same way.
+
 The classification *retriable vs non-retriable* of the dispatch error is a `tandem-kafka` concern (Q17);
 `tandem-jdbc` just records the outcome.
 
