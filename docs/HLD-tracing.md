@@ -109,9 +109,9 @@ question answerable:
 Why a column rather than an index over the JSONB:
 
 - **Portability.** A B-tree on a real column ports to MySQL 8.4 unchanged. An expression index
-  over `headers->>'correlation-id'` does not: MySQL has neither expression nor partial
-  indexes and would need a generated-column workaround (LLD-jdbc §5) — i.e. the column,
-  arrived at by a longer route and only on one engine.
+  over `headers->>'correlation-id'` does not: MySQL writes it in another syntax, over a
+  generated column it hides (LLD-jdbc §5), i.e. the column, arrived at by a longer route and
+  only on one engine.
 - **The list view never reads `headers`.** `OutboxRowView` deliberately does not select the
   JSONB columns (HLD-admin-api §4); a searchable copy in its own column is what lets a search
   result *show* the correlation id without reading the payload/headers of every row.
