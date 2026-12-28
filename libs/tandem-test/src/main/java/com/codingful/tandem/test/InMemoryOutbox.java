@@ -129,6 +129,11 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
+    /** The clock driving this outbox, for collaborators in this package that read its rows. */
+    Clock clock() {
+        return clock;
+    }
+
     // --- OutboxRepository (write-side) ---
 
     @Override
