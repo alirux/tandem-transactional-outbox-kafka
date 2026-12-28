@@ -3,7 +3,8 @@
 **Version:** 0.1  
 **Status:** Draft. Nothing here is built: PostgreSQL is the only supported database on both sides. The
 decisions are confirmed; two points of the outbox are open until the spike (§9).  
-**Companion to:** [HLD.md](HLD.md) §5.4; [LLD-jdbc.md](LLD-jdbc.md) §5;
+**Companion to:** [HLD.md](HLD.md) §5.4; [LLD-mysql.md](LLD-mysql.md) (outbox);
+[inbox LLD-mysql](../inbox/docs/LLD-mysql.md);
 [inbox HLD-stores](../inbox/docs/HLD-stores.md) §3; [inbox HLD-data-model](../inbox/docs/HLD-data-model.md) §5
 
 This note decides how the outbox and the inbox support MySQL: which version, what the schema looks like, which
@@ -13,9 +14,10 @@ guarantees need another mechanism than on PostgreSQL, and in which order the wor
 
 ## 1. Summary
 
-- **One HLD for both sides, then a section in each existing LLD.** Five decisions (text comparison, time,
+- **One HLD for both sides, then one MySQL LLD per side.** Five decisions (text comparison, time,
   isolation, engine detection, supported version) are the same on both sides and must not drift. The SQL is not
-  shared, and goes to LLD-jdbc §5 for the outbox and to a new section of the inbox LLD-jdbc.
+  shared, and goes to [LLD-mysql.md](LLD-mysql.md) for the outbox and to
+  [the inbox LLD-mysql](../inbox/docs/LLD-mysql.md).
 - **No new module.** MySQL is a second engine inside `tandem-jdbc` and `tandem-inbox-jdbc`, detected from the
   connection. No new dependency, no new property, no change for a PostgreSQL user.
 - **It is not a translation of the SQL.** Written with MySQL's defaults, the same design loses events, applies an
@@ -374,9 +376,9 @@ answers it, together with the rows put off during a partial outage, which were n
 
 | # | Step | Size | Done when |
 |---|---|---|---|
-| 1 | **Inbox**: section in the inbox LLD-jdbc, engine seam, schema, both stores, tests, guide | M | `tandem-inbox-jdbc` passes its suites on both engines |
-| 2 | **Claim spike**, code thrown away: the three forms of §6.2, a partial outage, a hot aggregate, a long transaction left open, several `LEASE` instances, payloads of 4 to 64 KB with both settings of the binary log, an index on an expression that separates the rows put off | S/M | The claim is specified in LLD-jdbc §5 with measurements, or the outbox side is dropped |
-| 3 | **Outbox**, only if step 2 succeeds: LLD-jdbc §5 completed, seam, schema, write side, relay, Admin API, tests, guide, a benchmark scenario | L | `tandem-jdbc` passes its suites on both engines, and a published run compares them |
+| 1 | **Inbox**: its LLD-mysql, engine seam, schema, both stores, tests, guide | M | `tandem-inbox-jdbc` passes its suites on both engines |
+| 2 | **Claim spike**, code thrown away: the three forms of §6.2, a partial outage, a hot aggregate, a long transaction left open, several `LEASE` instances, payloads of 4 to 64 KB with both settings of the binary log, an index on an expression that separates the rows put off | S/M | The claim is specified in LLD-mysql with measurements, or the outbox side is dropped |
+| 3 | **Outbox**, only if step 2 succeeds: LLD-mysql completed, seam, schema, write side, relay, Admin API, tests, guide, a benchmark scenario | L | `tandem-jdbc` passes its suites on both engines, and a published run compares them |
 | 4 | Relay image, inbox admin server, SDKs | S each | Decided one by one, on request |
 
 Each side is released when it is ready, in a minor version. Until the inbox is, every public text keeps saying that

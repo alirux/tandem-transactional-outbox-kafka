@@ -388,7 +388,7 @@ when it is named.
 
 ### 5.4 MySQL Considerations
 
-The MySQL port is designed, not built. [HLD-mysql.md](HLD-mysql.md) decides it for the outbox and the inbox; LLD-jdbc §5 holds the outbox's statements, including the requirement that the relay run at `READ COMMITTED`.
+The MySQL port is designed, not built. [HLD-mysql.md](HLD-mysql.md) decides it for the outbox and the inbox; [LLD-mysql.md](LLD-mysql.md) holds the outbox's statements, including the requirement that the relay run at `READ COMMITTED`.
 
 ### 5.5 The Other Tables Tandem Owns
 

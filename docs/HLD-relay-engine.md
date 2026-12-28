@@ -140,7 +140,7 @@ The flow below is shown as a single sequence for clarity. The boundary after `CO
     │   UPDATE tandem_outbox SET status = 1 (IN_FLIGHT), locked_by = '<worker>',
     │       locked_until = now() + :row_lease
     │     FROM claimed WHERE tandem_outbox.id = claimed.id
-    │   RETURNING <named columns>                     -- one statement on PostgreSQL (LLD-jdbc §5.1)
+    │   RETURNING <named columns>                     -- one statement on PostgreSQL (LLD-jdbc §3.3)
     │
     ▼
 [KafkaRelay]

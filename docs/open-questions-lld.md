@@ -94,21 +94,9 @@ resolved (or consciously deferred) to write correct per-module LLDs.
   `tandem_bucket_lease` ↔ relay heartbeat/control reconciliation done (HLD-admin-api §4.1); Lamport store
   resolved — **Tandem-managed `tandem_aggregate_clock` table** with an atomic upsert advance (HLD-causal-ordering.md §3.1,
   LLD-jdbc §2; clean boundary, no domain-table writes). *(tandem-jdbc)*
-- [ ] **Q28 (P2)** — **The MySQL port.** Specified and **verified by experiment** (MySQL 8.4) in
-  [LLD-jdbc.md](LLD-jdbc.md) §5, with the decisions for both sides in [HLD-mysql.md](HLD-mysql.md); what remains
-  open is the form of the claim and its behaviour under `LEASE` with several instances. **Not a type-mapping exercise**: MySQL has no
-  `UPDATE … RETURNING`, so the claim becomes a two-step transaction — the only operation in the
-  design spanning more than one statement, against Q9 (§5.3) — and the relay **must run at
-  `READ COMMITTED`**: under MySQL's `REPEATABLE READ` default the head-of-chain claim locks every row
-  it examines, across all buckets rather than the worker's own, and four workers measure **37% slower
-  than one**, with no deadlock, timeout or error to reveal it (§5.2). *(tandem-jdbc; [LLD-jdbc.md](LLD-jdbc.md) §5.2)*
-  > **Reclassified 2026-08-13.** This sat under *H. Minor inconsistencies / cleanup* at **P3**, as
-  > "MySQL DDL incomplete — no `TIMESTAMPTZ`, `JSONB`→`JSON`, partial indexes unsupported". Those
-  > mappings were right as far as they went, but the framing was wrong on both axes: the blocking
-  > issues are the claim's shape and the transaction isolation level, neither of which is a DDL
-  > concern, and neither of which is minor. The error was inherited — LLD-jdbc §5 itself asserted the
-  > claim strategy was "already portable", which held up until it was measured. *Lesson: a
-  > compatibility claim that names only the syntax it checked has not been checked.*
+- [ ] **Q28 (P2)**: **The MySQL port.** Designed, not built. Decisions in [HLD-mysql.md](HLD-mysql.md), the outbox's
+  statements and measurements in [LLD-mysql.md](LLD-mysql.md), whose §5 lists what remains open: the form of the claim,
+  its behaviour under `LEASE` with several instances, and the payload in the binary log. *(tandem-jdbc)*
 
 ## C. tandem-kafka
 

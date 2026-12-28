@@ -308,7 +308,7 @@ Deliberate trade-offs that can surprise you. Each is explained in
 ## Future work
 
 Designed, not built: [causal ordering across aggregates](docs/HLD-causal-ordering.md),
-[MySQL support](docs/LLD-jdbc.md#5-postgresql-vs-mysql) and a
+[MySQL support](docs/HLD-mysql.md) and a
 [history of every delivery attempt](docs/HLD-attempt-archive.md).
 
 ## Building & contributing
