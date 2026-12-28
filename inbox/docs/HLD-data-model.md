@@ -110,7 +110,8 @@ for a skip, the reason, the operator, the time. It is written in the transaction
 
 ## 5. Open questions
 
-- Where the last N ids and the skipped ids live on dialects without arrays (a JSON column on MySQL).
+- Where the last N ids and the skipped ids live on dialects without arrays. On MySQL, a JSON column
+  ([HLD-mysql §5.3](../../docs/HLD-mysql.md#53-the-mark-table)).
 - Whether `source` needs more than 255 characters (`ce_source` is a URI reference).
 - Retention of `tandem_inbox_operation`, or none.
 - Retention of the marks. With short lived aggregates the mark table outgrows a processed messages

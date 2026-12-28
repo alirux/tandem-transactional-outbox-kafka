@@ -388,7 +388,7 @@ when it is named.
 
 ### 5.4 MySQL Considerations
 
-The MySQL port is specified, not built: LLD-jdbc §5 holds the design, including the requirement that the relay run at `READ COMMITTED`.
+The MySQL port is designed, not built. [HLD-mysql.md](HLD-mysql.md) decides it for the outbox and the inbox; LLD-jdbc §5 holds the outbox's statements, including the requirement that the relay run at `READ COMMITTED`.
 
 ### 5.5 The Other Tables Tandem Owns
 
@@ -487,7 +487,7 @@ All throughput/latency targets are stated against the **reference baseline** (si
 | Ordering guarantee | Strict per-aggregate, best-effort cross-aggregate; **zero per-aggregate ordering violations** under all load scenarios |
 | Delivery semantics | At-least-once; consumers must be idempotent; **zero lost events** under all load scenarios |
 | Java compatibility | Java 17+ (LTS) |
-| DB compatibility | PostgreSQL 14+ (primary; 14, 16 and 18 CI-verified; the floor rises only by decision, [HLD-api-stability.md](HLD-api-stability.md) §2), MySQL 8.0+ (secondary; specified, not yet built: §5.4). Managed and PostgreSQL-derived engines, and the engines permanently out of scope for want of `SKIP LOCKED`, are stated in [guide/compatibility.md](../guide/compatibility.md) |
+| DB compatibility | PostgreSQL 14+ (primary; 14, 16 and 18 CI-verified; the floor rises only by decision, [HLD-api-stability.md](HLD-api-stability.md) §2), MySQL 8.4 (secondary; specified, not yet built: §5.4). Managed and PostgreSQL-derived engines, and the engines permanently out of scope for want of `SKIP LOCKED`, are stated in [guide/compatibility.md](../guide/compatibility.md) |
 | Kafka compatibility | Kafka client 3.x |
 | Spring Boot | **3.x and 4.x** autoconfiguration (see §10.1); usable without Spring |
 | Dependency footprint | `tandem-core` zero runtime deps; the client-imported write-side carries minimal/ideally-zero external deps (§1.3); no mandatory Spring dependency |
@@ -512,5 +512,5 @@ A settled decision is recorded in the section that states it, not here; this tab
 
 | Area | Options | Notes |
 |---|---|---|
-| MySQL port | A dialect seam inside `tandem-jdbc` vs. a separate module; test matrix; gap-lock behaviour under `LEASE` with several instances | Specified and verified by experiment, not built (§5.4, LLD-jdbc §5.5, Q28) |
+| MySQL port | Which form of the claim the relay uses; behaviour under `LEASE` with several instances | Designed, not built ([HLD-mysql.md](HLD-mysql.md), Q28) |
 | Cross-aggregate causal ordering | Build it (clock + propagation and the Kafka Streams / Flink adapters together) or keep it as a design | Designed, not built (§9); its open details are the Lamport → engine timestamp mapping and header naming (HLD-causal-ordering §7, Q27) |
