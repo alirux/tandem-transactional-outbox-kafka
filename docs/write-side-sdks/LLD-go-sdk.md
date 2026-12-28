@@ -84,14 +84,16 @@ their `<head>`:
 
 - The home page needs it because the prefix, the host, is shorter than the path (HLD-write-side-sdks §8.2).
   Without it `go get` fails although the other two pages are right.
-- The two new pages say in a line what the module is and link to the guide page and to `pkg.go.dev`. They have
-  the top bar and the footer of every other page of the site.
+- The two new pages show the logo, say in a line what the module is and link to the guide page and to
+  `pkg.go.dev`, with no command or example: their reader is `go`, and the README and the guide are for people.
+  They have the top bar and the footer of every other page of the site.
 - `go` asks for `/sdks/go/tandem?go-get=1`, without the final slash; the site answers with a redirect that
   keeps the query, and `go` follows it.
 - Every importable package added later adds its page. The pages stay reachable like the problem type pages:
   without them no caller can resolve a version not yet in the module proxy.
 - They go online **before the first tag**, as an exception to the rule that the site describes the last
   library minor (HLD-release-lines §6): the path must resolve when the version appears.
+  Until then `go get` gives the last commit of `main`, as a version `v0.0.0-<date>-<commit>`.
 - The CI job compares the tag of the three files (§11), and the release resolves the module through them (§12.2).
 
 ---

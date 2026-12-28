@@ -14,6 +14,7 @@ on:
       - 'docs/tandem-metrics-dashboard.png'
       - 'docs/tandem-social-preview.png'
       - 'docs/tandem-benchmark-latency.svg'
+      - 'sdks/go/docs/tandem-go-logo.svg'
       - 'inbox/site-section/**'
       - 'inbox/docs/tandem-flow.svg'
       - 'inbox/guide/assets/benchmark/overhead.svg'

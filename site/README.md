@@ -30,7 +30,7 @@ toolchain here would be a second thing to maintain for no reader benefit.
 **The images are not in here.** `build.sh` copies them from `docs/`, where the README already
 references them, so a redrawn diagram updates both places at once instead of drifting. Two come from the
 inbox (`inbox/docs/tandem-flow.svg`, `inbox/guide/assets/benchmark/overhead.svg`), recoloured for the dark
-page at copy time.
+page at copy time. The logo of the Go SDK comes from `sdks/go/docs/`.
 
 **Nor are the inbox's pages.** `/inbox/`, its problem pages and the animated panels live in
 [`inbox/site-section/`](../inbox/site-section/README.md), next to the contract they document.
