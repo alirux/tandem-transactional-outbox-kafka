@@ -247,9 +247,9 @@ gave 3 to 9 of them in 6,000 deliveries.
   window is `JSON_EXTRACT(..., '$[0 to N-1]')`.
 - Two results are `NULL` where PostgreSQL gives a value, and need a guard: that extraction on an empty array, and a
   search in `skipped_ids` when the column is `NULL`.
-- The skip and the reset of one aggregate lock the row and compute the arrays in Java. The bulk reset filters them in
-  SQL with `JSON_TABLE`. `JSON_ARRAYAGG` promises no order, so its order is guaranteed another way (LLD), not
-  with `GROUP_CONCAT`, which cuts its result at 1,024 bytes by default.
+- The skip locks the row and computes the arrays in Java. The reset, of one aggregate or of many, filters them in SQL
+  with `JSON_TABLE`, in one statement as on PostgreSQL. `JSON_ARRAYAGG` promises no order, so its
+  order is guaranteed another way (LLD), not with `GROUP_CONCAT`, which cuts its result at 1,024 bytes by default.
 
 Rejected, for `source` and `stream`:
 

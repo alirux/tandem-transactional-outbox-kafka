@@ -67,6 +67,14 @@ class OperationRecordIT extends AbstractPostgresIT {
     }
 
     @Test
+    void GIVEN_an_aggregate_never_seen_WHEN_it_is_reset_THEN_the_record_has_no_mark_before_or_after() throws Exception {
+        tx.run(c -> admin.reset(MarkSelector.aggregate("c", KEY), 8, AUDIT));
+
+        assertThat(rows()).containsExactly(List.of(
+                "RESET", "c", "s", "t", "a", "9", "null", "null", "0", "alice", "INC-7: poison event"));
+    }
+
+    @Test
     void aRecordOfAKindThisVersionDoesNotKnowIsLeftOutOfTheTrail() throws Exception {
         tx.run(c -> admin.skip("c", KEY, 1, 8, AUDIT));
         try (Connection connection = connect(); Statement statement = connection.createStatement()) {

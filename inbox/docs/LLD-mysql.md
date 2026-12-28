@@ -1,6 +1,6 @@
 # Tandem Inbox: MySQL LLD
 
-**Version:** 0.1 (draft). Nothing here is built: PostgreSQL is the only supported database.  
+**Version:** 0.1 (draft). MySQL is not built: PostgreSQL is the only supported database.  
 **Module:** `tandem-inbox-jdbc` · package `com.codingful.tandem.inbox.jdbc`  
 **Depends on:** what [LLD-jdbc](LLD-jdbc.md) depends on. The JDBC driver is the application's.  
 **Increment:** 7 (MySQL)  
@@ -17,8 +17,8 @@ Every statement of §4 and §5 ran on MySQL 8.4.13. §10 says what was verified 
 | Type | Kind | Content |
 |---|---|---|
 | `JdbcMarkStore`, `JdbcMarkAdminStore` | Public, unchanged signatures | Resolve the engine at the first use (§2), then pass each operation to it. |
-| `MarkEngine` | Package private interface | The seam: one method per operation of the two stores, plus the schema check and the check of a key. |
-| `PostgresEngine` | Package private | Today's code and `PostgresStatements`, moved behind the seam with no change in behaviour. |
+| `MarkEngine` | Package private interface | The seam of [LLD-jdbc §1](LLD-jdbc.md#1-types). MySQL adds the check of a key (§3), the time of the record (§5.1) and the order of the schema check (§4.3). |
+| `PostgresEngine` | Package private | As it is. |
 | `MySqlEngine` | Package private | §3 to §6. |
 | `MySqlStatements` | Package private | The SQL of §4 and §5, as constants. |
 
@@ -167,7 +167,8 @@ UPDATE tandem_inbox_mark SET recent_ids = ?, skipped_ids = ?, updated_at = ?
 4. The record of §5.3.
 
 **The time of steps 3 and 4 is one value**, read in step 2: the row's `updated_at` when it is new, the clock column
-otherwise. The summary tells a skip from an event by that equality (§5.4), which PostgreSQL gets from `now()`.
+otherwise. The skip returns it as the mark's `updatedAt`, which the store passes to the record.
+The summary tells a skip from an event by that equality (§5.4), which PostgreSQL gets from `now()`.
 
 A skip that waits for the first event of its aggregate records that event's mark as the mark before; on PostgreSQL it
 records none (LLD-jdbc §10.1).
