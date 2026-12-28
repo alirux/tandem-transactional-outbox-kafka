@@ -164,6 +164,10 @@ subprojects {
         val postgresImage = providers.gradleProperty("tandem.inbox.test.postgres.image")
         inputs.property("postgresImage", postgresImage.orElse("default"))
         postgresImage.orNull?.let { systemProperty("tandem.inbox.test.postgres.image", it) }
+        // Another MySQL image: -Ptandem.inbox.test.mysql.image=mysql:8.4.13
+        val mysqlImage = providers.gradleProperty("tandem.inbox.test.mysql.image")
+        inputs.property("mysqlImage", mysqlImage.orElse("default"))
+        mysqlImage.orNull?.let { systemProperty("tandem.inbox.test.mysql.image", it) }
     }
     // Another JDK for every test task: -Ptandem.inbox.test.java=25 (the java-latest job of CI).
     tasks.withType<Test>().configureEach {

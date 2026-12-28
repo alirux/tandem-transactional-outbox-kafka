@@ -1,0 +1,14 @@
+-- Tandem Inbox: baseline schema (MySQL)
+--
+-- GENERATED FILE, do not edit. Regenerate with `./gradlew generateBaselineSql`.
+-- The source of truth is changelog/db.changelog-master.xml; CI fails if this file drifts from it.
+--
+-- This is the ready-to-apply baseline DDL for an application that does not run Liquibase
+-- (LLD-mysql section 6): apply it to an empty database and you have the complete current schema.
+-- Liquibase users point `liquibase update` at the changelog instead and get the same schema plus
+-- change tracking. Either way the library does NOT run migrations itself.
+--
+-- The schema is a long-lived contract, so it MUST evolve ADDITIVELY only: new optional or nullable
+-- columns, new indexes or tables; never a removal, rename, type change, or newly required column.
+--
+-- Targets MySQL 8.4. Not supported yet: no released version of the library runs on it.
