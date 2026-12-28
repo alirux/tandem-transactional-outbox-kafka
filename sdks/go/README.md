@@ -1,4 +1,10 @@
+<div align="center">
+
+<img src="docs/tandem-go-logo.png" alt="Tandem for Go logo" width="200" />
+
 # Tandem for Go
+
+</div>
 
 Writes events to the outbox of [Tandem](https://github.com/alirux/tandem-transactional-outbox-kafka) from a Go
 service, inside the service's own `database/sql` transaction. The event is stored exactly when the business
