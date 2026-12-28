@@ -94,3 +94,8 @@ The design is in
 [LLD-go-sdk](https://github.com/alirux/tandem-transactional-outbox-kafka/blob/main/docs/write-side-sdks/LLD-go-sdk.md).
 
 Maintained by the authors of Tandem. Apache License 2.0.
+
+---
+
+*Go is a trademark of Google LLC. Tandem is an independent project and is not affiliated with or endorsed by
+Google.*
