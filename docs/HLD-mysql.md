@@ -2,7 +2,7 @@
 
 **Version:** 0.1  
 **Status:** Draft. Nothing here is built: PostgreSQL is the only supported database on both sides. The
-decisions of §9 wait for confirmation.  
+decisions for the inbox are confirmed; two for the outbox are open (§9).  
 **Companion to:** [HLD.md](HLD.md) §5.4; [LLD-jdbc.md](LLD-jdbc.md) §5;
 [inbox HLD-stores](../inbox/docs/HLD-stores.md) §3; [inbox HLD-data-model](../inbox/docs/HLD-data-model.md) §5
 
@@ -335,9 +335,16 @@ prerequisites.
 twice. It is weighed after the spike, before step 3 starts, and it is a reason for the inbox, whose single
 conditional write rarely changes, to go first.
 
-## 9. To confirm
+## 9. State of the decisions
 
-1. `latin1` for the source and the stream of the inbox on MySQL; consumer name and aggregate id accept any text (§5.3).
-2. `payload` as `LONGTEXT`, which publishes the original text where PostgreSQL publishes a rewritten one (§4.2).
-3. A lock table for `lockedWrite()`, or no `lockedWrite()` on MySQL in the first version (§6.1).
-4. MySQL before 8.4 refused at the first use, and a newer version accepted with a `WARN` (§2).
+Confirmed:
+
+- The order of work: the inbox first, then the claim spike, and the outbox only if the spike succeeds (§8).
+- MySQL 8.4 as the only supported version: an older one refused at the first use, a newer one accepted with a
+  `WARN` (§2).
+- `latin1` for the source and the stream of the inbox; the consumer name and the aggregate id accept any text (§5.3).
+
+Open, both for the outbox only, to settle before step 3 of §8:
+
+1. `payload` as `LONGTEXT`, which publishes the original text where PostgreSQL publishes a rewritten one (§4.2).
+2. A lock table for `lockedWrite()`, or no `lockedWrite()` on MySQL in the first version (§6.1).
