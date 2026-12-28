@@ -653,7 +653,6 @@ Applied in the change that brings the code, except where the row says otherwise.
 | `schema/write-side/` and its Java tests | the cases of §10.4 |
 | `docs/write-side-sdks/` | the status of the HLD, of LLD-write-side-vectors and of this document |
 | `README.md`, `mkdocs.yml`, `guide/` | the SDK and its page, with the first release |
-| `poc/go-sdk/` | removed with the first release |
 
 The module stays out of `settings.gradle.kts`, the BOM and the JaCoCo aggregation (HLD-write-side-sdks §8.1).
 

@@ -256,22 +256,18 @@ what makes the contract verifiable for any language, Go included.
 
 ## 7. Proof of concept: results
 
-`poc/go-sdk/` holds a minimal Go writer (`tandem/`), a Java harness (`java/JavaFacts.java`) that runs
-the real `BucketHash`, `OutboxMessage` and `JdbcOutboxRepository` on shared inputs (`inputs.json`)
-and records what they do (`java-facts.json`), and Go tests that compare the two against
+The proof of concept was a minimal Go writer, a Java harness that ran
+the real `BucketHash`, `OutboxMessage` and `JdbcOutboxRepository` on shared inputs
+and recorded what they did, and Go tests that compared the two against
 PostgreSQL 16 with the schema of `schema/postgres/tandem-baseline.sql`, through both `pgx/v5/stdlib`
-(v5.11.0) and `lib/pq` (v1.12.3). Not a test suite to keep: it answers the questions below.
+(v5.11.0) and `lib/pq` (v1.12.3). It answered the questions below. The SDK in `sdks/go/` and
+the vectors in `schema/write-side/` replace it, and its code is in the history of the repository, at commit
+`60f04c1b`.
 
 The proof of concept ran against schema v5, when a message had a third mode in which Tandem drew the
 number (`managedSeq()`) and the row recorded its source in `seq_source`. Schema v6 removed both
-(HLD-seq §4.5), so the PoC no longer runs against the current schema, and the rows below that
-concern the third mode or `seq_source` describe that schema, not today's contract. Every other result
-stands.
-
-To rerun: start `postgres:16-alpine` on port 55432 (user, password and database `poc`) with the baseline
-schema as an init script, build `tandem-core` and `tandem-jdbc` jars, run the harness from `poc/go-sdk`
-(`java -cp <core>:<jdbc>:<pgjdbc> java/JavaFacts.java java-facts.json <jdbc url>`), then
-`go test ./tandem -v`.
+(HLD-seq §4.5), so the rows below that concern the third mode or `seq_source` describe that
+schema, not today's contract. Every other result stands.
 
 ### 7.1 Confirmed as the HLD and this analysis expect
 
