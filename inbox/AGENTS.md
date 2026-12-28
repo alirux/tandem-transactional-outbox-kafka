@@ -29,8 +29,8 @@ mark on `ce_id`. Design: [docs/HLD.md](docs/HLD.md).
   emptied. Every top level public interface of a library states exactly one `<b>SPI:</b>` or
   `<b>Provided:</b>` paragraph (`checkInterfaceKinds`).
 - Test only properties, inputs of every `Test` task: `-Ptandem.inbox.test.java`,
-  `-Ptandem.inbox.test.kafka`, `-Ptandem.inbox.test.postgres.image`; `-Ptandem.inbox.updateReference=true`
-  rewrites the reference files (`meters.txt`, `spans.txt`, `guide/configuration.md`).
+  `-Ptandem.inbox.test.kafka`, `-Ptandem.inbox.test.postgres.image`, `-Ptandem.inbox.test.mysql.image`;
+  `-Ptandem.inbox.updateReference=true` rewrites the reference files (`meters.txt`, `spans.txt`, `guide/configuration.md`).
 - The adoption skill's `references/` are generated from the guide: after a change to a guide page it copies,
   run `./gradlew generateSkillReferences` (`checkSkillReferences` fails on drift). The skill's version in
   `plugin.json` equals the release's.
@@ -56,7 +56,9 @@ move it to an `AGENTS.md` in that module's folder.
   states the design only, with no history and no confirmation marks. A confirmed or changed decision is applied
   in the LLD and its row set to `Confirmed`.
 - `tandem-inbox-jdbc`: a released changeset under `schema/postgres/changelog` is immutable, evolution
-  is a new additive changeset. After any change to the changelog run
+  is a new additive changeset, with the same version number in `schema/mysql/changelog`. The MySQL
+  schema and its test container stay out of every published artifact until the stores run on MySQL
+  (docs/LLD-mysql.md §6). After any change to a changelog run
   `./gradlew :tandem-inbox-jdbc:generateBaselineSql` and commit the baseline (`check` fails on drift).
   The JDBC driver is never a compile or runtime dependency.
 - `tandem-inbox-kafka`: production code never uses Tandem's classes. Its tests produce events with a

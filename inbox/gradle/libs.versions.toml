@@ -3,6 +3,8 @@
 junit = "6.1.1"
 assertj = "3.27.7"
 postgresql = "42.7.12"
+# Test only (GPLv2 with an exception): never a dependency of a published module.
+mysql-connector = "9.4.0"
 kafka = "3.9.2"
 slf4j = "2.0.16"
 # Test only: a binding with a real MDC adapter (slf4j-simple has none). The line Spring Boot 3.3.13 manages.
@@ -60,6 +62,7 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
+mysql-connector = { module = "com.mysql:mysql-connector-j", version.ref = "mysql-connector" }
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
 lz4-java = { module = "at.yawk.lz4:lz4-java", version.ref = "lz4" }
 snappy-java = { module = "org.xerial.snappy:snappy-java", version.ref = "snappy" }
@@ -72,6 +75,7 @@ logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "lo
 testcontainers-bom = { module = "org.testcontainers:testcontainers-bom", version.ref = "testcontainers" }
 testcontainers-junit = { module = "org.testcontainers:junit-jupiter" }
 testcontainers-postgresql = { module = "org.testcontainers:postgresql" }
+testcontainers-mysql = { module = "org.testcontainers:mysql" }
 testcontainers-kafka = { module = "org.testcontainers:kafka" }
 
 tandem-bom = { module = "com.codingful:tandem-bom", version.ref = "tandem" }

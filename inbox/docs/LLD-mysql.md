@@ -278,8 +278,13 @@ INSERT INTO tandem_inbox_meta (`key`, value) VALUES ('schema_version', '3');
 - **The first version is 3**, that of the PostgreSQL schema it mirrors: one number means the same on both engines. From
   then on a version adds a changeset to both.
 - `TEXT` holds 65,535 bytes, enough for the 1,000 characters of a reason.
-- On the classpath, a frozen location: `tandem/inbox/schema/mysql/`, with the same content as its sibling.
-- `generateBaselineSql`, `checkBaselineSql` and the check of the shipped changesets become one per engine.
+- **In no jar until the engine exists**: a published schema would promise a database the stores do not support. It
+  is on the test classpath of `tandem-inbox-jdbc` only. With the engine it ships at `tandem/inbox/schema/mysql/`, a
+  frozen location with the same content as its sibling, and the check of the shipped changesets covers it from the first
+  release that carries it.
+- `generateBaselineSql` and `checkBaselineSql` cover both databases, each with its own tasks
+  (`generateMysqlBaselineSql`, `checkMysqlBaselineSql` and their PostgreSQL siblings). Liquibase renders the MySQL
+  changelog offline too.
 
 ## 7. Failures and isolation
 
@@ -299,11 +304,13 @@ INSERT INTO tandem_inbox_meta (`key`, value) VALUES ('schema_version', '3');
 
 The suites of LLD-jdbc §6 and §10.5 become abstract, with one subclass per engine; what they assert stays the same. They
 read the columns through a helper of the engine, and wait for a blocked connection through `performance_schema` instead of
-`pg_stat_activity`. `TandemInboxTestContainer` gains `mysql()`, with the image from `tandem.inbox.test.mysql.image`, else
-`mysql:8.4`.
+`pg_stat_activity`. The image is `-Ptandem.inbox.test.mysql.image`, else `mysql:8.4`. The container is in the tests of
+`tandem-inbox-jdbc` (`MySqlTestDatabase`) until the engine exists, since `tandem-inbox-test` is published; then
+`TandemInboxTestContainer` gains `mysql()`.
 
 | Class | Covers, on MySQL only |
 |---|---|
+| `MySqlBaselineIT` | The baseline by itself, without the stores: its version, keys kept apart by case, accent and trailing space, the characters refused, the longest key, times in UTC on a session in another time zone. |
 | `MySqlKeysIT` | Aggregates and consumers that differ by case, accent or trailing space keep separate marks. A `source` or `stream` outside the set, or with a trailing space, refused by every operation, also on a server without strict mode; `qualità` and `€` accepted. |
 | `MySqlDriverIT` | The contract suites with `useAffectedRows=true`, with server side prepared statements, and with a session time zone that is not UTC: outcomes and times do not change. |
 | `MySqlSnapshotIT` | At `REPEATABLE READ`, a consumer that waited for another one's mark reads that one's effects in its handler, on the first use of the store too. |
@@ -320,7 +327,7 @@ read the columns through a helper of the engine, and wait for a blocked connecti
 
 1. The seam of §1, with PostgreSQL alone.
 2. The schema of §6 with its build tasks, and the container.
-3. `MySqlEngine`: the mark, then the operations.
+3. `MySqlEngine`: the mark, then the operations. The schema enters the jar and the container `tandem-inbox-test`.
 4. The Admin API's `400` for a refused key, the Spring tiers and an end to end test on MySQL.
 5. The guide: installation, isolation, the limits on `source` and `stream`, the table of supported databases.
 
@@ -339,8 +346,7 @@ Run on MySQL 8.4.13 with Connector/J 9.4, by a prototype of the statements above
   unchanged.
 - **A bulk reset** of 20,000 marks with ten ids each: 0.7 seconds on a laptop.
 
-Not verified: how a MariaDB server presents itself to the MySQL driver (§2), Liquibase rendering this changelog without a
-database (§6), a MySQL newer than 8.4, and the Spring tiers.
+Not verified: how a MariaDB server presents itself to the MySQL driver (§2), a MySQL newer than 8.4, and the Spring tiers.
 
 ## 11. Decisions to confirm
 

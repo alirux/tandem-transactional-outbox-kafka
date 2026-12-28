@@ -215,7 +215,8 @@ INSERT INTO tandem_inbox_meta (key, value) VALUES ('schema_version', '1');
   (the changelog, without the header) and `tandem/inbox/schema/postgres/tandem-inbox-baseline.sql`.
 - Build tasks taken from Tandem's `tandem-jdbc`: `generateBaselineSql` renders the changelog offline
   with Liquibase, on a configuration of its own that never reaches a published POM; `checkBaselineSql`
-  fails `check` when the committed baseline drifts from it.
+  fails `check` when the committed baseline drifts from it. Both also cover the MySQL schema, which no jar carries
+  yet ([LLD-mysql §6](LLD-mysql.md#6-schema)).
 
 ## 8. Wiring without a framework
 
