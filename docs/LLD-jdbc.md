@@ -20,7 +20,7 @@ The `outbox` table is defined in HLD §5.1 (note the `bucket SMALLINT NOT NULL` 
 carries a nullable **`correlation_id VARCHAR(255)`** column with a plain B-tree index
 (`idx_tandem_outbox_correlation`), written at insert from `headers['correlation-id']` (§2) and
 serving the Admin API's incident-time search (HLD-tracing §4.1). A real column rather than an
-expression index over the `headers` JSONB, specifically so it ports to MySQL 8 unchanged (§5, where
+expression index over the `headers` JSONB, specifically so it ports to MySQL 8.4 unchanged (§5, where
 neither expression nor partial indexes exist); the index is deliberately **not** partial for the same
 reason, even though `WHERE correlation_id IS NOT NULL` would be smaller on PostgreSQL.
 
@@ -1402,14 +1402,16 @@ derived) need none of it: what Tandem requires of an engine, which majors CI ver
 engines are permanently out of scope are stated in
 [guide/compatibility.md](../guide/compatibility.md).
 
-The MySQL port is **not built** (Q28). This section is the specification it must follow. Everything
+The MySQL port is **not built** (Q28). [HLD-mysql.md](HLD-mysql.md) holds its decisions, for the outbox and the
+inbox together; this section holds the measurements and statements of the outbox side, and is completed by the
+spike of HLD-mysql §8 before anything is built. Everything
 below was **verified by experiment against MySQL 8.4.11 and `postgres:16-alpine`**, not derived from
 documentation — an earlier draft of this section claimed the claim strategy was "already portable",
 and §5.2 is the measurement that disproved it.
 
 ### 5.1 What actually differs
 
-| Concern | PostgreSQL | MySQL 8 |
+| Concern | PostgreSQL | MySQL 8.4 |
 |---|---|---|
 | Bucket function | computed in Java (`BucketHash`, LLD-core §4) — engine-independent | same Java value (no DB hash function) |
 | `SKIP LOCKED` | yes | yes (8.0+), but see §5.2 — the locking clause alone does not carry the semantics over |
@@ -1421,10 +1423,11 @@ and §5.2 is the measurement that disproved it.
 | Locking-clause order | `… FOR UPDATE SKIP LOCKED LIMIT n` | **reversed**: `… LIMIT n FOR UPDATE SKIP LOCKED`; the PostgreSQL order is a syntax error |
 | Unique-violation detection | `SQLSTATE 23505` | `SQLSTATE 23000` + **vendor errno 1062** (23000 alone is any integrity violation) |
 | `key` as a column name | legal unquoted | **reserved word** → backticks, or the statement fails to parse |
-| Types | `JSONB`, `TIMESTAMPTZ`, `BIGINT GENERATED … IDENTITY` | `JSON`, `DATETIME(3)`/`TIMESTAMP(3)`, `BIGINT AUTO_INCREMENT` |
-| Sub-second clock | `now()` | `now()` is **second-precision** — every lease expression needs `now(3)` |
+| Types | `JSONB`, `TIMESTAMPTZ`, `BIGINT GENERATED … IDENTITY` | `JSON`, `DATETIME(6)` in UTC, `BIGINT AUTO_INCREMENT`; the payload is `LONGTEXT` (HLD-mysql §4) |
+| Sub-second clock | `now()` | `now()` is **second-precision** — every lease expression uses `UTC_TIMESTAMP(6)` |
 | Partial indexes | yes | not supported → full index with `status` as the leading column |
-| JSON round-trip | `jsonb`, keys normalised | `JSON`, keys normalised — payload/headers port unchanged |
+| JSON round-trip | `jsonb`, keys normalised, numbers exact | `JSON` turns a decimal into a double, so the payload is not stored in it (HLD-mysql §4.2); headers, whose values are strings, are |
+| Text comparison | by byte | by default without case and accents: the tables declare `utf8mb4_0900_bin` (HLD-mysql §4.1) |
 
 ### 5.2 The claim: isolation level is load-bearing
 
@@ -1459,8 +1462,8 @@ PostgreSQL-class scaling.
 
 **The failure mode is silent.** No deadlock, no lock-wait timeout, and effectively no empty batches
 (12 out of 353 cycles) — the loss is pure lock *waiting*. A functional integration suite passes green
-while production throughput collapses, so **the MySQL test matrix must assert concurrent throughput**,
-not just correctness; nothing else detects a regression of this shape.
+while production throughput collapses, so **the MySQL tests must assert which
+rows a claim locks** (HLD-mysql §7), not just what it returns; no functional test detects a regression of this shape.
 
 `READ COMMITTED` is also the semantically correct level here, not merely the faster one: the
 head-of-chain `NOT EXISTS` must see the latest committed state of the aggregate's chain, not a
@@ -1468,13 +1471,9 @@ transaction-start snapshot. Weakening the level costs nothing Tandem relies on �
 publish is carried by `status = IN_FLIGHT` plus the `locked_until` lease, never by an open
 transaction (Q9).
 
-**Recommended mechanism (pending decision):** set the level on the relay's own claim transaction in
-the adapter — `Connection.setTransactionIsolation(TRANSACTION_READ_COMMITTED)`, restored in a
-`finally`, since the `DataSource` belongs to the application and is normally pooled. Requiring the
-operator to configure `transaction_isolation` server-side is the alternative, and is worse: a
-deployment that misses it does not fail, it silently loses ~4× throughput (§1.1 — sensible defaults
-over configuration). Either way the client write-side is untouched; only relay connections are
-affected.
+**Mechanism:** `SET TRANSACTION ISOLATION LEVEL READ COMMITTED` before each transaction the relay opens (HLD-mysql
+§4.4). It applies to the next transaction only, so nothing is restored on a connection of the application's pool.
+The application's own transactions keep their level.
 
 **The disjoint-bucket invariant is now load-bearing and must be stated as such.** Concurrent claims
 never overlap: `WorkerPool.sliceFor` shards by `bucket % workerCount == index` within an instance,
@@ -1515,21 +1514,16 @@ MySQL indexes `NULL`s, so the "partial" index would not actually be sparser. The
 should be stated to operators: these indexes cover `DONE` rows too, so they grow with the whole table
 between cleanup passes, unlike their PostgreSQL counterparts.
 
-Timestamps need a decision at the schema level: `DATETIME(3)` with the session pinned to UTC, or
-`TIMESTAMP(3)` with `connectionTimeZone=UTC`. `rs.getObject(col, OffsetDateTime.class)` behaves
-differently across the two, and every lease is compared against the DB clock — this is the easiest
-correctness trap in the port to miss.
+Timestamps are `DATETIME(6)` in UTC, bound and read as `LocalDateTime` (HLD-mysql §4.3), so neither the session's time
+zone nor the driver's configuration can shift a lease.
 
 Bucket seeding replaces `generate_series` with a recursive CTE (verified: seeds B = 256 rows).
 
 ### 5.5 Still open (Q28)
 
-- **Adapter structure** — a `SqlDialect` seam inside `tandem-jdbc` with the engine detected from
-  `DatabaseMetaData`, versus a separate module. Roughly 2 400 of the module's 3 400 lines
-  (`WorkerPool`, `RelayWorker`, `BucketLeaseManager`, backoff, config) are engine-neutral
-  orchestration that a second module would duplicate.
-- **Test matrix** — which suites run against both engines, and where the concurrent-throughput
-  assertion called for in §5.2 lives.
+- **The claim's form.** The claim of §5.3 is slow when many rows are blocked, and the form that finds the heads first
+  is slow when none is (HLD-mysql §6.2, with the measurements). A third form, without locks
+  on the read, is still to be measured. Which one the relay uses is open.
 - **Gap locks at scale** — §5.2's measurements are single-node, B = 8, with a stored-procedure
   harness in which *neither* engine pays a JDBC round-trip. The real two-step claim pays one more
   than PostgreSQL's single CTE, so the measured MySQL/PostgreSQL throughput gap is a **lower bound**.
@@ -1666,8 +1660,8 @@ a sample payload to bytes and asserts the CloudEvent body on the topic (LLD-test
 ## 8. Open items touching this module (post basic round)
 
 - **Q6** — full property reference (the `tandem.*` contract in `tandem-spring-producer` / `tandem-spring-relay`, LLD-spring-config §2); the basic-round defaults are in §6.
-- **Q28** — the MySQL port. Specified in §5 (verified by experiment); what remains undecided is
-  listed in §5.5. Note §5.2: the claim is **not** portable as-is — `READ COMMITTED` is a requirement,
+- **Q28** — the MySQL port. Specified in §5 (verified by experiment); its decisions are in
+  [HLD-mysql.md](HLD-mysql.md), and what remains open is in §5.5. Note §5.2: the claim is **not** portable as-is — `READ COMMITTED` is a requirement,
   not a tuning option.
 - ~~The `tandem_bucket_lease` table doubles as / aligns with the relay heartbeat-status the Admin API
   needs~~ — **done**: `JdbcRelayQuery`/`JdbcRelayControl` (`tandem-admin`) read/write the same

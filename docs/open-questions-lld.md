@@ -95,9 +95,8 @@ resolved (or consciously deferred) to write correct per-module LLDs.
   resolved — **Tandem-managed `tandem_aggregate_clock` table** with an atomic upsert advance (HLD-causal-ordering.md §3.1,
   LLD-jdbc §2; clean boundary, no domain-table writes). *(tandem-jdbc)*
 - [ ] **Q28 (P2)** — **The MySQL port.** Specified and **verified by experiment** (MySQL 8.4) in
-  [LLD-jdbc.md](LLD-jdbc.md) §5; what remains undecided is listed in §5.5 — adapter structure
-  (a `SqlDialect` seam inside `tandem-jdbc` vs a separate module), the test matrix, and gap-lock
-  behaviour under `LEASE` with several instances. **Not a type-mapping exercise**: MySQL has no
+  [LLD-jdbc.md](LLD-jdbc.md) §5, with the decisions for both sides in [HLD-mysql.md](HLD-mysql.md); what remains
+  open is the form of the claim and its behaviour under `LEASE` with several instances. **Not a type-mapping exercise**: MySQL has no
   `UPDATE … RETURNING`, so the claim becomes a two-step transaction — the only operation in the
   design spanning more than one statement, against Q9 (§5.3) — and the relay **must run at
   `READ COMMITTED`**: under MySQL's `REPEATABLE READ` default the head-of-chain claim locks every row

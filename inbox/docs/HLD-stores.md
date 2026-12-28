@@ -38,12 +38,15 @@ The inline mode needs nothing else: no `SKIP LOCKED`, no claim, no lease.
 | Store | Shapes | Module | Increment |
 |---|---|---|---|
 | PostgreSQL | Separate; embedded later | `tandem-inbox-jdbc` | 1; embedded 11 |
-| MySQL 8, then Oracle and SQL Server | Separate; embedded later | `tandem-inbox-jdbc` (dialects) | 7; embedded 11 |
+| MySQL 8.4, then Oracle and SQL Server | Separate; embedded later | `tandem-inbox-jdbc` (dialects) | 7; embedded 11 |
 | MongoDB | Separate (replica set transactions), embedded | `tandem-inbox-mongodb` | 11 |
 | DynamoDB | Separate (`TransactWriteItems`), embedded (condition expression) | `tandem-inbox-dynamodb` | 11 |
 | Cassandra | Embedded only (lightweight transactions within a partition) | | Out of scope for now |
 | Redis and caches | | | Not supported: not the store of record of the effect |
 
+- MySQL is designed for the outbox and the inbox together, in
+  [HLD-mysql](../../docs/HLD-mysql.md) of the outbox's documents (§4 and §5): the conditional write, the key of the mark
+  and the storage of the ids. Not built.
 - Relational dialects differ in the upsert of a new mark, in whether that upsert locks a row it did
   not change ([HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)), and in how the last N ids
   and the skipped ids are stored. Each dialect's LLD establishes the three, with the concurrency tests of PostgreSQL.
