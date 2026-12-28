@@ -512,5 +512,5 @@ A settled decision is recorded in the section that states it, not here; this tab
 
 | Area | Options | Notes |
 |---|---|---|
-| MySQL port | Which form of the claim the relay uses; behaviour under `LEASE` with several instances | Designed, not built ([HLD-mysql.md](HLD-mysql.md), Q28) |
+| MySQL port | Which form of the claim the relay uses; where the payload is stored; behaviour under `LEASE` with several instances | Designed, not built ([HLD-mysql.md](HLD-mysql.md), Q28) |
 | Cross-aggregate causal ordering | Build it (clock + propagation and the Kafka Streams / Flink adapters together) or keep it as a design | Designed, not built (§9); its open details are the Lamport → engine timestamp mapping and header naming (HLD-causal-ordering §7, Q27) |

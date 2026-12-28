@@ -21,8 +21,8 @@ carries a nullable **`correlation_id VARCHAR(255)`** column with a plain B-tree 
 (`idx_tandem_outbox_correlation`), written at insert from `headers['correlation-id']` (§2) and
 serving the Admin API's incident-time search (HLD-tracing §4.1). A real column rather than an
 expression index over the `headers` JSONB, specifically so it ports to MySQL 8.4 unchanged (§5, where
-neither expression nor partial indexes exist); the index is deliberately **not** partial for the same
-reason, even though `WHERE correlation_id IS NOT NULL` would be smaller on PostgreSQL.
+an expression index has another form and partial indexes do not exist); the index is deliberately
+**not** partial for the same reason, even though `WHERE correlation_id IS NOT NULL` would be smaller on PostgreSQL.
 
 The relay adds two tables, used **only under the `LEASE` coordination mode** (§3.2) — i.e. whenever more than
 one relay instance runs against the outbox, whether those instances are embedded in a horizontally-
@@ -1417,13 +1417,14 @@ and §5.2 is the measurement that disproved it.
 | `SKIP LOCKED` | yes | yes (8.0+), but see §5.2 — the locking clause alone does not carry the semantics over |
 | Transaction isolation | `READ COMMITTED` (engine default) | `REPEATABLE READ` (engine default) — **must be overridden**, §5.2 |
 | `RETURNING` | yes (single CTE + `RETURNING`) | not supported → two-step claim, §5.3 |
-| Array bind (`= ANY(?)`) | yes (`Connection.createArrayOf`) | not supported by Connector/J → generated `IN (?,?,…)` |
+| Array bind (`= ANY(?)`) | yes (`Connection.createArrayOf`) | not supported by Connector/J → generated `IN (?,?,…)` for a list of buckets, `JSON_TABLE(?)` for rows (HLD-mysql §6.3) |
 | `LIMIT` inside `IN (subquery)` | yes | `ERROR 1235` → wrap in a derived table |
 | Subquery over the table being updated | yes | `ERROR 1093` → same derived-table wrapping |
 | Locking-clause order | `… FOR UPDATE SKIP LOCKED LIMIT n` | **reversed**: `… LIMIT n FOR UPDATE SKIP LOCKED`; the PostgreSQL order is a syntax error |
 | Unique-violation detection | `SQLSTATE 23505` | `SQLSTATE 23000` + **vendor errno 1062** (23000 alone is any integrity violation) |
 | `key` as a column name | legal unquoted | **reserved word** → backticks, or the statement fails to parse |
 | Types | `JSONB`, `TIMESTAMPTZ`, `BIGINT GENERATED … IDENTITY` | `JSON`, `DATETIME(6)` in UTC, `BIGINT AUTO_INCREMENT`; the payload is `LONGTEXT` (HLD-mysql §4) |
+| Assignments of an `UPDATE` | all read the old values | applied in order: a column read by another assignment is written last (HLD-mysql §4.7) |
 | Sub-second clock | `now()` | `now()` is **second-precision** — every lease expression uses `UTC_TIMESTAMP(6)` |
 | Partial indexes | yes | not supported → full index with `status` as the leading column |
 | JSON round-trip | `jsonb`, keys normalised, numbers exact | `JSON` turns a decimal into a double, so the payload is not stored in it (HLD-mysql §4.2); headers, whose values are strings, are |
@@ -1500,14 +1501,14 @@ hit `ERROR 1235`/`ERROR 1093`. Each becomes a locking `SELECT` followed by an `U
 same transaction.
 
 Ten of the eleven SQL-carrying classes need dialect-specific statements — `JdbcDiscardService` is the
-only one already portable. The `tandem_meta` upserts (`JdbcBucketCountStore`, `JdbcRelayControl`,
+only one whose SQL is already portable; it still runs at `READ COMMITTED` through the common wrapper (HLD-mysql §4.4). The `tandem_meta` upserts (`JdbcBucketCountStore`, `JdbcRelayControl`,
 `JdbcRelayControlSource`) map `ON CONFLICT … DO UPDATE/DO NOTHING` to
 `ON DUPLICATE KEY UPDATE` / `INSERT IGNORE`, and every reference to the `key` column needs backticks.
 
 ### 5.4 Schema mapping
 
 The MySQL baseline (`schema/mysql/tandem-baseline.sql`, still to be written) keeps the same table and
-column names: it is the same long-lived contract, evolving additively (§1.4). The partial
+column names, plus what only the MySQL adapter needs: it is the same long-lived contract, evolving additively (§1.4). The partial
 indexes of §1.1 have no MySQL equivalent and become full indexes with **`status` as the leading column**
 (`(status, bucket, id)`, `(aggregate_id, status, id)`, …). A generated-column workaround buys nothing:
 MySQL indexes `NULL`s, so the "partial" index would not actually be sparser. The trade-off is real and
@@ -1524,6 +1525,7 @@ Bucket seeding replaces `generate_series` with a recursive CTE (verified: seeds 
 - **The claim's form.** The claim of §5.3 is slow when many rows are blocked, and the form that finds the heads first
   is slow when none is (HLD-mysql §6.2, with the measurements). A third form, without locks
   on the read, is still to be measured. Which one the relay uses is open.
+- **The payload in the binary log**, written twice at each change of status with the server's default (HLD-mysql §6.3).
 - **Gap locks at scale** — §5.2's measurements are single-node, B = 8, with a stored-procedure
   harness in which *neither* engine pays a JDBC round-trip. The real two-step claim pays one more
   than PostgreSQL's single CTE, so the measured MySQL/PostgreSQL throughput gap is a **lower bound**.

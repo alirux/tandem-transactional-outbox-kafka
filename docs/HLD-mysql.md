@@ -2,7 +2,7 @@
 
 **Version:** 0.1  
 **Status:** Draft. Nothing here is built: PostgreSQL is the only supported database on both sides. The
-decisions are confirmed, except one for the outbox (§9).  
+decisions are confirmed; two points of the outbox are open until the spike (§9).  
 **Companion to:** [HLD.md](HLD.md) §5.4; [LLD-jdbc.md](LLD-jdbc.md) §5;
 [inbox HLD-stores](../inbox/docs/HLD-stores.md) §3; [inbox HLD-data-model](../inbox/docs/HLD-data-model.md) §5
 
@@ -62,6 +62,9 @@ functional test suite translated from PostgreSQL would pass.
 | `REPEATABLE READ`: a locking scan locks every row it examines | **Outbox**: four relay workers are slower than one | §4.4 |
 | `GET_LOCK` belongs to the session and survives the commit | **Outbox**: used for `lockedWrite()`, it would stay held on a pooled connection | §6.1 |
 | `NOW()` has whole seconds and is fixed per statement, not per transaction | Leases round; two statements of one transaction no longer share a time | §4.3 |
+| `UPDATE` applies its assignments in order, and those after one see its new value; PostgreSQL reads the old ones | **Inbox**: the bulk reset, translated, keeps the partition and the offset it should clear. **Outbox**: the reclaim of an expired lease sets a row to `FAILED` one attempt too early | §4.7 |
+| A column default of `CURRENT_TIMESTAMP(6)` is the session's local time | `created_at` and the time of an operation differ from UTC: a wrong lag, a wrong cleanup, a skip no longer matched to its mark | §4.3 |
+| The binary log holds the whole row, before and after, at each `UPDATE` (`binlog_row_image=FULL`) | **Outbox**: each change of status writes the payload twice more: 128 KB for a payload of 64 KB, at least two changes per event | §6.3 |
 | `TRUNCATE` restarts `AUTO_INCREMENT` from 1 | Event ids go back, and an inbox discards the new events as already applied | Stated in the guide: never truncate `tandem_outbox` |
 
 Two more fail loudly:
@@ -78,12 +81,17 @@ continues. The inbox relies on that.
 
 ### 4.1 Text compares byte by byte
 
-Every Tandem table declares `CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin`, whatever the database's default is; two
-columns of the inbox are the exception (§5.3).
-It is the only collation of MySQL that distinguishes case, accents and trailing spaces, as PostgreSQL does.
+Every Tandem table declares `CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin`, whatever the database's default is.
+It is the only collation of MySQL that distinguishes case, accents and trailing spaces, as PostgreSQL does. The source and
+the stream of the inbox are the exception (§5.3).
 
 An application that creates the tables with its own tool can lose the clause, and nothing would then fail. **The
-library therefore reads the collation of the key columns when it starts, and refuses any other than the declared one.**
+library therefore reads the collation of the key columns once, and refuses any other than the declared one.**
+
+- The relay, the operations and the Admin API read it at their first use, in a transaction of their own.
+- On the application's transaction (the outbox insert, the inbox's mark) the check runs **after** the first write: at
+  `REPEATABLE READ` a read of `information_schema` fixes the snapshot like any other read (§5.2).
+- The query is limited to the current database (`TABLE_SCHEMA = DATABASE()`).
 
 ### 4.2 The payload is text
 
@@ -93,17 +101,22 @@ PostgreSQL, and one that is keeps its exact text: digits, key order, spaces.
 - Consumers see the same JSON value as with PostgreSQL. The bytes differ, since `jsonb` rewrites them, and no
   contract promises them.
 - `headers` stays `JSON`: its values are strings, which the type keeps exactly.
+- `JSON_VALID` is evaluated again by an `UPDATE` that does not touch the payload, when the binary log holds whole rows:
+  50 to 70% more time per statement with payloads of 16 and 64 KB, and nothing measurable with
+  `binlog_row_image=MINIMAL`. The spike measures it with the rest (§6.3).
 - The limit on a message is `max_allowed_packet` (64 MB by default), beyond Kafka's own.
 
 ### 4.3 Time is UTC, in microseconds, and independent of the connection
 
-- Columns are `DATETIME(6)` and hold UTC. SQL uses `UTC_TIMESTAMP(6)`, never `NOW()`.
+- Columns are `DATETIME(6)` and hold UTC. SQL uses `UTC_TIMESTAMP(6)`, never `NOW()`, and never
+  `SYSDATE(6)`, which is local time.
+- A column default is the expression `(UTC_TIMESTAMP(6))`, with its parentheses, never `CURRENT_TIMESTAMP(6)`.
 - The adapter binds and reads `LocalDateTime` and treats it as UTC. The driver then converts nothing, so
   the result does not depend on the session's time zone or on the application's JDBC URL.
 - Microseconds are needed, not only preferred: a lease's expiry identifies the claim that stamped it, and every
   outcome is fenced to it (LLD-jdbc §3.4.2).
 - Where one transaction must stamp the same time twice (the inbox's skip, whose record is matched to its mark by
-  time), the adapter reads it once and binds it.
+  time), the adapter reads it once and binds it in both, instead of leaving one to the column default.
 
 Rejected: `TIMESTAMP(6)`, converted through the session's time zone and limited to 2038.
 
@@ -111,8 +124,14 @@ Rejected: `TIMESTAMP(6)`, converted through the session's time zone and limited 
 
 The relay, the operations and the Admin API of the outbox run at `READ COMMITTED`, which they already have on
 PostgreSQL. The adapter issues `SET TRANSACTION ISOLATION LEVEL READ COMMITTED` before each of its transactions: it
-applies to the next transaction only, so there is nothing to restore on a connection of the application's pool. It
-costs one round trip.
+applies to the next transaction only, so there is nothing to restore on a connection of the application's pool.
+
+- **An operation of more than one statement always opens a transaction.** With autocommit on, the level covers one
+  statement only, and the next one would silently run at the server's default. Several operations of today run their
+  statements under the pool's autocommit (the heartbeat of the bucket leases, the relay's control state), and
+  on MySQL they move to an explicit transaction.
+- The statement comes first: inside an open transaction it is an error (1568).
+- It costs one round trip, plus those that turn autocommit off, commit and turn it on again where the pool has it on.
 
 Rejected: `Connection.setTransactionIsolation`, which changes the session and must be undone; asking the operator
 to configure the server, where a deployment that forgets does not fail but slows down.
@@ -125,8 +144,7 @@ inside them, normally at `REPEATABLE READ`, and must be correct there (§5.2, §
 - Each adapter reads the product name and version from the connection's metadata at its first use, once. Constructors
   keep doing no I/O, and no public signature changes.
 - MySQL 8.4 or newer selects the MySQL statements; an older MySQL, and MariaDB also behind MySQL's driver, are
-  refused (§2); anything else is treated as
-  PostgreSQL, as today.
+  refused (§2); anything else is treated as PostgreSQL, as today.
 - **The seam is at the level of the operation, not of the SQL text**: "claim these buckets", "advance this mark". A
   claim is one statement on PostgreSQL and several on MySQL, so a set of interchangeable strings cannot express it.
   The seam is package private: an engine is not an extension point.
@@ -140,17 +158,24 @@ wrong.
 - `schema/mysql/` and `inbox/schema/mysql/`, laid out as their PostgreSQL siblings: Liquibase changelog, generated
   baseline, the same gates on shipped changesets.
 - The first MySQL changelog is **one baseline with the current schema**, not a replay of the PostgreSQL history.
-  Table and column names are the same; from there every change adds a changeset to both engines.
+  The tables and columns of the PostgreSQL schema keep their names, and MySQL adds what only its adapter needs, such as
+  `write_token` (§5.1); from there every change adds a changeset to both engines.
 - The inbox's `schema_version` has the same meaning on both engines: the MySQL baseline starts at the number of the
   PostgreSQL schema it mirrors.
+
+### 4.7 An assignment that reads a column comes before the one that changes it
+
+MySQL applies the assignments of an `UPDATE`, and of `ON DUPLICATE KEY UPDATE`, from left to right. Every statement
+that both reads and writes a column is therefore written with that column last, and gets a test that fails when the
+order changes: the inbox's upsert and bulk reset (`mark`), the outbox's transitions that count an attempt
+(`attempts`).
 
 ## 5. Inbox
 
 ### 5.1 The conditional write
 
 One `INSERT ... ON DUPLICATE KEY UPDATE` in the caller's transaction, as on PostgreSQL. It has no `WHERE`, so each
-column is set to `IF(<the id is above the mark and not skipped>, new, old)`. **`mark` is assigned last**: MySQL
-applies the assignments in order, and those after it would see the new value.
+column is set to `IF(<the id is above the mark and not skipped>, new, old)`. **`mark` is assigned last** (§4.7).
 
 The count of rows says which case happened, except one:
 
@@ -163,7 +188,8 @@ The count of rows says which case happened, except one:
 Each write therefore carries a random token, stored in a column of the row (`write_token BINARY(16)`) only when it
 advances the mark. A count of 2 is `ADVANCED`, with no further statement. Otherwise the store reads the row with
 `FOR UPDATE`: its own token means a first event, another one means a duplicate, already read and locked for the
-diagnosis.
+diagnosis. **The first event of an aggregate therefore costs a second statement**, on every aggregate: one event in four
+when aggregates have four events.
 
 Verified with 8 threads racing 6,000 deliveries of 2,000 events, with random rollbacks, at both isolation levels: 2,000
 effects, none twice, ids ascending in every aggregate, every mark equal to the last effect.
@@ -180,8 +206,15 @@ Rejected:
 ### 5.2 Isolation
 
 The mark is written before any plain read of Tandem, so when a consumer waits for another one, the snapshot its
-handler reads from is taken after the wait. This includes the schema check of the first use, which runs after the write
-or at startup, never before the write.
+handler reads from is taken after the wait.
+
+**The schema check of the first use follows the same rule, so it cannot run before the write** as it does on PostgreSQL
+(inbox LLD-jdbc §3). What the application sees stays the same, an `IllegalStateException` before its handler runs:
+
+- the write succeeds: the check runs right after it, and a schema it refuses fails the call, so the caller's
+  transaction rolls back;
+- the write fails for a missing table or column (SQL state class 42) and the schema was not checked yet: the check runs
+  then, and its error replaces the one of the write. On MySQL a failed statement leaves the transaction usable.
 
 A limit remains, stated in the guide: at `REPEATABLE READ`, if the application reads its tables **before** calling the
 inbox in the same transaction, its handler may work on a state older than the mark. On PostgreSQL the same race ends in
@@ -202,11 +235,19 @@ gave 3 to 9 of them in 6,000 deliveries.
 - **The adapter checks both values before any statement**, and refuses, naming the field, a character outside the
   column's set and a trailing space. The database alone is not enough: without strict mode it stores `?` in place of
   each such character, and `latin1_bin` ignores trailing spaces. Either way two producers or streams could share a
-  mark, and the events of one be discarded as duplicates.
+  mark, and the events of one be discarded as duplicates. The check covers the filters of the operations and of the Admin
+  API too: comparing the column with a value outside its set is an error (1267).
+- The set is the one MySQL calls `latin1`, which is **`windows-1252`** and not ISO-8859-1: the check in Java uses that
+  charset, or it would refuse `€` and `Š`.
+- `tandem_inbox_operation` declares its `source` and `stream` the same way: the summary joins the two tables, and
+  different types would compare trailing spaces differently.
 - `recent_ids` and `skipped_ids` are `JSON` arrays of integers, which the type keeps exactly up to 64 bits. The
   window is `JSON_EXTRACT(..., '$[0 to N-1]')`.
+- Two results are `NULL` where PostgreSQL gives a value, and need a guard: that extraction on an empty array, and a
+  search in `skipped_ids` when the column is `NULL`.
 - The skip and the reset of one aggregate lock the row and compute the arrays in Java. The bulk reset filters them in
-  SQL with `JSON_TABLE`. `JSON_ARRAYAGG` promises no order, so its order is guaranteed another way (LLD).
+  SQL with `JSON_TABLE`. `JSON_ARRAYAGG` promises no order, so its order is guaranteed another way (LLD), not
+  with `GROUP_CONCAT`, which cuts its result at 1,024 bytes by default.
 
 Rejected, for `source` and `stream`:
 
@@ -227,15 +268,20 @@ outbox's.
 
 - The insert is the same statement without the `jsonb` casts. A duplicate `(aggregate_id, seq)` is vendor code 1062,
   not a SQLSTATE of its own.
-- **`lockedWrite()` locks a row of a new table**, `tandem_aggregate_lock (aggregate_id PRIMARY KEY)`, through an upsert
-  that changes nothing. InnoDB holds the lock until the caller's transaction ends, which is what the
-  PostgreSQL advisory lock gives, and the documented lock order (by aggregate id) stays the same. The table has one
-  small row per aggregate ever locked, and stays empty for who does not use the option.
+- **`lockedWrite()` is not in the first version**: it is refused with a clear message. An application that needs its
+  writers serialized locks the row of its own aggregate, as the guide already describes. Adding it later breaks nobody.
 - `Wakeup.PG_NOTIFY` is refused with a clear message. Discovery is by polling, with the existing backoff. Latency is
   therefore bound by the poll interval, and the guide says so.
 
-Rejected for the lock: *`GET_LOCK`* (§3); *a fixed set of lock rows chosen by hash*, where two aggregates may share a
-row, so a caller that locks in aggregate id order could still deadlock.
+Rejected for `lockedWrite()`:
+
+- *`GET_LOCK`* (§3);
+- *a table with one row per aggregate, locked by an upsert*: it is never emptied, and when the first write of a new
+  aggregate rolls back while others wait for it, some of those fail with a deadlock, inside the application's own
+  transaction (444 of 2,000 in a test made to provoke it, 8 threads on the same new aggregate with 30% rollbacks; none
+  without rollbacks);
+- *a fixed set of lock rows chosen by hash*, where two aggregates may share a row, so a caller that locks in aggregate
+  id order could still deadlock.
 
 ### 6.2 The claim
 
@@ -285,7 +331,8 @@ whether it is correct:
 - the update must take a run whole or not at all: when it changes fewer rows than expected, the claim rolls back;
 - the head of a chain is chosen from a read without locks, so a replay that reopens an earlier row in between must
   not let a later one be published first;
-- the update waits for a locked row where `SKIP LOCKED` passes over it, so one slow transaction can hold a worker.
+- the update waits for a locked row where `SKIP LOCKED` passes over it, so one slow transaction can hold a worker, and may
+  deadlock with it: the relay marks rows done and claims in the same transaction, so it already holds locks.
 
 **Which form the relay uses, or how it chooses between two, is the open question of this port.** The spike of §8
 answers it, together with the rows put off during a partial outage, which were not measured.
@@ -293,7 +340,14 @@ answers it, together with the rows put off during a partial outage, which were n
 ### 6.3 The rest of the relay
 
 - Statements that take arrays (mark done, release, put off, wake) join `JSON_TABLE(?)`, one bound value whatever the
-  number of rows. Verified with ids; pairing each id with its lease is still to be verified.
+  number of rows. Verified with ids; pairing each id with its lease is still to be verified. The ids are bound in
+  ascending order, so that concurrent statements lock in the same order. A list of buckets stays an `IN (?, ?, ...)`.
+- What returns rows on PostgreSQL (put off) or locks before it writes (wake) becomes a transaction of two statements.
+- **The payload in the binary log**: with the server's default each change of status logs it twice. In a first
+  measurement `binlog_row_image=MINIMAL` made the update of rows with a 64 KB payload 5 times faster. It is a
+  setting of the server, which the library cannot change and which other readers of the log may need as it is. The spike
+  measures the whole path with payloads of 4 to 64 KB, and compares the recommendation of that setting with a payload in a
+  table of its own.
 - `BucketLeaseManager` and the cleanup lock with a `SELECT ... SKIP LOCKED`, then write by key. The upserts
   of `tandem_meta` become `ON DUPLICATE KEY UPDATE`.
 - **Disjoint buckets between workers are now needed for throughput**, not only for order. A change to the
@@ -309,7 +363,7 @@ answers it, together with the rows put off during a partial outage, which were n
   locks on the claimed rows only. It is exact, and fails on the regression of §4.4, which a functional test cannot see. A
   throughput threshold would fail at random in CI.
 - Each row of §3 gets a test: ids that differ by case, accent and trailing space; an exact decimal; a duplicate with
-  both values of `useAffectedRows`; a session time zone that is not UTC.
+  both values of `useAffectedRows`; a session time zone that is not UTC; the last attempt before `FAILED`.
 - `tandem-test` and `tandem-inbox-test` gain a MySQL container beside the present one, without adding its driver to
   who uses PostgreSQL.
 - **The relay image and the inbox admin server come last.** LLD-relay §9 plans one image with a driver per engine;
@@ -321,7 +375,7 @@ answers it, together with the rows put off during a partial outage, which were n
 | # | Step | Size | Done when |
 |---|---|---|---|
 | 1 | **Inbox**: section in the inbox LLD-jdbc, engine seam, schema, both stores, tests, guide | M | `tandem-inbox-jdbc` passes its suites on both engines |
-| 2 | **Claim spike**, code thrown away: the three forms of §6.2, a partial outage, a hot aggregate, a long transaction left open, several `LEASE` instances | S/M | The claim is specified in LLD-jdbc §5 with measurements, or the outbox side is dropped |
+| 2 | **Claim spike**, code thrown away: the three forms of §6.2, a partial outage, a hot aggregate, a long transaction left open, several `LEASE` instances, payloads of 4 to 64 KB with both settings of the binary log, an index on an expression that separates the rows put off | S/M | The claim is specified in LLD-jdbc §5 with measurements, or the outbox side is dropped |
 | 3 | **Outbox**, only if step 2 succeeds: LLD-jdbc §5 completed, seam, schema, write side, relay, Admin API, tests, guide, a benchmark scenario | L | `tandem-jdbc` passes its suites on both engines, and a published run compares them |
 | 4 | Relay image, inbox admin server, SDKs | S each | Decided one by one, on request |
 
@@ -345,6 +399,7 @@ Confirmed:
 - `latin1` for the source and the stream of the inbox; the consumer name and the aggregate id accept any text (§5.3).
 - `payload` as `LONGTEXT` on MySQL, which publishes the original text where PostgreSQL publishes a rewritten one
   (§4.2).
+- `lockedWrite()` refused on MySQL in the first version (§6.1).
 
-Open, for the outbox only, to settle before step 3 of §8: a lock table for `lockedWrite()`, or no `lockedWrite()` on
-MySQL in the first version (§6.1).
+Open until the spike, for the outbox only: the form of the claim (§6.2) and where the payload is stored, given its
+cost in the binary log (§6.3).
