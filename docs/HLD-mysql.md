@@ -2,7 +2,7 @@
 
 **Version:** 0.1  
 **Status:** Draft. Nothing here is built: PostgreSQL is the only supported database on both sides. The
-decisions for the inbox are confirmed; two for the outbox are open (§9).  
+decisions are confirmed, except one for the outbox (§9).  
 **Companion to:** [HLD.md](HLD.md) §5.4; [LLD-jdbc.md](LLD-jdbc.md) §5;
 [inbox HLD-stores](../inbox/docs/HLD-stores.md) §3; [inbox HLD-data-model](../inbox/docs/HLD-data-model.md) §5
 
@@ -56,7 +56,7 @@ functional test suite translated from PostgreSQL would pass.
 |---|---|---|
 | Text compares without case or accents (`utf8mb4_0900_ai_ci`): `'Order-1' = 'order-1'`, `'e' = 'é'` | **Inbox**: two aggregates share one mark, and the events of one are discarded as duplicates: lost effects. **Outbox**: they share one chain and one `UNIQUE (aggregate_id, seq)` | §4.1 |
 | `utf8mb4_bin` ignores trailing spaces: `'a' = 'a '` | The same, for ids that differ by a space | §4.1 |
-| The `JSON` type keeps a decimal as a double: `1234567890123456.78` reads back as `1.234567890123457e15` | **The published payload is not what the application wrote.** PostgreSQL's `jsonb` keeps the exact value | §4.2 |
+| The `JSON` type keeps a decimal as a double: `1234567890123456.78` reads back as `1.234567890123457e15` | **The published payload is not what the application wrote.** PostgreSQL's `jsonb` keeps the exact value. It takes more than 15 significant digits, or an integer beyond 64 bits: an ordinary amount is not altered | §4.2 |
 | The driver counts rows found, not rows changed: `ON DUPLICATE KEY UPDATE` returns 1 for a new row **and** for a duplicate that changed nothing | **Inbox**: a duplicate read as an insert applies the effect twice | §5.1 |
 | `REPEATABLE READ`: a plain read fixes the transaction's snapshot | **Inbox**: a consumer that waited for another one's mark then runs its handler without seeing that one's effects | §5.2 |
 | `REPEATABLE READ`: a locking scan locks every row it examines | **Outbox**: four relay workers are slower than one | §4.4 |
@@ -343,8 +343,8 @@ Confirmed:
 - MySQL 8.4 as the only supported version: an older one refused at the first use, a newer one accepted with a
   `WARN` (§2).
 - `latin1` for the source and the stream of the inbox; the consumer name and the aggregate id accept any text (§5.3).
+- `payload` as `LONGTEXT` on MySQL, which publishes the original text where PostgreSQL publishes a rewritten one
+  (§4.2).
 
-Open, both for the outbox only, to settle before step 3 of §8:
-
-1. `payload` as `LONGTEXT`, which publishes the original text where PostgreSQL publishes a rewritten one (§4.2).
-2. A lock table for `lockedWrite()`, or no `lockedWrite()` on MySQL in the first version (§6.1).
+Open, for the outbox only, to settle before step 3 of §8: a lock table for `lockedWrite()`, or no `lockedWrite()` on
+MySQL in the first version (§6.1).
