@@ -3,7 +3,7 @@
 **Version:** 0.1 (draft)  
 **Module:** `tandem-inbox-jdbc` · package `com.codingful.tandem.inbox.jdbc`  
 **Depends on:** `tandem-inbox-core` and `java.sql`. The JDBC driver is the application's.  
-**Increment:** 1 (PostgreSQL); dialects with increment 7, operations with increment 3  
+**Increment:** 1 (PostgreSQL); MySQL with increment 7 ([LLD-mysql](LLD-mysql.md)), operations with increment 3  
 **Implements:** [HLD §5.1](HLD.md#51-ports), [HLD-data-model](HLD-data-model.md),
 [HLD-stores §3](HLD-stores.md#3-supported-stores)
 

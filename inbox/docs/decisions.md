@@ -162,3 +162,17 @@ Increment 12, [LLD-cli §11](LLD-cli.md).
 | 10 | Confirmed | A watch gives up after `--error-timeout`, `30s` of failed readings in a row (`0` never); a healthy watch has no time limit. tandem-cli's watch retries forever; this flag is this CLI's, and tandem-cli could take the same. |
 | 11 | Confirmed | The dashboard's partition table shows `APPLIED/S` and `LAST_APPLIED`, a held partition in yellow. It needs `lastWriteAt` per partition in the summary, an addition within `/v1` (LLD-admin §1.5). Telling "nothing arrives" from "every partition stuck" stays Kafka's lag, which the API does not read. |
 | 12 | Confirmed | A note on the dashboard explains an `APPLIED/S` at zero after a reset, while duplicates are discarded. A guess from the latest operation rather than a reading; the reading is increment 14 of the roadmap (the read position per partition). |
+
+## LLD-mysql §11
+
+Increment 7, [LLD-mysql §11](LLD-mysql.md). The decisions shared with the outbox are in
+[HLD-mysql](../../docs/HLD-mysql.md).
+
+| # | Status | Decision |
+|---|---|---|
+| 1 | Confirmed | A read or an operation on a `source` or `stream` MySQL cannot store is refused with an `IllegalArgumentException`, and `400` from the Admin API, instead of answering that there is no mark. |
+| 2 | Confirmed | A product that is neither MySQL nor MariaDB runs the PostgreSQL statements, as today, and is not refused. |
+| 3 | Confirmed | A skip creates the row when it is missing with a first write, then reads it locked. A skip that waited for the aggregate's first event records that event's mark as the mark before, where PostgreSQL records none. |
+| 4 | Confirmed | The first schema version on MySQL is 3, that of the PostgreSQL schema it mirrors, so a number means the same on both. |
+| 5 | Confirmed | The seam lands first, with PostgreSQL alone and its suites unchanged. |
+| 6 | Confirmed | The guarded form of the write, used by tests and the benchmark, stays on PostgreSQL only. |
