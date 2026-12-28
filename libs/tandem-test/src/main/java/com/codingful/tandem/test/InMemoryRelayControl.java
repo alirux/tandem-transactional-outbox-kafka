@@ -189,8 +189,9 @@ public final class InMemoryRelayControl implements RelayQuery, RelayControl {
         return lease;
     }
 
-    private static boolean covered(BucketLease lease) {
-        return lease.owner != null && lease.leaseUntil != null && lease.leaseUntil.isAfter(Instant.now());
+    private boolean covered(BucketLease lease) {
+        return lease.owner != null && lease.leaseUntil != null
+                && lease.leaseUntil.isAfter(outbox.clock().instant());
     }
 
     private long pendingCount(int bucket) {
@@ -212,7 +213,7 @@ public final class InMemoryRelayControl implements RelayQuery, RelayControl {
                 }
             }
         }
-        return oldest == null ? null : Math.max(0, (Instant.now().toEpochMilli() - oldest.toEpochMilli()) / 1000d);
+        return oldest == null ? null : Math.max(0, (outbox.clock().instant().toEpochMilli() - oldest.toEpochMilli()) / 1000d);
     }
 
     private BucketStatusView toView(int bucket, BucketLease lease, long pending) {
