@@ -78,11 +78,12 @@ continues. The inbox relies on that.
 
 ### 4.1 Text compares byte by byte
 
-Every Tandem table declares `CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin`, whatever the database's default is.
+Every Tandem table declares `CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin`, whatever the database's default is; two
+columns of the inbox are the exception (§5.3).
 It is the only collation of MySQL that distinguishes case, accents and trailing spaces, as PostgreSQL does.
 
 An application that creates the tables with its own tool can lose the clause, and nothing would then fail. **The
-library therefore reads the collation of the key columns when it starts, and refuses any other.**
+library therefore reads the collation of the key columns when it starts, and refuses any other than the declared one.**
 
 ### 4.2 The payload is text
 
@@ -192,17 +193,31 @@ gave 3 to 9 of them in 6,000 deliveries.
 
 ### 5.3 The mark table
 
-- **`consumer`, `source` and `stream` are `CHARACTER SET ascii COLLATE ascii_bin`**; `aggregate_id` stays `utf8mb4`.
-  The primary key keeps its columns and its order and takes 1,785 bytes, so the bulk operations still use its prefix.
-- Topic names are ASCII by Kafka's rules, and `ce_source` is a URI reference, ASCII by its RFC. A consumer name with
-  an accented letter works on PostgreSQL and is refused on MySQL, with an error and not a wrong comparison. The
-  adapter names the field, so the cause is clear.
+- **`source` and `stream` are `CHARACTER SET latin1 COLLATE latin1_bin`**, one byte per character; `consumer` and
+  `aggregate_id` stay `utf8mb4` and accept any text. The primary key keeps its columns, their length and their order
+  and takes 2,550 bytes of the 3,072 allowed, so the bulk operations still use its prefix.
+- The two columns are the ones least likely to need more: a topic name is ASCII by Kafka's rules, and `ce_source` is
+  a URI reference, ASCII by its RFC. Western European letters (`qualità`, `Señor`, `€`) are accepted too; other
+  alphabets are not.
+- **The adapter checks both values before any statement**, and refuses, naming the field, a character outside the
+  column's set and a trailing space. The database alone is not enough: without strict mode it stores `?` in place of
+  each such character, and `latin1_bin` ignores trailing spaces. Either way two producers or streams could share a
+  mark, and the events of one be discarded as duplicates.
 - `recent_ids` and `skipped_ids` are `JSON` arrays of integers, which the type keeps exactly up to 64 bits. The
   window is `JSON_EXTRACT(..., '$[0 to N-1]')`.
 - The skip and the reset of one aggregate lock the row and compute the arrays in Java. The bulk reset filters them in
   SQL with `JSON_TABLE`. `JSON_ARRAYAGG` promises no order, so its order is guaranteed another way (LLD).
 
-Rejected: *a hash of the four columns as the key*, which accepts any text but needs a second index for the bulk
+Rejected, for `source` and `stream`:
+
+- *`utf8mb4`*, for both or for one of them: the key exceeds the limit;
+- *`ascii`*: the same size and the same trailing spaces as `latin1`, and it accepts less;
+- *`cp1250` or `latin2`*: they accept Polish, Czech and Hungarian, and refuse `qualità` and `Señor`;
+- *`ucs2`*: two bytes per character, so the key fits and almost every alphabet is accepted, but MySQL 8.4 declares it
+  deprecated and to be removed, which would force a migration of this table's primary key;
+- *`VARBINARY`*: it accepts any text, but shows as hexadecimal to an operator.
+
+Rejected, for the whole key: *a hash of the four columns*, which accepts any text but needs a second index for the bulk
 operations and hides the key from an operator; *shorter columns*, since an aggregate id must be as long as the
 outbox's.
 
@@ -322,7 +337,7 @@ conditional write rarely changes, to go first.
 
 ## 9. To confirm
 
-1. ASCII only for the consumer name, source and stream of the inbox on MySQL (§5.3).
+1. `latin1` for the source and the stream of the inbox on MySQL; consumer name and aggregate id accept any text (§5.3).
 2. `payload` as `LONGTEXT`, which publishes the original text where PostgreSQL publishes a rewritten one (§4.2).
 3. A lock table for `lockedWrite()`, or no `lockedWrite()` on MySQL in the first version (§6.1).
 4. MySQL before 8.4 refused at the first use, and a newer version accepted with a `WARN` (§2).
