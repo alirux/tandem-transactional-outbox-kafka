@@ -121,3 +121,14 @@ date,query,position,stars,forks
 2026-12-21,"inbox pattern",,25,18
 2026-12-21,"idempotent consumer kafka",,25,18
 2026-12-21,"kafka consumer deduplication",,25,18
+2026-12-28,"transactional outbox kafka",4,25,20
+2026-12-28,"transactional outbox spring",5,25,20
+2026-12-28,"transactional outbox spring boot",4,25,20
+2026-12-28,"outbox pattern java",4,25,20
+2026-12-28,"outbox kafka postgresql",2,25,20
+2026-12-28,"transactional outbox",8,25,20
+2026-12-28,"outbox pattern",23,25,20
+2026-12-28,"inbox pattern kafka",1,25,20
+2026-12-28,"inbox pattern",8,25,20
+2026-12-28,"idempotent consumer kafka",2,25,20
+2026-12-28,"kafka consumer deduplication",1,25,20
