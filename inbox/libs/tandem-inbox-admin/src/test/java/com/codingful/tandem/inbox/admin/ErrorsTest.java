@@ -105,6 +105,37 @@ class ErrorsTest {
     }
 
     @Test
+    void GIVEN_a_store_that_refuses_a_source_WHEN_it_is_named_in_a_request_THEN_the_problem_is_the_request_s() {
+        web.runner(new Refusing()).run(AdminWeb.mvc(mvc -> {
+            mvc.perform(get(API + "/marks/aggregate").param("consumer", "billing").param("source", "/orders")
+                            .param("stream", "orders").param("aggregateId", "order-7"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.type").value(type(Problems.INVALID_PARAMETER)))
+                    .andExpect(jsonPath("$.detail").value(Refusing.REFUSAL))
+                    .andExpect(conformsToTheContract());
+            mvc.perform(post(API + "/marks/skip").contentType(MediaType.APPLICATION_JSON).content("""
+                            {"consumer":"billing","source":"/orders","stream":"orders","aggregateId":"order-7",
+                             "eventId":4,"reason":"poison"}"""))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value(Refusing.REFUSAL))
+                    .andExpect(conformsToTheContract());
+            mvc.perform(post(API + "/marks/reset").contentType(MediaType.APPLICATION_JSON).content("""
+                            {"consumer":"billing","source":"/orders","fromId":2,"reason":"bug","dryRun":true}"""))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value(Refusing.REFUSAL))
+                    .andExpect(conformsToTheContract());
+        }));
+    }
+
+    @Test
+    void GIVEN_a_request_without_a_source_WHEN_an_argument_is_refused_THEN_it_stays_an_unexpected_failure() {
+        web.runner(new Refusing())
+                .run(AdminWeb.mvc(mvc -> mvc.perform(get(API + "/operations").param("consumer", "billing"))
+                        .andExpect(status().isInternalServerError())
+                        .andExpect(jsonPath("$.type").value(type(Problems.INTERNAL_ERROR)))));
+    }
+
+    @Test
     void theHostKeepsItsOwnErrorsAndPaths() {
         web.runner().withBean(AdminWeb.HostController.class)
                 .run(AdminWeb.mvc(mvc -> {
@@ -122,6 +153,34 @@ class ErrorsTest {
         public java.util.List<com.codingful.tandem.inbox.core.Operation> operations(String consumer, long beforeId,
                 int limit) {
             throw new IllegalStateException("secret internals");
+        }
+    }
+
+    /** An {@code InboxAdmin} whose store cannot hold the source it is given. */
+    static final class Refusing extends AdminWebDelegate {
+        static final String REFUSAL = "source has a character this store cannot hold";
+
+        @Override
+        public java.util.Optional<com.codingful.tandem.inbox.core.Mark> mark(String consumer,
+                com.codingful.tandem.inbox.core.MarkKey key) {
+            throw new IllegalArgumentException(REFUSAL);
+        }
+
+        @Override
+        public com.codingful.tandem.inbox.core.Mark skip(String consumer, com.codingful.tandem.inbox.core.MarkKey key,
+                long id, com.codingful.tandem.inbox.core.Audit audit) {
+            throw new IllegalArgumentException(REFUSAL);
+        }
+
+        @Override
+        public java.util.Optional<java.time.Instant> lastWrite(com.codingful.tandem.inbox.core.MarkSelector selector) {
+            throw new IllegalArgumentException(REFUSAL);
+        }
+
+        @Override
+        public java.util.List<com.codingful.tandem.inbox.core.Operation> operations(String consumer, long beforeId,
+                int limit) {
+            throw new IllegalArgumentException("not about the request");
         }
     }
 }

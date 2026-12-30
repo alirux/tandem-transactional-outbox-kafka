@@ -29,4 +29,6 @@ dependencies {
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.testcontainers.kafka)
     testRuntimeOnly(libs.postgresql)
+    // GPLv2 with an exception: tests only (HLD-mysql section 7).
+    testImplementation(libs.mysql.connector)
 }

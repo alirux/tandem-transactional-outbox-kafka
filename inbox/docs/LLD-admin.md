@@ -177,6 +177,9 @@ their own in `guide/configuration.md`.
   blank and at most 1000, `aggregateId` only with `stream`, `fromId` above `Long.MIN_VALUE`, `limit` 1 to
   500, a cursor that is a positive decimal `long`. The rules are the core's (`MarkKey`, `MarkSelector`,
   `Audit`), checked again by their constructors.
+- One rule only the store knows, a `source` or `stream` its columns cannot hold: an `IllegalArgumentException` raised by
+  the operations that take them (`getMark`, `skipEvent`, `resetMarks`) becomes the same `invalid-parameter`, with
+  the store's message as `detail`, and the transaction rolls back. From any other operation it stays a `500`.
 - Not a dry run and `acknowledgeConsumerStopped` not `true`: `ConsumerStopNotAcknowledgedException`, before
   any transaction.
 - The operator: `request.getUserPrincipal()`, its name when present and not blank, cut to 255 code points;
@@ -186,7 +189,7 @@ their own in `guide/configuration.md`.
 
 | Problem slug | Status | Raised by |
 |---|---|---|
-| `invalid-parameter` | 400 | The controller's validation; Spring's own: a missing or unparsable parameter, an unreadable body. |
+| `invalid-parameter` | 400 | The controller's validation; Spring's own: a missing or unparsable parameter, an unreadable body; a `source` or `stream` the store refuses ([LLD-mysql §3](LLD-mysql.md#3-keys)). |
 | `consumer-stop-not-acknowledged` | 400 | A reset or a delete without the acknowledgement. |
 | `not-found` | 404 | No mark; a path under the base path no controller maps. |
 | `method-not-allowed` | 405 | A method the path does not define, with `Allow`. |
@@ -275,12 +278,12 @@ Tandem's OpenAPI gate, ported into `buildSrc` (`../docs/LLD-api-stability.md` §
 | `MarkAdminStoreContract` (test) | `operations`: newest first, below `beforeId`, at most `limit`, one consumer only; `lastWrite` over each selector shape, empty with no mark; `summary` per source, stream and partition, a mark without a position counted but in no partition, another consumer name left out. |
 | `JdbcMarkAdminStoreContractIT` (jdbc) | The contract on PostgreSQL; a row of an unknown kind skipped. |
 | `MarksApiTest`, `OperationsApiTest` | Each operation on MockMvc over `MarkAdmin` and `InMemoryMarkStore`: success, every `400`, the acknowledgement, `404`, `503`, the operator from the principal or `unauthenticated`, paging; every response validated against the contract. |
-| `ErrorsTest` | `404` on an unknown path, `405` with `Allow`, `406`, `415`, an unreadable body, `500`, each a problem; a problem whatever the `Accept`; a host controller keeps its own errors. |
+| `ErrorsTest` | `404` on an unknown path, `405` with `Allow`, `406`, `415`, an unreadable body, a `source` the store refuses, `500`, each a problem; a problem whatever the `Accept`; a host controller keeps its own errors. |
 | `AutoConfigurationTest` | Off by default; on with `true` only, ignoring case and blanks (`yes`, `on`, `1` refused); not served without an `InboxAdmin` or outside a servlet application; the base path applied and validated. |
 | `ConfigurationReferenceTest` | The two properties rendered in `guide/configuration.md`. |
 | `ProblemTypePagesTest` | Every slug in the contract has a page in `site-section/inbox/problems/`, and every page a slug. |
 | `JacksonFootprintTest` | No class of the module references a databind type. |
-| `AdminIT` | The six operations on PostgreSQL through MockMvc and the real `JdbcMarkAdminStore`, the audit rows written with the operator. |
+| `AdminIT`, `MySqlAdminIT` | The six operations on PostgreSQL and on MySQL through MockMvc and the real `JdbcMarkAdminStore`, the audit rows written with the operator; on MySQL also the names it refuses, answered `400` and not recorded. |
 | `StockBootFourTest` (`jacksonThreeTest` source set) | Jackson 2 databind absent, Jackson 3 present; one request of each operation. |
 | `TandemInboxAdminServerIT` (server) | The application starts on PostgreSQL with the schema, answers a `getMark` and a problem for an unknown path, exposes the probes on the management port only. |
 

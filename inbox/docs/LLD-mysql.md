@@ -328,6 +328,11 @@ exception: without it on the classpath, `mysql()` says which artifact to add.
 | `DetectedEngineTest` | The table of §2, from product name and version, without a database. |
 | `OperationsParityIT` | The same random sequence of advances, skips and resets of the three shapes on both databases gives the same outcomes, rows, records and summary, with negative ids and the two ends of `BIGINT`. |
 
+The modules above the stores run their integration suites on both databases too, from an abstract suite each: the
+Admin API (`MySqlAdminIT`), the join with Spring's transaction (`MySqlSpringTransactionsIT`), and the end to end tests
+with a plain poll loop (`MySqlEndToEndIT`) and with Spring Kafka's two tiers (`MySqlSpringKafkaEndToEndIT`). In the end
+to end tests a released Tandem publishes from an outbox on PostgreSQL, and the marks and the effects are on MySQL.
+
 - The driver, `mysql-connector-j`, is on the test classpath only.
 
 ## 9. Order of work
@@ -338,7 +343,8 @@ exception: without it on the classpath, `mysql()` says which artifact to add.
 4. The detection of §2, which opens the engine to applications, with the schema in the jar and the container in
    `tandem-inbox-test`.
 5. The Admin API's `400` for a refused key, the Spring tiers and an end to end test on MySQL.
-6. The guide: installation, isolation, the limits on `source` and `stream`, the table of supported databases.
+6. The guide: installation, isolation, the limits on `source` and `stream`, the table of supported databases. The
+   READMEs with it, their notes on the tests included.
 
 ## 10. Verified, and not
 
@@ -362,7 +368,9 @@ Run on the stores, by the suites of §8 or once by hand:
 - **MySQL 9.7.4**: the suites of the table in §8 pass, with the `WARN` of §2. The suites on concurrency, load, skipped ids
   and records, common to the two databases, were not run on it. It stays not supported: no build runs on it.
 
-Not verified: the Spring tiers.
+- **The Spring tiers and the Admin API** on Spring Boot 3.3, by the suites of §8.
+
+Not verified: the Spring tiers on MySQL with Spring Boot 4, whose integration test needs no database.
 
 ## 11. Decisions to confirm
 
