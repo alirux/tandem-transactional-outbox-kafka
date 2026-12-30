@@ -34,6 +34,11 @@ final class MySqlEngine extends SqlEngine {
     private static final String TEXT_COLLATION = "utf8mb4_0900_bin";
     private static final String NAME_COLLATION = "latin1_bin";
 
+    private static final String MARK_TABLE = "tandem_inbox_mark";
+
+    /** How many columns identify a mark: consumer, source, stream and aggregate id. */
+    private static final int KEY_COLUMNS = 4;
+
     /** What MySQL counts for an upsert that changed an existing row; any other count needs a look at the row. */
     private static final int ROW_CHANGED = 2;
 
@@ -48,11 +53,16 @@ final class MySqlEngine extends SqlEngine {
     @Override
     public void checkSchema(Connection connection) throws SQLException {
         Schema.check(connection, MySqlStatements.SCHEMA_VERSION);
+        int keyColumns = 0;
         try (PreparedStatement statement = connection.prepareStatement(MySqlStatements.COLLATIONS);
              ResultSet rs = statement.executeQuery()) {
             while (rs.next()) {
+                if (rs.getString(1).equalsIgnoreCase(MARK_TABLE)) {
+                    keyColumns++;
+                }
                 String column = rs.getString(2);
-                String needed = column.equals("source") || column.equals("stream") ? NAME_COLLATION : TEXT_COLLATION;
+                String needed = column.equalsIgnoreCase("source") || column.equalsIgnoreCase("stream")
+                        ? NAME_COLLATION : TEXT_COLLATION;
                 String found = rs.getString(3);
                 if (!needed.equals(found)) {
                     throw new IllegalStateException("the Tandem Inbox schema would confuse one mark with another: "
@@ -60,6 +70,11 @@ final class MySqlEngine extends SqlEngine {
                             + needed);
                 }
             }
+        }
+        // Not asked of tandem_inbox_operation: a consumer only writes marks, so its user may have no grant there.
+        if (keyColumns != KEY_COLUMNS) {
+            throw new IllegalStateException("the Tandem Inbox schema is incomplete: " + MARK_TABLE
+                    + " is missing, or the database user has no grant on it");
         }
     }
 
@@ -158,13 +173,15 @@ final class MySqlEngine extends SqlEngine {
         return ids.toString();
     }
 
-    /** Throws the refusal of the schema, when that is why {@code failure} happened. */
-    private static void explain(SQLException failure, SchemaCheck schema, Connection connection) throws SQLException {
+    /** Throws the refusal of the schema, when that is why {@code failure} happened; else returns, to throw that. */
+    private static void explain(SQLException failure, SchemaCheck schema, Connection connection) {
         try {
             schema.run(connection);
         } catch (IllegalStateException refused) {
             refused.addSuppressed(failure);
             throw refused;
+        } catch (SQLException unanswered) {
+            failure.addSuppressed(unanswered);
         }
     }
 

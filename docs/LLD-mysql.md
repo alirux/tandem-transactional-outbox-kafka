@@ -20,7 +20,7 @@ completes it before anything is built. Everything below was **verified by experi
 | `RETURNING` | yes (single CTE + `RETURNING`) | not supported → two-step claim, §3 |
 | Array bind (`= ANY(?)`) | yes (`Connection.createArrayOf`) | not supported by Connector/J → generated `IN (?,?,…)` for a list of buckets, `JSON_TABLE(?)` for rows (HLD-mysql §6.3) |
 | `LIMIT` inside `IN (subquery)` | yes | `ERROR 1235` → wrap in a derived table |
-| Subquery over the table being updated | yes | `ERROR 1093` → same derived-table wrapping |
+| Subquery over the table being updated | yes | `ERROR 1093` → same derived-table wrapping. The replay's guard (`JdbcReplayService`) already has it, and its form runs on 8.4.13 with `derived_merge=on`, the default. The wrapping works only while the optimiser materialises the derived table, so each such statement gets a test on MySQL, and `/*+ NO_MERGE(…) */` if one fails |
 | Locking-clause order | `… FOR UPDATE SKIP LOCKED LIMIT n` | **reversed**: `… LIMIT n FOR UPDATE SKIP LOCKED`; the PostgreSQL order is a syntax error |
 | Unique-violation detection | `SQLSTATE 23505` | `SQLSTATE 23000` + **vendor errno 1062** (23000 alone is any integrity violation) |
 | `key` as a column name | legal unquoted | **reserved word** → backticks, or the statement fails to parse |

@@ -39,7 +39,9 @@ class MySqlSchemaIT {
         "ALTER TABLE tandem_inbox_mark MODIFY aggregate_id VARCHAR(255) NOT NULL COLLATE utf8mb4_0900_ai_ci"
                 + " | tandem_inbox_mark.aggregate_id has collation utf8mb4_0900_ai_ci",
         "ALTER TABLE tandem_inbox_mark MODIFY source VARCHAR(255) CHARACTER SET latin1 COLLATE latin1_swedish_ci NOT NULL"
-                + " | tandem_inbox_mark.source has collation latin1_swedish_ci"})
+                + " | tandem_inbox_mark.source has collation latin1_swedish_ci",
+        "ALTER TABLE tandem_inbox_operation MODIFY stream VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin"
+                + " | tandem_inbox_operation.stream has collation utf8mb4_0900_bin"})
     void GIVEN_a_schema_the_store_cannot_use_WHEN_the_first_event_arrives_THEN_its_handler_does_not_run_and_nothing_is_kept(
             String change, String reason) throws Exception {
         DataSource database = MySqlTestDatabase.database(DATABASE, true);
@@ -66,6 +68,75 @@ class MySqlSchemaIT {
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("version 2")
                 .satisfies(refused -> assertThat(refused.getSuppressed()).singleElement()
                         .isInstanceOf(SQLException.class));
+    }
+
+    @Test
+    void GIVEN_a_database_without_the_table_of_the_marks_WHEN_the_store_is_first_used_THEN_the_schema_is_refused_as_incomplete()
+            throws Exception {
+        DataSource database = MySqlTestDatabase.database(DATABASE, true);
+        MySqlTestDatabase.execute(database, "DROP TABLE tandem_inbox_mark");
+
+        assertRefusedAtStartup(database, "tandem_inbox_mark is missing");
+        assertRefusedBeforeTheHandler(database, "tandem_inbox_mark is missing");
+    }
+
+    @Test
+    void GIVEN_a_user_without_grants_on_the_marks_WHEN_the_store_is_first_used_THEN_the_schema_is_refused_as_incomplete()
+            throws Exception {
+        MySqlTestDatabase.database(DATABASE, true);
+        DataSource database = MySqlTestDatabase.restrictedTo(DATABASE, "SELECT ON tandem_inbox_meta");
+
+        assertRefusedAtStartup(database, "no grant on it");
+        assertRefusedBeforeTheHandler(database, "no grant on it");
+    }
+
+    @Test
+    void GIVEN_a_user_with_grants_only_on_what_a_consumer_uses_WHEN_an_event_arrives_THEN_it_is_applied()
+            throws Exception {
+        MySqlTestDatabase.database(DATABASE, true);
+        DataSource database = MySqlTestDatabase.restrictedTo(DATABASE, "SELECT ON tandem_inbox_meta",
+                "SELECT, INSERT, UPDATE ON tandem_inbox_mark");
+
+        assertApplied(database);
+    }
+
+    @Test
+    void GIVEN_tables_whose_columns_are_named_in_upper_case_WHEN_an_event_arrives_THEN_it_is_applied()
+            throws Exception {
+        DataSource database = MySqlTestDatabase.database(DATABASE, true);
+        MySqlTestDatabase.execute(database, "ALTER TABLE tandem_inbox_mark RENAME COLUMN source TO SOURCE,"
+                + " RENAME COLUMN stream TO STREAM");
+
+        assertApplied(database);
+    }
+
+    @Test
+    void GIVEN_a_session_the_database_drops_WHEN_the_first_event_arrives_THEN_the_store_is_unavailable_and_works_again_later()
+            throws Exception {
+        JdbcTransactions tx = new JdbcTransactions(MySqlTestDatabase.database(DATABASE, true));
+        JdbcMarkStore store = new JdbcMarkStore(tx);
+
+        assertThatThrownBy(() -> tx.run(connection -> {
+            MySqlTestDatabase.drop(connection);
+            store.advance("c", event(), 8);
+        })).isInstanceOf(MarkStoreException.class).hasCauseInstanceOf(SQLException.class);
+
+        assertThat(tx.<Boolean>call(connection -> store.advance("c", event(), 8).advanced())).isTrue();
+    }
+
+    @Test
+    void GIVEN_a_write_that_failed_WHEN_the_session_drops_before_the_schema_is_read_THEN_the_failure_of_the_write_is_reported()
+            throws Exception {
+        DataSource database = MySqlTestDatabase.database(DATABASE, false);
+        MySqlEngine engine = new MySqlEngine();
+        try (Connection connection = database.getConnection()) {
+            assertThatThrownBy(() -> engine.advance(connection, dropped -> {
+                MySqlTestDatabase.drop(dropped);
+                engine.checkSchema(dropped);
+            }, "c", event(), 8)).isInstanceOf(SQLException.class).hasMessageContaining("tandem_inbox_mark")
+                    .satisfies(failure -> assertThat(failure.getSuppressed()).singleElement()
+                            .isInstanceOf(SQLException.class));
+        }
     }
 
     @Test
@@ -105,6 +176,19 @@ class MySqlSchemaIT {
         MySqlTestDatabase.execute(database, "UPDATE tandem_inbox_meta SET value = '3'");
         assertThatCode(() -> tx.run(connection -> assertThat(store.advance("c", event(), 8).advanced()).isTrue()))
                 .doesNotThrowAnyException();
+    }
+
+    private static void assertApplied(DataSource database) throws SQLException {
+        JdbcTransactions tx = new JdbcTransactions(database);
+        JdbcMarkStore store = new JdbcMarkStore(tx);
+        assertThat(tx.<Boolean>call(connection -> store.advance("c", event(), 8).advanced())).isTrue();
+    }
+
+    private static void assertRefusedAtStartup(DataSource database, String reason) {
+        JdbcTransactions tx = new JdbcTransactions(database);
+        JdbcMarkStore store = new JdbcMarkStore(tx);
+        assertThatThrownBy(() -> tx.run(connection -> store.checkSchema()))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining(reason);
     }
 
     private static void assertRefusedBeforeTheHandler(DataSource database, String reason) {

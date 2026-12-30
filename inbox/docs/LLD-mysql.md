@@ -121,7 +121,7 @@ would fix the snapshot the handler reads from (HLD-mysql §5.2):
 2. It succeeded: the check runs. A schema it refuses is an `IllegalStateException`, so the handler does not run and the
    caller rolls back.
 3. It failed with a SQL state of class 42: the check runs, and its `IllegalStateException` is thrown with the write's
-   exception as suppressed. If the check finds nothing wrong, the write's exception is thrown as usual.
+   exception as suppressed. If the check finds nothing wrong, or cannot run, the write's exception is thrown as usual.
 4. It failed for another reason: a `MarkStoreException`, and the next use checks again.
 
 Every other operation checks before its first statement, as on PostgreSQL. `checkSchema()`, which an application calls at
@@ -138,8 +138,10 @@ SELECT table_name, column_name, collation_name FROM information_schema.columns
 ```
 
 It expects `latin1_bin` for `source` and `stream`, and `utf8mb4_0900_bin` for the other two. The message of a refusal
-names the table, the column, and the two collations. A column the database user may not read is not in the result, and
-is not refused.
+names the table, the column, and the two collations. `information_schema` leaves out a table on which the user has no
+grant, so the check also requires the four columns of `tandem_inbox_mark`: a missing table or a forgotten grant is
+refused at startup, not at the first event. It does not require those of `tandem_inbox_operation`, on which the user of a
+consumer that runs no operation needs no grant.
 
 ## 5. Operations
 
@@ -328,7 +330,7 @@ exception: without it on the classpath, `mysql()` says which artifact to add.
 | `MySqlKeysIT` | Aggregates and consumers that differ by case, accent or trailing space keep separate marks. A `source` or `stream` outside the set, or with a trailing space, refused by every operation, also on a server without strict mode; `qualità` and `€` accepted. |
 | `MySqlMarkStoreContractIT` | The contract suites of the two stores with the driver's defaults, with `useAffectedRows=true`, with server side prepared statements, and with a session time zone that is not UTC: outcomes do not change. The time of a mark and that of a skip's record are right whatever the zones of the JVM and of the session, equal or different. |
 | `MySqlConditionalWriteIT` | Added to the common suite, at both isolation levels: a consumer that waited for another one's mark and reads that one's effects in its handler, on the first use of the store. |
-| `MySqlSchemaIT` | Refused: a missing table, a missing column, an older version, a wrong collation; on the first `advance` the handler does not run and nothing stays written; a skip is refused before its first statement. |
+| `MySqlSchemaIT` | Refused: a missing table, a missing grant on the marks, a missing column, an older version, a wrong collation; on the first `advance` the handler does not run and nothing stays written; a skip is refused before its first statement. Accepted: a user with grants only on what a consumer uses. A session the server drops is a store failure, not a refused schema. |
 | `DetectedEngineTest` | The table of §2, from product name and version, without a database. |
 | `OperationsParityIT` | The same random sequence of advances, skips and resets of the three shapes on both databases gives the same outcomes, rows, records and summary, with negative ids and the two ends of `BIGINT`. |
 
