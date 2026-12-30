@@ -35,6 +35,8 @@ dependencies {
     testImplementation(libs.micrometer.observation)
     testImplementation(platform(libs.testcontainers.bom))
     testImplementation(libs.testcontainers.junit)
+    // To read the log lines; quiet by logback-test.xml.
+    testImplementation(libs.logback.classic)
     testRuntimeOnly(libs.postgresql)
     // GPLv2 with an exception: tests only (HLD-mysql section 7).
     testRuntimeOnly(libs.mysql.connector)
@@ -73,6 +75,7 @@ dependencies {
         configuration(libs.spring.tx)
         configuration(libs.spring.jdbc)
         configuration(libs.slf4j.api)
+        configuration("ch.qos.logback:logback-classic")
         configuration(project(":tandem-inbox-core"))
         configuration(project(":tandem-inbox-jdbc"))
         configuration(project(":tandem-inbox-test"))

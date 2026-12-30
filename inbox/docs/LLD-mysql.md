@@ -309,7 +309,9 @@ INSERT INTO tandem_inbox_meta (`key`, value) VALUES ('schema_version', '3');
 - The stores never set the isolation level: the transaction is the caller's. They are correct at `READ COMMITTED` and at
   `REPEATABLE READ`, MySQL's default.
 - **At `REPEATABLE READ` the inbox must be the first to use the transaction**, or the handler may read a state older than
-  the mark (HLD-mysql §5.2). Unlike on PostgreSQL, no error reports it. The guide ([On MySQL](../guide/mysql.md)) says so, and recommends `READ COMMITTED`.
+  the mark (HLD-mysql §5.2). Unlike on PostgreSQL, no error reports it. The guide
+  ([On MySQL](../guide/mysql.md)) says so: the inbox first, else `READ COMMITTED` on that transaction, and on the pool
+  only as the last choice.
 
 ## 8. Tests
 
@@ -379,7 +381,19 @@ Run on the stores, by the suites of §8 or once by hand:
 - **The three ways to install of the guide**, by hand: Liquibase and Flyway 11 on an empty database, and the baseline with
   the `mysql` client.
 
-Not verified: the Spring tiers on MySQL with Spring Boot 4, whose integration test needs no database.
+- **Spring Boot 4.1**, once by hand: the suites of Spring's transactions and of Spring Kafka's two tiers pass on MySQL. The
+  build runs them on 3.3 only.
+- **The isolation set on the pool**, once by hand on Spring Boot 3.3 and 4.1: with
+  `spring.datasource.hikari.transaction-isolation` the transactions run at `READ COMMITTED`, and without it at
+  `REPEATABLE READ`, where a read does not see what another transaction committed since the first one.
+
+- **The isolation set on one transaction**, once by hand on Spring Boot 3.3 and 4.1. A handler that runs after a read and
+  another transaction's commit sees the old data by default, and the new with `@Transactional(isolation = READ_COMMITTED)`;
+  inside a transaction already open the attribute has no effect. With the inbox first it sees the new at the default level.
+  `@TransactionalInbox` passes its own `isolation` to the same attribute.
+- **JPA's `@Version` after an early read**, once by hand on Spring Boot 3.3 and 4.1, at `REPEATABLE READ`. The handler that
+  changes a stale entity fails with an optimistic locking exception, the mark is rolled back and the redelivery is applied;
+  without the field the other transaction's change is lost. An entity that is only read is not protected.
 
 ## 11. Decisions to confirm
 

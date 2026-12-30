@@ -112,8 +112,10 @@ public final class TandemInboxAutoConfiguration {
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
     @ConditionalOnMissingBean
     static TransactionalInboxAdvisor tandemInboxAdvisor(ObjectProvider<Inboxes> inboxes,
-            ObjectProvider<EnvelopeReader> reader, ObjectProvider<ListenerBinder> binders, Environment environment) {
-        return new TransactionalInboxAdvisor(new TransactionalInboxInterceptor(inboxes, reader, binders, environment));
+            ObjectProvider<EnvelopeReader> reader, ObjectProvider<ListenerBinder> binders, Environment environment,
+            ObjectProvider<SpringTransactions> transactions) {
+        return new TransactionalInboxAdvisor(
+                new TransactionalInboxInterceptor(inboxes, reader, binders, environment, transactions));
     }
 
     @Bean

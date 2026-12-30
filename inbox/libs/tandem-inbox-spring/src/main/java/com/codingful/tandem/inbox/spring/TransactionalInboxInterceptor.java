@@ -34,14 +34,17 @@ final class TransactionalInboxInterceptor implements MethodInterceptor {
     private final ObjectProvider<EnvelopeReader> reader;
     private final ObjectProvider<ListenerBinder> binders;
     private final Environment environment;
+    private final JoinedTransactionNotice notice;
     private final Map<Method, Resolved> resolved = new ConcurrentHashMap<>();
 
     TransactionalInboxInterceptor(ObjectProvider<Inboxes> inboxes, ObjectProvider<EnvelopeReader> reader,
-            ObjectProvider<ListenerBinder> binders, Environment environment) {
+            ObjectProvider<ListenerBinder> binders, Environment environment,
+            ObjectProvider<SpringTransactions> transactions) {
         this.inboxes = inboxes;
         this.reader = reader;
         this.binders = binders;
         this.environment = environment;
+        this.notice = new JoinedTransactionNotice(transactions);
     }
 
     /** Resolves, once per method, what the annotation and the transport say; the validator uses it too. */
@@ -91,6 +94,7 @@ final class TransactionalInboxInterceptor implements MethodInterceptor {
             markRollbackOnly();
             throw e;
         }
+        notice.check(invocation.getMethod());
         Inboxes all = inboxes.getObject();
         Object[] result = new Object[1];
         try {

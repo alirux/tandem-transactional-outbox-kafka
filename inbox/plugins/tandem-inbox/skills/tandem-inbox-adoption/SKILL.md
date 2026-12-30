@@ -44,7 +44,7 @@ Read the application and change nothing. Record:
 - The store of the effect. PostgreSQL 14 or later is supported, and MySQL 8.4 from Tandem Inbox 0.2 (references/mysql.md);
   anything else, MariaDB and MySQL 8.0 included, is a stop: say so and point to references/getting-started.md (section 1).
   When the target version above is below 0.2, MySQL is a stop too.
-- On MySQL, the isolation level of the pool, and any read that comes before the inbox in its transaction.
+- On MySQL, any read that comes before the inbox in its transaction, of any table, and who opens that transaction.
 - The migration tool: Liquibase, Flyway or none.
 - Existing deduplication: a processed table, a unique constraint, an idempotency key in the handler.
 - The error handler: a `CommonErrorHandler` bean, a `DefaultErrorHandler`, a retry configuration.
@@ -89,8 +89,9 @@ Write, in the idioms of the application, and only what the decisions require:
 - The schema as a migration in the application's own tool, from the changelog shipped in
   `tandem-inbox-jdbc`, never applied by you (references/getting-started.md, section 3). Under Flyway, use the
   user's own version numbers. On MySQL the files are those of references/mysql.md, section 2.
-- On MySQL, `READ COMMITTED` on the pool, or the inbox called before any read: propose it, since the pool serves the
-  rest of the application too (references/mysql.md, section 3).
+- On MySQL, the inbox called before any read of its transaction. Where a read must come first, `READ_COMMITTED` on the
+  method that opens that transaction. Do not change the pool's level unless the user agrees: it serves the rest of the
+  application too (references/mysql.md, section 3).
 - The listener or the call: the annotation tier or the plain tier. The handler follows
   references/handler-contract.md: its state through the transaction's connection, its external effects
   through an outbox or an idempotency key, no commit or rollback of its own, failure by throwing.

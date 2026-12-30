@@ -78,8 +78,8 @@ The mark deduplicates the delivery of one event. It does not decide these:
 current thread until the unit of work ends. It does not nest: calling `run` inside `run` throws
 `IllegalStateException`. The isolation level is the one your `DataSource` sets; READ COMMITTED is the
 expected one. Above it, on PostgreSQL, two consumers racing on one mark can end with a serialization failure; see
-[Errors](errors.md#3-store-failures). MySQL's default is above it and raises no error: read
-[On MySQL](mysql.md#3-isolation-use-read-committed) before you go live there.
+[Errors](errors.md#3-store-failures). MySQL's default is above it and raises no error: there,
+[call the inbox before you read](mysql.md#3-call-the-inbox-before-you-read).
 
 `run` takes work that returns nothing; `call` returns a value. Both declare `throws SQLException`.
 

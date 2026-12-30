@@ -218,10 +218,11 @@ handler reads from is taken after the wait.
 - the write fails for a missing table or column (SQL state class 42) and the schema was not checked yet: the check runs
   then, and its error replaces the one of the write. On MySQL a failed statement leaves the transaction usable.
 
-A limit remains, stated in the guide: at `REPEATABLE READ`, if the application reads its tables **before** calling the
-inbox in the same transaction, its handler may work on a state older than the mark. On PostgreSQL the same race ends in
-an error and a retry. `READ COMMITTED` is recommended, and the Spring tiers are safe at both levels when the inbox
-is the first to use the transaction.
+A limit remains, stated in the guide: at `REPEATABLE READ`, if the application reads any table **before** calling
+the inbox in the same transaction, its handler may work on a state older than the mark. On PostgreSQL the same race ends in
+an error and a retry. The rule for the application is to call the inbox first, which is safe at both levels and needs no
+setting. Where a read must come first, that transaction runs at `READ COMMITTED`; the level of the pool, which the rest of
+the application shares, is the last choice.
 
 A deadlock (1213) rolls the transaction back and is a failed attempt, retried like any other. The race of §5.1
 gave 3 to 9 of them in 6,000 deliveries.

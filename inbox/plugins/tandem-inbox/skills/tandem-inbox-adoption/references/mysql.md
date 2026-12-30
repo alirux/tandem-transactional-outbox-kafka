@@ -51,24 +51,48 @@ The first version of this schema is 3, the same number as the PostgreSQL schema 
 tables by hand, and do not convert them to another character set: the comparison of the names is part of what keeps two
 marks apart, and the store refuses a schema that changed it.
 
-## 3. Isolation: use `READ COMMITTED`
+## 3. Call the inbox before you read
 
-MySQL's default is `REPEATABLE READ`: a transaction reads the data as it was at its **first read**. If your code reads
-a table before it calls the inbox, and another consumer applies an earlier event of the same aggregate in the meantime,
-your handler works on data from before that event. The mark is right, the effect may not be, and **no error says so**.
+**In the transaction of an event, call the inbox before anything else.** With that order MySQL needs no setting: its
+default isolation is fine. A `@TransactionalInbox` method that opens its own transaction already does it.
 
-Either of these avoids it:
+The reason is MySQL's default, `REPEATABLE READ`. The first read of a transaction fixes what it sees of the **whole
+database**, not only of the table it read. A read of the tenant before the inbox is enough for this:
 
-- **Set `READ COMMITTED`** on your pool. This is the recommended one. With Spring Boot:
+1. Your transaction for event 2 of an order reads the tenant. The order's total is 100.
+2. Another consumer applies event 1 of the same order, and commits a total of 150.
+3. Your handler for event 2 reads the total, sees 100, and writes a result computed from it.
 
-    ```properties
-    spring.datasource.hikari.transaction-isolation=TRANSACTION_READ_COMMITTED
-    ```
+The mark is right, the effect of event 1 is lost, and **no error says so**. It is rare: it takes two consumers on the same
+aggregate at the same moment, as in a rebalance, and a handler that computes from what it reads. An update such as
+`SET total = total + 30` is not affected, since MySQL applies it to the latest value.
 
-- **Call the inbox first**: nothing reads from the database, in that transaction, before `apply`. A
-  `@TransactionalInbox` method does this by itself, unless something else opened the transaction and read before it.
+**When something must read first**, run that transaction at `READ COMMITTED`:
+
+```java
+@TransactionalInbox(isolation = Isolation.READ_COMMITTED)      // or @Transactional, on the plain tier
+```
+
+The level counts only on the method that **opens** the transaction. Inside one already open, Spring ignores it without
+an error: put it on the outer method.
+
+To find the `@TransactionalInbox` methods that join a transaction already open at `REPEATABLE READ`, set the logger
+`com.codingful.tandem.inbox.spring` to `DEBUG`: each is named once. It is a hint, since the inbox cannot know whether
+something was read before it.
+
+Without Spring, or in a service that only consumes events, you can set the level on the whole pool instead. It then holds
+for every transaction of the application that uses the pool:
+
+```properties
+spring.datasource.hikari.transaction-isolation=TRANSACTION_READ_COMMITTED
+```
 
 The marks are correct at both levels.
+
+**With JPA, a `@Version` field already turns the lost effect into an error.** A handler that changes an entity it read too
+early fails with an optimistic locking exception, the mark is rolled back with it, and the next delivery applies the event
+to the current data. It protects only the entity the handler **writes**: a total read from one entity and copied into
+another table is still old, without an error. For that, use one of the settings above.
 
 ## 4. The names of the producer and of the stream
 
