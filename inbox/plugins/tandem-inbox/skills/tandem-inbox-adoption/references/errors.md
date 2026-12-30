@@ -159,6 +159,7 @@ no configuration shipped. Route it to your logging system: the JDK default goes 
 | `com.codingful.tandem.inbox.core` | `ERROR` | An ordering violation, under either policy. |
 | `com.codingful.tandem.inbox.core` | `WARN` | An unrecorded skip. |
 | `com.codingful.tandem.inbox.jdbc` | `WARN` | A completion callback that threw. |
+| `com.codingful.tandem.inbox.spring` | `DEBUG` | On MySQL, a `@TransactionalInbox` method that joined a transaction already open at `REPEATABLE READ`, once per method ([MySQL](https://tandem-inbox.readthedocs.io/en/latest/mysql/#3-call-the-inbox-before-you-read)). **Since 0.2.** |
 
 Messages carry structural ids only: the consumer name, `ce_source`, `ce_id`, `ce_subject`, the stream,
 partition and offset, the mark found and the exception class. Never the payload. The wording is not a

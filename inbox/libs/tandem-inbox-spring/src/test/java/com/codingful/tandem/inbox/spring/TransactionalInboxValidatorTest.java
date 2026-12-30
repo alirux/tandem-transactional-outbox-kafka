@@ -156,9 +156,10 @@ class TransactionalInboxValidatorTest {
         @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
         static TransactionalInboxAdvisor tandemInboxAdvisor(ObjectProvider<Inboxes> inboxes,
                 ObjectProvider<com.codingful.tandem.inbox.core.port.EnvelopeReader> reader,
-                ObjectProvider<ListenerBinder> binders, Environment environment) {
+                ObjectProvider<ListenerBinder> binders, Environment environment,
+                ObjectProvider<SpringTransactions> transactions) {
             TransactionalInboxAdvisor advisor = new TransactionalInboxAdvisor(
-                    new TransactionalInboxInterceptor(inboxes, reader, binders, environment));
+                    new TransactionalInboxInterceptor(inboxes, reader, binders, environment, transactions));
             advisor.setOrder(Ordered.HIGHEST_PRECEDENCE);
             return advisor;
         }

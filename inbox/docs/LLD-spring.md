@@ -127,7 +127,9 @@ role infrastructure, so it needs no AspectJ), ordered inside the transaction adv
 1. The binding of the method (§2.4, resolved at startup), the consumer (`consumer()` or the binding's),
    the policy, the delivery (with `stream()` when set).
 2. `reader.read(delivery)`: an `EnvelopeException` marks the transaction rollback only and propagates.
-3. `inboxes.named(consumer, policy).apply(event, () -> invocation.proceed())`.
+3. `inboxes.named(consumer, policy).apply(event, () -> invocation.proceed())`. Before it, with `DEBUG` on, a method that
+   joined an open transaction is named once when the database is MySQL and the level `REPEATABLE READ` (LLD-mysql §7).
+   It never fails the event, and with `DEBUG` off it asks the database nothing.
 4. `APPLIED`: returns what the method returned. `DUPLICATE`, `ORDER_VIOLATION`: returns `null`, the
    method has not run.
 5. On any exception: the current `TransactionStatus` is marked rollback only, then the method's own
@@ -302,6 +304,7 @@ Unit tests run on the three lines of §1; `@Tag("integration")` tests on the bas
 | spring | `TandemInboxAutoConfigurationTest` | `ApplicationContextRunner`: the beans of §2.7, each replaceable; no `Inbox` without `tandem.inbox.consumer`; the properties bound with their defaults; no `DataSource`, no beans. |
 | spring | `TransactionalInboxValidatorTest` | Each refusal of §2.8 with a fake `ListenerBinder`, and the advisor ordered inside the transaction advisor on each line. |
 | spring | `ConfigurationReferenceTest` | `guide/configuration.md` holds the table rendered from the generated metadata. |
+| spring | `JoinedTransactionNoticeIT` | The hint of §2.5 on MySQL: once per method; nothing for a transaction of its own, at `READ COMMITTED`, or on PostgreSQL; still given when `DEBUG` is turned on later; the event handled when the isolation cannot be read. |
 | spring | `SpringTransactionsIT`, `MySqlSpringTransactionsIT` | On PostgreSQL and on MySQL: the mark and a `JdbcTemplate` write commit and roll back together; a caller that swallows the inbox's exception gets `TransactionRolledBackException` and no trace; a transaction on another `DataSource` refused. |
 | spring-kafka | `SpringKafkaDeliveryTest` | Each case of §3.1. |
 | spring-kafka | `KafkaListenerBinderTest` | Each refusal of §3.2, the group id read on the listener thread. |
