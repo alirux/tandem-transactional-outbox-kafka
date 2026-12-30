@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /** What the MySQL baseline guarantees by itself, before any statement of the stores (LLD-mysql §6). */
 @Tag("integration")
+@Tag("mysql")
 class MySqlBaselineIT {
 
     private static final int LONGEST = 255;

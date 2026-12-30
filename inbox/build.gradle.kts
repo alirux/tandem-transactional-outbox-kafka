@@ -156,7 +156,15 @@ subprojects {
         group = "verification"
         testClassesDirs = testSourceSet.output.classesDirs
         classpath = testSourceSet.runtimeClasspath
-        useJUnitPlatform { includeTags("integration") }
+        // -Ptandem.inbox.test.mysql=false leaves out the suites that start a MySQL: the postgres job of CI varies
+        // PostgreSQL only, and theirs would repeat what `build` ran.
+        val mysql = providers.gradleProperty("tandem.inbox.test.mysql").map { it.toBoolean() }.getOrElse(true)
+        useJUnitPlatform {
+            includeTags("integration")
+            if (!mysql) {
+                excludeTags("mysql")
+            }
+        }
         shouldRunAfter(tasks.named("test"))
     }
     // Another PostgreSQL major, for every test task: -Ptandem.inbox.test.postgres.image=postgres:18-alpine

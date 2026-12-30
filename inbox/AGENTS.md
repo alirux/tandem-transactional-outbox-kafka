@@ -29,7 +29,8 @@ mark on `ce_id`. Design: [docs/HLD.md](docs/HLD.md).
   emptied. Every top level public interface of a library states exactly one `<b>SPI:</b>` or
   `<b>Provided:</b>` paragraph (`checkInterfaceKinds`).
 - Test only properties, inputs of every `Test` task: `-Ptandem.inbox.test.java`,
-  `-Ptandem.inbox.test.kafka`, `-Ptandem.inbox.test.postgres.image`, `-Ptandem.inbox.test.mysql.image`;
+  `-Ptandem.inbox.test.kafka`, `-Ptandem.inbox.test.postgres.image`, `-Ptandem.inbox.test.mysql.image`,
+  `-Ptandem.inbox.test.mysql=false` (skips the suites that start a MySQL, which carry `@Tag("mysql")`);
   `-Ptandem.inbox.updateReference=true` rewrites the reference files (`meters.txt`, `spans.txt`, `guide/configuration.md`).
 - The adoption skill's `references/` are generated from the guide: after a change to a guide page it copies,
   run `./gradlew generateSkillReferences` (`checkSkillReferences` fails on drift). The skill's version in

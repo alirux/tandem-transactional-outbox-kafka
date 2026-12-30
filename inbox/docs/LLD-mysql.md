@@ -322,7 +322,7 @@ how a blocked connection is found (`performance_schema` instead of `pg_stat_acti
 `TandemInboxTestContainer.mysql()` starts the container with the baseline applied. The image is
 `-Ptandem.inbox.test.mysql.image`, else `mysql:8.4`, and the server runs with its own defaults, not with those of
 Testcontainers, which MySQL 9 refuses. `tandem-inbox-test` does not bring the driver, which is GPLv2 with an
-exception: without it on the classpath, `mysql()` says which artifact to add.
+exception: without it on the classpath, `mysql()` says which artifact to add. A suite that starts it carries `@Tag("mysql")`.
 
 | Class | Covers, on MySQL only |
 |---|---|

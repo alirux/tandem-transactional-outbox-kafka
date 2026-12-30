@@ -7,6 +7,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /** {@link AbstractSpringTransactionsIT} on MySQL (LLD-mysql §8). */
 @Tag("integration")
+@Tag("mysql")
 class MySqlSpringTransactionsIT extends AbstractSpringTransactionsIT {
 
     @BeforeAll

@@ -26,6 +26,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * they change the count of an upsert, the protocol and the session's time zone, never an outcome (LLD-mysql §8).
  */
 @Tag("integration")
+@Tag("mysql")
 class MySqlMarkStoreContractIT {
 
     private static final String DEFAULTS = "useAffectedRows=false";

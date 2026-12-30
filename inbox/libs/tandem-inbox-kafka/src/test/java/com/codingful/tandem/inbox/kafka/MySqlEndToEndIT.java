@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Tag;
 
 /** {@link AbstractEndToEndIT} with the marks on MySQL, at its default isolation (LLD-mysql §8). */
 @Tag("integration")
+@Tag("mysql")
 class MySqlEndToEndIT extends AbstractEndToEndIT {
 
     @BeforeAll

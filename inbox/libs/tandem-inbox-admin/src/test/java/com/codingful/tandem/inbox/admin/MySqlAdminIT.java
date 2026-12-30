@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 /** {@link AbstractAdminIT} on MySQL, and the names only MySQL refuses (LLD-mysql §3). */
 @Tag("integration")
+@Tag("mysql")
 class MySqlAdminIT extends AbstractAdminIT {
 
     private static final String OUTSIDE_LATIN1 = "/\u0142\u00f3d\u017a";
