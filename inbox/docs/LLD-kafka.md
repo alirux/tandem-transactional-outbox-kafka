@@ -36,7 +36,7 @@ The value is never read.
 | Class | Covers |
 |---|---|
 | `KafkaDeliveryTest` | Each row of §1: the three factories, keys of each type, repeated and `null` headers. Unit, no broker. |
-| `EndToEndIT` | `@Tag("integration")`. A released Tandem (`tandem` in the version catalog, from Maven Central) writes events with its outbox and its relay publishes them; a plain poll loop with `JdbcTransactions`, `JdbcMarkStore` and `MarkInbox` applies them to an effect table (§2.1). |
+| `EndToEndIT`, `MySqlEndToEndIT` | `@Tag("integration")`, with the marks on PostgreSQL and on MySQL. A released Tandem (`tandem` in the version catalog, from Maven Central) writes events with its outbox and its relay publishes them; a plain poll loop with `JdbcTransactions`, `JdbcMarkStore` and `MarkInbox` applies them to an effect table (§2.1). |
 
 The test classpath adds `tandem-inbox-jdbc`, `tandem-inbox-test` and Tandem's own modules; none of
 them reaches the published POM.

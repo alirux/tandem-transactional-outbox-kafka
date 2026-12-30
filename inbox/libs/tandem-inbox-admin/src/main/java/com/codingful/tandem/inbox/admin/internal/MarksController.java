@@ -48,7 +48,7 @@ public class MarksController {
         String c = Requests.name("consumer", consumer);
         MarkKey key = new MarkKey(Requests.name("source", source), Requests.name("stream", stream),
                 Requests.name("aggregateId", aggregateId));
-        Optional<Mark> mark = transactions.read(() -> admin.mark(c, key));
+        Optional<Mark> mark = transactions.read(() -> Requests.onKeys(() -> admin.mark(c, key)));
         return mark.map(m -> Wire.MarkView.of(c, key, m)).orElseThrow(() -> new AdminException(Problems.NOT_FOUND,
                 "No mark for this aggregate and consumer name"));
     }
@@ -70,7 +70,8 @@ public class MarksController {
                 Requests.name("aggregateId", request.aggregateId()));
         long eventId = Requests.required("eventId", request.eventId());
         Audit audit = Requests.audit(principal, request.reason());
-        Mark after = transactions.write(() -> admin.skip(consumer, key, eventId, audit));
+        Mark after = transactions.write(
+                () -> Requests.onKeys(() -> admin.skip(consumer, key, eventId, audit)));
         return Wire.MarkView.of(consumer, key, after);
     }
 
@@ -90,11 +91,11 @@ public class MarksController {
         Audit audit = Requests.audit(principal, request.reason());
         boolean dryRun = Requests.dryRunOrAcknowledged(request.dryRun(), request.acknowledgeConsumerStopped());
         MarkSelector selector = new MarkSelector(consumer, source, stream, aggregateId);
-        return transactions.write(() -> {
+        return transactions.write(() -> Requests.onKeys(() -> {
             Optional<Instant> lastWrite = admin.lastWrite(selector);
             long marks = dryRun ? admin.resetDryRun(selector, fromId) : admin.reset(selector, fromId, audit);
             return new Wire.MarksResult(dryRun, marks, Wire.time(lastWrite.orElse(null)));
-        });
+        }));
     }
 
     @PostMapping("/delete")

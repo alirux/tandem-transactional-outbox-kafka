@@ -365,7 +365,7 @@ components:
     InvalidParameter:
       description: >
         A query parameter or a field of the body could not be read or is invalid (a missing required value,
-        a blank name, a number out of range, an unknown cursor), or the body could not be read (missing, not
+        a blank name, a name the database cannot store as it is, a number out of range, an unknown cursor), or the body could not be read (missing, not
         JSON, a field of the wrong type)
       content:
         application/problem+json:

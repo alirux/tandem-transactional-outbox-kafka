@@ -32,6 +32,8 @@ dependencies {
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.testcontainers.kafka)
     testRuntimeOnly(libs.postgresql)
+    // GPLv2 with an exception: tests only (HLD-mysql section 7).
+    testImplementation(libs.mysql.connector)
     // A real MDC adapter for the end to end test (docs/LLD-observability.md section 6.3); quiet by logback-test.xml.
     testRuntimeOnly(libs.logback.classic)
 }
@@ -101,7 +103,7 @@ val bootFourIntegrationTest = tasks.register<Test>("bootFourIntegrationTest") {
     useJUnitPlatform { includeTags("integration") }
     filter {
         includeTestsMatching("*PartitionRetryIT")
-        excludeTestsMatching("SpringKafkaEndToEndIT*")   // needs Tandem, absent here even to load its nested classes
+        excludeTestsMatching("*SpringKafkaEndToEndIT")   // needs Tandem, absent here even to load its nested classes
         excludeTestsMatching("*SpringKafkaEndToEndIT\$*")
     }
     shouldRunAfter(bootFourTest)

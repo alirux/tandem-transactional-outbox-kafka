@@ -49,6 +49,8 @@ dependencies {
     testImplementation(platform(libs.testcontainers.bom))
     testImplementation(libs.testcontainers.junit)
     testRuntimeOnly(libs.postgresql)
+    // GPLv2 with an exception: tests only (HLD-mysql section 7).
+    testRuntimeOnly(libs.mysql.connector)
 }
 
 // The configuration processor reads META-INF/additional-spring-configuration-metadata.json off the processed

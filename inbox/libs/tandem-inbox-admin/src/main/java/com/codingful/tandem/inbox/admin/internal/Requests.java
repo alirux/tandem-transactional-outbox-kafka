@@ -2,6 +2,7 @@ package com.codingful.tandem.inbox.admin.internal;
 
 import com.codingful.tandem.inbox.core.Audit;
 import java.security.Principal;
+import java.util.function.Supplier;
 
 /**
  * The validation of the request values (LLD-admin §2.4), before any transaction, as {@code 400
@@ -44,6 +45,21 @@ final class Requests {
             throw AdminException.invalid(field + " is required");
         }
         return value;
+    }
+
+    /**
+     * Runs an operation on marks chosen by the request's {@code source} and {@code stream}. A store refuses a value
+     * its columns would change (LLD-mysql §3), which only it knows: the refusal is a problem of the request too, and
+     * its message names the field.
+     *
+     * @return what {@code operation} returned
+     */
+    static <T> T onKeys(Supplier<T> operation) {
+        try {
+            return operation.get();
+        } catch (IllegalArgumentException e) {
+            throw AdminException.invalid(e.getMessage());
+        }
     }
 
     /** @return the audit of the operator and the reason */
