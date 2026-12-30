@@ -48,11 +48,8 @@ final class PostgresStatements {
             SELECT mark, recent_ids, skipped_ids, last_partition, last_offset, updated_at FROM tandem_inbox_mark
              WHERE consumer = ? AND source = ? AND stream = ? AND aggregate_id = ?""";
 
-    /** The schema version the store needs. */
+    /** The schema version of the database. */
     static final String SCHEMA_VERSION = "SELECT value FROM tandem_inbox_meta WHERE key = 'schema_version'";
-
-    /** The version of {@code tandem_inbox_meta} this release needs (LLD-jdbc §4.4, §10.6). */
-    static final int REQUIRED_SCHEMA_VERSION = 3;
 
     /** The read of one mark under a row lock, for the operations. Parameters: as {@link #READ}. */
     static final String READ_FOR_UPDATE = READ + " FOR UPDATE";

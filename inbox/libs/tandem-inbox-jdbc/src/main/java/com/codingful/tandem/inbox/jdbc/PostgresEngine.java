@@ -35,11 +35,13 @@ final class PostgresEngine implements MarkEngine {
 
     @Override
     public void checkSchema(Connection connection) throws SQLException {
-        Schema.check(connection);
+        Schema.check(connection, PostgresStatements.SCHEMA_VERSION);
     }
 
     @Override
-    public Advance advance(Connection connection, String consumer, InboxEvent event, int window) throws SQLException {
+    public Advance advance(Connection connection, SchemaCheck schema, String consumer, InboxEvent event, int window)
+            throws SQLException {
+        schema.run(connection);
         if (write(connection, consumer, event, window)) {
             return Advance.ADVANCED;
         }

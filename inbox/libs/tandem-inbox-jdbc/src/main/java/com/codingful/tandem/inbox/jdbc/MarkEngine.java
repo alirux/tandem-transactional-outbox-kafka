@@ -29,8 +29,14 @@ interface MarkEngine {
      */
     void checkSchema(Connection connection) throws SQLException;
 
-    /** Raises the mark to the event's id, or reports the row, left locked, that already covers it. */
-    Advance advance(Connection connection, String consumer, InboxEvent event, int window) throws SQLException;
+    /**
+     * Raises the mark to the event's id, or reports the row, left locked, that already covers it.
+     *
+     * @param schema the store's check of the first use, which the engine runs before it returns: before the write,
+     *               unless a read there would change what the caller's transaction sees (LLD-mysql §4.3)
+     */
+    Advance advance(Connection connection, SchemaCheck schema, String consumer, InboxEvent event, int window)
+            throws SQLException;
 
     Optional<Mark> find(Connection connection, String consumer, MarkKey key) throws SQLException;
 
@@ -61,6 +67,12 @@ interface MarkEngine {
     Optional<Instant> lastWrite(Connection connection, String consumer) throws SQLException;
 
     MarkSummary summary(Connection connection, String consumer) throws SQLException;
+
+    /** {@link #checkSchema}, once per store: it does nothing after it accepted the schema. */
+    @FunctionalInterface
+    interface SchemaCheck {
+        void run(Connection connection) throws SQLException;
+    }
 
     /** @param before the mark the skip found, {@code null} when the aggregate had none */
     record Skipped(Long before, Mark after) {

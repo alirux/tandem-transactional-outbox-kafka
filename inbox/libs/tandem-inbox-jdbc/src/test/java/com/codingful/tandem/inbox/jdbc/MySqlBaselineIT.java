@@ -29,10 +29,7 @@ class MySqlBaselineIT {
 
     @BeforeEach
     void emptyTheTables() throws SQLException {
-        try (Connection connection = MySqlTestDatabase.connect(); Statement statement = connection.createStatement()) {
-            statement.executeUpdate("DELETE FROM tandem_inbox_mark");
-            statement.executeUpdate("DELETE FROM tandem_inbox_operation");
-        }
+        MySqlTestDatabase.emptyTheTables();
     }
 
     @Test
@@ -43,7 +40,7 @@ class MySqlBaselineIT {
              ResultSet rs = statement.executeQuery(
                      "SELECT value FROM tandem_inbox_meta WHERE `key` = 'schema_version'")) {
             assertThat(rs.next()).isTrue();
-            assertThat(rs.getInt(1)).isEqualTo(PostgresStatements.REQUIRED_SCHEMA_VERSION);
+            assertThat(rs.getInt(1)).isEqualTo(Schema.REQUIRED_VERSION);
         }
     }
 

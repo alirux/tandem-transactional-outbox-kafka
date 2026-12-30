@@ -1,0 +1,254 @@
+package com.codingful.tandem.inbox.jdbc;
+
+import com.codingful.tandem.inbox.core.Advance;
+import com.codingful.tandem.inbox.core.InboxEvent;
+import com.codingful.tandem.inbox.core.Mark;
+import com.codingful.tandem.inbox.core.MarkKey;
+import com.codingful.tandem.inbox.core.MarkSelector;
+import com.codingful.tandem.inbox.core.MarkSummary;
+import com.codingful.tandem.inbox.core.Operation;
+import com.codingful.tandem.inbox.core.Position;
+import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * The marks on MySQL 8.4, with the SQL of {@link MySqlStatements} (LLD-mysql §3, §4). The operations are not
+ * written yet, so no public constructor of the stores reaches this engine.
+ */
+final class MySqlEngine implements MarkEngine {
+
+    /** What MySQL calls {@code latin1}, the character set of {@code source} and {@code stream}. */
+    private static final Charset LATIN1 = Charset.forName("windows-1252");
+
+    private static final String TEXT_COLLATION = "utf8mb4_0900_bin";
+    private static final String NAME_COLLATION = "latin1_bin";
+
+    /** What MySQL counts for an upsert that changed an existing row; any other count needs a look at the row. */
+    private static final int ROW_CHANGED = 2;
+
+    /** The mark of a row, and the call that wrote it. */
+    private record Row(Mark mark, byte[] token) {
+    }
+
+    @Override
+    public void checkSchema(Connection connection) throws SQLException {
+        Schema.check(connection, MySqlStatements.SCHEMA_VERSION);
+        try (PreparedStatement statement = connection.prepareStatement(MySqlStatements.COLLATIONS);
+             ResultSet rs = statement.executeQuery()) {
+            while (rs.next()) {
+                String column = rs.getString(2);
+                String needed = column.equals("source") || column.equals("stream") ? NAME_COLLATION : TEXT_COLLATION;
+                String found = rs.getString(3);
+                if (!needed.equals(found)) {
+                    throw new IllegalStateException("the Tandem Inbox schema would confuse one mark with another: "
+                            + rs.getString(1) + "." + column + " has collation " + found + ", this release needs "
+                            + needed);
+                }
+            }
+        }
+    }
+
+    /** The schema is checked after the write: a read before it would fix the snapshot the handler reads from. */
+    @Override
+    public Advance advance(Connection connection, SchemaCheck schema, String consumer, InboxEvent event, int window)
+            throws SQLException {
+        requireStorable(event.key());
+        byte[] token = newToken();
+        int count;
+        try {
+            count = write(connection, consumer, event, window, token);
+        } catch (SQLException e) {
+            if (Schema.mayBeTheSchema(e)) {
+                explain(e, schema, connection);
+            }
+            throw e;
+        }
+        schema.run(connection);
+        if (count == ROW_CHANGED) {
+            return Advance.ADVANCED;
+        }
+        Row row = read(connection, consumer, event.key(), MySqlStatements.READ_FOR_UPDATE).orElseThrow(
+                () -> new SQLException("the row just written is missing"));
+        // The first event of an aggregate and a duplicate may have the same count: the token tells them apart.
+        return Arrays.equals(token, row.token()) ? Advance.ADVANCED : Advance.notAdvanced(row.mark());
+    }
+
+    @Override
+    public Optional<Mark> find(Connection connection, String consumer, MarkKey key) throws SQLException {
+        requireStorable(key);
+        return read(connection, consumer, key, MySqlStatements.READ).map(Row::mark);
+    }
+
+    @Override
+    public Optional<Mark> findForUpdate(Connection connection, String consumer, MarkKey key) throws SQLException {
+        throw notWritten();
+    }
+
+    @Override
+    public Skipped skip(Connection connection, String consumer, MarkKey key, long id, long startingValue, int window)
+            throws SQLException {
+        throw notWritten();
+    }
+
+    @Override
+    public long reset(Connection connection, MarkSelector selector, long mark) throws SQLException {
+        throw notWritten();
+    }
+
+    @Override
+    public long countAbove(Connection connection, MarkSelector selector, long mark) throws SQLException {
+        throw notWritten();
+    }
+
+    @Override
+    public long delete(Connection connection, String consumer) throws SQLException {
+        throw notWritten();
+    }
+
+    @Override
+    public long count(Connection connection, String consumer) throws SQLException {
+        throw notWritten();
+    }
+
+    @Override
+    public void record(Connection connection, OperationRow row) throws SQLException {
+        throw notWritten();
+    }
+
+    @Override
+    public List<Operation> operations(Connection connection, String consumer, long beforeId, int limit)
+            throws SQLException {
+        throw notWritten();
+    }
+
+    @Override
+    public Optional<Instant> lastWrite(Connection connection, MarkSelector selector) throws SQLException {
+        throw notWritten();
+    }
+
+    @Override
+    public Optional<Instant> lastWrite(Connection connection, String consumer) throws SQLException {
+        throw notWritten();
+    }
+
+    @Override
+    public MarkSummary summary(Connection connection, String consumer) throws SQLException {
+        throw notWritten();
+    }
+
+    private static UnsupportedOperationException notWritten() {
+        return new UnsupportedOperationException("the operations on the marks are not written for MySQL yet");
+    }
+
+    /** Throws the refusal of the schema, when that is why {@code failure} happened. */
+    private static void explain(SQLException failure, SchemaCheck schema, Connection connection) throws SQLException {
+        try {
+            schema.run(connection);
+        } catch (IllegalStateException refused) {
+            refused.addSuppressed(failure);
+            throw refused;
+        }
+    }
+
+    private static int write(Connection connection, String consumer, InboxEvent event, int window, byte[] token)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(MySqlStatements.ADVANCE)) {
+            int i = bindKey(statement, 1, consumer, event.key());
+            statement.setLong(i++, event.id());
+            statement.setLong(i++, event.id());
+            Position position = event.position();
+            if (position == null) {
+                statement.setNull(i++, Types.INTEGER);
+                statement.setNull(i++, Types.BIGINT);
+            } else {
+                statement.setInt(i++, position.partition());
+                statement.setLong(i++, position.offset());
+            }
+            statement.setBytes(i++, token);
+            statement.setString(i, "$[0 to " + (window - 1) + "]");
+            return statement.executeUpdate();
+        }
+    }
+
+    private static Optional<Row> read(Connection connection, String consumer, MarkKey key, String sql)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            bindKey(statement, 1, consumer, key);
+            try (ResultSet rs = statement.executeQuery()) {
+                return rs.next() ? Optional.of(row(rs)) : Optional.empty();
+            }
+        }
+    }
+
+    private static Row row(ResultSet rs) throws SQLException {
+        int partition = rs.getInt(4);
+        boolean noPartition = rs.wasNull();
+        long offset = rs.getLong(5);
+        boolean noOffset = rs.wasNull();
+        Position position = noPartition || noOffset ? null : new Position(partition, offset);
+        // The column holds UTC and has no zone: any other type would be shifted by the session's or the JVM's.
+        Instant updatedAt = rs.getObject(6, LocalDateTime.class).toInstant(ZoneOffset.UTC);
+        Mark mark = new Mark(rs.getLong(1), ids(rs.getString(2)), ids(rs.getString(3)), position, updatedAt);
+        return new Row(mark, rs.getBytes(7));
+    }
+
+    /** The ids of a JSON array of integers, {@code [3, 2, 1]}; none when the column is {@code NULL}. */
+    private static List<Long> ids(String array) {
+        List<Long> ids = new ArrayList<>();
+        if (array != null) {
+            String items = array.substring(1, array.length() - 1);
+            if (!items.isBlank()) {
+                for (String item : items.split(",")) {
+                    ids.add(Long.valueOf(item.trim()));
+                }
+            }
+        }
+        return ids;
+    }
+
+    private static int bindKey(PreparedStatement statement, int i, String consumer, MarkKey key) throws SQLException {
+        statement.setString(i++, consumer);
+        statement.setString(i++, key.source());
+        statement.setString(i++, key.stream());
+        statement.setString(i++, key.aggregateId());
+        return i;
+    }
+
+    private static byte[] newToken() {
+        UUID random = UUID.randomUUID();
+        return ByteBuffer.allocate(16).putLong(random.getMostSignificantBits())
+                .putLong(random.getLeastSignificantBits()).array();
+    }
+
+    /**
+     * Refuses a key that its columns would change: outside strict mode MySQL stores {@code ?} for a character it
+     * cannot hold, and it compares {@code latin1} without the trailing spaces, so two keys would share a mark.
+     */
+    private static void requireStorable(MarkKey key) {
+        requireStorable(key.source(), "source");
+        requireStorable(key.stream(), "stream");
+    }
+
+    private static void requireStorable(String value, String name) {
+        if (!LATIN1.newEncoder().canEncode(value)) {
+            throw new IllegalArgumentException(name + " has a character outside " + LATIN1.name()
+                    + ", which MySQL cannot store: " + value);
+        }
+        if (value.endsWith(" ")) {
+            throw new IllegalArgumentException(name + " ends with a space, which MySQL ignores: '" + value + "'");
+        }
+    }
+}
