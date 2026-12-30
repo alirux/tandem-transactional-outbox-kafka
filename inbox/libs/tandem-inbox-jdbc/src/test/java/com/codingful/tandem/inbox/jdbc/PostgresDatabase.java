@@ -14,11 +14,6 @@ final class PostgresDatabase implements InboxDatabase {
     }
 
     @Override
-    public MarkEngine engine() {
-        return new PostgresEngine(JdbcMarkStore.Form.PLAIN);
-    }
-
-    @Override
     public void emptyTheTables() {
         AbstractPostgresIT.execute("TRUNCATE tandem_inbox_mark, tandem_inbox_operation");
     }

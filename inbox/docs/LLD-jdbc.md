@@ -19,7 +19,7 @@ The other modules of increment 1: [LLD-core](LLD-core.md), [LLD-kafka](LLD-kafka
 | `JdbcTransactions` | Public final class, implements `TransactionContext` and `ConnectionSource` | Plain JDBC transactions bound to the thread (§5). |
 | `TransactionRolledBackException` | Public, extends `InboxException` | A unit of work of `JdbcTransactions` ended rolled back although it returned normally (§5). |
 | `MarkEngine` | Package private interface | What differs from one database to another: the schema check and one method per operation of the two stores. The stores check the arguments, map the exceptions and decide what is recorded; no SQL and no `ResultSet` crosses it. |
-| `PostgresEngine` | Package private, implements `MarkEngine` through `SqlEngine` | The statements of §4 and §10 on PostgreSQL, the engine of every store an application builds. No application reaches the MySQL one yet ([LLD-mysql](LLD-mysql.md)). |
+| `PostgresEngine` | Package private, implements `MarkEngine` through `SqlEngine` | The statements of §4 and §10 on PostgreSQL, the engine of every store unless the database is MySQL ([LLD-mysql §2](LLD-mysql.md#2-the-engine)). |
 | `PostgresStatements`, `SharedStatements` | Package private | The SQL of §4 and §10, as constants; in the second, what is the same on every database. |
 | `JdbcMarkAdminStore` | Public final class, implements `MarkAdminStore` | The operations on PostgreSQL (§10), increment 3. |
 
@@ -215,8 +215,8 @@ INSERT INTO tandem_inbox_meta (key, value) VALUES ('schema_version', '1');
   (the changelog, without the header) and `tandem/inbox/schema/postgres/tandem-inbox-baseline.sql`.
 - Build tasks taken from Tandem's `tandem-jdbc`: `generateBaselineSql` renders the changelog offline
   with Liquibase, on a configuration of its own that never reaches a published POM; `checkBaselineSql`
-  fails `check` when the committed baseline drifts from it. Both also cover the MySQL schema, which no jar carries
-  yet ([LLD-mysql §6](LLD-mysql.md#6-schema)).
+  fails `check` when the committed baseline drifts from it. Both also cover the MySQL schema
+  ([LLD-mysql §6](LLD-mysql.md#6-schema)).
 
 ## 8. Wiring without a framework
 

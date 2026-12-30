@@ -48,8 +48,8 @@ class OperationsParityIT {
         database.emptyTheTables();
         List<String> outcomes = new ArrayList<>();
         try (Connection connection = database.connect()) {
-            JdbcMarkStore store = new JdbcMarkStore(new FixedConnection(connection), database.engine());
-            JdbcMarkAdminStore admin = new JdbcMarkAdminStore(new FixedConnection(connection), database.engine());
+            JdbcMarkStore store = new JdbcMarkStore(new FixedConnection(connection));
+            JdbcMarkAdminStore admin = new JdbcMarkAdminStore(new FixedConnection(connection));
             for (int step = 0; step < STEPS; step++) {
                 MarkKey key = new MarkKey("s" + random.nextInt(NAMES), "t" + random.nextInt(NAMES),
                         "a" + random.nextInt(NAMES));

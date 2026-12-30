@@ -11,6 +11,7 @@ import java.sql.SQLException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -41,7 +42,8 @@ class ConditionalWriteConcurrencyIT extends AbstractConditionalWriteConcurrencyI
     @Test
     void GIVEN_the_guarded_form_WHEN_an_event_is_being_skipped_or_was_skipped_THEN_it_is_a_duplicate()
             throws Exception {
-        MarkEngine guarded = new PostgresEngine(JdbcMarkStore.Form.GUARDED);
+        Function<Connection, JdbcMarkStore> guarded =
+                connection -> new JdbcMarkStore(new FixedConnection(connection), JdbcMarkStore.Form.GUARDED);
         assertAnEventBeingSkippedIsADuplicate(guarded);
         database.emptyTheTables();
         assertASkippedEventIsADuplicate(guarded);

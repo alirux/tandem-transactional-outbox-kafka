@@ -78,7 +78,7 @@ class MySqlKeysIT {
         MarkSelector source = MarkSelector.source("c", name);
         MarkSelector stream = MarkSelector.stream("c", "s", name);
         try (Connection connection = MySqlTestDatabase.connect(NOT_STRICT)) {
-            JdbcMarkAdminStore admin = new JdbcMarkAdminStore(new FixedConnection(connection), new MySqlEngine());
+            JdbcMarkAdminStore admin = new JdbcMarkAdminStore(new FixedConnection(connection));
             assertRefused("source", () -> admin.find("c", new MarkKey(name, "t", "a")));
             assertRefused("stream", () -> admin.skip("c", new MarkKey("s", name, "a"), 1, 8, AUDIT));
             assertRefused("source", () -> admin.reset(source, 1, AUDIT));
@@ -99,11 +99,11 @@ class MySqlKeysIT {
 
     private static Advance advance(Connection connection, String consumer, String source, String stream,
             String aggregate) {
-        return new JdbcMarkStore(new FixedConnection(connection), new MySqlEngine())
+        return new JdbcMarkStore(new FixedConnection(connection))
                 .advance(consumer, InboxEvent.of(source, 1, aggregate, stream, null), 8);
     }
 
     private static Optional<Mark> find(Connection connection, MarkKey key) {
-        return new JdbcMarkStore(new FixedConnection(connection), new MySqlEngine()).find("c", key);
+        return new JdbcMarkStore(new FixedConnection(connection)).find("c", key);
     }
 }

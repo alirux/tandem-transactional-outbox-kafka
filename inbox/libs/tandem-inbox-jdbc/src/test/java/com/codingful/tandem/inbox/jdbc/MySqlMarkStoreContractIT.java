@@ -39,15 +39,15 @@ class MySqlMarkStoreContractIT {
     @ValueSource(strings = {DEFAULTS, AFFECTED_ROWS, SERVER_STATEMENTS, OTHER_TIME_ZONE})
     void theStoreHonoursTheContract(String driverSettings) {
         JdbcTransactions tx = new JdbcTransactions(MySqlTestDatabase.dataSource(driverSettings));
-        MarkStoreContract.of(new JdbcMarkStore(tx, new MySqlEngine()), new JdbcContractTransactions(tx)).verify();
+        MarkStoreContract.of(new JdbcMarkStore(tx), new JdbcContractTransactions(tx)).verify();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {DEFAULTS, AFFECTED_ROWS, SERVER_STATEMENTS, OTHER_TIME_ZONE})
     void theOperationsHonourTheContract(String driverSettings) {
         JdbcTransactions tx = new JdbcTransactions(MySqlTestDatabase.dataSource(driverSettings));
-        MarkAdminStoreContract.of(new JdbcMarkAdminStore(tx, new MySqlEngine()),
-                new JdbcMarkStore(tx, new MySqlEngine()), new JdbcContractTransactions(tx)).verify();
+        MarkAdminStoreContract.of(new JdbcMarkAdminStore(tx),
+                new JdbcMarkStore(tx), new JdbcContractTransactions(tx)).verify();
     }
 
     /**
@@ -68,7 +68,7 @@ class MySqlMarkStoreContractIT {
         TimeZone.setDefault(TimeZone.getTimeZone(ZoneId.of(applicationZone)));
         try {
             JdbcTransactions tx = new JdbcTransactions(MySqlTestDatabase.dataSource(driverSettings));
-            JdbcMarkStore store = new JdbcMarkStore(tx, new MySqlEngine());
+            JdbcMarkStore store = new JdbcMarkStore(tx);
             InboxEvent event = InboxEvent.of("s", 1, "a", "t", null);
             tx.run(connection -> store.advance("c", event, 8));
 
@@ -76,7 +76,7 @@ class MySqlMarkStoreContractIT {
             assertThat(mark.updatedAt()).isCloseTo(Instant.now(), within(5, ChronoUnit.MINUTES));
 
             // The time of a skip goes through the application: it must come back to the database unchanged.
-            JdbcMarkAdminStore admin = new JdbcMarkAdminStore(tx, new MySqlEngine());
+            JdbcMarkAdminStore admin = new JdbcMarkAdminStore(tx);
             Instant skippedAt = tx.call(connection -> admin.skip("c", event.key(), 2, 8, AUDIT)).updatedAt();
             assertThat(skippedAt).isCloseTo(Instant.now(), within(5, ChronoUnit.MINUTES));
             Optional<Instant> lastWrite = tx.call(connection -> admin.lastWrite("c"));

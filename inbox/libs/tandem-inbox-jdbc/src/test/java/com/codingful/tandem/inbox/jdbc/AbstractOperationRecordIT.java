@@ -35,8 +35,8 @@ abstract class AbstractOperationRecordIT {
     AbstractOperationRecordIT(InboxDatabase database) {
         this.database = database;
         this.tx = new JdbcTransactions(database.dataSource());
-        this.marks = new JdbcMarkStore(tx, database.engine());
-        this.admin = new JdbcMarkAdminStore(tx, database.engine());
+        this.marks = new JdbcMarkStore(tx);
+        this.admin = new JdbcMarkAdminStore(tx);
     }
 
     @BeforeEach

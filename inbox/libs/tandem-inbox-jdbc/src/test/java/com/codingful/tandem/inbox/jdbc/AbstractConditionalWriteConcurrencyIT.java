@@ -19,6 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -192,14 +193,14 @@ abstract class AbstractConditionalWriteConcurrencyIT {
     @Test
     void GIVEN_a_skip_in_progress_WHEN_the_same_event_is_applied_THEN_it_waits_and_is_a_duplicate()
             throws Exception {
-        assertAnEventBeingSkippedIsADuplicate(database.engine());
+        assertAnEventBeingSkippedIsADuplicate(AbstractConditionalWriteConcurrencyIT::store);
     }
 
-    void assertAnEventBeingSkippedIsADuplicate(MarkEngine engine) throws Exception {
+    void assertAnEventBeingSkippedIsADuplicate(Function<Connection, JdbcMarkStore> stores) throws Exception {
         seed(9);
         try (Connection a = database.begin(); Connection b = database.begin()) {
             skip(a, 10);
-            Future<Advance> retried = whileBlocked(b, () -> advance(b, 10, 0, engine));
+            Future<Advance> retried = whileBlocked(b, () -> advance(b, 10, 0, stores));
             a.commit();
 
             assertThat(retried.get(10, TimeUnit.SECONDS).advanced()).isFalse();
@@ -211,17 +212,17 @@ abstract class AbstractConditionalWriteConcurrencyIT {
     @Test
     void GIVEN_an_event_already_skipped_WHEN_it_is_applied_THEN_it_is_a_duplicate_and_the_others_are_applied()
             throws Exception {
-        assertASkippedEventIsADuplicate(database.engine());
+        assertASkippedEventIsADuplicate(AbstractConditionalWriteConcurrencyIT::store);
     }
 
-    void assertASkippedEventIsADuplicate(MarkEngine engine) throws Exception {
+    void assertASkippedEventIsADuplicate(Function<Connection, JdbcMarkStore> stores) throws Exception {
         seed(9);
         try (Connection connection = database.connect()) {
             skip(connection, 11);
 
-            assertThat(advance(connection, 11, 1, engine).advanced()).isFalse();
-            assertThat(advance(connection, 10, 2, engine).advanced()).isTrue();
-            assertThat(advance(connection, 12, 3, engine).advanced()).isTrue();
+            assertThat(advance(connection, 11, 1, stores).advanced()).isFalse();
+            assertThat(advance(connection, 10, 2, stores).advanced()).isTrue();
+            assertThat(advance(connection, 12, 3, stores).advanced()).isTrue();
         }
     }
 
@@ -269,7 +270,7 @@ abstract class AbstractConditionalWriteConcurrencyIT {
             assertThat(after.skippedIds()).containsExactly(7L);
         }
         try (Connection connection = database.connect()) {
-            assertThat(new JdbcMarkAdminStore(new FixedConnection(connection), database.engine())
+            assertThat(new JdbcMarkAdminStore(new FixedConnection(connection))
                     .operations(CONSUMER, Long.MAX_VALUE, 10))
                     .singleElement().satisfies(operation -> {
                         assertThat(operation.markBefore()).isEqualTo(database.markBeforeOfASkipThatWaited());
@@ -376,30 +377,34 @@ abstract class AbstractConditionalWriteConcurrencyIT {
         }
     }
 
+    static JdbcMarkStore store(Connection connection) {
+        return new JdbcMarkStore(new FixedConnection(connection));
+    }
+
     Advance advance(Connection connection, long id) {
         return advance(connection, id, 0);
     }
 
     Advance advance(Connection connection, long id, long offset) {
-        return advance(connection, id, offset, database.engine());
+        return advance(connection, id, offset, AbstractConditionalWriteConcurrencyIT::store);
     }
 
-    Advance advance(Connection connection, long id, long offset, MarkEngine engine) {
-        return new JdbcMarkStore(new FixedConnection(connection), engine).advance(CONSUMER,
+    Advance advance(Connection connection, long id, long offset, Function<Connection, JdbcMarkStore> stores) {
+        return stores.apply(connection).advance(CONSUMER,
                 InboxEvent.of(SOURCE, id, AGGREGATE, STREAM, new Position(0, offset)), WINDOW);
     }
 
     Mark find(Connection connection) {
-        return new JdbcMarkStore(new FixedConnection(connection), database.engine()).find(CONSUMER, KEY).orElseThrow();
+        return new JdbcMarkStore(new FixedConnection(connection)).find(CONSUMER, KEY).orElseThrow();
     }
 
     Mark skip(Connection connection, long id) {
-        return new JdbcMarkAdminStore(new FixedConnection(connection), database.engine())
+        return new JdbcMarkAdminStore(new FixedConnection(connection))
                 .skip(CONSUMER, KEY, id, WINDOW, AUDIT);
     }
 
     long reset(Connection connection, long mark) {
-        return new JdbcMarkAdminStore(new FixedConnection(connection), database.engine())
+        return new JdbcMarkAdminStore(new FixedConnection(connection))
                 .reset(MarkSelector.aggregate(CONSUMER, KEY), mark, AUDIT);
     }
 }

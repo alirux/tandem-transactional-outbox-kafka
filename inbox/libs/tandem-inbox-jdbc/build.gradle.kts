@@ -38,20 +38,14 @@ val mysqlSchema = rootProject.layout.projectDirectory.dir("schema/mysql")
 // Applications running Liquibase or Flyway point at the changelog on the classpath rather than copying
 // files out of the repository, so it ships inside the jar. The path is a published contract.
 tasks.named<ProcessResources>("processResources") {
-    from(postgresSchema.dir("changelog")) {
-        into("tandem/inbox/schema/postgres/changelog")
-        exclude("baseline-header.sql")
-    }
-    from(postgresSchema.file("tandem-inbox-baseline.sql")) {
-        into("tandem/inbox/schema/postgres")
-    }
-}
-
-// The MySQL schema is on the test classpath only: a jar that carried it would promise a database the stores do
-// not support. It moves to the resources above with the MySQL engine (LLD-mysql section 6).
-tasks.named<ProcessResources>("processTestResources") {
-    from(mysqlSchema.file("tandem-inbox-baseline.sql")) {
-        into("tandem/inbox/schema/mysql")
+    for ((database, schemaDir) in mapOf("postgres" to postgresSchema, "mysql" to mysqlSchema)) {
+        from(schemaDir.dir("changelog")) {
+            into("tandem/inbox/schema/$database/changelog")
+            exclude("baseline-header.sql")
+        }
+        from(schemaDir.file("tandem-inbox-baseline.sql")) {
+            into("tandem/inbox/schema/$database")
+        }
     }
 }
 
@@ -162,5 +156,6 @@ tasks.withType<ProcessResources>().configureEach {
 tasks.named("check") { dependsOn(checkBaselineSql) }
 
 // Every changeset the baseline release shipped is still there, unchanged (docs/LLD-release.md §3). The
-// changelog is the directory the jar packages under tandem/inbox/schema/postgres/changelog.
-CheckShippedChangesets.register(project, postgresSchema.dir("changelog"))
+// changelogs are the directories the jar packages under tandem/inbox/schema/<database>/changelog.
+CheckShippedChangesets.register(project, "postgres", postgresSchema.dir("changelog"))
+CheckShippedChangesets.register(project, "mysql", mysqlSchema.dir("changelog"))

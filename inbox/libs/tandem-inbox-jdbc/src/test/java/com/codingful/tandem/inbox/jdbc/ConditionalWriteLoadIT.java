@@ -12,6 +12,7 @@ class ConditionalWriteLoadIT extends AbstractConditionalWriteLoadIT {
     @Test
     void GIVEN_the_guarded_form_WHEN_many_consumers_race_THEN_every_effect_is_applied_once_and_in_order()
             throws Exception {
-        assertEveryEffectIsAppliedOnceAndInOrder(new PostgresEngine(JdbcMarkStore.Form.GUARDED));
+        assertEveryEffectIsAppliedOnceAndInOrder(
+                connection -> new JdbcMarkStore(new FixedConnection(connection), JdbcMarkStore.Form.GUARDED));
     }
 }

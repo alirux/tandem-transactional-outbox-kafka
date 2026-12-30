@@ -12,9 +12,6 @@ interface InboxDatabase {
 
     DataSource dataSource();
 
-    /** The engine the stores use on this database. */
-    MarkEngine engine();
-
     /** Empties the marks and the operations, never the schema version. */
     void emptyTheTables() throws SQLException;
 

@@ -27,6 +27,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -61,13 +62,13 @@ abstract class AbstractConditionalWriteLoadIT {
 
     @Test
     void everyEffectIsAppliedOnceAndInOrder() throws Exception {
-        assertEveryEffectIsAppliedOnceAndInOrder(database.engine());
+        assertEveryEffectIsAppliedOnceAndInOrder(AbstractConditionalWriteLoadIT::store);
     }
 
-    void assertEveryEffectIsAppliedOnceAndInOrder(MarkEngine engine) throws Exception {
-        Map<String, List<Long>> applied = run(engine, null);
+    void assertEveryEffectIsAppliedOnceAndInOrder(Function<Connection, JdbcMarkStore> stores) throws Exception {
+        Map<String, List<Long>> applied = run(stores, null);
         try (Connection connection = database.connect()) {
-            JdbcMarkStore store = new JdbcMarkStore(new FixedConnection(connection), engine);
+            JdbcMarkStore store = stores.apply(connection);
             for (Map.Entry<String, List<Long>> aggregate : applied.entrySet()) {
                 List<Long> effects = aggregate.getValue();
                 Mark mark = store.find("c", new MarkKey("s", "t", aggregate.getKey())).orElseThrow();
@@ -84,11 +85,11 @@ abstract class AbstractConditionalWriteLoadIT {
     @Test
     void GIVEN_operators_that_skip_events_WHEN_they_are_delivered_THEN_no_skipped_one_is_applied() throws Exception {
         Set<Long> skipped = ConcurrentHashMap.newKeySet();
-        Map<String, List<Long>> applied = run(database.engine(), skipped);
+        Map<String, List<Long>> applied = run(AbstractConditionalWriteLoadIT::store, skipped);
         assertThat(skipped).isNotEmpty();
         assertThat(applied.values()).allSatisfy(effects -> assertThat(effects).doesNotContainAnyElementsOf(skipped));
         try (Connection connection = database.connect()) {
-            JdbcMarkStore store = new JdbcMarkStore(new FixedConnection(connection), database.engine());
+            JdbcMarkStore store = new JdbcMarkStore(new FixedConnection(connection));
             applied.forEach((aggregate, effects) -> assertThat(
                     store.find("c", new MarkKey("s", "t", aggregate)).orElseThrow().mark())
                     .as("a skip never moves the mark").isEqualTo(effects.get(effects.size() - 1)));
@@ -98,9 +99,11 @@ abstract class AbstractConditionalWriteLoadIT {
     /**
      * Runs the load and returns the effects of each aggregate, in the order they were written.
      *
+     * @param stores  the store of a connection
      * @param skipped where the ids skipped are added; {@code null} to skip none
      */
-    private Map<String, List<Long>> run(MarkEngine engine, Set<Long> skipped) throws Exception {
+    private Map<String, List<Long>> run(Function<Connection, JdbcMarkStore> stores, Set<Long> skipped)
+            throws Exception {
         AtomicLong ids = new AtomicLong();
         AtomicLong discarded = new AtomicLong();
         ExecutorService clients = Executors.newFixedThreadPool(CLIENTS);
@@ -108,7 +111,7 @@ abstract class AbstractConditionalWriteLoadIT {
             List<Future<Void>> running = new ArrayList<>();
             for (int client = 0; client < CLIENTS; client++) {
                 running.add(clients.submit(() -> {
-                    consume(engine, ids, discarded, skipped);
+                    consume(stores, ids, discarded, skipped);
                     return null;
                 }));
             }
@@ -135,13 +138,14 @@ abstract class AbstractConditionalWriteLoadIT {
      * event (mark, effect, commit). Some transactions roll back after the effect, as a crash before
      * the commit does; some ids are delivered a second time.
      */
-    private void consume(MarkEngine engine, AtomicLong ids, AtomicLong discarded, Set<Long> skipped) throws Exception {
+    private void consume(Function<Connection, JdbcMarkStore> stores, AtomicLong ids, AtomicLong discarded,
+            Set<Long> skipped) throws Exception {
         ThreadLocalRandom random = ThreadLocalRandom.current();
         try (Connection connection = database.begin();
              PreparedStatement effect = connection.prepareStatement(
                      "INSERT INTO effect (aggregate_id, id) VALUES (?, ?)")) {
-            JdbcMarkStore store = new JdbcMarkStore(new FixedConnection(connection), engine);
-            JdbcMarkAdminStore admin = new JdbcMarkAdminStore(new FixedConnection(connection), engine);
+            JdbcMarkStore store = stores.apply(connection);
+            JdbcMarkAdminStore admin = new JdbcMarkAdminStore(new FixedConnection(connection));
             for (int i = 0; i < TRANSACTIONS_PER_CLIENT; i++) {
                 String aggregate = "order-" + random.nextInt(AGGREGATES);
                 long id = ids.incrementAndGet();
@@ -187,6 +191,10 @@ abstract class AbstractConditionalWriteLoadIT {
                 connection.rollback();
             }
         }
+    }
+
+    private static JdbcMarkStore store(Connection connection) {
+        return new JdbcMarkStore(new FixedConnection(connection));
     }
 
     /** The ids of the committed effects, per aggregate, in the order they were written. */

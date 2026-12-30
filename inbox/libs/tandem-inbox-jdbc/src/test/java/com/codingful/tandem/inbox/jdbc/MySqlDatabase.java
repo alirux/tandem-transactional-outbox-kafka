@@ -17,11 +17,6 @@ record MySqlDatabase(int isolation) implements InboxDatabase {
     }
 
     @Override
-    public MarkEngine engine() {
-        return new MySqlEngine();
-    }
-
-    @Override
     public void emptyTheTables() throws SQLException {
         MySqlTestDatabase.emptyTheTables();
     }
