@@ -17,9 +17,9 @@ Every statement of §4 and §5 ran on MySQL 8.4.13. §10 says what was verified 
 | Type | Kind | Content |
 |---|---|---|
 | `JdbcMarkStore`, `JdbcMarkAdminStore` | Public, unchanged signatures | Resolve the engine at the first use (§2), then pass each operation to it. |
-| `MarkEngine` | Package private interface | The seam of [LLD-jdbc §1](LLD-jdbc.md#1-types). MySQL adds the check of a key (§3), the time of the record (§5.1) and the order of the schema check (§4.3). |
+| `MarkEngine` | Package private interface | The seam of [LLD-jdbc §1](LLD-jdbc.md#1-types). The conditional write receives the store's schema check and runs it in its own order (§4.3). MySQL adds the time of the record (§5.1). |
 | `PostgresEngine` | Package private | As it is. |
-| `MySqlEngine` | Package private | §3 to §6. |
+| `MySqlEngine` | Package private | §3 to §5. **No public constructor of the stores reaches it until the operations of §5 are written**: until then they always use `PostgresEngine`, and the tests pass the engine through a package private constructor. |
 | `MySqlStatements` | Package private | The SQL of §4 and §5, as constants. |
 
 - The methods of `MarkEngine` take the connection and the arguments of the operation, and return the types of the core.
@@ -99,7 +99,7 @@ The rule does not depend on `useAffectedRows`, which only changes the count of a
 ### 4.2 The read
 
 ```sql
-SELECT mark, recent_ids, skipped_ids, last_partition, last_offset, updated_at, write_token, UTC_TIMESTAMP(6)
+SELECT mark, recent_ids, skipped_ids, last_partition, last_offset, updated_at, write_token
   FROM tandem_inbox_mark
  WHERE consumer = ? AND source = ? AND stream = ? AND aggregate_id = ?
 ```
@@ -132,8 +132,9 @@ SELECT table_name, column_name, collation_name FROM information_schema.columns
    AND column_name IN ('consumer', 'source', 'stream', 'aggregate_id')
 ```
 
-It expects `latin1_bin` for `source` and `stream`, and `utf8mb4_0900_bin` for the other two. The message of a refusal names the
-table, the column, and the two collations.
+It expects `latin1_bin` for `source` and `stream`, and `utf8mb4_0900_bin` for the other two. The message of a refusal
+names the table, the column, and the two collations. A column the database user may not read is not in the result, and
+is not refused.
 
 ## 5. Operations
 
@@ -153,8 +154,8 @@ ON DUPLICATE KEY UPDATE consumer = tandem_inbox_mark.consumer
 
    Parameters: the key, the starting value, the id, `[id]` when it is above the starting value and `NULL` otherwise, a new token.
 
-2. The read of §4.2 with `FOR UPDATE`. The token just sent: the row is new, there was no mark before, and step 3 does
-   not run.
+2. The read of §4.2 with `FOR UPDATE` and one more column, the clock (`UTC_TIMESTAMP(6)`). The token just sent: the
+   row is new, there was no mark before, and step 3 does not run.
 3. Otherwise the new arrays, by the rules of [HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark): the id first in
    `recent_ids` unless it is there already, cut to the window; in `skipped_ids` the ids above the mark, ascending, with no
    repetition, `NULL` when none is left.
@@ -166,7 +167,7 @@ UPDATE tandem_inbox_mark SET recent_ids = ?, skipped_ids = ?, updated_at = ?
 
 4. The record of §5.3.
 
-**The time of steps 3 and 4 is one value**, read in step 2: the row's `updated_at` when it is new, the clock column
+**The time of steps 3 and 4 is one value**, read in step 2: the row's `updated_at` when it is new, the clock
 otherwise. The skip returns it as the mark's `updatedAt`, which the store passes to the record.
 The summary tells a skip from an event by that equality (§5.4), which PostgreSQL gets from `now()`.
 
@@ -312,8 +313,8 @@ read the columns through a helper of the engine, and wait for a blocked connecti
 |---|---|
 | `MySqlBaselineIT` | The baseline by itself, without the stores: its version, keys kept apart by case, accent and trailing space, the characters refused, the longest key, times in UTC on a session in another time zone. |
 | `MySqlKeysIT` | Aggregates and consumers that differ by case, accent or trailing space keep separate marks. A `source` or `stream` outside the set, or with a trailing space, refused by every operation, also on a server without strict mode; `qualità` and `€` accepted. |
-| `MySqlDriverIT` | The contract suites with `useAffectedRows=true`, with server side prepared statements, and with a session time zone that is not UTC: outcomes and times do not change. |
-| `MySqlSnapshotIT` | At `REPEATABLE READ`, a consumer that waited for another one's mark reads that one's effects in its handler, on the first use of the store too. |
+| `MySqlMarkStoreContractIT` | The contract suite with the driver's defaults, with `useAffectedRows=true`, with server side prepared statements, and with a session time zone that is not UTC: outcomes do not change. The time of a mark is right whatever the zones of the JVM and of the session, equal or different. |
+| `MySqlConditionalWriteIT` | At both isolation levels: the interleavings of the conditional write, a load with rollbacks and deadlocks, and a consumer that waited for another one's mark and reads that one's effects in its handler, on the first use of the store. |
 | `MySqlSchemaIT` | Refused: a missing table, a missing column, an older version, a wrong collation; on the first `advance` the handler does not run and nothing stays written. |
 | `MySqlResetIT` | A reset above, inside and below the window: position cleared only when the mark was above, order of the ids kept, an empty array and a `NULL` one. Fails if `mark` is not assigned last. |
 | `EngineTest` | The table of §2, from product name and version, without a database. |
@@ -327,9 +328,11 @@ read the columns through a helper of the engine, and wait for a blocked connecti
 
 1. The seam of §1, with PostgreSQL alone.
 2. The schema of §6 with its build tasks, and the container.
-3. `MySqlEngine`: the mark, then the operations. The schema enters the jar and the container `tandem-inbox-test`.
-4. The Admin API's `400` for a refused key, the Spring tiers and an end to end test on MySQL.
-5. The guide: installation, isolation, the limits on `source` and `stream`, the table of supported databases.
+3. `MySqlEngine`: the mark, then the operations.
+4. The detection of §2, which opens the engine to applications. With it the schema enters the jar and the container
+   `tandem-inbox-test`.
+5. The Admin API's `400` for a refused key, the Spring tiers and an end to end test on MySQL.
+6. The guide: installation, isolation, the limits on `source` and `stream`, the table of supported databases.
 
 ## 10. Verified, and not
 

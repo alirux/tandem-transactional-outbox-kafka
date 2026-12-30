@@ -37,8 +37,12 @@ public final class JdbcMarkStore implements MarkStore {
     }
 
     JdbcMarkStore(ConnectionSource connections, Form form) {
+        this(connections, new PostgresEngine(Objects.requireNonNull(form, "form")));
+    }
+
+    JdbcMarkStore(ConnectionSource connections, MarkEngine engine) {
         this.connections = Objects.requireNonNull(connections, "connections");
-        this.engine = new PostgresEngine(Objects.requireNonNull(form, "form"));
+        this.engine = Objects.requireNonNull(engine, "engine");
     }
 
     @Override
@@ -49,10 +53,8 @@ public final class JdbcMarkStore implements MarkStore {
             throw new IllegalArgumentException("window must be at least 1: " + window);
         }
         try {
-            return connections.withConnection(connection -> {
-                checkSchema(connection);
-                return engine.advance(connection, consumer, event, window);
-            });
+            return connections.withConnection(connection ->
+                    engine.advance(connection, this::checkSchema, consumer, event, window));
         } catch (SQLException e) {
             throw new MarkStoreException("mark write failed: consumer=" + consumer + " source=" + event.source()
                     + " id=" + event.id() + " subject=" + event.aggregateId() + " stream=" + event.stream(), e);

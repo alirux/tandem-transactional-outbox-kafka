@@ -14,7 +14,7 @@ dependencies {
     testRuntimeOnly(libs.postgresql)
     testImplementation(libs.testcontainers.mysql)
     // GPLv2 with an exception: tests only, never a dependency of what is published (HLD-mysql section 7).
-    testRuntimeOnly(libs.mysql.connector)
+    testImplementation(libs.mysql.connector)
 
     liquibase(libs.liquibase.core)
     liquibase(libs.picocli) { version { require("4.7.7") } }
