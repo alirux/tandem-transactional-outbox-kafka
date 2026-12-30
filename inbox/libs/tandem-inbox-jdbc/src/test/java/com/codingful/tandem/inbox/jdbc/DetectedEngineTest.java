@@ -16,7 +16,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 class DetectedEngineTest {
 
     @ParameterizedTest
-    @CsvSource({"MySQL, 8.4.0, 8, 4", "MySQL, 8.4.13-log, 8, 4", "MySQL, 9.5.0, 9, 5", "MySQL, 10.0.1, 10, 0"})
+    @CsvSource({"MySQL, 8.4.0, 8, 4", "MySQL, 8.4.13-log, 8, 4", "MySQL, 8.5.0, 8, 5", "MySQL, 9.5.0, 9, 5", "MySQL, 10.0.1, 10, 0"})
     void GIVEN_a_supported_or_newer_mysql_WHEN_it_is_recognised_THEN_the_marks_use_its_statements(
             String product, String version, int major, int minor) {
         assertThat(DetectedEngine.of(product, version, major, minor)).isInstanceOf(MySqlEngine.class);
@@ -47,6 +47,8 @@ class DetectedEngineTest {
     void GIVEN_a_mysql_newer_than_the_supported_one_WHEN_it_is_recognised_THEN_one_warning_names_its_version() {
         assertThat(warnings(() -> DetectedEngine.of("MySQL", "9.5.0", 9, 5)))
                 .containsExactly("MySQL version not verified, 8.4 is the supported one version:9.5.0");
+        assertThat(warnings(() -> DetectedEngine.of("MySQL", "8.5.0", 8, 5)))
+                .containsExactly("MySQL version not verified, 8.4 is the supported one version:8.5.0");
         assertThat(warnings(() -> DetectedEngine.of("MySQL", "8.4.13", 8, 4))).isEmpty();
     }
 

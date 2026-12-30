@@ -67,6 +67,22 @@ final class MySqlTestDatabase {
         return dataSource(container(), name, "root");
     }
 
+    /** A database made by {@link #database}, through a new user with these privileges on its tables, and no other. */
+    static DataSource restrictedTo(String database, String... privileges) throws SQLException {
+        execute(administrator(), "DROP USER IF EXISTS restricted",
+                "CREATE USER restricted IDENTIFIED BY '" + container().getPassword() + "'");
+        for (String privilege : privileges) {
+            String[] onTable = privilege.split(" ON ");
+            execute(administrator(), "GRANT " + onTable[0] + " ON " + database + "." + onTable[1] + " TO restricted");
+        }
+        return dataSource(container(), database, "restricted");
+    }
+
+    /** Ends the session of a connection, as a server that restarts does. */
+    static void drop(Connection connection) throws SQLException {
+        execute(administrator(), "KILL " + connectionId(connection));
+    }
+
     /** The id of a connection, to find it with {@link #awaitBlockedOnALock}. */
     static long connectionId(Connection connection) throws SQLException {
         try (Statement statement = connection.createStatement();
