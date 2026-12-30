@@ -21,6 +21,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /** One mark per aggregate whatever its names contain, or a refusal: never the mark of another (LLD-mysql §3). */
 @Tag("integration")
+@Tag("mysql")
 class MySqlKeysIT {
 
     private static final String NOT_STRICT = "sessionVariables=sql_mode=''";

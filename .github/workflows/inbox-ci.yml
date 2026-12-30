@@ -75,7 +75,7 @@ jobs:
       - name: Test on JDK 25
         run: ./gradlew test integrationTest -Ptandem.inbox.test.java=25
 
-  # The integration tests on the other PostgreSQL majors (16 is the default of `build`).
+  # The integration tests on the other PostgreSQL majors (16 is the default of `build`), without those of MySQL.
   postgres:
     runs-on: ubuntu-latest
     strategy:
@@ -97,7 +97,7 @@ jobs:
       - uses: ./.github/actions/docker-hub-mirror
 
       - name: Integration tests on ${{ matrix.image }}
-        run: ./gradlew integrationTest -Ptandem.inbox.test.postgres.image=${{ matrix.image }}
+        run: ./gradlew integrationTest -Ptandem.inbox.test.postgres.image=${{ matrix.image }} -Ptandem.inbox.test.mysql=false
 
   # The integration tests with kafka-clients forced to the latest client on the test runtime classpaths.
   kafka-latest:

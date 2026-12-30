@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 /** What the store does on a MySQL whose schema it cannot use, checked after the first write (LLD-mysql §4.3). */
 @Tag("integration")
+@Tag("mysql")
 class MySqlSchemaIT {
 
     private static final String DATABASE = "changed_schema";

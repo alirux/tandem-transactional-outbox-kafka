@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 /** The same random sequence of events and operations on both databases (LLD-mysql §8). */
 @Tag("integration")
+@Tag("mysql")
 class OperationsParityIT {
 
     private static final Audit AUDIT = new Audit("test", "OperationsParityIT");
