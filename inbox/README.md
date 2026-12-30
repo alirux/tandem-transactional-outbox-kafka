@@ -58,13 +58,18 @@ reported, not applied. That holds when:
 
 See [docs/HLD.md](docs/HLD.md).
 
+## Databases
+
+PostgreSQL 14 or later. **Since 0.2**, MySQL 8.4 too: what differs there is in the guide, [On MySQL](guide/mysql.md).
+The marks live in the database of your effects; the producer's can be another one.
+
 ## Modules
 
 | Module | Role |
 |---|---|
 | [`tandem-inbox-bom`](libs/tandem-inbox-bom/README.md) | The bill of materials: one version for every published module. |
 | [`tandem-inbox-core`](libs/tandem-inbox-core/README.md) | The deduplication decision, the operations on the marks and the ports. |
-| [`tandem-inbox-jdbc`](libs/tandem-inbox-jdbc/README.md) | The store of the mark, on PostgreSQL. |
+| [`tandem-inbox-jdbc`](libs/tandem-inbox-jdbc/README.md) | The store of the mark, on PostgreSQL and MySQL. |
 | [`tandem-inbox-kafka`](libs/tandem-inbox-kafka/README.md) | The Kafka side, and the ids of the event in the logging context. |
 | [`tandem-inbox-spring`](libs/tandem-inbox-spring/README.md) | The join with Spring's transaction, `@TransactionalInbox` and the autoconfiguration. |
 | [`tandem-inbox-spring-kafka`](libs/tandem-inbox-spring-kafka/README.md) | `@KafkaListener` support, the default error handler and the recorded skip. |
@@ -112,7 +117,7 @@ What it does and never does is in the [guide](guide/adoption.md).
 Increments 1 to 5 are implemented: the plain tier on PostgreSQL, the Spring Kafka tier, the operations on
 the marks (skip, reset, delete, each recorded), the observability adapters (Micrometer, OpenTelemetry, the
 MDC), and the first release. Increment 12 adds the REST Admin API, its standalone server and the command
-line. The released versions are on
+line. MySQL 8.4, from increment 7, comes with 0.2. The released versions are on
 [Maven Central](https://central.sonatype.com/artifact/com.codingful/tandem-inbox-bom), and the
 [guide](guide/index.md#adding-it-to-your-build) has the coordinates. Before 1.0.0 a minor version may change what
 an application relies on ([Compatibility](guide/compatibility.md#3-what-100-freezes)).

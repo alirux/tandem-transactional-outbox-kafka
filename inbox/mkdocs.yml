@@ -47,6 +47,7 @@ nav:
       - Getting Started: getting-started.md
       - Getting Started with Spring: getting-started-spring.md
       - Tandem and Tandem Inbox Together: with-tandem.md
+      - On MySQL: mysql.md
       - Prerequisites: prerequisites.md
       - Adopting with an Agent: adoption.md
   - Use:

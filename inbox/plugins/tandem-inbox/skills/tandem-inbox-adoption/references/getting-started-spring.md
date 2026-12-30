@@ -4,7 +4,8 @@
 
 This page takes a Spring Boot application that reads Tandem's events with `@KafkaListener` to
 exactly-once effects on PostgreSQL. Spring owns the poll loop, the transaction and the retries; you add
-one annotation, or one call. The plain Java version of the same steps is in
+one annotation, or one call. **Since 0.2** the same steps work on MySQL 8.4, with the differences in
+[On MySQL](https://tandem-inbox.readthedocs.io/en/latest/mysql/). The plain Java version of the same steps is in
 [Getting Started](https://tandem-inbox.readthedocs.io/en/latest/getting-started/), and what the library does with each event is the same.
 
 !!! question "The question this page answers"

@@ -66,6 +66,7 @@ docker run --rm -p 8080:8080 -p 8081:8081 \
 
 - **Port 8080** serves the API, **8081** the probes: `/actuator/health/liveness` and
   `/actuator/health/readiness`.
+- **PostgreSQL only**: the image carries no other driver. With the marks on [MySQL](mysql.md), use the embedded API.
 - **The schema is yours**: the server applies none. Without the Tandem Inbox schema at version 3 or later it
   does not start.
 - **The database user** needs `SELECT`, `INSERT`, `UPDATE`, `DELETE` on `tandem_inbox_mark` and

@@ -1,6 +1,6 @@
 # Tandem Inbox: MySQL LLD
 
-**Version:** 0.1 (draft). Being built (§9), and in no release: PostgreSQL is the only supported database.  
+**Version:** 0.1. Built, and in the first release after 0.1.0.  
 **Module:** `tandem-inbox-jdbc` · package `com.codingful.tandem.inbox.jdbc`  
 **Depends on:** what [LLD-jdbc](LLD-jdbc.md) depends on. The JDBC driver is the application's.  
 **Increment:** 7 (MySQL)  
@@ -307,7 +307,7 @@ INSERT INTO tandem_inbox_meta (`key`, value) VALUES ('schema_version', '3');
 - The stores never set the isolation level: the transaction is the caller's. They are correct at `READ COMMITTED` and at
   `REPEATABLE READ`, MySQL's default.
 - **At `REPEATABLE READ` the inbox must be the first to use the transaction**, or the handler may read a state older than
-  the mark (HLD-mysql §5.2). Unlike on PostgreSQL, no error reports it. The guide says so, and recommends `READ COMMITTED`.
+  the mark (HLD-mysql §5.2). Unlike on PostgreSQL, no error reports it. The guide ([On MySQL](../guide/mysql.md)) says so, and recommends `READ COMMITTED`.
 
 ## 8. Tests
 
@@ -373,6 +373,9 @@ Run on the stores, by the suites of §8 or once by hand:
   and records, common to the two databases, were not run on it. It stays not supported: no build runs on it.
 
 - **The Spring tiers and the Admin API** on Spring Boot 3.3, by the suites of §8.
+
+- **The three ways to install of the guide**, by hand: Liquibase and Flyway 11 on an empty database, and the baseline with
+  the `mysql` client.
 
 Not verified: the Spring tiers on MySQL with Spring Boot 4, whose integration test needs no database.
 

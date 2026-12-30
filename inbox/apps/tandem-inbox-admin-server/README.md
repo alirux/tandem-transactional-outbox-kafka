@@ -7,7 +7,7 @@ stopped. Not on Maven Central.
 
 - **Image**: `ghcr.io/alirux/tandem-inbox-admin-server:<version>`, the library's version; the jar is attached to
   the GitHub release of the same tag.
-- **Runs on**: Java 25, Spring Boot 4, PostgreSQL. No Kafka.
+- **Runs on**: Java 25, Spring Boot 4, PostgreSQL. No Kafka, and no MySQL: the image carries no driver for it.
 - **Design**: [LLD-admin](../../docs/LLD-admin.md) §4.
 
 ## What is inside

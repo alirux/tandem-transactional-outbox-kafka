@@ -119,8 +119,9 @@ String bootstrap = TandemInboxTestContainer.bootstrapServers();    // a Kafka br
 
 - `postgres()` starts a PostgreSQL container on first use, shared by the JVM, with
   `tandem-inbox-baseline.sql` already applied. `dataSource()` points to it.
+- `mysql()` is the same on MySQL 8.4, **Since 0.2**: see [On MySQL](mysql.md#7-testing).
 - `kafka()` starts a Kafka container (KRaft) on first use. `bootstrapServers()` is its address.
-- The image is `postgres:16-alpine` unless the system property `tandem.inbox.test.postgres.image` names
+- The PostgreSQL image is `postgres:16-alpine` unless the system property `tandem.inbox.test.postgres.image` names
   another. Set it in the `Test` task to run your suite against another PostgreSQL major.
 
 **When the test starts your application with its own migrations** (Flyway or Liquibase at startup), give it

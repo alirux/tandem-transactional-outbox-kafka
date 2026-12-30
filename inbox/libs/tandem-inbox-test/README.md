@@ -20,10 +20,11 @@ scope only.
 | `ContractTransactions` | What a store adapter gives the contract suite to open and end its transactions. |
 | `EnvelopeReaderContract` | The suite a custom envelope reader runs. |
 | `Redelivery` | Drives a handler through a crash before the commit, an offset rewind, a republish, an unserialized producer and a reset, and reports how many times each effect was invoked and committed. |
-| `TandemInboxTestContainer` | PostgreSQL with the schema applied, and Kafka, shared by a test run. |
+| `TandemInboxTestContainer` | PostgreSQL and, **Since 0.2**, MySQL, each with the schema applied, and Kafka, shared by a test run. |
 
 The PostgreSQL image is `postgres:16-alpine` unless the `tandem.inbox.test.postgres.image` system
-property names another one.
+property names another one; the MySQL image is `mysql:8.4` unless `tandem.inbox.test.mysql.image` does. MySQL's
+driver is not a dependency: add it to your tests.
 
 ## How it is used
 

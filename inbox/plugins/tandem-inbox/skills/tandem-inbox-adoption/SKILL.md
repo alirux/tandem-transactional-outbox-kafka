@@ -1,6 +1,6 @@
 ---
 name: tandem-inbox-adoption
-description: Adds Tandem Inbox, exactly-once consumption with one high-water mark per aggregate, to a Java Kafka consumer (plain Java or Spring Boot 3 or 4, on PostgreSQL). Use when the user wants to deduplicate or make idempotent the events a consumer reads from Tandem, add Tandem Inbox to a service, replace an existing processed-messages table or hand-written deduplication, or diagnose a consumer that applies an event twice, discards events or has a stuck partition. Inspects the application, asks for the decisions it cannot see, writes the integration and a test, and never touches a running system.
+description: Adds Tandem Inbox, exactly-once consumption with one high-water mark per aggregate, to a Java Kafka consumer (plain Java or Spring Boot 3 or 4, on PostgreSQL or MySQL 8.4). Use when the user wants to deduplicate or make idempotent the events a consumer reads from Tandem, add Tandem Inbox to a service, replace an existing processed-messages table or hand-written deduplication, or diagnose a consumer that applies an event twice, discards events or has a stuck partition. Inspects the application, asks for the decisions it cannot see, writes the integration and a test, and never touches a running system.
 ---
 
 # Adopting Tandem Inbox
@@ -41,8 +41,10 @@ Read the application and change nothing. Record:
 - Kafka listeners: `@KafkaListener` methods, or a hand-written poll loop. Their container factory (batch
   or record), consumer group, topics, and any `@RetryableTopic` or dead letter publisher.
 - The transaction manager and the `DataSource`; how many of each.
-- The store of the effect. PostgreSQL 14 or later is the one supported store; anything else is a stop:
-  say so and point to references/getting-started.md (section 1).
+- The store of the effect. PostgreSQL 14 or later is supported, and MySQL 8.4 from Tandem Inbox 0.2 (references/mysql.md);
+  anything else, MariaDB and MySQL 8.0 included, is a stop: say so and point to references/getting-started.md (section 1).
+  When the target version above is below 0.2, MySQL is a stop too.
+- On MySQL, the isolation level of the pool, and any read that comes before the inbox in its transaction.
 - The migration tool: Liquibase, Flyway or none.
 - Existing deduplication: a processed table, a unique constraint, an idempotency key in the handler.
 - The error handler: a `CommonErrorHandler` bean, a `DefaultErrorHandler`, a retry configuration.
@@ -82,11 +84,13 @@ Write, in the idioms of the application, and only what the decisions require:
 
 - The dependencies through the BOM. Plain Java: `tandem-inbox-core`, `tandem-inbox-jdbc`,
   `tandem-inbox-kafka`. Spring: `tandem-inbox-spring-kafka`. Add `tandem-inbox-micrometer` or
-  `tandem-inbox-tracing-otel` only if the user asked for metrics or traces. The PostgreSQL JDBC driver is
+  `tandem-inbox-tracing-otel` only if the user asked for metrics or traces. The JDBC driver is
   the application's own.
 - The schema as a migration in the application's own tool, from the changelog shipped in
   `tandem-inbox-jdbc`, never applied by you (references/getting-started.md, section 3). Under Flyway, use the
-  user's own version numbers.
+  user's own version numbers. On MySQL the files are those of references/mysql.md, section 2.
+- On MySQL, `READ COMMITTED` on the pool, or the inbox called before any read: propose it, since the pool serves the
+  rest of the application too (references/mysql.md, section 3).
 - The listener or the call: the annotation tier or the plain tier. The handler follows
   references/handler-contract.md: its state through the transaction's connection, its external effects
   through an outbox or an idempotency key, no commit or rollback of its own, failure by throwing.
@@ -120,6 +124,7 @@ Load a reference only when a phase needs it. They are the guide of this release,
 |---|---|
 | references/getting-started.md | Plain Java: dependencies, schema, wiring, the handler, the poll loop. |
 | references/getting-started-spring.md | Spring Boot: both tiers, names, what is refused at startup, the default error handler. |
+| references/mysql.md | MySQL 8.4: the versions refused, the driver and the schema, the isolation, the limits on names, the test container. |
 | references/prerequisites.md | What must be true on the producer and the consumer; the checklist. |
 | references/handler-contract.md | What the handler may do, and the outcomes of `apply`. |
 | references/errors.md | Failures, poison events, ordering violations, unrecorded skips, Spring Kafka specifics. |

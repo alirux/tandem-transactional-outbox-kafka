@@ -34,6 +34,7 @@ consumer. Read them before you go live.
 | [Getting Started](getting-started.md) | What do I add to a plain Java Kafka consumer, in what order? |
 | [Getting Started with Spring](getting-started-spring.md) | What do I add to a Spring Boot Kafka listener, as an annotation or as a call? |
 | [Tandem and Tandem Inbox Together](with-tandem.md) | How do the producer and the consumer fit, on a runnable example, and what happens at each failure? |
+| [On MySQL](mysql.md) | What do I install, set and watch when my effects are on MySQL? |
 | [Prerequisites](prerequisites.md) | What must be true on the producer and on the consumer for the mark to be sound? |
 | [The Handler Contract](handler-contract.md) | What may my handler do, and what stays my job? |
 | [Errors and Poison Events](errors.md) | What happens when something fails, and what do I watch? |
@@ -43,10 +44,10 @@ consumer. Read them before you go live.
 | [Troubleshooting](troubleshooting.md) | The consumer does not start, an event is applied twice or missing, a partition is stuck: what is the cause? |
 | [Configuration Reference](configuration.md) | Which `tandem.inbox` properties exist on Spring Boot, and what are their defaults? |
 | [Adopting with an Agent](adoption.md) | Can an agent add Tandem Inbox to my consumer, and what does it ask me and leave alone? |
-| [Compatibility](compatibility.md) | Which Java, PostgreSQL, Kafka, Spring Boot and Tandem versions, and what does 1.0.0 freeze? |
+| [Compatibility](compatibility.md) | Which Java, PostgreSQL, MySQL, Kafka, Spring Boot and Tandem versions, and what does 1.0.0 freeze? |
 | [Performance](performance.md) | What does the mark cost per event, and how does its state grow? |
 
-This covers plain Java and Spring Boot on Kafka, with PostgreSQL and the CloudEvents envelope Tandem
+This covers plain Java and Spring Boot on Kafka, with PostgreSQL or, **Since 0.2**, MySQL 8.4, and the CloudEvents envelope Tandem
 publishes. Quarkus and RabbitMQ come later and will get their own pages.
 
 ## Adding it to your build

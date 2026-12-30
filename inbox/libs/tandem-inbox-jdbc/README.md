@@ -1,12 +1,13 @@
 # tandem-inbox-jdbc
 
-The JDBC adapter of Tandem Inbox: it stores the high-water mark of each aggregate in PostgreSQL and
+The JDBC adapter of Tandem Inbox: it stores the high-water mark of each aggregate in PostgreSQL or MySQL and
 advances it in the same transaction as the handler's effect.
 
 - **Artifact**: `com.codingful:tandem-inbox-jdbc`.
 - **Dependencies**: `tandem-inbox-core` and `java.sql`. The JDBC driver is the application's.
-- **Database**: PostgreSQL 14 or later. Other dialects come with later increments.
-- **Design**: [LLD-jdbc](../../docs/LLD-jdbc.md), [data model](../../docs/HLD-data-model.md),
+- **Database**: PostgreSQL 14 or later and, **Since 0.2**, MySQL 8.4, recognised from the connection
+  ([On MySQL](../../guide/mysql.md)). Other dialects come with later increments.
+- **Design**: [LLD-jdbc](../../docs/LLD-jdbc.md), [LLD-mysql](../../docs/LLD-mysql.md), [data model](../../docs/HLD-data-model.md),
   [stores](../../docs/HLD-stores.md).
 
 ## What is inside
@@ -22,15 +23,16 @@ advances it in the same transaction as the handler's effect.
 ## Schema
 
 The library never creates or alters a table at runtime. The schema is in
-[schema/postgres](../../schema/postgres) and on the classpath of this module:
+[schema/postgres](../../schema/postgres) and [schema/mysql](../../schema/mysql), and on the classpath of this module
+under `tandem/inbox/schema/postgres/` and `tandem/inbox/schema/mysql/`, each with:
 
-- a baseline script for an empty database: `tandem/inbox/schema/postgres/tandem-inbox-baseline.sql`;
-- a Liquibase changelog: `tandem/inbox/schema/postgres/changelog/db.changelog-master.xml`.
+- a baseline script for an empty database: `tandem-inbox-baseline.sql`;
+- a Liquibase changelog: `changelog/db.changelog-master.xml`.
 
-The baseline is generated from the changelog. After a change to the changelog:
+The baselines are generated from the changelogs. After a change to a changelog:
 
 ```bash
-./gradlew :tandem-inbox-jdbc:generateBaselineSql
+./gradlew :tandem-inbox-jdbc:generateBaselineSql :tandem-inbox-jdbc:generateMysqlBaselineSql
 ```
 
 ## How it is used
@@ -46,14 +48,15 @@ For the operations on the marks, `new JdbcMarkAdminStore(transactions)` goes to 
 
 ## Tests
 
-Integration tests only, on a real PostgreSQL through Testcontainers: the store against the contract
+Mostly integration tests, on a real PostgreSQL and a real MySQL through Testcontainers: the store against the contract
 suite, the operations against theirs and the record they write, the schema, the transactions, and the
-conditional write under concurrency and under load.
-They need Docker.
+conditional write under concurrency and under load; and that the same operations leave the same marks on both
+databases. They need Docker.
 
 ```bash
 ./gradlew :tandem-inbox-jdbc:integrationTest
 ```
 
-On another PostgreSQL major, add `-Ptandem.inbox.test.postgres.image=postgres:18-alpine`. The image
-comes from the container helper of [tandem-inbox-test](../tandem-inbox-test/README.md).
+On another PostgreSQL major, add `-Ptandem.inbox.test.postgres.image=postgres:18-alpine`; for MySQL the property is
+`tandem.inbox.test.mysql.image`. The images
+come from the container helper of [tandem-inbox-test](../tandem-inbox-test/README.md).

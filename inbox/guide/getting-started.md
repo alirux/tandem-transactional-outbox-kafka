@@ -1,7 +1,7 @@
 # Getting Started
 
 This page takes a plain Java Kafka consumer from nothing to exactly-once effects on PostgreSQL, one
-step at a time. There is no framework: you own the poll loop.
+step at a time. **Since 0.2** the same steps work on MySQL 8.4, with the differences in [On MySQL](mysql.md). There is no framework: you own the poll loop.
 
 !!! question "The question this page answers"
     **What do I add to my consumer, in what order, so that each event's effect is applied once?**
@@ -9,10 +9,11 @@ step at a time. There is no framework: you own the poll loop.
 ## 1. Before you start
 
 - Java 17 or later.
-- PostgreSQL 14 or later, and its JDBC driver on your classpath (Tandem Inbox does not bring one).
+- PostgreSQL 14 or later, or [MySQL 8.4](mysql.md), and its JDBC driver on your classpath (Tandem Inbox does not bring
+  one).
 - A Kafka consumer reading events published by Tandem, with the CloudEvents headers (`ce_source`,
   `ce_id`, `ce_subject`).
-- The handler's effect must be a write to the **same PostgreSQL database** as the marks.
+- The handler's effect must be a write to the **same database** as the marks.
 - The [prerequisites](prerequisites.md) hold on the producer and on your consumer group.
 
 ## 2. Add the dependencies
@@ -41,7 +42,7 @@ already use. Three tables are created: `tandem_inbox_mark` (the marks), `tandem_
 schema version, checked on the first use of the store) and `tandem_inbox_operation` (the record of the
 [operations](recovery.md) on the marks).
 
-Pick one.
+Pick one. On MySQL the files are others: see [On MySQL](mysql.md#2-install).
 
 **Liquibase.** Include the changelog from the classpath of `tandem-inbox-jdbc`:
 
@@ -59,7 +60,7 @@ versions arrive as new files; copy each one the same way, never edit one you hav
 The schema may hold your own tables, but not the ones of Tandem Inbox.
 
 If the tables are missing, or their version is older than the library needs, the first call of the store
-fails with an `IllegalStateException` that names both versions, before anything is written.
+fails with an `IllegalStateException` that names both versions, before your handler runs, and nothing stays written.
 
 ## 4. Wire the pieces
 

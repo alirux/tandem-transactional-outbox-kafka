@@ -46,7 +46,9 @@ first use of the store. Either way the failure is an `IllegalStateException`:
 
 | Message starts with | Cause | Fix |
 |---|---|---|
-| `the Tandem Inbox schema is missing (tandem_inbox_meta unreadable)` | The tables were never created, the connection points at another database or schema, or its user has no `SELECT` on the table. | Apply the changelog with your migration tool ([Getting Started](https://tandem-inbox.readthedocs.io/en/latest/getting-started/#3-create-the-schema)). Check the `search_path` of the connection and the grants of its user. |
+| `the Tandem Inbox schema is missing (tandem_inbox_meta unreadable)` | The tables were never created, the connection points at another database or schema, or its user has no `SELECT` on the table. | Apply the changelog with your migration tool ([Getting Started](https://tandem-inbox.readthedocs.io/en/latest/getting-started/#3-create-the-schema)). Check the `search_path` of the connection (on MySQL, the database in its URL) and the grants of its user. |
+| `Tandem Inbox does not run on` | The database is MariaDB, or a MySQL older than 8.4. | [On MySQL](https://tandem-inbox.readthedocs.io/en/latest/mysql/#1-which-mysql). |
+| `the Tandem Inbox schema would confuse one mark with another` | On MySQL, a column of the tables has another collation: they were created by hand, or converted. | Create them from the [shipped schema](https://tandem-inbox.readthedocs.io/en/latest/mysql/#2-install). |
 | `the Tandem Inbox schema is at version N, this release needs M` | The library was upgraded before its new changeset was applied. | Apply the new files of the changelog, in order. Never edit one you already applied. |
 
 The original `SQLException` is the cause of the first one: read it to tell a missing table from a missing
@@ -148,6 +150,7 @@ and break the order of its aggregate. Find out which kind of failure it is.
 |---|---|---|
 | An `EnvelopeException` ("missing header ce_id", "missing header ce_source", "missing header ce_subject", a header that is not a number) | The record is not an event Tandem published, or another envelope is on the topic. | [Errors](https://tandem-inbox.readthedocs.io/en/latest/errors/#2-an-unreadable-record): look at the record, then move the group's offset past it. |
 | A `MarkStoreException` | The database failed: connection lost, timeout, serialization failure. | Fix the database. The record is retried by itself ([Errors](https://tandem-inbox.readthedocs.io/en/latest/errors/#3-store-failures)). |
+| An `IllegalArgumentException` that starts with `source` or `stream` | On MySQL, a `ce_source` or a stream name with a character it cannot store, or a space at the end. | [On MySQL](https://tandem-inbox.readthedocs.io/en/latest/mysql/#4-the-names-of-the-producer-and-of-the-stream). |
 | Your own exception, from the handler | A handler bug or a rejected payload. | [Runbook: a poison event](https://tandem-inbox.readthedocs.io/en/latest/recovery/#3-runbook-a-poison-event), or fix the bug and let the retry succeed. |
 | An `OrderViolationException` | The `FAIL` policy held an event. | [Runbook](https://tandem-inbox.readthedocs.io/en/latest/recovery/#4-runbook-an-event-held-by-the-fail-policy). |
 | `TransactionRolledBackException` | A listener caught the inbox's exception and returned normally. | Let it propagate ([Errors](https://tandem-inbox.readthedocs.io/en/latest/errors/#9-spring-kafka)). |

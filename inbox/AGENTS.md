@@ -56,10 +56,10 @@ move it to an `AGENTS.md` in that module's folder.
   states the design only, with no history and no confirmation marks. A confirmed or changed decision is applied
   in the LLD and its row set to `Confirmed`.
 - `tandem-inbox-jdbc`: a released changeset under `schema/postgres/changelog` is immutable, evolution
-  is a new additive changeset, with the same version number in `schema/mysql/changelog`. MySQL is not
-  announced as supported, in the guide or in a README, until the last step of docs/LLD-mysql.md §9. After any
-  change to a changelog run `./gradlew :tandem-inbox-jdbc:generateBaselineSql` and commit the baseline
-  (`check` fails on drift).
+  is a new additive changeset, with the same version number in `schema/mysql/changelog`, where a directive is
+  `-- changeset`, with the space (MySQL reads no comment without it). After any change to a changelog run
+  `./gradlew :tandem-inbox-jdbc:generateBaselineSql :tandem-inbox-jdbc:generateMysqlBaselineSql` and commit the
+  baselines (`check` fails on drift). What differs on MySQL for a user goes in `guide/mysql.md`, not in the other pages.
   The JDBC driver is never a compile or runtime dependency.
 - `tandem-inbox-kafka`: production code never uses Tandem's classes. Its tests produce events with a
   released Tandem from Maven Central, never with the outbox's working tree as a project or a local snapshot.

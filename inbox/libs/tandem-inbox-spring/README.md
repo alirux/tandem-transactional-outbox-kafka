@@ -35,8 +35,8 @@ the properties in the [configuration reference](../../guide/configuration.md).
 ## Tests
 
 The unit tests run on three Spring Boot lines: 3.3 (`test`), the latest 3.x (`bootLatestThreeTest`) and
-4.x (`bootFourTest`). The integration test (`SpringTransactionsIT`) runs on PostgreSQL through
-Testcontainers and needs Docker. `ConfigurationReferenceTest` checks that the guide's table matches the
+4.x (`bootFourTest`). The integration tests run on PostgreSQL (`SpringTransactionsIT`) and on MySQL (`MySqlSpringTransactionsIT`) through
+Testcontainers and need Docker. `ConfigurationReferenceTest` checks that the guide's table matches the
 generated metadata; after a change of a property, rewrite it with `-Ptandem.inbox.updateReference=true`.
 
 ```bash

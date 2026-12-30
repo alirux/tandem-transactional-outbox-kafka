@@ -1,6 +1,6 @@
 # Compatibility
 
-Which versions of Java, PostgreSQL, Kafka, Spring Boot and Tandem Tandem Inbox runs on, which of them
+Which versions of Java, PostgreSQL, MySQL, Kafka, Spring Boot and Tandem Tandem Inbox runs on, which of them
 the build exercises, what version 1.0.0 freezes, and how a break is announced.
 
 !!! question "The question this page answers"
@@ -16,12 +16,13 @@ change; a version that is not in it is a claim, not a fact.
 |---|---|---|
 | Java | 17 | 17 (the build), and 25 (the unit and integration tests of every library) |
 | PostgreSQL | 14 | 14, 16 and 18 (the integration tests, with Testcontainers) |
+| MySQL (**Since 0.2**) | 8.4, the one supported version | 8.4 (the integration tests, with Testcontainers) |
 | Kafka client (`kafka-clients`) | 3.9 | 3.9 and 4.2.2 (the integration tests) |
 | Spring Boot | 3.3 | 3.3 (compiled against), the latest 3.5, and 4.1 (the unit tests of the Spring modules) |
 | Micrometer | 1.13 | 1.13 (what Spring Boot 3.3 manages) |
 | OpenTelemetry API | 1.38 | 1.38 (the API only, never the SDK) |
 | Tandem, as the producer | 1.0.0-rc.3 and later | 1.0.0-rc.3 (the integration tests produce events with it) |
-| Quarkus, RabbitMQ, MySQL, Oracle, SQL Server, MongoDB, DynamoDB | Not supported yet | |
+| Quarkus, RabbitMQ, MariaDB, Oracle, SQL Server, MongoDB, DynamoDB | Not supported yet | |
 
 Notes on the rows:
 
@@ -35,6 +36,9 @@ Notes on the rows:
   matrix: the mark is one conditional `INSERT ... ON CONFLICT DO UPDATE` statement, with no extension and no
   special feature. The JDBC driver is never a
   dependency of the library: you bring `org.postgresql:postgresql` (the build uses 42.7).
+- **MySQL.** An older version, 8.0 included, and MariaDB are refused at the first use; a newer one runs with a `WARN`,
+  untested. The `tandem-inbox-admin-server` image reaches PostgreSQL only. You bring the driver,
+  `com.mysql:mysql-connector-j` (the build uses 9.4). What else differs is in [On MySQL](mysql.md).
 - **Java.** The libraries target 17. `tandem-inbox-core` has no dependency but the JDK. The benchmark of
   the project runs on a newer JDK of its own and is not part of what you depend on.
 
