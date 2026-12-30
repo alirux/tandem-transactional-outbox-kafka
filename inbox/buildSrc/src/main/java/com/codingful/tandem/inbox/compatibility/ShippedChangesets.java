@@ -35,8 +35,8 @@ import org.xml.sax.SAXException;
  */
 public final class ShippedChangesets {
 
-    /** Where {@code tandem-inbox-jdbc}'s jar carries the changelog: a published path (docs/LLD-jdbc.md). */
-    public static final String JAR_DIRECTORY = "tandem/inbox/schema/postgres/changelog/";
+    /** The database whose changelog every baseline carries. */
+    public static final String FIRST_DATABASE = "postgres";
 
     public static final String MASTER = "db.changelog-master.xml";
 
@@ -55,20 +55,30 @@ public final class ShippedChangesets {
     private ShippedChangesets() {
     }
 
+    /** Where {@code tandem-inbox-jdbc}'s jar carries a database's changelog: a published path (docs/LLD-jdbc.md). */
+    public static String jarDirectory(String database) {
+        return "tandem/inbox/schema/" + database + "/changelog/";
+    }
+
     /**
+     * A jar without the changelog of a database other than {@link #FIRST_DATABASE} was released before that database
+     * was supported: nothing shipped, nothing to compare.
+     *
      * @param baselineJar      {@code tandem-inbox-jdbc}'s jar at the baseline release
-     * @param currentChangelog the working tree's {@code schema/postgres/changelog} directory
+     * @param database         the directory of the changelog under {@code schema/}
+     * @param currentChangelog the working tree's {@code schema/<database>/changelog} directory
      */
-    public static Comparison compare(File baselineJar, Path currentChangelog) {
+    public static Comparison compare(File baselineJar, String database, Path currentChangelog) {
+        String jarDirectory = jarDirectory(database);
         Map<String, byte[]> shipped = new TreeMap<>();
         byte[] baselineMaster = null;
         try (ZipFile jar = new ZipFile(baselineJar)) {
             for (Enumeration<? extends ZipEntry> entries = jar.entries(); entries.hasMoreElements(); ) {
                 ZipEntry entry = entries.nextElement();
-                if (!entry.getName().startsWith(JAR_DIRECTORY)) {
+                if (!entry.getName().startsWith(jarDirectory)) {
                     continue;
                 }
-                String name = entry.getName().substring(JAR_DIRECTORY.length());
+                String name = entry.getName().substring(jarDirectory.length());
                 if (CHANGESET.matcher(name).matches()) {
                     shipped.put(name, read(jar, entry));
                 } else if (name.equals(MASTER)) {
@@ -77,6 +87,9 @@ public final class ShippedChangesets {
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot read the baseline jar " + baselineJar, e);
+        }
+        if (baselineMaster == null && shipped.isEmpty() && !database.equals(FIRST_DATABASE)) {
+            return new Comparison(List.of(), List.of());
         }
         List<String> problems = new ArrayList<>();
         shipped.forEach((name, bytes) -> {
@@ -89,7 +102,7 @@ public final class ShippedChangesets {
         });
         Path currentMaster = currentChangelog.resolve(MASTER);
         if (baselineMaster == null) {
-            problems.add("the baseline jar carries no " + JAR_DIRECTORY + MASTER + ", the changelog's published path");
+            problems.add("the baseline jar carries no " + jarDirectory + MASTER + ", the changelog's published path");
         } else if (!Files.isRegularFile(currentMaster)) {
             problems.add(MASTER + " is missing");
         } else {

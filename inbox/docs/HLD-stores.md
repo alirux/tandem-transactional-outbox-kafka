@@ -46,7 +46,7 @@ The inline mode needs nothing else: no `SKIP LOCKED`, no claim, no lease.
 
 - MySQL is designed for the outbox and the inbox together, in
   [HLD-mysql](../../docs/HLD-mysql.md) of the outbox's documents; the inbox's statements and schema are in
-  [LLD-mysql](LLD-mysql.md). Not built.
+  [LLD-mysql](LLD-mysql.md). Being built for the inbox (LLD-mysql §9), and in no release.
 - Relational dialects differ in the upsert of a new mark, in whether that upsert locks a row it did
   not change ([HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)), and in how the last N ids
   and the skipped ids are stored. Each dialect's LLD establishes the three, with the concurrency tests of PostgreSQL.

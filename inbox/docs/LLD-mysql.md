@@ -1,6 +1,6 @@
 # Tandem Inbox: MySQL LLD
 
-**Version:** 0.1 (draft). MySQL is not built: PostgreSQL is the only supported database.  
+**Version:** 0.1 (draft). Being built (§9), and in no release: PostgreSQL is the only supported database.  
 **Module:** `tandem-inbox-jdbc` · package `com.codingful.tandem.inbox.jdbc`  
 **Depends on:** what [LLD-jdbc](LLD-jdbc.md) depends on. The JDBC driver is the application's.  
 **Increment:** 7 (MySQL)  
@@ -20,7 +20,8 @@ Every statement of §4 and §5 ran on MySQL 8.4.13. §10 says what was verified 
 | `MarkEngine` | Package private interface | The seam of [LLD-jdbc §1](LLD-jdbc.md#1-types). The conditional write receives the store's schema check and runs it in its own order (§4.3). MySQL adds the time of the record (§5.1). |
 | `SqlEngine` | Package private, abstract | The operations that both databases run the same way: the counts, the delete, the audit trail, the last write; and the reset and the summary, whose SQL differs but not the parameters and the columns. |
 | `PostgresEngine` | Package private, extends `SqlEngine` | The rest, on PostgreSQL. |
-| `MySqlEngine` | Package private, extends `SqlEngine` | §3 to §5. **No public constructor of the stores reaches it until the detection of §2 is written**: until then they always use `PostgresEngine`, and the tests pass the engine through a package private constructor. |
+| `MySqlEngine` | Package private, extends `SqlEngine` | §3 to §5. |
+| `DetectedEngine` | Package private | One per store: the engine of §2 and the schema check, each once. |
 | `MySqlStatements`, `SharedStatements` | Package private | The SQL of §4 and §5, as constants; in the second, what is the same on PostgreSQL. |
 
 - The methods of `MarkEngine` take the connection and the arguments of the operation, and return the types of the core.
@@ -32,7 +33,8 @@ Every statement of §4 and §5 ran on MySQL 8.4.13. §10 says what was verified 
 ## 2. The engine
 
 Read once per store instance from the connection's metadata (product name and version), which both drivers answer from
-what the server told them when the connection was opened.
+what the server told them when the connection was opened: no statement runs, so `advance` still starts with its write
+(§4.3).
 
 | Product name | Version | Engine |
 |---|---|---|
@@ -282,10 +284,9 @@ INSERT INTO tandem_inbox_meta (`key`, value) VALUES ('schema_version', '3');
 - **The first version is 3**, that of the PostgreSQL schema it mirrors: one number means the same on both engines. From
   then on a version adds a changeset to both.
 - `TEXT` holds 65,535 bytes, enough for the 1,000 characters of a reason.
-- **In no jar until applications reach the engine (§2)**: a published schema would promise a database the stores do not
-  support. It is on the test classpath of `tandem-inbox-jdbc` only. With the engine it ships at `tandem/inbox/schema/mysql/`, a
-  frozen location with the same content as its sibling, and the check of the shipped changesets covers it from the first
-  release that carries it.
+- In the jar of `tandem-inbox-jdbc` at `tandem/inbox/schema/mysql/`, a frozen location with the same content as its
+  sibling. `checkShippedMysqlChangesets` covers it from the first release that carries it
+  ([LLD-release §3](LLD-release.md)).
 - `generateBaselineSql` and `checkBaselineSql` cover both databases, each with its own tasks
   (`generateMysqlBaselineSql`, `checkMysqlBaselineSql` and their PostgreSQL siblings). Liquibase renders the MySQL
   changelog offline too.
@@ -309,12 +310,13 @@ INSERT INTO tandem_inbox_meta (`key`, value) VALUES ('schema_version', '3');
 The suites of LLD-jdbc §6 and §10.5 on the marks are abstract (`AbstractConditionalWriteConcurrencyIT`,
 `AbstractConditionalWriteLoadIT`, `AbstractSkippedIdsColumnIT`, `AbstractOperationRecordIT`), with one subclass per
 database; on MySQL the first two run at both isolation levels. An `InboxDatabase` gives them what differs: the connections,
-the engine, how a blocked connection is found (`performance_schema` instead of `pg_stat_activity`), the errors.
+how a blocked connection is found (`performance_schema` instead of `pg_stat_activity`), the errors.
 `ConditionalWriteConcurrencyIT` adds what only PostgreSQL does.
 
-The image is `-Ptandem.inbox.test.mysql.image`, else `mysql:8.4`. The container is in the tests of
-`tandem-inbox-jdbc` (`MySqlTestDatabase`) until applications reach the engine, since `tandem-inbox-test` is published;
-then `TandemInboxTestContainer` gains `mysql()`.
+`TandemInboxTestContainer.mysql()` starts the container with the baseline applied. The image is
+`-Ptandem.inbox.test.mysql.image`, else `mysql:8.4`, and the server runs with its own defaults, not with those of
+Testcontainers, which MySQL 9 refuses. `tandem-inbox-test` does not bring the driver, which is GPLv2 with an
+exception: without it on the classpath, `mysql()` says which artifact to add.
 
 | Class | Covers, on MySQL only |
 |---|---|
@@ -323,7 +325,7 @@ then `TandemInboxTestContainer` gains `mysql()`.
 | `MySqlMarkStoreContractIT` | The contract suites of the two stores with the driver's defaults, with `useAffectedRows=true`, with server side prepared statements, and with a session time zone that is not UTC: outcomes do not change. The time of a mark and that of a skip's record are right whatever the zones of the JVM and of the session, equal or different. |
 | `MySqlConditionalWriteIT` | Added to the common suite, at both isolation levels: a consumer that waited for another one's mark and reads that one's effects in its handler, on the first use of the store. |
 | `MySqlSchemaIT` | Refused: a missing table, a missing column, an older version, a wrong collation; on the first `advance` the handler does not run and nothing stays written; a skip is refused before its first statement. |
-| `EngineTest` | The table of §2, from product name and version, without a database. |
+| `DetectedEngineTest` | The table of §2, from product name and version, without a database. |
 | `OperationsParityIT` | The same random sequence of advances, skips and resets of the three shapes on both databases gives the same outcomes, rows, records and summary, with negative ids and the two ends of `BIGINT`. |
 
 - The driver, `mysql-connector-j`, is on the test classpath only.
@@ -333,7 +335,7 @@ then `TandemInboxTestContainer` gains `mysql()`.
 1. The seam of §1, with PostgreSQL alone.
 2. The schema of §6 with its build tasks, and the container.
 3. `MySqlEngine`: the mark, then the operations.
-4. The detection of §2, which opens the engine to applications. With it the schema enters the jar and the container
+4. The detection of §2, which opens the engine to applications, with the schema in the jar and the container in
    `tandem-inbox-test`.
 5. The Admin API's `400` for a refused key, the Spring tiers and an end to end test on MySQL.
 6. The guide: installation, isolation, the limits on `source` and `stream`, the table of supported databases.
@@ -353,7 +355,14 @@ Run on MySQL 8.4.13 with Connector/J 9.4, by a prototype of the statements above
   unchanged.
 - **A bulk reset** of 20,000 marks with ten ids each: 0.7 seconds on a laptop.
 
-Not verified: how a MariaDB server presents itself to the MySQL driver (§2), a MySQL newer than 8.4, and the Spring tiers.
+Run on the stores, by the suites of §8 or once by hand:
+
+- **The refusals of §2**: MySQL 8.0.46, and MariaDB 11.8 through MySQL's driver, which calls it `MySQL` with the version
+  `11.8.10-MariaDB-ubu2404`.
+- **MySQL 9.7.4**: the suites of the table in §8 pass, with the `WARN` of §2. The suites on concurrency, load, skipped ids
+  and records, common to the two databases, were not run on it. It stays not supported: no build runs on it.
+
+Not verified: the Spring tiers.
 
 ## 11. Decisions to confirm
 

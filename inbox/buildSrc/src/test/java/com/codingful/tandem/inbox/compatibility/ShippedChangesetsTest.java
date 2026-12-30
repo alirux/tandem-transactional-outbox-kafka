@@ -21,6 +21,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 class ShippedChangesetsTest {
 
+    private static final String DATABASE = ShippedChangesets.FIRST_DATABASE;
+
     private static final String V1 = "v1-baseline.sql";
     private static final String V2 = "v2-replays.sql";
     private static final String V3 = "v3-managed-seq.sql";
@@ -63,7 +65,7 @@ class ShippedChangesetsTest {
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar.toPath()))) {
             put(zip, "com/codingful/tandem/jdbc/JdbcOutboxStore.class", "not compared");
             for (Map.Entry<String, String> file : changelog.entrySet()) {
-                put(zip, ShippedChangesets.JAR_DIRECTORY + file.getKey(), file.getValue());
+                put(zip, ShippedChangesets.jarDirectory(DATABASE) + file.getKey(), file.getValue());
             }
         }
         return jar;
@@ -96,7 +98,7 @@ class ShippedChangesetsTest {
         writeCurrent(V3, V3_SQL);
         writeCurrent(ShippedChangesets.MASTER, master(include(V1), include(V2), include(V3)));
 
-        ShippedChangesets.Comparison comparison = ShippedChangesets.compare(jar, current);
+        ShippedChangesets.Comparison comparison = ShippedChangesets.compare(jar, DATABASE, current);
 
         assertThat(comparison.problems()).isEmpty();
         assertThat(comparison.shipped()).containsExactly(V1, V2);
@@ -109,7 +111,7 @@ class ShippedChangesetsTest {
         writeCurrent(V2, V2_SQL.replace("INT", "INT "));
         writeCurrent(ShippedChangesets.MASTER, master(include(V1), include(V2)));
 
-        assertThat(ShippedChangesets.compare(jar, current).problems()).singleElement().asString()
+        assertThat(ShippedChangesets.compare(jar, DATABASE, current).problems()).singleElement().asString()
                 .startsWith(V2).contains("differs");
     }
 
@@ -119,7 +121,7 @@ class ShippedChangesetsTest {
         writeCurrent(V2, V2_SQL);
         writeCurrent(ShippedChangesets.MASTER, master(include(V1), include(V2)));
 
-        assertThat(ShippedChangesets.compare(jar, current).problems()).singleElement().asString()
+        assertThat(ShippedChangesets.compare(jar, DATABASE, current).problems()).singleElement().asString()
                 .startsWith(V1).contains("missing");
     }
 
@@ -132,15 +134,15 @@ class ShippedChangesetsTest {
         writeCurrent(V3, V3_SQL);
 
         writeCurrent(ShippedChangesets.MASTER, master(include(V1), include(V3), include(V2)));
-        assertThat(ShippedChangesets.compare(jar, current).problems()).singleElement().asString()
+        assertThat(ShippedChangesets.compare(jar, DATABASE, current).problems()).singleElement().asString()
                 .contains("entry 2").contains(V2).contains(V3);
 
         writeCurrent(ShippedChangesets.MASTER, master(include(V1)));
-        assertThat(ShippedChangesets.compare(jar, current).problems()).singleElement().asString()
+        assertThat(ShippedChangesets.compare(jar, DATABASE, current).problems()).singleElement().asString()
                 .contains("entry 2").contains(V2).contains("absent");
 
         writeCurrent(ShippedChangesets.MASTER, master(include(V1), "<include file=\"" + V2 + "\"/>"));
-        assertThat(ShippedChangesets.compare(jar, current).problems()).singleElement().asString()
+        assertThat(ShippedChangesets.compare(jar, DATABASE, current).problems()).singleElement().asString()
                 .contains("entry 2").contains("relativeToChangelogFile");
     }
 
@@ -148,11 +150,11 @@ class ShippedChangesetsTest {
     void GIVEN_no_master_on_either_side_WHEN_compared_THEN_it_fails() throws IOException {
         File withoutMaster = baselineJar(Map.of(V1, V1_SQL));
         writeCurrent(V1, V1_SQL);
-        assertThat(ShippedChangesets.compare(withoutMaster, current).problems()).singleElement().asString()
-                .contains(ShippedChangesets.JAR_DIRECTORY + ShippedChangesets.MASTER);
+        assertThat(ShippedChangesets.compare(withoutMaster, DATABASE, current).problems()).singleElement().asString()
+                .contains(ShippedChangesets.jarDirectory(DATABASE) + ShippedChangesets.MASTER);
 
         File withMaster = baselineJar(Map.of(ShippedChangesets.MASTER, master(include(V1)), V1, V1_SQL));
-        assertThat(ShippedChangesets.compare(withMaster, current).problems()).singleElement().asString()
+        assertThat(ShippedChangesets.compare(withMaster, DATABASE, current).problems()).singleElement().asString()
                 .isEqualTo(ShippedChangesets.MASTER + " is missing");
     }
 
@@ -161,7 +163,7 @@ class ShippedChangesetsTest {
         File notAJar = dir.resolve("tandem-jdbc-baseline.jar").toFile();
         Files.writeString(notAJar.toPath(), "not a zip archive", StandardCharsets.UTF_8);
 
-        assertThatThrownBy(() -> ShippedChangesets.compare(notAJar, current))
+        assertThatThrownBy(() -> ShippedChangesets.compare(notAJar, DATABASE, current))
                 .isInstanceOf(UncheckedIOException.class)
                 .hasMessageContaining(notAJar.toString());
     }
@@ -186,8 +188,21 @@ class ShippedChangesetsTest {
                     .getBytes(StandardCharsets.UTF_8));
         }
 
-        assertThatThrownBy(() -> ShippedChangesets.compare(jar, current))
+        assertThatThrownBy(() -> ShippedChangesets.compare(jar, DATABASE, current))
                 .isInstanceOf(GradleException.class)
                 .hasMessageContaining(ShippedChangesets.MASTER);
+    }
+
+    @Test
+    void GIVEN_a_baseline_released_before_a_database_was_supported_WHEN_its_changelog_is_compared_THEN_it_passes()
+            throws IOException {
+        File jar = shippedV1AndV2();
+        writeCurrent(V1, V1_SQL);
+        writeCurrent(ShippedChangesets.MASTER, master(include(V1)));
+
+        ShippedChangesets.Comparison comparison = ShippedChangesets.compare(jar, "mysql", current);
+
+        assertThat(comparison.shipped()).isEmpty();
+        assertThat(comparison.problems()).isEmpty();
     }
 }

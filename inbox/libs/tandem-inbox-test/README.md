@@ -4,7 +4,7 @@ Test support for applications that use Tandem Inbox and for authors of adapters.
 scope only.
 
 - **Artifact**: `com.codingful:tandem-inbox-test`.
-- **Dependencies**: `tandem-inbox-core`, `tandem-inbox-jdbc`, Testcontainers (PostgreSQL and Kafka),
+- **Dependencies**: `tandem-inbox-core`, `tandem-inbox-jdbc`, Testcontainers (PostgreSQL, MySQL and Kafka),
   `kafka-clients`. They reach an application only through this module, in test scope.
 - **Design**: [LLD-test](../../docs/LLD-test.md), [testing](../../docs/HLD-testing.md).
 

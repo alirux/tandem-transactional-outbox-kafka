@@ -61,7 +61,7 @@ class MySqlSchemaIT {
                 "ALTER TABLE tandem_inbox_mark DROP COLUMN skipped_ids");
 
         JdbcTransactions tx = new JdbcTransactions(database);
-        JdbcMarkStore store = new JdbcMarkStore(tx, new MySqlEngine());
+        JdbcMarkStore store = new JdbcMarkStore(tx);
         assertThatThrownBy(() -> tx.run(connection -> store.advance("c", event(), 8)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("version 2")
                 .satisfies(refused -> assertThat(refused.getSuppressed()).singleElement()
@@ -74,7 +74,7 @@ class MySqlSchemaIT {
         DataSource database = MySqlTestDatabase.database(DATABASE, true);
         MySqlTestDatabase.execute(database, "UPDATE tandem_inbox_meta SET value = '2'");
         try (Connection connection = database.getConnection()) {
-            JdbcMarkAdminStore admin = new JdbcMarkAdminStore(new FixedConnection(connection), new MySqlEngine());
+            JdbcMarkAdminStore admin = new JdbcMarkAdminStore(new FixedConnection(connection));
             assertThatThrownBy(() -> admin.skip("c", event().key(), 1, 8, new Audit("test", "MySqlSchemaIT")))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("version 2");
             assertThat(new MySqlEngine().count(connection, "c")).isZero();
@@ -86,7 +86,7 @@ class MySqlSchemaIT {
             throws Exception {
         DataSource database = MySqlTestDatabase.database(DATABASE, true);
         JdbcTransactions tx = new JdbcTransactions(database);
-        JdbcMarkStore store = new JdbcMarkStore(tx, new MySqlEngine());
+        JdbcMarkStore store = new JdbcMarkStore(tx);
         tx.run(connection -> store.checkSchema());
         MySqlTestDatabase.execute(database, "DROP TABLE tandem_inbox_mark");
 
@@ -99,7 +99,7 @@ class MySqlSchemaIT {
         DataSource database = MySqlTestDatabase.database(DATABASE, true);
         MySqlTestDatabase.execute(database, "UPDATE tandem_inbox_meta SET value = '2'");
         JdbcTransactions tx = new JdbcTransactions(database);
-        JdbcMarkStore store = new JdbcMarkStore(tx, new MySqlEngine());
+        JdbcMarkStore store = new JdbcMarkStore(tx);
         assertThatThrownBy(() -> tx.run(connection -> store.checkSchema())).isInstanceOf(IllegalStateException.class);
 
         MySqlTestDatabase.execute(database, "UPDATE tandem_inbox_meta SET value = '3'");
@@ -109,7 +109,7 @@ class MySqlSchemaIT {
 
     private static void assertRefusedBeforeTheHandler(DataSource database, String reason) {
         JdbcTransactions tx = new JdbcTransactions(database);
-        JdbcMarkStore store = new JdbcMarkStore(tx, new MySqlEngine());
+        JdbcMarkStore store = new JdbcMarkStore(tx);
         AtomicBoolean handled = new AtomicBoolean();
         assertThatThrownBy(() -> tx.run(connection -> {
             store.advance("c", event(), 8);

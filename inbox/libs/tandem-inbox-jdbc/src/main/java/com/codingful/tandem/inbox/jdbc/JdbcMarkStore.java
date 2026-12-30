@@ -6,18 +6,19 @@ import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.MarkStoreException;
 import com.codingful.tandem.inbox.core.port.MarkStore;
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The {@link MarkStore} on PostgreSQL (HLD-data-model §2, LLD-jdbc §3): one conditional upsert per
+ * The {@link MarkStore} on PostgreSQL and on MySQL 8.4 (HLD-data-model §2, LLD-jdbc §3): one conditional upsert per
  * event, in the caller's transaction, reached through a {@link ConnectionSource}. A duplicate is
  * reported from the row the upsert locked. Thread safe; one instance serves every consumer name of its
  * database.
  *
- * <p>The first call checks the schema version in {@code tandem_inbox_meta}, once.
+ * <p>The first call recognises the database from its connection and checks the schema version in
+ * {@code tandem_inbox_meta}, once. A database the store does not run on, MariaDB and MySQL before 8.4, is an
+ * {@link IllegalStateException}.
  */
 public final class JdbcMarkStore implements MarkStore {
 
@@ -25,24 +26,24 @@ public final class JdbcMarkStore implements MarkStore {
     enum Form { PLAIN, GUARDED }
 
     private final ConnectionSource connections;
-    private final MarkEngine engine;
-    private volatile boolean schemaChecked;
+    private final DetectedEngine engine;
 
     /**
      * @param connections the connection of the caller's transaction
      * @throws NullPointerException when {@code connections} is {@code null}
      */
     public JdbcMarkStore(ConnectionSource connections) {
-        this(connections, Form.PLAIN);
+        this(connections, new DetectedEngine());
     }
 
+    /** On PostgreSQL, with the given form of the write. */
     JdbcMarkStore(ConnectionSource connections, Form form) {
-        this(connections, new PostgresEngine(Objects.requireNonNull(form, "form")));
+        this(connections, new DetectedEngine(new PostgresEngine(Objects.requireNonNull(form, "form"))));
     }
 
-    JdbcMarkStore(ConnectionSource connections, MarkEngine engine) {
+    private JdbcMarkStore(ConnectionSource connections, DetectedEngine engine) {
         this.connections = Objects.requireNonNull(connections, "connections");
-        this.engine = Objects.requireNonNull(engine, "engine");
+        this.engine = engine;
     }
 
     @Override
@@ -54,7 +55,7 @@ public final class JdbcMarkStore implements MarkStore {
         }
         try {
             return connections.withConnection(connection ->
-                    engine.advance(connection, this::checkSchema, consumer, event, window));
+                    engine.on(connection).advance(connection, engine::checkSchema, consumer, event, window));
         } catch (SQLException e) {
             throw new MarkStoreException("mark write failed: consumer=" + consumer + " source=" + event.source()
                     + " id=" + event.id() + " subject=" + event.aggregateId() + " stream=" + event.stream(), e);
@@ -66,14 +67,14 @@ public final class JdbcMarkStore implements MarkStore {
      * calling thread, so an application can fail at startup instead of at its first record (HLD-data-model
      * §4). Idempotent: once the schema is accepted, later calls (and the first use) do not touch the database.
      *
-     * @throws IllegalStateException when the schema is missing, not readable by the database user, or older
-     *                               than this release needs
+     * @throws IllegalStateException when the database is one the store does not run on, or the schema is missing,
+     *                               not readable by the database user, or older than this release needs
      * @throws MarkStoreException    when the database cannot be reached or does not answer
      */
     public void checkSchema() {
         try {
             connections.withConnection(connection -> {
-                checkSchema(connection);
+                engine.checkSchema(connection);
                 return null;
             });
         } catch (SQLException e) {
@@ -87,19 +88,11 @@ public final class JdbcMarkStore implements MarkStore {
         Objects.requireNonNull(key, "key");
         try {
             return connections.withConnection(connection -> {
-                checkSchema(connection);
-                return engine.find(connection, consumer, key);
+                engine.checkSchema(connection);
+                return engine.on(connection).find(connection, consumer, key);
             });
         } catch (SQLException e) {
             throw new MarkStoreException("mark read failed: consumer=" + consumer + " " + key, e);
-        }
-    }
-
-    /** Fails fast on a missing or older schema (HLD-data-model §4), once per instance. */
-    private void checkSchema(Connection connection) throws SQLException {
-        if (!schemaChecked) {
-            engine.checkSchema(connection);
-            schemaChecked = true;
         }
     }
 }

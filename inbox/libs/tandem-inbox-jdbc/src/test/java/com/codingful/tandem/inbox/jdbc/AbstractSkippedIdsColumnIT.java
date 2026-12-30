@@ -43,8 +43,8 @@ abstract class AbstractSkippedIdsColumnIT {
     void open() throws SQLException {
         database.emptyTheTables();
         connection = database.connect();
-        marks = new JdbcMarkStore(new FixedConnection(connection), database.engine());
-        admin = new JdbcMarkAdminStore(new FixedConnection(connection), database.engine());
+        marks = new JdbcMarkStore(new FixedConnection(connection));
+        admin = new JdbcMarkAdminStore(new FixedConnection(connection));
     }
 
     @AfterEach

@@ -5,6 +5,8 @@ dependencies {
     api(project(":tandem-inbox-jdbc"))
     api(platform(libs.testcontainers.bom))
     api(libs.testcontainers.postgresql)
+    // The container only: its driver is GPLv2 with an exception, and comes from who uses mysql() (LLD-mysql section 8).
+    api(libs.testcontainers.mysql)
     api(libs.testcontainers.kafka)
     api(libs.kafka.clients)
     implementation(libs.postgresql)

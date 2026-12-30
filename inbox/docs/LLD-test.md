@@ -129,6 +129,8 @@ report.assertCorrect();
 
 - `postgres()`: a PostgreSQL container started on first use and shared by the JVM, with
   `tandem-inbox-baseline.sql` applied from `tandem-inbox-jdbc`'s classpath; `dataSource()` on it.
+- `mysql()`: the same on MySQL ([LLD-mysql §8](LLD-mysql.md#8-tests)), of `mysqlImage()`: the
+  `tandem.inbox.test.mysql.image` system property, else `mysql:8.4`. The driver is the caller's.
 - `kafka()`: a Kafka container (KRaft) started on first use; `bootstrapServers()`.
 - `postgresImage()`: the `tandem.inbox.test.postgres.image` system property, else
   `postgres:16-alpine`. The integration tests of `tandem-inbox-jdbc` use this container, so one

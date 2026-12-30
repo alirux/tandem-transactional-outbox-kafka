@@ -1,5 +1,6 @@
 package com.codingful.tandem.inbox.jdbc;
 
+import com.codingful.tandem.inbox.test.TandemInboxTestContainer;
 import com.mysql.cj.jdbc.MysqlDataSource;
 import java.io.IOException;
 import java.io.InputStream;
@@ -13,15 +14,10 @@ import javax.sql.DataSource;
 import org.testcontainers.containers.MySQLContainer;
 
 /**
- * A MySQL with the Tandem Inbox baseline applied, started on first use and shared by the JVM (LLD-mysql §8). It
- * lives in the tests of this module, and not in {@code TandemInboxTestContainer}, as long as the stores do not run
- * on MySQL: that class is published.
+ * What the tests need of the MySQL of {@code TandemInboxTestContainer}: connections with driver settings, other
+ * databases on the same server, and what waits on a lock (LLD-mysql §8).
  */
 final class MySqlTestDatabase {
-
-    private static final String BASELINE = "tandem/inbox/schema/mysql/tandem-inbox-baseline.sql";
-
-    private static MySQLContainer<?> mysql;
 
     private MySqlTestDatabase() {
     }
@@ -109,15 +105,8 @@ final class MySqlTestDatabase {
         return dataSource(container(), container().getDatabaseName(), "root");
     }
 
-    private static synchronized MySQLContainer<?> container() {
-        if (mysql == null) {
-            MySQLContainer<?> container =
-                    new MySQLContainer<>(System.getProperty("tandem.inbox.test.mysql.image", "mysql:8.4"));
-            container.start();
-            applyBaseline(container, container.getDatabaseName());
-            mysql = container;
-        }
-        return mysql;
+    private static MySQLContainer<?> container() {
+        return TandemInboxTestContainer.mysql();
     }
 
     private static DataSource dataSource(MySQLContainer<?> container, String database, String user,
@@ -134,9 +123,10 @@ final class MySqlTestDatabase {
     }
 
     private static void applyBaseline(MySQLContainer<?> container, String database) {
-        try (InputStream in = MySqlTestDatabase.class.getClassLoader().getResourceAsStream(BASELINE)) {
+        try (InputStream in = MySqlTestDatabase.class.getClassLoader()
+                .getResourceAsStream(TandemInboxTestContainer.MYSQL_BASELINE)) {
             if (in == null) {
-                throw new IllegalStateException("baseline not on the classpath: " + BASELINE);
+                throw new IllegalStateException("baseline not on the classpath");
             }
             String sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             // The script is several statements, which the driver sends together only when asked to.

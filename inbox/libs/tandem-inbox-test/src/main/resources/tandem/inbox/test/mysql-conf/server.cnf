@@ -1,0 +1,3 @@
+# Replaces the settings Testcontainers gives a MySQL by default: they are not the server's own, and one of them
+# (innodb_log_file_size) keeps MySQL 9 from starting. Nothing is set here on purpose.
+[mysqld]
