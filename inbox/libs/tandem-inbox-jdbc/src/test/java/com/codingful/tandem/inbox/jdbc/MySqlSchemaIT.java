@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.codingful.tandem.inbox.core.Audit;
 import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.MarkStoreException;
 import java.sql.Connection;
@@ -65,6 +66,19 @@ class MySqlSchemaIT {
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("version 2")
                 .satisfies(refused -> assertThat(refused.getSuppressed()).singleElement()
                         .isInstanceOf(SQLException.class));
+    }
+
+    @Test
+    void GIVEN_an_older_schema_WHEN_an_operator_skips_an_event_THEN_it_is_refused_before_anything_is_written()
+            throws Exception {
+        DataSource database = MySqlTestDatabase.database(DATABASE, true);
+        MySqlTestDatabase.execute(database, "UPDATE tandem_inbox_meta SET value = '2'");
+        try (Connection connection = database.getConnection()) {
+            JdbcMarkAdminStore admin = new JdbcMarkAdminStore(new FixedConnection(connection), new MySqlEngine());
+            assertThatThrownBy(() -> admin.skip("c", event().key(), 1, 8, new Audit("test", "MySqlSchemaIT")))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("version 2");
+            assertThat(new MySqlEngine().count(connection, "c")).isZero();
+        }
     }
 
     @Test

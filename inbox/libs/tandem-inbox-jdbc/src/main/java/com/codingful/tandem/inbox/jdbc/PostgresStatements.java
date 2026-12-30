@@ -82,10 +82,7 @@ final class PostgresStatements {
                    updated_at = now()
             """;
 
-    /** The selection of a reset by source; then {@link #ABOVE}. */
-    private static final String BY_SOURCE = " WHERE consumer = ? AND source = ?";
-    private static final String BY_STREAM = BY_SOURCE + " AND stream = ?";
-    private static final String BY_AGGREGATE = BY_STREAM + " AND aggregate_id = ?";
+    /** What a reset selects, after the selector: a mark or a skipped id above the new mark. */
     private static final String ABOVE = " AND (mark > ? OR ? < ANY(skipped_ids))";
 
     /**
@@ -93,19 +90,15 @@ final class PostgresStatements {
      * mark five times, the selector's values, the new mark twice.
      */
     static final String[] RESET = {
-        RESET_SET + BY_SOURCE + ABOVE, RESET_SET + BY_STREAM + ABOVE, RESET_SET + BY_AGGREGATE + ABOVE};
+        RESET_SET + SharedStatements.BY_SOURCE + ABOVE,
+        RESET_SET + SharedStatements.BY_STREAM + ABOVE,
+        RESET_SET + SharedStatements.BY_AGGREGATE + ABOVE};
 
     /** The dry run of the reset, by selector shape. Parameters: the selector's values, the new mark twice. */
     static final String[] COUNT_ABOVE = {
-        "SELECT count(*) FROM tandem_inbox_mark" + BY_SOURCE + ABOVE,
-        "SELECT count(*) FROM tandem_inbox_mark" + BY_STREAM + ABOVE,
-        "SELECT count(*) FROM tandem_inbox_mark" + BY_AGGREGATE + ABOVE};
-
-    /** The delete of a consumer's marks. Parameter: consumer. */
-    static final String DELETE = "DELETE FROM tandem_inbox_mark WHERE consumer = ?";
-
-    /** The dry run of the delete. Parameter: consumer. */
-    static final String COUNT = "SELECT count(*) FROM tandem_inbox_mark WHERE consumer = ?";
+        "SELECT count(*) FROM tandem_inbox_mark" + SharedStatements.BY_SOURCE + ABOVE,
+        "SELECT count(*) FROM tandem_inbox_mark" + SharedStatements.BY_STREAM + ABOVE,
+        "SELECT count(*) FROM tandem_inbox_mark" + SharedStatements.BY_AGGREGATE + ABOVE};
 
     /**
      * The record of an operation (LLD-jdbc §10.3). Parameters: kind, consumer, source, stream, aggregate
@@ -116,23 +109,6 @@ final class PostgresStatements {
               (kind, consumer, source, stream, aggregate_id, event_id, mark_before, mark_after, marks_changed,
                operator, reason)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""";
-
-    /**
-     * The audit trail of a consumer name, newest first (LLD-admin §1.3). Parameters: consumer, before id, limit.
-     */
-    static final String OPERATIONS = """
-            SELECT id, kind, consumer, source, stream, aggregate_id, event_id, mark_before, mark_after, marks_changed,
-                   operator, reason, performed_at
-              FROM tandem_inbox_operation WHERE consumer = ? AND id < ? ORDER BY id DESC LIMIT ?""";
-
-    /** The latest write to the selected marks, by selector shape. Parameters: the selector's values. */
-    static final String[] LAST_WRITE = {
-        "SELECT max(updated_at) FROM tandem_inbox_mark" + BY_SOURCE,
-        "SELECT max(updated_at) FROM tandem_inbox_mark" + BY_STREAM,
-        "SELECT max(updated_at) FROM tandem_inbox_mark" + BY_AGGREGATE};
-
-    /** The latest write to the marks of a consumer name. Parameter: consumer. */
-    static final String LAST_WRITE_CONSUMER = "SELECT max(updated_at) FROM tandem_inbox_mark WHERE consumer = ?";
 
     /**
      * The summary of a consumer name's marks in one pass (LLD-admin §1.5): the store's clock, then one row per

@@ -18,9 +18,10 @@ Every statement of §4 and §5 ran on MySQL 8.4.13. §10 says what was verified 
 |---|---|---|
 | `JdbcMarkStore`, `JdbcMarkAdminStore` | Public, unchanged signatures | Resolve the engine at the first use (§2), then pass each operation to it. |
 | `MarkEngine` | Package private interface | The seam of [LLD-jdbc §1](LLD-jdbc.md#1-types). The conditional write receives the store's schema check and runs it in its own order (§4.3). MySQL adds the time of the record (§5.1). |
-| `PostgresEngine` | Package private | As it is. |
-| `MySqlEngine` | Package private | §3 to §5. **No public constructor of the stores reaches it until the operations of §5 are written**: until then they always use `PostgresEngine`, and the tests pass the engine through a package private constructor. |
-| `MySqlStatements` | Package private | The SQL of §4 and §5, as constants. |
+| `SqlEngine` | Package private, abstract | The operations that both databases run the same way: the counts, the delete, the audit trail, the last write; and the reset and the summary, whose SQL differs but not the parameters and the columns. |
+| `PostgresEngine` | Package private, extends `SqlEngine` | The rest, on PostgreSQL. |
+| `MySqlEngine` | Package private, extends `SqlEngine` | §3 to §5. **No public constructor of the stores reaches it until the detection of §2 is written**: until then they always use `PostgresEngine`, and the tests pass the engine through a package private constructor. |
+| `MySqlStatements`, `SharedStatements` | Package private | The SQL of §4 and §5, as constants; in the second, what is the same on PostgreSQL. |
 
 - The methods of `MarkEngine` take the connection and the arguments of the operation, and return the types of the core.
   No SQL text and no `ResultSet` crosses the seam: a skip is one statement on PostgreSQL and up to four here.
@@ -99,11 +100,13 @@ The rule does not depend on `useAffectedRows`, which only changes the count of a
 ### 4.2 The read
 
 ```sql
-SELECT mark, recent_ids, skipped_ids, last_partition, last_offset, updated_at, write_token
+SELECT mark, recent_ids, skipped_ids, last_partition, last_offset, updated_at, write_token,
+       UTC_TIMESTAMP(6)
   FROM tandem_inbox_mark
  WHERE consumer = ? AND source = ? AND stream = ? AND aggregate_id = ?
 ```
 
+- The last column is the database's clock, which the skip needs (§5.1).
 - The two arrays come as text, `[3, 2, 1]`, and are parsed by the adapter: a list of integers needs no JSON library.
 - Times are read as `LocalDateTime` and taken as UTC, never as `Timestamp` or `OffsetDateTime`.
 
@@ -154,8 +157,8 @@ ON DUPLICATE KEY UPDATE consumer = tandem_inbox_mark.consumer
 
    Parameters: the key, the starting value, the id, `[id]` when it is above the starting value and `NULL` otherwise, a new token.
 
-2. The read of §4.2 with `FOR UPDATE` and one more column, the clock (`UTC_TIMESTAMP(6)`). The token just sent: the
-   row is new, there was no mark before, and step 3 does not run.
+2. The read of §4.2 with `FOR UPDATE`. The token just sent: the row is new, there was no mark before, and step 3
+   does not run.
 3. Otherwise the new arrays, by the rules of [HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark): the id first in
    `recent_ids` unless it is there already, cut to the window; in `skipped_ids` the ids above the mark, ascending, with no
    repetition, `NULL` when none is left.
@@ -279,8 +282,8 @@ INSERT INTO tandem_inbox_meta (`key`, value) VALUES ('schema_version', '3');
 - **The first version is 3**, that of the PostgreSQL schema it mirrors: one number means the same on both engines. From
   then on a version adds a changeset to both.
 - `TEXT` holds 65,535 bytes, enough for the 1,000 characters of a reason.
-- **In no jar until the engine exists**: a published schema would promise a database the stores do not support. It
-  is on the test classpath of `tandem-inbox-jdbc` only. With the engine it ships at `tandem/inbox/schema/mysql/`, a
+- **In no jar until applications reach the engine (§2)**: a published schema would promise a database the stores do not
+  support. It is on the test classpath of `tandem-inbox-jdbc` only. With the engine it ships at `tandem/inbox/schema/mysql/`, a
   frozen location with the same content as its sibling, and the check of the shipped changesets covers it from the first
   release that carries it.
 - `generateBaselineSql` and `checkBaselineSql` cover both databases, each with its own tasks
@@ -303,26 +306,27 @@ INSERT INTO tandem_inbox_meta (`key`, value) VALUES ('schema_version', '3');
 
 ## 8. Tests
 
-The suites of LLD-jdbc §6 and §10.5 become abstract, with one subclass per engine; what they assert stays the same. They
-read the columns through a helper of the engine, and wait for a blocked connection through `performance_schema` instead of
-`pg_stat_activity`. The image is `-Ptandem.inbox.test.mysql.image`, else `mysql:8.4`. The container is in the tests of
-`tandem-inbox-jdbc` (`MySqlTestDatabase`) until the engine exists, since `tandem-inbox-test` is published; then
-`TandemInboxTestContainer` gains `mysql()`.
+The suites of LLD-jdbc §6 and §10.5 on the marks are abstract (`AbstractConditionalWriteConcurrencyIT`,
+`AbstractConditionalWriteLoadIT`, `AbstractSkippedIdsColumnIT`, `AbstractOperationRecordIT`), with one subclass per
+database; on MySQL the first two run at both isolation levels. An `InboxDatabase` gives them what differs: the connections,
+the engine, how a blocked connection is found (`performance_schema` instead of `pg_stat_activity`), the errors.
+`ConditionalWriteConcurrencyIT` adds what only PostgreSQL does.
+
+The image is `-Ptandem.inbox.test.mysql.image`, else `mysql:8.4`. The container is in the tests of
+`tandem-inbox-jdbc` (`MySqlTestDatabase`) until applications reach the engine, since `tandem-inbox-test` is published;
+then `TandemInboxTestContainer` gains `mysql()`.
 
 | Class | Covers, on MySQL only |
 |---|---|
 | `MySqlBaselineIT` | The baseline by itself, without the stores: its version, keys kept apart by case, accent and trailing space, the characters refused, the longest key, times in UTC on a session in another time zone. |
 | `MySqlKeysIT` | Aggregates and consumers that differ by case, accent or trailing space keep separate marks. A `source` or `stream` outside the set, or with a trailing space, refused by every operation, also on a server without strict mode; `qualità` and `€` accepted. |
-| `MySqlMarkStoreContractIT` | The contract suite with the driver's defaults, with `useAffectedRows=true`, with server side prepared statements, and with a session time zone that is not UTC: outcomes do not change. The time of a mark is right whatever the zones of the JVM and of the session, equal or different. |
-| `MySqlConditionalWriteIT` | At both isolation levels: the interleavings of the conditional write, a load with rollbacks and deadlocks, and a consumer that waited for another one's mark and reads that one's effects in its handler, on the first use of the store. |
-| `MySqlSchemaIT` | Refused: a missing table, a missing column, an older version, a wrong collation; on the first `advance` the handler does not run and nothing stays written. |
-| `MySqlResetIT` | A reset above, inside and below the window: position cleared only when the mark was above, order of the ids kept, an empty array and a `NULL` one. Fails if `mark` is not assigned last. |
+| `MySqlMarkStoreContractIT` | The contract suites of the two stores with the driver's defaults, with `useAffectedRows=true`, with server side prepared statements, and with a session time zone that is not UTC: outcomes do not change. The time of a mark and that of a skip's record are right whatever the zones of the JVM and of the session, equal or different. |
+| `MySqlConditionalWriteIT` | Added to the common suite, at both isolation levels: a consumer that waited for another one's mark and reads that one's effects in its handler, on the first use of the store. |
+| `MySqlSchemaIT` | Refused: a missing table, a missing column, an older version, a wrong collation; on the first `advance` the handler does not run and nothing stays written; a skip is refused before its first statement. |
 | `EngineTest` | The table of §2, from product name and version, without a database. |
-| `OperationsParityIT` | The same random sequence of advances, skips and resets on both engines leaves the same rows. |
+| `OperationsParityIT` | The same random sequence of advances, skips and resets of the three shapes on both databases gives the same outcomes, rows, records and summary, with negative ids and the two ends of `BIGINT`. |
 
 - The driver, `mysql-connector-j`, is on the test classpath only.
-- PostgreSQL keeps its present suites unchanged until they pass on the seam of §1: that step is a refactoring, and lands
-  before any MySQL code.
 
 ## 9. Order of work
 

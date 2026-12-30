@@ -81,9 +81,11 @@ interface MarkEngine {
     /**
      * A row of {@code tandem_inbox_operation} (LLD-jdbc §10.3).
      *
-     * @param selector {@code null} for a delete, which covers every mark of the consumer
+     * @param selector    {@code null} for a delete, which covers every mark of the consumer
+     * @param performedAt the time a skip gave its mark, which the record must equal; {@code null} for the others,
+     *                    recorded with the database's time
      */
     record OperationRow(String kind, String consumer, MarkSelector selector, Long eventId, Long markBefore,
-            Long markAfter, long marksChanged, Audit audit) {
+            Long markAfter, long marksChanged, Audit audit, Instant performedAt) {
     }
 }

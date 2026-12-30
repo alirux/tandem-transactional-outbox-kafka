@@ -29,7 +29,7 @@ import java.util.Optional;
 public final class JdbcMarkAdminStore implements MarkAdminStore {
 
     private final ConnectionSource connections;
-    private final MarkEngine engine = new PostgresEngine(JdbcMarkStore.Form.PLAIN);
+    private final MarkEngine engine;
     private volatile boolean schemaChecked;
 
     /**
@@ -37,7 +37,12 @@ public final class JdbcMarkAdminStore implements MarkAdminStore {
      * @throws NullPointerException when {@code connections} is {@code null}
      */
     public JdbcMarkAdminStore(ConnectionSource connections) {
+        this(connections, new PostgresEngine(JdbcMarkStore.Form.PLAIN));
+    }
+
+    JdbcMarkAdminStore(ConnectionSource connections, MarkEngine engine) {
         this.connections = Objects.requireNonNull(connections, "connections");
+        this.engine = Objects.requireNonNull(engine, "engine");
     }
 
     @Override
@@ -59,7 +64,8 @@ public final class JdbcMarkAdminStore implements MarkAdminStore {
         return work("skip failed: consumer=" + consumer + " " + key + " id=" + id, connection -> {
             MarkEngine.Skipped skipped = engine.skip(connection, consumer, key, id, startingValue(id), window);
             engine.record(connection, new MarkEngine.OperationRow("SKIP", consumer,
-                    MarkSelector.aggregate(consumer, key), id, skipped.before(), skipped.after().mark(), 1, audit));
+                    MarkSelector.aggregate(consumer, key), id, skipped.before(), skipped.after().mark(), 1, audit,
+                    skipped.after().updatedAt()));
             return skipped.after();
         });
     }
@@ -76,7 +82,7 @@ public final class JdbcMarkAdminStore implements MarkAdminStore {
             Long markAfter = !selector.isAggregate() ? Long.valueOf(mark)
                     : markBefore == null ? null : Long.valueOf(Math.min(markBefore, mark));
             engine.record(connection, new MarkEngine.OperationRow("RESET", selector.consumer(), selector, mark + 1,
-                    markBefore, markAfter, changed, audit));
+                    markBefore, markAfter, changed, audit, null));
             return changed;
         });
     }
@@ -95,7 +101,7 @@ public final class JdbcMarkAdminStore implements MarkAdminStore {
         return work("delete failed: consumer=" + consumer, connection -> {
             long removed = engine.delete(connection, consumer);
             engine.record(connection, new MarkEngine.OperationRow("DELETE", consumer, null, null, null, null, removed,
-                    audit));
+                    audit, null));
             return removed;
         });
     }
