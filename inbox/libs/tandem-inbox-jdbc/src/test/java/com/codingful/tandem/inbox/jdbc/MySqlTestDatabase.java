@@ -62,7 +62,7 @@ final class MySqlTestDatabase {
     static DataSource database(String name, boolean baseline) throws SQLException {
         execute(administrator(), "DROP DATABASE IF EXISTS " + name, "CREATE DATABASE " + name);
         if (baseline) {
-            applyBaseline(container(), name);
+            run(name, TandemInboxTestContainer.MYSQL_BASELINE);
         }
         return dataSource(container(), name, "root");
     }
@@ -122,15 +122,12 @@ final class MySqlTestDatabase {
         return dataSource;
     }
 
-    private static void applyBaseline(MySQLContainer<?> container, String database) {
-        try (InputStream in = MySqlTestDatabase.class.getClassLoader()
-                .getResourceAsStream(TandemInboxTestContainer.MYSQL_BASELINE)) {
-            if (in == null) {
-                throw new IllegalStateException("baseline not on the classpath");
-            }
-            String sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    /** Runs an SQL script of the classpath as it is, the way a tool that knows nothing of Liquibase does. */
+    static void run(String database, String script) {
+        try {
+            String sql = resource(script);
             // The script is several statements, which the driver sends together only when asked to.
-            try (Connection connection = dataSource(container, database, "root", "allowMultiQueries=true")
+            try (Connection connection = dataSource(container(), database, "root", "allowMultiQueries=true")
                     .getConnection();
                  Statement statement = connection.createStatement()) {
                 boolean rows = statement.execute(sql);
@@ -140,7 +137,16 @@ final class MySqlTestDatabase {
                 }
             }
         } catch (IOException | SQLException e) {
-            throw new IllegalStateException("could not apply the baseline", e);
+            throw new IllegalStateException("could not run " + script, e);
+        }
+    }
+
+    static String resource(String name) throws IOException {
+        try (InputStream in = MySqlTestDatabase.class.getClassLoader().getResourceAsStream(name)) {
+            if (in == null) {
+                throw new IllegalStateException(name + " is not on the classpath");
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 }

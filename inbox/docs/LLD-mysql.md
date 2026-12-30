@@ -291,6 +291,10 @@ INSERT INTO tandem_inbox_meta (`key`, value) VALUES ('schema_version', '3');
   (`generateMysqlBaselineSql`, `checkMysqlBaselineSql` and their PostgreSQL siblings). Liquibase renders the MySQL
   changelog offline too.
 
+- **The changelog's files are the Flyway scripts**, as on PostgreSQL. Their Liquibase directives are written
+  `-- liquibase` and `-- changeset`, with a space after the dashes: without it MySQL does not read a comment and answers
+  with a syntax error. A test runs every file of the changelog as plain SQL.
+
 ## 7. Failures and isolation
 
 | Failure | What the caller sees |

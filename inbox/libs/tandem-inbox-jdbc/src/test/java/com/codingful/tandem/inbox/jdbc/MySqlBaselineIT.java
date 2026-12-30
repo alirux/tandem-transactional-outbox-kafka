@@ -15,6 +15,8 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class MySqlBaselineIT {
 
     private static final int LONGEST = 255;
+    private static final String CHANGELOG = "tandem/inbox/schema/mysql/changelog/";
+    private static final Pattern INCLUDE = Pattern.compile("<include file=\"([^\"]+)\"");
 
     @BeforeEach
     void emptyTheTables() throws SQLException {
@@ -35,12 +39,26 @@ class MySqlBaselineIT {
     @Test
     void GIVEN_an_empty_database_WHEN_the_baseline_is_applied_THEN_the_schema_is_at_the_version_the_library_needs()
             throws SQLException {
-        try (Connection connection = MySqlTestDatabase.connect();
-             Statement statement = connection.createStatement();
-             ResultSet rs = statement.executeQuery(
-                     "SELECT value FROM tandem_inbox_meta WHERE `key` = 'schema_version'")) {
-            assertThat(rs.next()).isTrue();
-            assertThat(rs.getInt(1)).isEqualTo(Schema.REQUIRED_VERSION);
+        try (Connection connection = MySqlTestDatabase.connect()) {
+            assertThat(schemaVersion(connection)).isEqualTo(Schema.REQUIRED_VERSION);
+        }
+    }
+
+    /** What Flyway does with the files an application copies into its migrations. */
+    @Test
+    void GIVEN_an_empty_database_WHEN_the_files_of_the_changelog_run_as_plain_sql_THEN_the_schema_is_at_the_version_the_library_needs()
+            throws Exception {
+        List<String> files = INCLUDE.matcher(MySqlTestDatabase.resource(CHANGELOG + "db.changelog-master.xml"))
+                .results().map(include -> include.group(1)).toList();
+        assertThat(files).isNotEmpty();
+
+        DataSource database = MySqlTestDatabase.database("plain_changelog", false);
+        for (String file : files) {
+            MySqlTestDatabase.run("plain_changelog", CHANGELOG + file);
+        }
+
+        try (Connection connection = database.getConnection()) {
+            assertThat(schemaVersion(connection)).isEqualTo(Schema.REQUIRED_VERSION);
         }
     }
 
@@ -101,6 +119,15 @@ class MySqlBaselineIT {
                 Instant performedAt = rs.getObject(1, LocalDateTime.class).toInstant(ZoneOffset.UTC);
                 assertThat(performedAt).isCloseTo(Instant.now(), within(5, ChronoUnit.MINUTES));
             }
+        }
+    }
+
+    private static int schemaVersion(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery(
+                     "SELECT value FROM tandem_inbox_meta WHERE `key` = 'schema_version'")) {
+            assertThat(rs.next()).isTrue();
+            return rs.getInt(1);
         }
     }
 

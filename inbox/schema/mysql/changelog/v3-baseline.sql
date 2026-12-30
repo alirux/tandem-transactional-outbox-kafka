@@ -1,14 +1,17 @@
---liquibase formatted sql
+-- liquibase formatted sql
 
 -- Schema version v3: the baseline of a Tandem Inbox on MySQL, equal in content to v1 to v3 on PostgreSQL.
 --
 -- Everything here is IMMUTABLE once released: a database's DATABASECHANGELOG already records the
 -- checksums, so a later schema change appends a new v<n> file instead of editing this one.
 --
+-- The Liquibase directives have a space after the dashes: without it MySQL does not read a comment, and
+-- the file could not be run by Flyway or by the mysql client.
+--
 -- Only text INSIDE a changeset reaches the generated flat baseline, so every rationale below sits
 -- within the changeset it describes rather than between changesets.
 
---changeset tandem-inbox:v3-create-tandem-inbox-mark stripComments:false
+-- changeset tandem-inbox:v3-create-tandem-inbox-mark stripComments:false
 -- ---------------------------------------------------------------------------
 -- The high-water mark: one row per (consumer, source, stream, aggregate_id) ever seen.
 --
@@ -31,7 +34,7 @@ CREATE TABLE tandem_inbox_mark (
     PRIMARY KEY (consumer, source, stream, aggregate_id)
 ) ENGINE = InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
 
---changeset tandem-inbox:v3-create-tandem-inbox-operation stripComments:false
+-- changeset tandem-inbox:v3-create-tandem-inbox-operation stripComments:false
 -- ---------------------------------------------------------------------------
 -- An append only audit of every operation on the marks: skip, reset, delete. Written in the
 -- transaction of the operation.
@@ -52,7 +55,7 @@ CREATE TABLE tandem_inbox_operation (
     performed_at   DATETIME(6)  NOT NULL DEFAULT (UTC_TIMESTAMP(6))   -- UTC
 ) ENGINE = InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
 
---changeset tandem-inbox:v3-create-tandem-inbox-meta stripComments:false
+-- changeset tandem-inbox:v3-create-tandem-inbox-meta stripComments:false
 -- Key and value pairs, starting with the schema version the library checks at startup.
 CREATE TABLE tandem_inbox_meta (
     `key`       VARCHAR(255) NOT NULL PRIMARY KEY,
@@ -60,5 +63,5 @@ CREATE TABLE tandem_inbox_meta (
     updated_at  DATETIME(6)  NOT NULL DEFAULT (UTC_TIMESTAMP(6))
 ) ENGINE = InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
 
---changeset tandem-inbox:v3-seed-schema-version stripComments:false
+-- changeset tandem-inbox:v3-seed-schema-version stripComments:false
 INSERT INTO tandem_inbox_meta (`key`, value) VALUES ('schema_version', '3');
