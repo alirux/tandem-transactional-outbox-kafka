@@ -19,8 +19,8 @@ The other modules of increment 1: [LLD-core](LLD-core.md), [LLD-kafka](LLD-kafka
 | `JdbcTransactions` | Public final class, implements `TransactionContext` and `ConnectionSource` | Plain JDBC transactions bound to the thread (§5). |
 | `TransactionRolledBackException` | Public, extends `InboxException` | A unit of work of `JdbcTransactions` ended rolled back although it returned normally (§5). |
 | `MarkEngine` | Package private interface | What differs from one database to another: the schema check and one method per operation of the two stores. The stores check the arguments, map the exceptions and decide what is recorded; no SQL and no `ResultSet` crosses it. |
-| `PostgresEngine` | Package private, implements `MarkEngine` | The statements of §4 and §10 on PostgreSQL, the engine of every store an application builds. The MySQL one is not complete ([LLD-mysql](LLD-mysql.md)). |
-| `PostgresStatements` | Package private | The SQL of §4 and §10, as constants. |
+| `PostgresEngine` | Package private, implements `MarkEngine` through `SqlEngine` | The statements of §4 and §10 on PostgreSQL, the engine of every store an application builds. No application reaches the MySQL one yet ([LLD-mysql](LLD-mysql.md)). |
+| `PostgresStatements`, `SharedStatements` | Package private | The SQL of §4 and §10, as constants; in the second, what is the same on every database. |
 | `JdbcMarkAdminStore` | Public final class, implements `MarkAdminStore` | The operations on PostgreSQL (§10), increment 3. |
 
 Logger `com.codingful.tandem.inbox.jdbc`, through `System.Logger`.

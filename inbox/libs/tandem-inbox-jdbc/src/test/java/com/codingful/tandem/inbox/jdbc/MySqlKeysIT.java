@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.codingful.tandem.inbox.core.Advance;
+import com.codingful.tandem.inbox.core.Audit;
 import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
+import com.codingful.tandem.inbox.core.MarkSelector;
 import java.sql.Connection;
 import java.util.List;
 import java.util.Optional;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -21,6 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class MySqlKeysIT {
 
     private static final String NOT_STRICT = "sessionVariables=sql_mode=''";
+    private static final Audit AUDIT = new Audit("test", "MySqlKeysIT");
 
     @BeforeEach
     void emptyTheTables() throws Exception {
@@ -65,6 +69,32 @@ class MySqlKeysIT {
                 assertThat(find(connection, new MarkKey("s", "t", "a"))).isEmpty();
             }
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/\u0142\u00f3d\u017a", "orders "})
+    void GIVEN_a_name_the_database_would_change_WHEN_an_operation_uses_it_THEN_it_is_refused_and_not_recorded(String name)
+            throws Exception {
+        MarkSelector source = MarkSelector.source("c", name);
+        MarkSelector stream = MarkSelector.stream("c", "s", name);
+        try (Connection connection = MySqlTestDatabase.connect(NOT_STRICT)) {
+            JdbcMarkAdminStore admin = new JdbcMarkAdminStore(new FixedConnection(connection), new MySqlEngine());
+            assertRefused("source", () -> admin.find("c", new MarkKey(name, "t", "a")));
+            assertRefused("stream", () -> admin.skip("c", new MarkKey("s", name, "a"), 1, 8, AUDIT));
+            assertRefused("source", () -> admin.reset(source, 1, AUDIT));
+            assertRefused("stream", () -> admin.reset(stream, 1, AUDIT));
+            assertRefused("stream", () -> admin.reset(
+                    MarkSelector.aggregate("c", new MarkKey("s", name, "a")), 1, AUDIT));
+            assertRefused("source", () -> admin.countAbove(source, 1));
+            assertRefused("stream", () -> admin.lastWrite(stream));
+
+            assertThat(admin.operations("c", Long.MAX_VALUE, 10)).isEmpty();
+            assertThat(admin.count("c")).isZero();
+        }
+    }
+
+    private static void assertRefused(String field, ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith(field);
     }
 
     private static Advance advance(Connection connection, String consumer, String source, String stream,

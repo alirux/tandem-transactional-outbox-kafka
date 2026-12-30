@@ -5,8 +5,6 @@ import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.Mark;
 import com.codingful.tandem.inbox.core.MarkKey;
 import com.codingful.tandem.inbox.core.MarkSelector;
-import com.codingful.tandem.inbox.core.MarkSummary;
-import com.codingful.tandem.inbox.core.Operation;
 import com.codingful.tandem.inbox.core.Position;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
@@ -23,12 +21,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
- * The marks on MySQL 8.4, with the SQL of {@link MySqlStatements} (LLD-mysql §3, §4). The operations are not
- * written yet, so no public constructor of the stores reaches this engine.
+ * The marks on MySQL 8.4, with the SQL of {@link MySqlStatements} (LLD-mysql §3 to §5). No public
+ * constructor of the stores reaches this engine until they recognise the database (LLD-mysql §2).
  */
-final class MySqlEngine implements MarkEngine {
+final class MySqlEngine extends SqlEngine {
 
     /** What MySQL calls {@code latin1}, the character set of {@code source} and {@code stream}. */
     private static final Charset LATIN1 = Charset.forName("windows-1252");
@@ -39,8 +38,12 @@ final class MySqlEngine implements MarkEngine {
     /** What MySQL counts for an upsert that changed an existing row; any other count needs a look at the row. */
     private static final int ROW_CHANGED = 2;
 
-    /** The mark of a row, and the call that wrote it. */
-    private record Row(Mark mark, byte[] token) {
+    /** The mark of a row, the call that wrote it, and the database's time when it was read. */
+    private record Row(Mark mark, byte[] token, Instant readAt) {
+    }
+
+    MySqlEngine() {
+        super(MySqlStatements.RESET, MySqlStatements.COUNT_ABOVE, MySqlStatements.SUMMARY);
     }
 
     @Override
@@ -94,63 +97,66 @@ final class MySqlEngine implements MarkEngine {
 
     @Override
     public Optional<Mark> findForUpdate(Connection connection, String consumer, MarkKey key) throws SQLException {
-        throw notWritten();
+        requireStorable(key);
+        return read(connection, consumer, key, MySqlStatements.READ_FOR_UPDATE).map(Row::mark);
     }
 
     @Override
     public Skipped skip(Connection connection, String consumer, MarkKey key, long id, long startingValue, int window)
             throws SQLException {
-        throw notWritten();
-    }
-
-    @Override
-    public long reset(Connection connection, MarkSelector selector, long mark) throws SQLException {
-        throw notWritten();
-    }
-
-    @Override
-    public long countAbove(Connection connection, MarkSelector selector, long mark) throws SQLException {
-        throw notWritten();
-    }
-
-    @Override
-    public long delete(Connection connection, String consumer) throws SQLException {
-        throw notWritten();
-    }
-
-    @Override
-    public long count(Connection connection, String consumer) throws SQLException {
-        throw notWritten();
+        requireStorable(key);
+        byte[] token = newToken();
+        try (PreparedStatement statement = connection.prepareStatement(MySqlStatements.SKIP_ROW)) {
+            int i = bindKey(statement, 1, consumer, key);
+            statement.setLong(i++, startingValue);
+            statement.setLong(i++, id);
+            statement.setString(i++, id > startingValue ? json(List.of(id)) : null);
+            statement.setBytes(i, token);
+            statement.executeUpdate();
+        }
+        Row row = read(connection, consumer, key, MySqlStatements.READ_FOR_UPDATE).orElseThrow(
+                () -> new SQLException("the row just written is missing"));
+        if (Arrays.equals(token, row.token())) {
+            return new Skipped(null, row.mark());
+        }
+        Mark before = row.mark();
+        Mark after = new Mark(before.mark(), withRecent(before.recentIds(), id, window),
+                withSkipped(before.skippedIds(), id, before.mark()), before.position(), row.readAt());
+        try (PreparedStatement statement = connection.prepareStatement(MySqlStatements.SKIP_IDS)) {
+            statement.setString(1, json(after.recentIds()));
+            statement.setString(2, after.skippedIds().isEmpty() ? null : json(after.skippedIds()));
+            statement.setObject(3, utc(after.updatedAt()));
+            bindKey(statement, 4, consumer, key);
+            statement.executeUpdate();
+        }
+        return new Skipped(before.mark(), after);
     }
 
     @Override
     public void record(Connection connection, OperationRow row) throws SQLException {
-        throw notWritten();
+        try (PreparedStatement statement = connection.prepareStatement(MySqlStatements.RECORD)) {
+            bindRecord(statement, row);
+            statement.setObject(12, row.performedAt() == null ? null : utc(row.performedAt()));
+            statement.executeUpdate();
+        }
     }
 
-    @Override
-    public List<Operation> operations(Connection connection, String consumer, long beforeId, int limit)
-            throws SQLException {
-        throw notWritten();
+    /** The id first, unless the window holds it already, cut to the window. */
+    private static List<Long> withRecent(List<Long> recentIds, long id, int window) {
+        if (recentIds.contains(id)) {
+            return recentIds;
+        }
+        return Stream.concat(Stream.of(id), recentIds.stream()).limit(window).toList();
     }
 
-    @Override
-    public Optional<Instant> lastWrite(Connection connection, MarkSelector selector) throws SQLException {
-        throw notWritten();
+    /** The ids above the mark, ascending, once each. */
+    private static List<Long> withSkipped(List<Long> skippedIds, long id, long mark) {
+        return Stream.concat(Stream.of(id), skippedIds.stream()).filter(x -> x > mark).distinct().sorted().toList();
     }
 
-    @Override
-    public Optional<Instant> lastWrite(Connection connection, String consumer) throws SQLException {
-        throw notWritten();
-    }
-
-    @Override
-    public MarkSummary summary(Connection connection, String consumer) throws SQLException {
-        throw notWritten();
-    }
-
-    private static UnsupportedOperationException notWritten() {
-        return new UnsupportedOperationException("the operations on the marks are not written for MySQL yet");
+    /** A JSON array of integers is what {@code List} prints. */
+    private static String json(List<Long> ids) {
+        return ids.toString();
     }
 
     /** Throws the refusal of the schema, when that is why {@code failure} happened. */
@@ -183,7 +189,7 @@ final class MySqlEngine implements MarkEngine {
         }
     }
 
-    private static Optional<Row> read(Connection connection, String consumer, MarkKey key, String sql)
+    private Optional<Row> read(Connection connection, String consumer, MarkKey key, String sql)
             throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             bindKey(statement, 1, consumer, key);
@@ -193,16 +199,25 @@ final class MySqlEngine implements MarkEngine {
         }
     }
 
-    private static Row row(ResultSet rs) throws SQLException {
+    private Row row(ResultSet rs) throws SQLException {
         int partition = rs.getInt(4);
         boolean noPartition = rs.wasNull();
         long offset = rs.getLong(5);
         boolean noOffset = rs.wasNull();
         Position position = noPartition || noOffset ? null : new Position(partition, offset);
-        // The column holds UTC and has no zone: any other type would be shifted by the session's or the JVM's.
-        Instant updatedAt = rs.getObject(6, LocalDateTime.class).toInstant(ZoneOffset.UTC);
-        Mark mark = new Mark(rs.getLong(1), ids(rs.getString(2)), ids(rs.getString(3)), position, updatedAt);
-        return new Row(mark, rs.getBytes(7));
+        Mark mark = new Mark(rs.getLong(1), ids(rs.getString(2)), ids(rs.getString(3)), position, instant(rs, 6));
+        return new Row(mark, rs.getBytes(7), instant(rs, 8));
+    }
+
+    /** The columns hold UTC and have no zone: any other type would be shifted by the session's zone or the JVM's. */
+    @Override
+    Instant instant(ResultSet rs, int column) throws SQLException {
+        LocalDateTime time = rs.getObject(column, LocalDateTime.class);
+        return time == null ? null : time.toInstant(ZoneOffset.UTC);
+    }
+
+    private static LocalDateTime utc(Instant time) {
+        return LocalDateTime.ofInstant(time, ZoneOffset.UTC);
     }
 
     /** The ids of a JSON array of integers, {@code [3, 2, 1]}; none when the column is {@code NULL}. */
@@ -219,14 +234,6 @@ final class MySqlEngine implements MarkEngine {
         return ids;
     }
 
-    private static int bindKey(PreparedStatement statement, int i, String consumer, MarkKey key) throws SQLException {
-        statement.setString(i++, consumer);
-        statement.setString(i++, key.source());
-        statement.setString(i++, key.stream());
-        statement.setString(i++, key.aggregateId());
-        return i;
-    }
-
     private static byte[] newToken() {
         UUID random = UUID.randomUUID();
         return ByteBuffer.allocate(16).putLong(random.getMostSignificantBits())
@@ -237,6 +244,14 @@ final class MySqlEngine implements MarkEngine {
      * Refuses a key that its columns would change: outside strict mode MySQL stores {@code ?} for a character it
      * cannot hold, and it compares {@code latin1} without the trailing spaces, so two keys would share a mark.
      */
+    @Override
+    void requireStorable(MarkSelector selector) {
+        requireStorable(selector.source(), "source");
+        if (selector.stream() != null) {
+            requireStorable(selector.stream(), "stream");
+        }
+    }
+
     private static void requireStorable(MarkKey key) {
         requireStorable(key.source(), "source");
         requireStorable(key.stream(), "stream");

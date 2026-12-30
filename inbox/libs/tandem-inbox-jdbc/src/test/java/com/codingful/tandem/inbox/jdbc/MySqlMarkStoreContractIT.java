@@ -3,12 +3,18 @@ package com.codingful.tandem.inbox.jdbc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
+import com.codingful.tandem.inbox.core.Audit;
 import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.Mark;
+import com.codingful.tandem.inbox.core.MarkSummary;
+import com.codingful.tandem.inbox.core.Operation;
+import com.codingful.tandem.inbox.test.MarkAdminStoreContract;
 import com.codingful.tandem.inbox.test.MarkStoreContract;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Optional;
 import java.util.TimeZone;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,11 +33,21 @@ class MySqlMarkStoreContractIT {
     private static final String SERVER_STATEMENTS = "useServerPrepStmts=true";
     private static final String OTHER_TIME_ZONE = "connectionTimeZone=Asia/Tokyo&forceConnectionTimeZoneToSession=true";
 
+    private static final Audit AUDIT = new Audit("test", "MySqlMarkStoreContractIT");
+
     @ParameterizedTest
     @ValueSource(strings = {DEFAULTS, AFFECTED_ROWS, SERVER_STATEMENTS, OTHER_TIME_ZONE})
     void theStoreHonoursTheContract(String driverSettings) {
         JdbcTransactions tx = new JdbcTransactions(MySqlTestDatabase.dataSource(driverSettings));
         MarkStoreContract.of(new JdbcMarkStore(tx, new MySqlEngine()), new JdbcContractTransactions(tx)).verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {DEFAULTS, AFFECTED_ROWS, SERVER_STATEMENTS, OTHER_TIME_ZONE})
+    void theOperationsHonourTheContract(String driverSettings) {
+        JdbcTransactions tx = new JdbcTransactions(MySqlTestDatabase.dataSource(driverSettings));
+        MarkAdminStoreContract.of(new JdbcMarkAdminStore(tx, new MySqlEngine()),
+                new JdbcMarkStore(tx, new MySqlEngine()), new JdbcContractTransactions(tx)).verify();
     }
 
     /**
@@ -58,6 +74,18 @@ class MySqlMarkStoreContractIT {
 
             Mark mark = tx.call(connection -> store.find("c", event.key())).orElseThrow();
             assertThat(mark.updatedAt()).isCloseTo(Instant.now(), within(5, ChronoUnit.MINUTES));
+
+            // The time of a skip goes through the application: it must come back to the database unchanged.
+            JdbcMarkAdminStore admin = new JdbcMarkAdminStore(tx, new MySqlEngine());
+            Instant skippedAt = tx.call(connection -> admin.skip("c", event.key(), 2, 8, AUDIT)).updatedAt();
+            assertThat(skippedAt).isCloseTo(Instant.now(), within(5, ChronoUnit.MINUTES));
+            Optional<Instant> lastWrite = tx.call(connection -> admin.lastWrite("c"));
+            assertThat(lastWrite).contains(skippedAt);
+            List<Operation> trail = tx.call(connection -> admin.operations("c", Long.MAX_VALUE, 10));
+            assertThat(trail).singleElement().satisfies(skip -> assertThat(skip.performedAt()).isEqualTo(skippedAt));
+            MarkSummary summary = tx.call(connection -> admin.summary("c"));
+            assertThat(summary.readAt()).isCloseTo(Instant.now(), within(5, ChronoUnit.MINUTES));
+            assertThat(summary.writtenRecently()).isEqualTo(1);
         } finally {
             TimeZone.setDefault(original);
         }
