@@ -1,8 +1,8 @@
 # Tandem: MySQL Support, Outbox and Inbox
 
 **Version:** 0.1  
-**Status:** Draft. Nothing here is built: PostgreSQL is the only supported database on both sides. The
-decisions are confirmed; two points of the outbox are open until the spike (§9).  
+**Status:** Draft. The inbox's side is built, from Tandem Inbox 0.2; the outbox's is not, and PostgreSQL is its only
+supported database. The decisions are confirmed; two points of the outbox are open until the spike (§9).  
 **Companion to:** [HLD.md](HLD.md) §5.4; [LLD-mysql.md](LLD-mysql.md) (outbox);
 [inbox LLD-mysql](../inbox/docs/LLD-mysql.md);
 [inbox HLD-stores](../inbox/docs/HLD-stores.md) §3; [inbox HLD-data-model](../inbox/docs/HLD-data-model.md) §5

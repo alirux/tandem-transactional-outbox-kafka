@@ -33,6 +33,6 @@ Jackson 3 (`jacksonThreeTest`), and runs the contract's gate with oasdiff (`chec
 
 ```bash
 ./gradlew :tandem-inbox-admin:test                 # unit tests, no Docker
-./gradlew :tandem-inbox-admin:integrationTest      # on PostgreSQL, needs Docker
+./gradlew :tandem-inbox-admin:integrationTest      # on PostgreSQL and MySQL, needs Docker
 ./gradlew :tandem-inbox-admin:check                # all of it, with the gate
 ```

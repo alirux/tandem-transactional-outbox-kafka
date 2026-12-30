@@ -31,7 +31,7 @@ prerequisites of [the main README](../../README.md#prerequisites).
 
 Unit tests of the mapping and of the MDC, and an end to end integration test: a released Tandem from Maven
 Central produces real events through its relay, and a consumer applies them with the inbox on
-PostgreSQL. It needs Docker.
+PostgreSQL and on MySQL. It needs Docker.
 
 ```bash
 ./gradlew :tandem-inbox-kafka:integrationTest

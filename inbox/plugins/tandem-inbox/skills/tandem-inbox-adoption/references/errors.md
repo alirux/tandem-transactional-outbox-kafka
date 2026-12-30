@@ -69,10 +69,11 @@ A database failure while advancing the mark (connection lost, timeout) surfaces 
 The original `SQLException` is its cause, so you can read its SQL state. Like a handler failure, it
 marks the transaction rollback only, is counted and logged, and is retried in place.
 
-Retry it. Two cases deserve a name:
+Retry it. These cases deserve a name:
 
 - **Serialization failure** (SQL state `40001`). It can happen when your `DataSource` uses an isolation
   level above READ COMMITTED and two consumers race on one mark. Nothing is wrong with the data: retry.
+- **Deadlock or lock wait timeout on MySQL.** Retried like the others: see [On MySQL](https://tandem-inbox.readthedocs.io/en/latest/mysql/#5-failures-of-mysql).
 - **Missing or old schema.** `IllegalStateException` on the first use of the store, naming the schema
   version found and the one needed. It is not retried: apply the schema (see
   [Getting Started](https://tandem-inbox.readthedocs.io/en/latest/getting-started/#3-create-the-schema)).

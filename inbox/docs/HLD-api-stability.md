@@ -61,7 +61,8 @@ Floors, which rise only by decision, in a minor version, with the reason in the 
 | Kafka client | 3.9 | 3.9 and the latest 4.x |
 | Spring Boot | 3.3 and 4.x | The same lines as Tandem's Spring modules |
 | Quarkus | Set with increment 9 | |
-| MySQL, Oracle, SQL Server, MongoDB, DynamoDB | Set with their increment | |
+| MySQL | 8.4, the one supported version | 8.4 |
+| Oracle, SQL Server, MongoDB, DynamoDB | Set with their increment | |
 | Tandem | 1.0.0, as the producer | The oldest and the latest supported 1.x |
 
 The guide's compatibility chapter states the matrix and is updated in the same change as a floor.

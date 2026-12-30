@@ -9,7 +9,7 @@ page says how to install it, what it inspects, which decisions it asks you for, 
 
 The skill is a thin procedure over this guide. It holds no knowledge of its own: the pages it needs
 ([Getting Started](getting-started.md), [Getting Started with Spring](getting-started-spring.md),
-[Prerequisites](prerequisites.md), [The Handler Contract](handler-contract.md), [Errors](errors.md),
+[On MySQL](mysql.md), [Prerequisites](prerequisites.md), [The Handler Contract](handler-contract.md), [Errors](errors.md),
 [Testing](testing.md), [Configuration](configuration.md), [Troubleshooting](troubleshooting.md) and
 [Recovery](recovery.md)) are copied into it at each release, so it describes the version you install. The
 producer side, adding Tandem to the service that writes the events, stays with Tandem's own skill.
@@ -53,7 +53,7 @@ decisions of the third.
 | Framework and Spring Boot line, if any | Plain Java or the Spring tiers; one artifact serves Boot 3 and 4. |
 | Kafka listeners, and how they are written | The annotation tier, the plain tier, or the poll loop. |
 | Transaction manager and `DataSource` | The mark must be written in the transaction of your effect, in the same database. |
-| The store of the effect | PostgreSQL 14 or later is the one store of this release ([Compatibility](compatibility.md)). |
+| The store of the effect | PostgreSQL 14 or later or, **Since 0.2**, MySQL 8.4; any other is a stop ([Compatibility](compatibility.md)). |
 | Migration tool (Liquibase, Flyway, none) | How the schema enters your own history. |
 | Existing deduplication | A processed table, a unique constraint, an idempotency key: what the mark replaces. |
 | The error handler | Spring Kafka's own default skips a record after a few attempts, which loses its effect. |

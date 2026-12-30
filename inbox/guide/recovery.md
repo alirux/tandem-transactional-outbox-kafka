@@ -71,6 +71,7 @@ public Mark skipPoisonEvent(String aggregate, long id, String operator, String r
 - **Dry runs** count what a reset or a delete would change and write nothing. Run them first.
 
 The library needs the schema at version 3: apply every file of the changelog, up to `v3-skipped-ids.sql`
+(on MySQL, where the schema starts at version 3, its one [baseline](mysql.md#2-install))
 ([Getting Started](getting-started.md#3-create-the-schema)) before you upgrade. The library checks the version
 and refuses an older database: at startup on Spring, on first use in plain Java.
 

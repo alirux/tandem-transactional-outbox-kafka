@@ -122,7 +122,7 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
   not a test container, no change to the application's own `CommonErrorHandler`. Every step points to a
   reference instead of restating it.
 - **References**: the task `generateSkillReferences` (root build) copies the guide pages the skill needs
-  (getting started, Spring, prerequisites, handler contract, errors, testing, configuration,
+  (getting started, Spring, MySQL, prerequisites, handler contract, errors, testing, configuration,
   troubleshooting, recovery) with their relative links rewritten to absolute links on Read the Docs.
   `checkSkillReferences`, part of the root `check`, fails when the committed files differ from a fresh
   generation.

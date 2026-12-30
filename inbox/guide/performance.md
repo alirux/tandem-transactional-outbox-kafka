@@ -10,7 +10,8 @@ The harness is `tools/tandem-inbox-benchmark` (not published): real PostgreSQL a
 warm up excluded, latencies recorded in a histogram without coordinated omission, every effect counted
 at the end. Every figure on this page comes from the archive of
 [the first release's runs](https://github.com/alirux/tandem-transactional-outbox-kafka/tree/main/inbox/docs/benchmark-results/2026-11-21-first-release),
-which holds the logs, the raw CSV and the command.
+which holds the logs, the raw CSV and the command. All of them are from PostgreSQL: MySQL has not been measured
+([On MySQL](mysql.md#6-cost)).
 
 ## 1. The host
 

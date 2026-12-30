@@ -5,7 +5,7 @@
 // generation. Applied at the end of the root build.gradle.kts.
 
 val skillGuidePages = listOf(
-    "getting-started", "getting-started-spring", "prerequisites", "handler-contract", "errors",
+    "getting-started", "getting-started-spring", "mysql", "prerequisites", "handler-contract", "errors",
     "testing", "configuration", "troubleshooting", "recovery",
 )
 val guideBaseUrl = "https://tandem-inbox.readthedocs.io/en/latest/"

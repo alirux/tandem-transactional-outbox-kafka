@@ -367,7 +367,7 @@ its topic file is marked as direction until then.
 | # | Direction | Topic |
 |---|---|---|
 | 6 | The library's own Kafka loop (`tandem-inbox-kafka`), for parallelism per aggregate inside a partition. | [HLD-modes §2](HLD-modes.md#2-parallel-per-aggregate-later) |
-| 7 | More relational DBMS: MySQL 8.4, then Oracle and SQL Server, as dialects of `tandem-inbox-jdbc`. | [HLD-stores §3](HLD-stores.md#3-supported-stores) |
+| 7 | More relational DBMS: MySQL 8.4 (done: [LLD-mysql](LLD-mysql.md)), then Oracle and SQL Server, as dialects of `tandem-inbox-jdbc`. | [HLD-stores §3](HLD-stores.md#3-supported-stores) |
 | 8 | RabbitMQ: Spring AMQP and the plain consumer. | [HLD-rabbitmq](HLD-rabbitmq.md) |
 | 9 | Quarkus: the extension on SmallRye Reactive Messaging, imperative model. | [HLD-quarkus](HLD-quarkus.md) |
 | 10 | Durable mode on relational stores, for slow handlers and reordering strategies. | [HLD-modes §3](HLD-modes.md#3-durable-opt-in-later) |

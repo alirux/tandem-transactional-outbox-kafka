@@ -26,7 +26,8 @@ Both tiers are shown in [Getting started with Spring](../../guide/getting-starte
 
 The unit tests run on three Spring Boot lines, as in [tandem-inbox-spring](../tandem-inbox-spring/README.md).
 `SpringKafkaEndToEndIT` starts a Spring Boot context against Kafka and PostgreSQL through Testcontainers,
-with events produced by a released Tandem from Maven Central. It needs Docker.
+with events produced by a released Tandem from Maven Central; `MySqlSpringKafkaEndToEndIT` does the same with the
+marks on MySQL. They need Docker.
 
 ```bash
 ./gradlew :tandem-inbox-spring-kafka:check
