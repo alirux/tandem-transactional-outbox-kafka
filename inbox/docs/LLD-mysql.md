@@ -68,9 +68,11 @@ A message whose `source` is refused is a failed attempt, retried in place like o
 ```sql
 INSERT INTO tandem_inbox_mark
   (consumer, source, stream, aggregate_id, mark, recent_ids, last_partition, last_offset, updated_at, write_token)
-VALUES (?, ?, ?, ?, ?, JSON_ARRAY(?), ?, ?, UTC_TIMESTAMP(6), ?) AS n
+VALUES (?, ?, ?, ?, IF(LAST_INSERT_ID(1) = 1, ?, NULL), JSON_ARRAY(?), ?, ?, UTC_TIMESTAMP(6), ?) AS n
 ON DUPLICATE KEY UPDATE
-  recent_ids     = IF(<new>, JSON_EXTRACT(JSON_ARRAY_INSERT(tandem_inbox_mark.recent_ids, '$[0]', n.mark), ?),
+  recent_ids     = IF(LAST_INSERT_ID(2) = 2,
+                      IF(<new>, JSON_EXTRACT(JSON_ARRAY_INSERT(tandem_inbox_mark.recent_ids, '$[0]', n.mark), ?),
+                         tandem_inbox_mark.recent_ids),
                       tandem_inbox_mark.recent_ids),
   last_partition = IF(<new>, n.last_partition, tandem_inbox_mark.last_partition),
   last_offset    = IF(<new>, n.last_offset, tandem_inbox_mark.last_offset),
@@ -91,13 +93,23 @@ tandem_inbox_mark.mark < n.mark AND NOT COALESCE(n.mark MEMBER OF(tandem_inbox_m
   path of the window. The path is text, `$[0 to N-1]`: `$[0 to 0]` for a window of one, which still gives an array.
 - The token is 16 random bytes, new at each call.
 
-The count of the statement gives the outcome:
+- `LAST_INSERT_ID(x)` returns `x`, and the server sends it back with the count, as the generated key: 1 when the statement
+  created the row, 2 when it found one. The table has no `AUTO_INCREMENT` column, so nothing else sets it.
+- `LAST_INSERT_ID(2)` has an `IF` of its own. In an `AND` with `<new>` it could be skipped, since MySQL promises no order
+  for the terms of an `AND`, and a duplicate would report 1 and be applied.
 
-1. `2`: `ADVANCED`.
-2. Any other: the read of §4.2 with `FOR UPDATE`. Its `write_token` equal to the one just sent: `ADVANCED`, the first
-   event of the aggregate. Different: `notAdvanced(row)`.
+The answer of the statement gives the outcome, with no further round trip for a new event:
 
-The rule does not depend on `useAffectedRows`, which only changes the count of a duplicate (1 or 0).
+1. A count of `2`: `ADVANCED`.
+2. A generated key of 1: `ADVANCED`, the first event of the aggregate.
+3. Any other: the read of §4.2 with `FOR UPDATE`. Its `write_token` equal to the one just sent: `ADVANCED`. Different:
+   `notAdvanced(row)`.
+
+- The key is a positive signal: when something between the application and the server loses it, step 3 still gives the
+  right outcome, one read later. A duplicate is never taken for a new event.
+- The rule does not depend on `useAffectedRows`, which only changes the count of a duplicate (1 or 0).
+- The value of `LAST_INSERT_ID()` in the session changes. An application reads it after an insert of its own, which sets it
+  again.
 
 ### 4.2 The read
 
@@ -331,6 +343,7 @@ exception: without it on the classpath, `mysql()` says which artifact to add. A 
 | `MySqlBaselineIT` | The baseline by itself, without the stores: its version, keys kept apart by case, accent and trailing space, the characters refused, the longest key, times in UTC on a session in another time zone. |
 | `MySqlKeysIT` | Aggregates and consumers that differ by case, accent or trailing space keep separate marks. A `source` or `stream` outside the set, or with a trailing space, refused by every operation, also on a server without strict mode; `qualità` and `€` accepted. |
 | `MySqlMarkStoreContractIT` | The contract suites of the two stores with the driver's defaults, with `useAffectedRows=true`, with server side prepared statements, and with a session time zone that is not UTC: outcomes do not change. The time of a mark and that of a skip's record are right whatever the zones of the JVM and of the session, equal or different. |
+| `MySqlFirstEventIT` | A first and a later event cost no read, a duplicate and a late one cost one, under several driver settings, cached server side statements included, and at both isolation levels. A skipped id is not taken for new. The ids stored are the ones sent, at the two ends of `BIGINT` too. The same outcomes on a connection that loses the generated key, and after a value left in the session. Consumers racing on a first event: one winner with the same id, and a lower id never applied after a higher one. A first event rolled back leaves the next consumer to apply it. |
 | `MySqlConditionalWriteIT` | Added to the common suite, at both isolation levels: a consumer that waited for another one's mark and reads that one's effects in its handler, on the first use of the store. |
 | `MySqlSchemaIT` | Refused: a missing table, a missing grant on the marks, a missing column, an older version, a wrong collation; on the first `advance` the handler does not run and nothing stays written; a skip is refused before its first statement. Accepted: a user with grants only on what a consumer uses. A session the server drops is a store failure, not a refused schema. |
 | `DetectedEngineTest` | The table of §2, from product name and version, without a database. |

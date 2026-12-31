@@ -12,6 +12,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -39,8 +40,11 @@ final class MySqlEngine extends SqlEngine {
     /** How many columns identify a mark: consumer, source, stream and aggregate id. */
     private static final int KEY_COLUMNS = 4;
 
-    /** What MySQL counts for an upsert that changed an existing row; any other count needs a look at the row. */
+    /** What MySQL counts for an upsert that changed an existing row; any other count is ambiguous. */
     private static final int ROW_CHANGED = 2;
+
+    /** What the conditional write did to the row, as far as its own answer tells. */
+    private enum Written { CREATED, CHANGED, UNKNOWN }
 
     /** The mark of a row, the call that wrote it, and the database's time when it was read. */
     private record Row(Mark mark, byte[] token, Instant readAt) {
@@ -84,9 +88,9 @@ final class MySqlEngine extends SqlEngine {
             throws SQLException {
         requireStorable(event.key());
         byte[] token = newToken();
-        int count;
+        Written written;
         try {
-            count = write(connection, consumer, event, window, token);
+            written = write(connection, consumer, event, window, token);
         } catch (SQLException e) {
             if (Schema.mayBeTheSchema(e)) {
                 explain(e, schema, connection);
@@ -94,12 +98,12 @@ final class MySqlEngine extends SqlEngine {
             throw e;
         }
         schema.run(connection);
-        if (count == ROW_CHANGED) {
+        if (written != Written.UNKNOWN) {
             return Advance.ADVANCED;
         }
         Row row = read(connection, consumer, event.key(), MySqlStatements.READ_FOR_UPDATE).orElseThrow(
                 () -> new SQLException("the row just written is missing"));
-        // The first event of an aggregate and a duplicate may have the same count: the token tells them apart.
+        // Normally a duplicate; the first event of an aggregate when the key was lost on the way. The token tells.
         return Arrays.equals(token, row.token()) ? Advance.ADVANCED : Advance.notAdvanced(row.mark());
     }
 
@@ -185,9 +189,10 @@ final class MySqlEngine extends SqlEngine {
         }
     }
 
-    private static int write(Connection connection, String consumer, InboxEvent event, int window, byte[] token)
+    private static Written write(Connection connection, String consumer, InboxEvent event, int window, byte[] token)
             throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(MySqlStatements.ADVANCE)) {
+        try (PreparedStatement statement = connection.prepareStatement(MySqlStatements.ADVANCE,
+                Statement.RETURN_GENERATED_KEYS)) {
             int i = bindKey(statement, 1, consumer, event.key());
             statement.setLong(i++, event.id());
             statement.setLong(i++, event.id());
@@ -201,7 +206,12 @@ final class MySqlEngine extends SqlEngine {
             }
             statement.setBytes(i++, token);
             statement.setString(i, "$[0 to " + (window - 1) + "]");
-            return statement.executeUpdate();
+            if (statement.executeUpdate() == ROW_CHANGED) {
+                return Written.CHANGED;
+            }
+            try (ResultSet key = statement.getGeneratedKeys()) {
+                return key.next() && key.getLong(1) == MySqlStatements.CREATED ? Written.CREATED : Written.UNKNOWN;
+            }
         }
     }
 

@@ -122,8 +122,26 @@ place.
 
 ## 6. Cost
 
-**The first event of an aggregate costs one more statement** than on PostgreSQL. Every later event costs one
-statement, as there. A duplicate costs two on both.
+**The inbox costs the same statements as on PostgreSQL**: one for a new event, two for a duplicate.
+
+The statement changes what `LAST_INSERT_ID()` returns in the session. It matters only to a handler that calls it before an
+insert of its own.
+
+**Try `innodb_log_writer_threads=OFF`.** A transaction of a consumer is short, and MySQL spends most of it on the commit.
+By default MySQL writes its redo log through threads of its own, which help a server with many concurrent
+transactions and [slow down one with few](https://dev.mysql.com/doc/refman/8.4/en/innodb-parameters.html#sysvar_innodb_log_writer_threads),
+as a server that mostly serves consumers often is. It changes nothing in the durability of a commit, and can be set while
+the server runs:
+
+```sql
+SET PERSIST innodb_log_writer_threads = OFF;
+```
+
+It holds for the whole server, so measure your own load before and after, and turn it back on if other applications slow down.
+
+**Keep the settings that make a commit durable**: `innodb_flush_log_at_trx_commit=1` and `sync_binlog=1`, the defaults.
+Other values are faster, and lose committed marks and effects when the machine stops. The binary log, on by default, costs
+one more wait for the disk at each commit: keep it if you use replicas or point in time recovery.
 
 The figures of [Performance](performance.md) are from PostgreSQL. There are none for MySQL yet.
 

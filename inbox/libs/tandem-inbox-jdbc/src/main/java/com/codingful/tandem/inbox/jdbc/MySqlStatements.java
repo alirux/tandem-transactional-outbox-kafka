@@ -10,20 +10,35 @@ final class MySqlStatements {
     private static final String IS_NEW = "tandem_inbox_mark.mark < n.mark"
             + " AND NOT COALESCE(n.mark MEMBER OF(tandem_inbox_mark.skipped_ids), 0)";
 
+    /** What {@link #ADVANCE} reports as its generated key when it created the row. */
+    static final long CREATED = 1;
+
+    /** What {@link #ADVANCE} reports as its generated key when the row was already there. */
+    private static final long FOUND = 2;
+
     /**
      * The conditional write. MySQL has no {@code WHERE} on this form, so each column keeps its value when the event
      * is not new. It applies the assignments in order, and each reads the columns already assigned: {@code mark}, which
-     * decides whether the event is new, comes last. Parameters: consumer, source, stream, aggregate id, id, id,
-     * partition, offset, token, the path of the window in {@code recent_ids}.
+     * decides whether the event is new, comes last.
+     *
+     * <p>{@code LAST_INSERT_ID(x)} returns {@code x} and makes the server send it back with the count, as the generated
+     * key: {@link #CREATED} from the values, replaced by {@code FOUND} when the row exists. {@code FOUND} is set in an
+     * {@code IF} of its own, never in an {@code AND} with the test on the event: MySQL promises no order for the terms of
+     * an {@code AND}, and a term it skipped would leave {@code CREATED} on a duplicate.
+     *
+     * <p>Parameters: consumer, source, stream, aggregate id, id, id, partition, offset, token, the path of the window in
+     * {@code recent_ids}.
      */
     static final String ADVANCE = """
             INSERT INTO tandem_inbox_mark
               (consumer, source, stream, aggregate_id, mark, recent_ids, last_partition, last_offset, updated_at,
                write_token)
-            VALUES (?, ?, ?, ?, ?, JSON_ARRAY(?), ?, ?, UTC_TIMESTAMP(6), ?) AS n
+            VALUES (?, ?, ?, ?, IF(LAST_INSERT_ID(%d) = %1$d, ?, NULL), JSON_ARRAY(?), ?, ?, UTC_TIMESTAMP(6), ?) AS n
             ON DUPLICATE KEY UPDATE
-            """
-            + whenNew("recent_ids", "JSON_EXTRACT(JSON_ARRAY_INSERT(tandem_inbox_mark.recent_ids, '$[0]', n.mark), ?)")
+            """.formatted(CREATED)
+            + "  recent_ids = IF(LAST_INSERT_ID(" + FOUND + ") = " + FOUND + ", "
+            + ifNew("recent_ids", "JSON_EXTRACT(JSON_ARRAY_INSERT(tandem_inbox_mark.recent_ids, '$[0]', n.mark), ?)")
+            + ", tandem_inbox_mark.recent_ids)"
             + ",\n" + whenNew("last_partition", "n.last_partition")
             + ",\n" + whenNew("last_offset", "n.last_offset")
             + ",\n" + whenNew("updated_at", "n.updated_at")
@@ -130,7 +145,11 @@ final class MySqlStatements {
     }
 
     private static String whenNew(String column, String value) {
-        return "  " + column + " = IF(" + IS_NEW + ", " + value + ", tandem_inbox_mark." + column + ")";
+        return "  " + column + " = " + ifNew(column, value);
+    }
+
+    private static String ifNew(String column, String value) {
+        return "IF(" + IS_NEW + ", " + value + ", tandem_inbox_mark." + column + ")";
     }
 
     /**
