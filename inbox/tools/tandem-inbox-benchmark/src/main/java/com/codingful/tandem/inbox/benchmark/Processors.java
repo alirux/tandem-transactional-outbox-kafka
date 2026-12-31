@@ -116,18 +116,22 @@ public final class Processors {
      * The classic inbox of {@code I5}: a row per event in a processed messages table, then the effect for
      * an event not seen before.
      *
-     * @param billing the consumer's database
+     * @param billing  the consumer's database
+     * @param database which one it is
      * @return the processor
      */
-    public static Processor processed(DataSource billing) {
+    public static Processor processed(DataSource billing, Database database) {
         JdbcTransactions transactions = new JdbcTransactions(billing);
+        String insertOnce = database == Database.MYSQL
+                ? "INSERT IGNORE INTO bench_processed (source, stream, subject, event_id) VALUES (?, ?, ?, ?)"
+                : "INSERT INTO bench_processed (source, stream, subject, event_id) VALUES (?, ?, ?, ?) "
+                        + "ON CONFLICT DO NOTHING";
         return record -> transactions.call(connection -> {
             String source = header(record, "ce_source");
             String subject = header(record, "ce_subject");
             long id = Long.parseLong(header(record, "ce_id"));
             int inserted;
-            try (PreparedStatement insert = connection.prepareStatement("INSERT INTO bench_processed "
-                    + "(source, stream, subject, event_id) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")) {
+            try (PreparedStatement insert = connection.prepareStatement(insertOnce)) {
                 insert.setString(1, source);
                 insert.setString(2, record.topic());
                 insert.setString(3, subject);

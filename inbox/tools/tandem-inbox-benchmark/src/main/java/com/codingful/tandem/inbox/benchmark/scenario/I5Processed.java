@@ -1,6 +1,7 @@
 package com.codingful.tandem.inbox.benchmark.scenario;
 
 import com.codingful.tandem.inbox.benchmark.BenchmarkEnvironment;
+import com.codingful.tandem.inbox.benchmark.Database;
 import com.codingful.tandem.inbox.benchmark.Drain;
 import com.codingful.tandem.inbox.benchmark.EventSource;
 import com.codingful.tandem.inbox.benchmark.Processors;
@@ -81,7 +82,7 @@ public final class I5Processed implements Scenario {
         BenchmarkEnvironment environment = context.environment();
         environment.resetBilling();
         Drain.Result processed = DrainSupport.drainAndVerify(context, report, "processed", topic,
-                "bench-i5-processed", sent, Processors.processed(environment.billing()));
+                "bench-i5-processed", sent, Processors.processed(environment.billing(), environment.database()));
         Sizes.vacuum(environment, "bench_processed");
         long rows = environment.scalar("SELECT count(*) FROM bench_processed");
         report.row(Row.of("processed", "table.total", Sizes.mib(Sizes.total(environment, "bench_processed")), "MiB"));
@@ -111,11 +112,14 @@ public final class I5Processed implements Scenario {
         return String.format(Locale.ROOT, "cleanup %d rows in %.2fs", deleted, seconds);
     }
 
-    /** Deletes every row older than the retention (here: older than an hour from now), 10 thousand at a time. */
+    /** Deletes every row older than the retention (here: everything), 10 thousand at a time. */
     private static long delete(BenchmarkEnvironment environment) throws SQLException {
         String sql = "DELETE FROM bench_processed WHERE ctid = ANY (ARRAY(SELECT ctid FROM bench_processed "
                 + "WHERE received_at < ? LIMIT " + BATCH + "))";
-        Timestamp cutoff = Timestamp.from(Instant.now().plus(1, ChronoUnit.HOURS));
+        if (environment.database() == Database.MYSQL) {
+            sql = "DELETE FROM bench_processed WHERE received_at < ? LIMIT " + BATCH;
+        }
+        Timestamp cutoff = Timestamp.from(Instant.now().plus(1, ChronoUnit.DAYS));
         long total = 0;
         int deleted;
         do {

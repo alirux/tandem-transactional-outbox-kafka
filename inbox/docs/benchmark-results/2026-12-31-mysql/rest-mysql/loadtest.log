@@ -1,0 +1,20 @@
+tandem-inbox-benchmark database=mysql smoke=false duration=40s warmup=10s rate=500/s aggregates=10000 connections=16 out=<dir>/rest-mysql ids=I4,I6,I7 drainRecords=40000
+host start: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 7168.00M  used = 5950.25M  free = 1217.75M  (encrypted)
+mysql version=8.4.13 innodb_flush_log_at_trx_commit=1 sync_binlog=1 innodb_doublewrite=ON log_bin=ON binlog_format=ROW innodb_flush_method=O_DIRECT innodb_buffer_pool_size=134217728 innodb_redo_log_capacity=104857600 innodb_io_capacity=10000 transaction_isolation=REPEATABLE-READ max_connections=151
+--- Running I4 ---
+03:25:31.469 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-i4-10000-2, groupId=bench-i4-10000] Offset commit failed on partition bench-i4-10000-2lxbf3qonl-5 at offset 500: The coordinator is loading and hence can't process requests.
+PASS I4: marks-10000: table 3 MiB, index 0 MiB, 508/s p50 7.05ms p99 21.71ms; marks-100000: table 23 MiB, index 0 MiB, 516/s p50 7.01ms p99 23.69ms; marks-1000000: table 230 MiB, index 0 MiB, 515/s p50 6.95ms p99 23.69ms; marks-10000000: table 2187 MiB, index 0 MiB, 527/s p50 6.84ms p99 22.90ms
+--- Running I6 ---
+PASS I6: week1 marks 16.6 MiB, processed 37.6 MiB; week2 marks 32.6 MiB, processed 41.2 MiB; week3 marks 48.7 MiB, processed 39.2 MiB; week4 marks 63.7 MiB, processed 41.2 MiB; week5 marks 78.8 MiB, processed 42.1 MiB; week6 marks 94.8 MiB, processed 38.2 MiB; week7 marks 109.9 MiB, processed 42.1 MiB; week8 marks 125.9 MiB, processed 42.2 MiB; marks overtake processed in bytes: week 3
+--- Running I7 ---
+Dec 31, 2026 3:35:17 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i7 source=/bench id=1 subject=i7-1773 stream=bench-i7-2m4rxfdbtl partition=6 offset=127 attempt=1 exception=com.codingful.tandem.inbox.benchmark.ConsumerGroup$SimulatedCrash message="simulated crash"
+Dec 31, 2026 3:35:25 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i7 source=/bench id=1 subject=i7-2663 stream=bench-i7-2m4rxfdbtl partition=4 offset=175 attempt=1 exception=com.codingful.tandem.inbox.benchmark.ConsumerGroup$SimulatedCrash message="simulated crash"
+Dec 31, 2026 3:35:33 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i7 source=/bench id=2 subject=i7-2505 stream=bench-i7-2m4rxfdbtl partition=1 offset=462 attempt=1 exception=com.codingful.tandem.inbox.benchmark.ConsumerGroup$SimulatedCrash message="simulated crash"
+Dec 31, 2026 3:35:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i7 source=/bench id=3 subject=i7-1247 stream=bench-i7-2m4rxfdbtl partition=2 offset=655 attempt=1 exception=com.codingful.tandem.inbox.benchmark.ConsumerGroup$SimulatedCrash message="simulated crash"
+PASS I7: 20000 events, 9 crashes, 360 duplicates discarded, 20000 effects
+host end: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 7168.00M  used = 6066.50M  free = 1101.50M  (encrypted)
+results: <dir>/rest-mysql/results.csv

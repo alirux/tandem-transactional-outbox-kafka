@@ -17,21 +17,42 @@ import org.junit.jupiter.params.provider.MethodSource;
  * scenario, at the {@code --smoke} sizes. It asserts {@code passed}, never a number, so the harness cannot
  * rot: a change to a library that breaks a scenario fails the build.
  */
-@Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class SmokeLoadTest {
+abstract class SmokeLoadTest {
+
+    /** On PostgreSQL, with Tandem's outbox. */
+    @Tag("integration")
+    static class PostgresSmokeLoadTest extends SmokeLoadTest {
+        PostgresSmokeLoadTest() {
+            super(Database.POSTGRES);
+        }
+    }
+
+    /** On MySQL, the inbox alone. */
+    @Tag("integration")
+    @Tag("mysql")
+    static class MySqlSmokeLoadTest extends SmokeLoadTest {
+        MySqlSmokeLoadTest() {
+            super(Database.MYSQL);
+        }
+    }
+
+    private final RunConfig config;
 
     private BenchmarkEnvironment environment;
     private ScenarioContext context;
     private ResultsWriter writer;
 
+    SmokeLoadTest(Database database) {
+        this.config = RunConfig.parse(new String[] {"--smoke", "--database=" + database.label(),
+                "--out=" + Path.of("build", "benchmark", "smoke-" + database.label())}, Catalogue.ids());
+    }
+
     @BeforeAll
     void startEnvironment() throws Exception {
-        Path out = Path.of("build", "benchmark", "smoke");
-        RunConfig config = RunConfig.parse(new String[] {"--smoke", "--out=" + out}, Catalogue.ids());
-        environment = BenchmarkEnvironment.start(config.connections());
+        environment = BenchmarkEnvironment.start(config.database(), config.connections());
         context = new ScenarioContext(config, environment);
-        writer = new ResultsWriter(out);
+        writer = new ResultsWriter(config.out());
     }
 
     @AfterAll
@@ -41,8 +62,8 @@ class SmokeLoadTest {
         }
     }
 
-    static Stream<String> ids() {
-        return Catalogue.ids().stream();
+    Stream<String> ids() {
+        return config.ids().stream();
     }
 
     @ParameterizedTest(name = "{0}")

@@ -82,7 +82,7 @@ public final class I7Crash implements Scenario {
             Ledger ledger = new Ledger(environment.billing());
             ledger.awaitEffects(total, Ledger.CATCH_UP);
             ConsumerGroup.Counts counts = group.counts();
-            ledger.verify(report, "crash", total, amount, counts.failures.sum());
+            ledger.verify(report, "crash", total, amount, counts.failures.sum() + counts.appliedTwice.sum());
             report.check(source.failures() == 0, "crash: " + source.failures() + " sends failed");
             report.check(metrics.applied() == total, "crash: the metrics count " + metrics.applied() + " applied, "
                     + total + " sent");

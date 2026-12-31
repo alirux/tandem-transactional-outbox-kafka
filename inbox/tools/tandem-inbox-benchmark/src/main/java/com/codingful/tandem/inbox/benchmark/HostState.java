@@ -35,7 +35,7 @@ public final class HostState {
     private static final Set<String> NAMED = Set.of("knowledgeconstructiond", "spotlightknowledged", "mds",
             "mds_stores", "mdworker", "mdworker_shared", "mediaanalysisd", "photoanalysisd", "XprotectService",
             "syspolicyd", "com.apple.Virtualization.VirtualMachine", "com.docker.backend", "dockerd",
-            "containerd", "java", "postgres");
+            "containerd", "java", "postgres", "mysqld");
 
     /** A row of {@code ps}: CPU, memory, then the command, on macOS a path that may contain spaces. */
     private static final Pattern PROCESS = Pattern.compile("\\s*(\\d+[.,]\\d+)\\s+(\\d+[.,]\\d+)\\s+(.+?)\\s*");

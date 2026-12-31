@@ -1,0 +1,23 @@
+scenario,variant,metric,value,unit
+I8,paced,cpu.window,120.000,s
+I8,paced,cpu.events,24001,events
+I8,paced,cpu.harness,24.166,core-s
+I8,paced,cpu.postgres,20.393,core-s
+I8,paced,cpu.kafka,34.112,core-s
+I8,paced,cpu.harness.per_1k,1006.859,ms/1k events
+I8,paced,cpu.postgres.per_1k,849.678,ms/1k events
+I8,paced,cpu.kafka.per_1k,1421.293,ms/1k events
+I8,paced,cpu.total.per_1k,3277.830,ms/1k events
+I8,paced,memory.postgres.peak,71.508,MiB
+I8,paced,rate.target,200,events/s
+I8,paced,transactions.retried,0,transactions
+I8,paced,latency.count,24002,events
+I8,paced,latency.p50,9.495,ms
+I8,paced,latency.p99,13.525,ms
+I8,paced,latency.p99.9,29.704,ms
+I8,paced,latency.max,50.299,ms
+I8,paced,driver.lateness.count,24000,events
+I8,paced,driver.lateness.p50,0.422,ms
+I8,paced,driver.lateness.p99,2.193,ms
+I8,paced,driver.lateness.p99.9,2.441,ms
+I8,paced,driver.lateness.max,5.677,ms

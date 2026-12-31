@@ -1,0 +1,14 @@
+scenario,variant,metric,value,unit
+I9,soak,duration,300,s
+I9,soak,events.sent,60240,events
+I9,soak,events.repeated,7160,events
+I9,soak,events.reordered,120,events
+I9,soak,applied,60238,events
+I9,soak,commits.answer_lost,2,events
+I9,soak,duplicates,74566,events
+I9,soak,order_violations,240,events
+I9,soak,fault.crash_after_commit,4,faults
+I9,soak,fault.kill_connections,4,faults
+I9,soak,fault.crash_in_transaction,5,faults
+I9,soak,fault.kill_server,1,faults
+I9,soak,retried.PSQLException:57P01,30,attempts

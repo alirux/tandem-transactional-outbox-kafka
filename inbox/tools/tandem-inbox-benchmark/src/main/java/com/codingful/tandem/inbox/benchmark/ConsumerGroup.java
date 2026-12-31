@@ -7,10 +7,13 @@ import com.codingful.tandem.inbox.core.port.EnvelopeReader;
 import com.codingful.tandem.inbox.core.port.Inbox;
 import com.codingful.tandem.inbox.jdbc.JdbcTransactions;
 import com.codingful.tandem.inbox.kafka.KafkaDelivery;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -47,6 +50,35 @@ public final class ConsumerGroup implements AutoCloseable {
         public final LongAdder failures = new LongAdder();
         /** Crashes on purpose. */
         public final LongAdder crashes = new LongAdder();
+        /** Attempts that failed and were made again, by kind of failure ({@link SqlFailures#kind}). */
+        public final Map<String, LongAdder> retried = new ConcurrentHashMap<>();
+        /** Effects the ledger refused because the event was already there: the inbox let a duplicate through. */
+        public final LongAdder appliedTwice = new LongAdder();
+
+        /** @return the failed attempts made again, of every kind */
+        public long retries() {
+            return retried.values().stream().mapToLong(LongAdder::sum).sum();
+        }
+    }
+
+    /** What a scenario does for an event, in the transaction of the inbox. */
+    @FunctionalInterface
+    public interface Handler {
+        /**
+         * @param connection the connection of the transaction
+         * @param event      the event
+         * @param payload    its payload
+         * @throws SQLException when a statement fails
+         */
+        void handle(Connection connection, InboxEvent event, byte[] payload) throws SQLException;
+    }
+
+    private static final class Stopped extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        Stopped() {
+            super("stopped while retrying", null, false, false);
+        }
     }
 
     private static final class SimulatedCrash extends RuntimeException {
@@ -65,6 +97,9 @@ public final class ConsumerGroup implements AutoCloseable {
     private final Latency latency;
     private volatile Latency fromPublish;
     private volatile Tap tap;
+    private boolean untilApplied;
+    private Handler handler = (connection, event, payload) -> Effect.apply(connection, event.source(),
+            event.stream(), event.aggregateId(), event.id(), payload);
     private final Counts counts = new Counts();
     private final List<Worker> workers = new ArrayList<>();
     private final EnvelopeReader reader = new CloudEventsReader();
@@ -117,6 +152,19 @@ public final class ConsumerGroup implements AutoCloseable {
     /** @param tap also told of every applied event, or {@code null} */
     public void tap(Tap tap) {
         this.tap = tap;
+    }
+
+    /**
+     * Tries a record again until it is handled, whatever the failure, as an error handler with no limit does. By
+     * default only a conflict (a deadlock) is tried again. Set before {@link #start}.
+     */
+    public void retryUntilApplied() {
+        this.untilApplied = true;
+    }
+
+    /** @param handler what an applied event does, instead of {@link Effect}; set before {@link #start} */
+    public void handler(Handler handler) {
+        this.handler = handler;
     }
 
     /** @return the counts of the group */
@@ -205,6 +253,8 @@ public final class ConsumerGroup implements AutoCloseable {
                 loop(consumer);
             } catch (SimulatedCrash e) {
                 counts.crashes.increment();
+            } catch (Stopped e) {
+                // The record is not handled, and its offset is not committed.
             } catch (RuntimeException e) {
                 System.err.println("consumer " + thread.getName() + " stopped: " + e);
             }
@@ -253,24 +303,36 @@ public final class ConsumerGroup implements AutoCloseable {
         }
 
         private void apply(ConsumerRecord<String, byte[]> record) {
-            Outcome outcome;
+            Outcome outcome = null;
             long started = System.nanoTime();
-            try {
-                InboxEvent event = reader.read(KafkaDelivery.of(record));
-                outcome = transactions.call(connection -> inbox.apply(event, () -> {
-                    if (crash == Crash.IN_TRANSACTION) {
-                        throw new SimulatedCrash();
+            while (outcome == null) {
+                try {
+                    InboxEvent event = reader.read(KafkaDelivery.of(record));
+                    outcome = transactions.call(connection -> inbox.apply(event, () -> {
+                        if (crash == Crash.IN_TRANSACTION) {
+                            throw new SimulatedCrash();
+                        }
+                        handler.handle(connection, event, record.value());
+                    }));
+                } catch (SimulatedCrash e) {
+                    throw e;
+                } catch (Exception e) {
+                    boolean twice = SqlFailures.duplicateKey(e);
+                    boolean conflict = SqlFailures.conflict(e);
+                    if (twice || !(conflict || untilApplied)) {
+                        (twice ? counts.appliedTwice : counts.failures).increment();
+                        System.err.println("record failed: " + record.topic() + "-" + record.partition() + "@"
+                                + record.offset() + " " + e);
+                        return;
                     }
-                    Effect.apply(connection, event.source(), event.stream(), event.aggregateId(), event.id(),
-                            record.value());
-                }));
-            } catch (SimulatedCrash e) {
-                throw e;
-            } catch (Exception e) {
-                counts.failures.increment();
-                System.err.println("record failed: " + record.topic() + "-" + record.partition() + "@"
-                        + record.offset() + " " + e);
-                return;
+                    counts.retried.computeIfAbsent(SqlFailures.kind(e), kind -> new LongAdder()).increment();
+                    if (!running) {
+                        throw new Stopped();
+                    }
+                    if (!conflict) {
+                        sleep(100);
+                    }
+                }
             }
             switch (outcome) {
                 case APPLIED -> {

@@ -1,0 +1,7 @@
+tandem-inbox-benchmark database=mysql smoke=false duration=10s warmup=3s rate=500/s aggregates=10000 connections=16 out=<dir>/diagnosis/both-2 ids=I1 drainRecords=10000
+host start: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 4096.00M  used = 2918.00M  free = 1178.00M  (encrypted)
+mysql version=8.4.13 innodb_flush_log_at_trx_commit=1 sync_binlog=1 innodb_doublewrite=ON log_bin=OFF binlog_format=ROW innodb_flush_method=O_DIRECT innodb_buffer_pool_size=134217728 innodb_redo_log_capacity=104857600 innodb_io_capacity=10000 transaction_isolation=REPEATABLE-READ max_connections=151
+--- Running I1 ---
+PASS I1: baseline 1094/s p50 3.30ms p99 8.02ms; inline 691/s p50 5.21ms p99 13.34ms (throughput -36.8% against baseline); inline-observed 723/s p50 4.87ms p99 13.52ms (throughput -33.9% against baseline)
+host end: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 4096.00M  used = 2886.00M  free = 1210.00M  (encrypted)
+results: <dir>/diag/both-2/results.csv

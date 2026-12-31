@@ -113,4 +113,18 @@ class RunConfigTest {
         assertThat(line).contains("smoke=true", "duration=2s", "warmup=1s", "rate=200/s", "aggregates=500",
                 "connections=16", "ids=I1");
     }
+
+    @Test
+    void GIVEN_mysql_WHEN_parsed_THEN_the_scenarios_that_need_the_outbox_are_left_out() {
+        assertThat(RunConfig.parse(new String[0], KNOWN).database()).isEqualTo(Database.POSTGRES);
+
+        RunConfig config = RunConfig.parse(new String[] {"--database=mysql"}, KNOWN);
+
+        assertThat(config.database()).isEqualTo(Database.MYSQL);
+        assertThat(config.ids()).containsExactly("I1", "I2", "I3");
+        assertThatThrownBy(() -> RunConfig.parse(new String[] {"--database=mysql", "E1"}, KNOWN))
+                .hasMessageContaining("PostgreSQL only");
+        assertThatThrownBy(() -> RunConfig.parse(new String[] {"--database=mariadb"}, KNOWN))
+                .hasMessageContaining("unknown database");
+    }
 }

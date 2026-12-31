@@ -59,12 +59,15 @@ dependencies {
     implementation(libs.hdrhistogram)
     implementation(libs.hikaricp)
 
-    // PostgreSQL and Kafka in Docker.
+    // PostgreSQL, MySQL and Kafka in Docker.
     implementation(platform(libs.testcontainers.bom))
     implementation(libs.testcontainers.postgresql)
+    implementation(libs.testcontainers.mysql)
     implementation(libs.testcontainers.kafka)
     implementation(libs.kafka.clients)
     implementation(libs.postgresql)
+    // GPLv2 with an exception: not redistributed, nothing here is published.
+    implementation(libs.mysql.connector)
 }
 
 // The run of the harness: ./gradlew :tandem-inbox-benchmark:loadTest --args="--smoke I1,I3"

@@ -11,6 +11,8 @@
     </root>
     <!-- A topic created a moment ago answers NOT_LEADER_OR_FOLLOWER once; the retry is the right answer. -->
     <logger name="org.apache.kafka.clients.producer.internals.Sender" level="ERROR"/>
+    <!-- I9 ends connections and kills the server on purpose: the scenario counts what follows. -->
+    <logger name="com.zaxxer.hikari" level="ERROR"/>
     <logger name="org.testcontainers" level="WARN"/>
     <logger name="com.github.dockerjava" level="WARN"/>
 </configuration>

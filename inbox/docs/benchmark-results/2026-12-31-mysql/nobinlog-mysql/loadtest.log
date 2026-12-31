@@ -1,0 +1,7 @@
+tandem-inbox-benchmark database=mysql smoke=false duration=40s warmup=10s rate=500/s aggregates=10000 connections=16 out=<dir>/nobinlog-mysql ids=I1 drainRecords=40000
+host start: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 6144.00M  used = 5155.50M  free = 988.50M  (encrypted)
+mysql version=8.4.13 innodb_flush_log_at_trx_commit=1 sync_binlog=1 innodb_doublewrite=ON log_bin=OFF binlog_format=ROW innodb_flush_method=O_DIRECT innodb_buffer_pool_size=134217728 innodb_redo_log_capacity=104857600 innodb_io_capacity=10000 transaction_isolation=REPEATABLE-READ max_connections=151
+--- Running I1 ---
+PASS I1: baseline 932/s p50 3.77ms p99 10.22ms; inline 714/s p50 4.93ms p99 17.87ms (throughput -23.3% against baseline); inline-observed 708/s p50 4.97ms p99 18.55ms (throughput -24.1% against baseline)
+host end: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 6144.00M  used = 5027.50M  free = 1116.50M  (encrypted)
+results: <dir>/nobinlog-mysql/results.csv

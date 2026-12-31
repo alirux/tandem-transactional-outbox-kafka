@@ -9,10 +9,10 @@ public final class Catalogue {
     private Catalogue() {
     }
 
-    /** @return every scenario, {@code I1} to {@code I7} then {@code E1} to {@code E4} */
+    /** @return every scenario, {@code I1} to {@code I9} then {@code E1} to {@code E4} */
     public static List<Scenario> all() {
         return List.of(new I1Overhead(), new I2Spring(), new I3Duplicates(), new I4MarkCount(), new I5Processed(),
-                new I6ShortLived(), new I7Crash(), new E1Latency(), new E2Faults(), new E3Unserialized(),
+                new I6ShortLived(), new I7Crash(), new I8Latency(), new I9Soak(), new E1Latency(), new E2Faults(), new E3Unserialized(),
                 new E4Tracing());
     }
 

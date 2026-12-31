@@ -1,0 +1,47 @@
+== start 2026-12-31T00:36:55.231395+01:00[Europe/Rome]
+os Mac OS X 15.8.3 x86_64, 12 processors seen by the JVM, JVM 25.0.2
+docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB
+vm.swapusage: total = 6144.00M  used = 4824.75M  free = 1319.25M  (encrypted)
+$ mdutil -as
+/:
+	Indexing disabled.
+/System/Volumes/Data:
+	Indexing disabled.
+/System/Volumes/Preboot:
+	Indexing disabled.
+$ pgrep -l knowledgeconstructiond|mds_stores|mediaanalysisd
+493 mediaanalysisd
+19203 knowledgeconstr
+20905 mediaanalysisd-
+processes by CPU (system, Docker and harness by name, idle ones left out, top 12)
+189.6% cpu   0.8% mem  java
+ 88.2% cpu   0.2% mem  knowledgeconstructiond
+ 86.9% cpu   1.6% mem  com.docker.backend
+ 64.8% cpu  45.1% mem  com.apple.Virtualization.VirtualMachine
+  0.4% cpu   0.1% mem  mds
+  0.1% cpu   0.0% mem  syspolicyd
+  0.1% cpu   0.1% mem  com.docker.backend
+ 33.8% cpu in 745 other processes, the busiest 11.2%
+== end 2026-12-31T00:53:07.600360+01:00[Europe/Rome]
+os Mac OS X 15.8.3 x86_64, 12 processors seen by the JVM, JVM 25.0.2
+docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB
+vm.swapusage: total = 6144.00M  used = 5363.25M  free = 780.75M  (encrypted)
+$ mdutil -as
+/:
+	Indexing disabled.
+/System/Volumes/Data:
+	Indexing disabled.
+/System/Volumes/Preboot:
+	Indexing disabled.
+$ pgrep -l knowledgeconstructiond|mds_stores|mediaanalysisd
+493 mediaanalysisd
+19203 knowledgeconstr
+20905 mediaanalysisd-
+processes by CPU (system, Docker and harness by name, idle ones left out, top 12)
+541.1% cpu  46.3% mem  com.apple.Virtualization.VirtualMachine
+ 63.7% cpu   1.5% mem  com.docker.backend
+  5.5% cpu   1.7% mem  java
+  0.9% cpu   0.1% mem  com.docker.backend
+  0.8% cpu   0.1% mem  mds
+  0.2% cpu   0.0% mem  syspolicyd
+ 42.3% cpu in 746 other processes, the busiest 18.2%
