@@ -10,7 +10,7 @@ import java.util.List;
 import org.testcontainers.DockerClientFactory;
 
 /**
- * The CPU of one container, from the Docker API: a stream of statistics (one per second) whose
+ * The CPU and the memory of one container, from the Docker API: a stream of statistics (one per second) whose
  * {@code cpuStats.cpuUsage.totalUsage} is cumulative nanoseconds of CPU. A one-shot {@code statsCmd} takes
  * about a second to answer, which would put a hole in the window of a drain; a stream is read from memory.
  * A reading at an instant is interpolated between the two samples around it, so the window of a drain is
@@ -18,8 +18,8 @@ import org.testcontainers.DockerClientFactory;
  */
 final class ContainerCpu implements AutoCloseable {
 
-    /** One statistic: when it arrived ({@link System#nanoTime()}) and the cumulative CPU. */
-    record Sample(long at, long usage) {
+    /** One statistic: when it arrived ({@link System#nanoTime()}) the cumulative CPU and the memory in use. */
+    record Sample(long at, long usage, long memory) {
     }
 
     private final List<Sample> samples = new ArrayList<>();
@@ -32,11 +32,36 @@ final class ContainerCpu implements AutoCloseable {
             public void onNext(Statistics statistics) {
                 if (statistics.getCpuStats() != null && statistics.getCpuStats().getCpuUsage() != null
                         && statistics.getCpuStats().getCpuUsage().getTotalUsage() != null) {
-                    add(new Sample(System.nanoTime(), statistics.getCpuStats().getCpuUsage().getTotalUsage()));
+                    add(new Sample(System.nanoTime(), statistics.getCpuStats().getCpuUsage().getTotalUsage(),
+                            memory(statistics)));
                 }
             }
         };
         this.stream = DockerClientFactory.lazyClient().statsCmd(containerId).exec(callback);
+    }
+
+    /** As {@code docker stats} counts it: without the page cache the kernel can drop. */
+    private static long memory(Statistics statistics) {
+        var memory = statistics.getMemoryStats();
+        if (memory == null || memory.getUsage() == null) {
+            return 0;
+        }
+        Long cache = memory.getStats() == null ? null : memory.getStats().getInactiveFile();
+        return Math.max(0, memory.getUsage() - (cache == null ? 0 : cache));
+    }
+
+    /** @return the memory of the last sample in bytes, 0 when there is none */
+    synchronized long latestMemory() {
+        return samples.isEmpty() ? 0 : samples.get(samples.size() - 1).memory();
+    }
+
+    /**
+     * @param from an instant ({@link System#nanoTime()})
+     * @param to   a later one
+     * @return the most memory of the samples between them in bytes, 0 when there is none
+     */
+    synchronized long peakMemory(long from, long to) {
+        return samples.stream().filter(s -> s.at() >= from && s.at() <= to).mapToLong(Sample::memory).max().orElse(0);
     }
 
     private synchronized void add(Sample sample) {

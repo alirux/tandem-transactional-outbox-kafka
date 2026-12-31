@@ -1,0 +1,20 @@
+tandem-inbox-benchmark database=postgres smoke=false duration=40s warmup=10s rate=500/s aggregates=10000 connections=16 out=<dir>/rest-postgres ids=I4,I6,I7 drainRecords=40000
+host start: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 6144.00M  used = 5545.50M  free = 598.50M  (encrypted)
+postgres server_version=16.16 fsync=on synchronous_commit=on full_page_writes=on wal_level=replica wal_sync_method=fdatasync shared_buffers=128MB max_wal_size=1GB checkpoint_timeout=5min autovacuum_naptime=1min max_connections=100
+--- Running I4 ---
+03:19:45.999 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-i4-10000-4, groupId=bench-i4-10000] Offset commit failed on partition bench-i4-10000-2lsy8gv20u-1 at offset 500: The coordinator is loading and hence can't process requests.
+PASS I4: marks-10000: table 1 MiB, index 1 MiB, 1274/s p50 2.83ms p99 4.82ms; marks-100000: table 15 MiB, index 9 MiB, 1314/s p50 2.87ms p99 4.69ms; marks-1000000: table 138 MiB, index 96 MiB, 1266/s p50 2.88ms p99 4.82ms; marks-10000000: table 1352 MiB, index 993 MiB, 1330/s p50 2.73ms p99 4.47ms
+--- Running I6 ---
+PASS I6: week1 marks 16.3 MiB, processed 30.7 MiB; week2 marks 33.5 MiB, processed 61.5 MiB; week3 marks 51.2 MiB, processed 74.0 MiB; week4 marks 68.8 MiB, processed 74.1 MiB; week5 marks 86.5 MiB, processed 74.1 MiB; week6 marks 104.1 MiB, processed 74.1 MiB; week7 marks 121.7 MiB, processed 74.1 MiB; week8 marks 139.4 MiB, processed 74.1 MiB; marks overtake processed in bytes: week 5
+--- Running I7 ---
+Dec 31, 2026 3:24:14 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i7 source=/bench id=1 subject=i7-3697 stream=bench-i7-2lwbp1wicf partition=2 offset=216 attempt=1 exception=com.codingful.tandem.inbox.benchmark.ConsumerGroup$SimulatedCrash message="simulated crash"
+Dec 31, 2026 3:24:22 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i7 source=/bench id=2 subject=i7-412 stream=bench-i7-2lwbp1wicf partition=3 offset=343 attempt=1 exception=com.codingful.tandem.inbox.benchmark.ConsumerGroup$SimulatedCrash message="simulated crash"
+Dec 31, 2026 3:24:30 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i7 source=/bench id=2 subject=i7-4515 stream=bench-i7-2lwbp1wicf partition=7 offset=608 attempt=1 exception=com.codingful.tandem.inbox.benchmark.ConsumerGroup$SimulatedCrash message="simulated crash"
+Dec 31, 2026 3:24:38 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i7 source=/bench id=3 subject=i7-4597 stream=bench-i7-2lwbp1wicf partition=4 offset=964 attempt=1 exception=com.codingful.tandem.inbox.benchmark.ConsumerGroup$SimulatedCrash message="simulated crash"
+PASS I7: 20000 events, 9 crashes, 310 duplicates discarded, 20000 effects
+host end: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 7168.00M  used = 5982.25M  free = 1185.75M  (encrypted)
+results: <dir>/rest-postgres/results.csv

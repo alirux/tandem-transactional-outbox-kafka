@@ -19,7 +19,7 @@ class CpuUsageTest {
 
         assertThat(window.seconds()).isEqualTo(20.0);
         assertThat(window.harnessSeconds()).isEqualTo(10.0);
-        assertThat(window.postgresSeconds()).isEqualTo(30.0);
+        assertThat(window.databaseSeconds()).isEqualTo(30.0);
         assertThat(window.kafkaSeconds()).isEqualTo(10.0);
         assertThat(window.events()).isEqualTo(20_000);
         assertThat(window.totalSeconds()).isEqualTo(50.0);
@@ -46,7 +46,7 @@ class CpuUsageTest {
     void GIVEN_a_window_WHEN_rows_THEN_every_component_has_a_total_and_a_per_thousand_row() {
         var window = new CpuUsage.Window(20, 10, 30, 10, 20_000);
 
-        List<Row> rows = window.rows("inline");
+        List<Row> rows = window.rows("inline", Database.POSTGRES);
 
         assertThat(rows).extracting(Row::metric).contains("cpu.harness", "cpu.postgres", "cpu.kafka",
                 "cpu.harness.per_1k", "cpu.postgres.per_1k", "cpu.kafka.per_1k", "cpu.total.per_1k");
@@ -75,9 +75,10 @@ class CpuUsageTest {
 
     @Test
     void GIVEN_a_sample_WHEN_formatted_THEN_it_is_a_line_of_the_time_series() {
-        assertThat(Timeline.line(3.0, "I1", "inline", 1.25, 0.5, 0.125, 4200))
-                .isEqualTo("3.0,I1,inline,1.250,0.500,0.125,4200");
-        assertThat(Timeline.HEADER).isEqualTo(
-                "elapsed_s,scenario,variant,harness_cpu_cores,postgres_cpu_cores,kafka_cpu_cores,records_done");
+        assertThat(Timeline.line(3.0, "I1", "inline", 1.25, 0.5, 0.125, 4200, 64L << 20, 128L << 20, 256L << 20))
+                .isEqualTo("3.0,I1,inline,1.250,0.500,0.125,4200,64,128,256");
+        assertThat(Timeline.header(Database.POSTGRES)).isEqualTo(
+                "elapsed_s,scenario,variant,harness_cpu_cores,postgres_cpu_cores,kafka_cpu_cores,records_done,"
+                        + "harness_heap_mib,postgres_memory_mib,kafka_memory_mib");
     }
 }

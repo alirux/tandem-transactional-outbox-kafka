@@ -195,9 +195,9 @@ public final class E1Probe implements ConsumerGroup.Tap, AutoCloseable {
     }
 
     private Connection connect(String database) throws SQLException {
-        return DriverManager.getConnection("jdbc:postgresql://" + environment.postgresHost() + ":"
-                + environment.postgresPort() + "/" + database, environment.postgresUser(),
-                environment.postgresPassword());
+        return DriverManager.getConnection("jdbc:postgresql://" + environment.databaseHost() + ":"
+                + environment.databasePort() + "/" + database, environment.databaseUser(),
+                environment.databasePassword());
     }
 
     private static long gcMillis() {
@@ -234,7 +234,7 @@ public final class E1Probe implements ConsumerGroup.Tap, AutoCloseable {
             }
         }
         try {
-            Files.writeString(directory.resolve("postgres.log"), environment.postgresLogs(), StandardCharsets.UTF_8);
+            Files.writeString(directory.resolve("postgres.log"), environment.databaseLogs(), StandardCharsets.UTF_8);
         } catch (IOException | RuntimeException e) {
             System.err.println("probe: could not write the log of PostgreSQL: " + e);
         }

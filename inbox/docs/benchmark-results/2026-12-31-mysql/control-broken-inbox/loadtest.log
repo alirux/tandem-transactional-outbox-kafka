@@ -1,0 +1,190 @@
+tandem-inbox-benchmark database=mysql smoke=true duration=2s warmup=1s rate=200/s aggregates=500 connections=16 out=<dir> ids=I8,I9 drainRecords=3000
+host start: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 7168.00M  used = 6224.25M  free = 943.75M  (encrypted)
+mysql version=8.4.13 innodb_flush_log_at_trx_commit=1 sync_binlog=1 innodb_doublewrite=ON log_bin=ON binlog_format=ROW innodb_flush_method=O_DIRECT innodb_buffer_pool_size=134217728 innodb_redo_log_capacity=104857600 innodb_io_capacity=10000 transaction_isolation=REPEATABLE-READ max_connections=151
+--- Running I8 ---
+PASS I8: 600 events at 200/s, latency p50 665.8ms p99 1584.4ms, driver late p99 1.2ms
+--- Running I9 ---
+Dec 31, 2026 12:21:19 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-0 stream=bench-i9-2i0d6zai1j partition=15 offset=2 mark=3 policy=DISCARD
+Dec 31, 2026 12:21:19 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-0 stream=bench-i9-2i0d6zai1j partition=15 offset=2 mark=3 policy=DISCARD
+record failed: bench-i9-2i0d6zai1j-13@0 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-4-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-9@2 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-24-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-3@4 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-60-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-11@3 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-79-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-3@5 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-60-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-3@5 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-60-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-4@3 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-103-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-13@10 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-158-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-8@14 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-194-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-1@8 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-202-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-11@12 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-257-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-5@17 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-301-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-9@31 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-293-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-8@27 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-356-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-4@29 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-419-1' for key 'bench_effect.PRIMARY'
+Dec 31, 2026 12:21:22 AM com.codingful.tandem.inbox.core.MarkInbox lambda$watchCompletion$5
+WARNING: transaction did not commit: consumer=bench-i9 source=/bench id=1 subject=i9-307 stream=bench-i9-2i0d6zai1j partition=3 offset=17 attempt=1
+Dec 31, 2026 12:21:22 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=1 subject=i9-287 stream=bench-i9-2i0d6zai1j partition=10 offset=28 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=1 subject=i9-287 stream=bench-i9-2i0d6zai1j"
+Dec 31, 2026 12:21:22 AM com.codingful.tandem.inbox.core.MarkInbox lambda$watchCompletion$5
+WARNING: transaction did not commit: consumer=bench-i9 source=/bench id=1 subject=i9-453 stream=bench-i9-2i0d6zai1j partition=15 offset=37 attempt=1
+Dec 31, 2026 12:21:22 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=1 subject=i9-307 stream=bench-i9-2i0d6zai1j partition=3 offset=17 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=1 subject=i9-307 stream=bench-i9-2i0d6zai1j"
+Dec 31, 2026 12:21:22 AM com.codingful.tandem.inbox.core.MarkInbox lambda$watchCompletion$5
+WARNING: transaction did not commit: consumer=bench-i9 source=/bench id=1 subject=i9-287 stream=bench-i9-2i0d6zai1j partition=10 offset=28 attempt=2
+Dec 31, 2026 12:21:22 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=1 subject=i9-453 stream=bench-i9-2i0d6zai1j partition=15 offset=37 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=1 subject=i9-453 stream=bench-i9-2i0d6zai1j"
+record failed: bench-i9-2i0d6zai1j-2@37 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-400-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-2@38 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-400-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-2@38 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-400-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-0@17 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-392-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-2@42 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-455-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-8@35 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-23-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-6@36 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-491-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-13@48 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-157-2' for key 'bench_effect.PRIMARY'
+Dec 31, 2026 12:21:24 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-500 stream=bench-i9-2i0d6zai1j partition=2 offset=45 mark=3 policy=DISCARD
+record failed: bench-i9-2i0d6zai1j-10@46 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-78-2' for key 'bench_effect.PRIMARY'
+Dec 31, 2026 12:21:24 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-500 stream=bench-i9-2i0d6zai1j partition=2 offset=45 mark=3 policy=DISCARD
+record failed: bench-i9-2i0d6zai1j-1@23 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-3-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-1@28 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-102-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-7@46 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-193-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-0@29 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-201-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-11@41 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-257-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-11@41 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-257-1' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-11@42 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-300-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-11@43 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-300-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-11@43 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-300-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-15@68 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-391-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-10@66 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-256-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-14@53 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-418-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-9@94 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9v-1000-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-8@56 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-292-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-8@66 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-490-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-8@67 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-490-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-8@67 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-490-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-6@74 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-2-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-15@86 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-200-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-15@87 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-200-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-15@87 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-200-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-8@77 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-101-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-13@89 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-157-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-13@89 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-157-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-6@76 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-22-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-12@101 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-255-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-15@111 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-453-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-14@79 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-390-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-14@80 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-390-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-14@80 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-390-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-8@89 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-291-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-14@89 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-1-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-6@97 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-318-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-12@118 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-21-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-12@121 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-76-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-11@90 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-100-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-11@91 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-100-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-11@91 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-100-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-15@122 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-191-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-15@126 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-218-4' for key 'bench_effect.PRIMARY'
+Dec 31, 2026 12:21:29 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-1500 stream=bench-i9-2i0d6zai1j partition=6 offset=113 mark=3 policy=DISCARD
+Dec 31, 2026 12:21:29 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-1500 stream=bench-i9-2i0d6zai1j partition=6 offset=113 mark=3 policy=DISCARD
+record failed: bench-i9-2i0d6zai1j-10@135 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-155-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-9@170 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-290-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-9@171 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-290-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-9@171 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-290-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-9@174 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-317-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-15@156 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-154-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-6@140 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-353-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-10@145 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-254-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-10@152 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-416-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-12@173 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-190-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-12@174 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-190-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-12@174 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-190-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-12@178 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-253-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-6@163 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-118-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-10@159 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-0-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-10@160 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-0-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-10@160 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-0-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-13@189 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-352-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-10@162 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-39-5' for key 'bench_effect.PRIMARY'
+Dec 31, 2026 12:21:33 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-2000 stream=bench-i9-2i0d6zai1j partition=2 offset=180 mark=3 policy=DISCARD
+record failed: bench-i9-2i0d6zai1j-2@182 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-20-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-10@182 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-217-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-15@188 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-74-6' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-14@158 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-153-6' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-6@173 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-316-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-9@225 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-415-5' for key 'bench_effect.PRIMARY'
+Dec 31, 2026 12:21:35 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-2500 stream=bench-i9-2i0d6zai1j partition=3 offset=151 mark=3 policy=DISCARD
+record failed: bench-i9-2i0d6zai1j-10@201 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-38-6' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-10@211 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-117-6' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-10@224 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-252-6' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-9@252 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-216-6' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-13@242 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-37-7' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-12@237 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-73-7' for key 'bench_effect.PRIMARY'
+Dec 31, 2026 12:21:36 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-3000 stream=bench-i9-2i0d6zai1j partition=6 offset=227 mark=3 policy=DISCARD
+Dec 31, 2026 12:21:36 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-3000 stream=bench-i9-2i0d6zai1j partition=6 offset=227 mark=3 policy=DISCARD
+record failed: bench-i9-2i0d6zai1j-15@251 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-369-7' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-9@291 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-116-7' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-11@183 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-215-7' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-7@194 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-414-6' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-7@199 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-450-6' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-7@198 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-450-6' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-7@199 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-450-6' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-7@213 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-152-7' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-6@271 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-72-8' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-12@293 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-250-8' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-12@294 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-250-8' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-12@294 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-250-8' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-12@297 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-269-8' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-14@207 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-468-7' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-10@294 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-151-8' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-14@215 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-115-8' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-9@316 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-413-7' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-15@293 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-412-8' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-4@247 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-350-7' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-12@301 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-313-8' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-8@254 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-214-8' for key 'bench_effect.PRIMARY'
+Dec 31, 2026 12:21:41 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-3500 stream=bench-i9-2i0d6zai1j partition=3 offset=214 mark=3 policy=DISCARD
+record failed: bench-i9-2i0d6zai1j-0@38 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-355-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-0@125 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-351-6' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-0@146 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-314-7' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-2@75 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-319-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-1@135 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-469-6' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-1@178 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-368-8' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-2@98 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-77-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-2@106 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-156-3' for key 'bench_effect.PRIMARY'
+Dec 31, 2026 12:21:48 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-2000 stream=bench-i9-2i0d6zai1j partition=2 offset=180 mark=3 policy=DISCARD
+record failed: bench-i9-2i0d6zai1j-2@181 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-20-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-2@182 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-20-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-2@188 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-75-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-2@223 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-451-5' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-3@73 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-219-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-3@98 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-119-4' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-3@114 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-452-4' for key 'bench_effect.PRIMARY'
+Dec 31, 2026 12:21:49 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-2500 stream=bench-i9-2i0d6zai1j partition=3 offset=151 mark=3 policy=DISCARD
+Dec 31, 2026 12:21:50 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-3500 stream=bench-i9-2i0d6zai1j partition=3 offset=214 mark=3 policy=DISCARD
+record failed: bench-i9-2i0d6zai1j-4@81 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-192-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-4@101 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-417-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-4@235 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-251-7' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-4@246 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-350-7' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-4@247 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-350-7' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-4@260 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-36-8' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-5@71 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-454-2' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-5@99 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-354-3' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-5@208 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-315-6' for key 'bench_effect.PRIMARY'
+record failed: bench-i9-2i0d6zai1j-5@300 java.lang.IllegalStateException: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry '/bench-bench-i9-2i0d6zai1j-i9-467-8' for key 'bench_effect.PRIMARY'
+FAIL I9: soak: 4017 effects in the ledger, 4016 expected; soak: balance 20007, 20006 expected; soak: 1 late events applied; soak: 489 marks at the last event, 500 expected; soak: 141 duplicates reached the handler
+host end: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 7168.00M  used = 6660.00M  free = 508.00M  (encrypted)
+results: <dir>/results.csv

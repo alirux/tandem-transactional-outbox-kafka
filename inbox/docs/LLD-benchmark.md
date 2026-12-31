@@ -42,6 +42,13 @@ its results kept as rules (§7). The other half of increment 5: [LLD-release](LL
   sets `fsync`, `synchronous_commit` and `full_page_writes` on (Testcontainers' `PostgreSQLContainer` sets
   `fsync=off` otherwise), and `BenchmarkEnvironment.settings()` reads them back with the WAL, checkpoint
   and memory settings; a value other than `on` fails the start (§7).
+- **MySQL** (`--database=mysql`): one `mysql:8.4` container in place of PostgreSQL's, with the inbox alone. The
+  scenarios `E*` need Tandem's outbox, which runs on PostgreSQL. The same rule holds: the server's own defaults, and
+  durable. `innodb_flush_log_at_trx_commit=1`, `sync_binlog=1` and `innodb_doublewrite=ON` are on the command line and
+  read back; another value fails the start. Testcontainers' own `my.cnf` (a buffer pool of 16 MB) is replaced by an
+  empty one. The binary log is on, as MySQL ships it, so a commit waits for two logs. The connection does not use TLS,
+  as PostgreSQL's image has none.
+- The database listens on a fixed port of the host, so that a scenario can kill it and start it again (`I9`).
 - Two databases in the one container, as the examples: `orders` for Tandem's outbox (end to end only) and
   `billing` for the consumer: the marks, the effect, the classic inbox table.
 - **The effect** (every scenario): `UPDATE bench_balance SET amount = amount + ? WHERE customer = ?` then
@@ -55,7 +62,7 @@ its results kept as rules (§7). The other half of increment 5: [LLD-release](LL
 
 ## 3. Runner
 
-- `LoadTestRunner.main`: `[--smoke] [--duration=s] [--warmup=s] [--rate=events/s] [--aggregates=n]
+- `LoadTestRunner.main`: `[--smoke] [--database=postgres|mysql] [--duration=s] [--warmup=s] [--rate=events/s] [--aggregates=n]
   [--connections=n] [--out=dir] [--probe] [--reverse] [IDS]`. Unknown options are refused. `IDS` is a comma
   separated list of scenario ids (§4), all by default. `--reverse` makes the scenarios that compare variants on
   one topic (`I1`, `I2`, `I3`, `I5`) drain them in the opposite order (§7).
@@ -74,14 +81,17 @@ its results kept as rules (§7). The other half of increment 5: [LLD-release](LL
   are copied to `docs/benchmark-results/<date>-<topic>/` with the log, the CSV and a README stating the
   host and the command.
 - **CPU rows**: every drain and `E1` adds, over its measured window (warm up excluded), `cpu.harness`,
-  `cpu.postgres`, `cpu.kafka` in core seconds (`core-s`), the same per thousand events
+  `cpu.postgres` (or `cpu.mysql`), `cpu.kafka` in core seconds (`core-s`), the same per thousand events
   (`cpu.<x>.per_1k`, milliseconds of CPU per 1000 events, unit `ms/1k events`), `cpu.total.per_1k`, and
   the window it was measured over (`cpu.window`, `cpu.events`). The harness is the JVM's
   `getProcessCpuTime`; the two containers are read from the Docker API (`statsCmd` stream of
   Testcontainers' `DockerClient`, `cpuStats.cpuUsage.totalUsage`), interpolated at the instants of the
   window, so the window is that of the records and not of a call.
+- **Memory rows**: every drain and `I8` add `memory.<database>.peak` (MiB), the highest sample of the window: the
+  memory of the container without the inactive file cache.
 - **`timeseries.csv`**: besides `results.csv`, a sampler writes one line per second for the whole run:
-  `elapsed_s,scenario,variant,harness_cpu_cores,postgres_cpu_cores,kafka_cpu_cores,records_done`. The
+  `elapsed_s,scenario,variant,harness_cpu_cores,postgres_cpu_cores,kafka_cpu_cores,records_done,harness_heap_mib,postgres_memory_mib,kafka_memory_mib`
+  (`mysql_*` on MySQL). The
   scenarios only label it; it feeds the CPU charts of the guide (`docs/benchmark-results/render-charts.py`).
 - **`--probe`** (diagnosis only, `E1`): `E1Probe` writes `e1-probe.csv`, one line per second: the latency
   of the events applied in that second, split by stage (end to end; from the relay's publish; the
@@ -129,7 +139,21 @@ Ids `I*` for the inbox alone ([HLD-benchmark §2](HLD-benchmark.md#2-the-inbox-a
 | `I5` | `marks` against `processed` (the classic inbox: `INSERT INTO bench_processed (event_id, ...) ON CONFLICT DO NOTHING`, then the effect), both draining the same records | Throughput and service time of both; size of each table after the drain; the cost of the cleanup (`DELETE ... WHERE received_at < now() - retention` in batches of 10 thousand) | Effects once with both. |
 | `I6` | Short lived aggregates: orders of 4 events, a simulated day of traffic repeated for 8 weeks with a 7 day retention on `processed` | Per simulated week: rows and bytes of the marks, rows and bytes of `processed` after its cleanup; the week the marks overtake it | The counts match the arithmetic (one mark per order, 7 days of events in `processed`). |
 | `I7` | Two consumers in one group under a paced load; one is killed (closed without committing, its transaction abandoned) every few seconds and restarted | Effects counted at the end against the events sent | Every event has its effect exactly once; duplicates are discarded. |
+| `I8` | Paced load on four consumers in one group, no fault | Latency from the intended time of the send to Kafka to the consumer's commit; how late the driver sends | Every event has its effect once; no duplicate, no violation. |
+| `I9` | Correctness over `--duration`: two consumer groups under one consumer name, repeated and reordered events, a fault every 20 s | Counts only | Every event has its effect once and in order (below). |
 
+- `I9` in detail. Both groups read every record, so two transactions race on the same marks. The producer repeats one
+  event in ten at once and one in fifty an event later, and delivers one id after the next one, which must be refused.
+  The faults take turns: a consumer dies after its commit, a consumer dies inside its transaction, the server ends
+  every connection, the server is killed (`SIGKILL`) and started again. A failed record is tried again until it is
+  handled. Every effect advances the chain of its aggregate (`bench_chain`) and counts a step that does not
+  follow the last. At the end, with no lag left: the ledger and the balance, no step out of order, every aggregate and
+  every mark at its last event, no late event applied, no duplicate that reached the handler.
+- On MySQL `I3` has the plain form only (the guarded one is PostgreSQL's), and sizes are read from
+  `information_schema.tables` after `ANALYZE TABLE`. InnoDB keeps a table inside its primary key, so only the
+  totals of the two databases compare.
+- A drain tries a transaction again when the database rolls it back for a deadlock, and counts it
+  (`transactions.retried`).
 - `I6` simulates time: the clock of `processed` is a column the driver sets, and a day is a fixed number of
   orders (`--aggregates` per day, default 20 thousand). Weeks of real traffic are not needed to measure two
   sizes that grow by rule.
@@ -177,7 +201,7 @@ A producer writes with Tandem's `JdbcOutboxRepository` (`lockedWrite()`, as the 
 
 ## 6. Smoke run
 
-- `SmokeLoadTest` (`@Tag("integration")`): one environment for the class, one test per scenario, the
+- `SmokeLoadTest` (`@Tag("integration")`): one environment per database, one test per scenario, the
   `--smoke` sizes (2 seconds, a few thousand records, `I4` up to 100 thousand marks, `I6` 2 weeks). It
   asserts `passed`, never a number.
 - Part of `check`, so the harness cannot rot: a change to a library that breaks a scenario fails the build.

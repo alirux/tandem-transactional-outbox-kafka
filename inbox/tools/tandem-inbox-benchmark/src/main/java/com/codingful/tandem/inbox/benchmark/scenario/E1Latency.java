@@ -58,7 +58,7 @@ public final class E1Latency implements Scenario {
             CpuUsage.Mark from = context.environment().mark(chain.metrics().applied());
             PacedWriters.Result written = writers.await();
             report.rows(context.environment().window(from, context.environment().mark(chain.metrics().applied()))
-                    .rows("paced"));
+                    .rows("paced", context.environment().database()));
             long applied = chain.awaitApplied(written.written(), Ledger.CATCH_UP);
             report.check(applied > 0, "the consumers did not apply " + written.written() + " events in "
                     + Ledger.CATCH_UP + ": " + chain.metrics().applied() + " applied");

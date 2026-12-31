@@ -1,5 +1,6 @@
 package com.codingful.tandem.inbox.benchmark.scenario;
 
+import com.codingful.tandem.inbox.benchmark.Database;
 import com.codingful.tandem.inbox.benchmark.Drain;
 import com.codingful.tandem.inbox.benchmark.EventSource;
 import com.codingful.tandem.inbox.benchmark.Ledger;
@@ -34,7 +35,7 @@ public final class I3Duplicates implements Scenario {
             try (EventSource source = new EventSource(context.environment().bootstrapServers())) {
                 sent = source.fill(topic, "i3-" + percent, config.drainRecords(), config.drainAggregates(), percent);
             }
-            for (boolean guarded : config.ordered(java.util.List.of(false, true))) {
+            for (boolean guarded : config.ordered(forms(context))) {
                 String variant = "dup" + percent + (guarded ? "-guarded" : "-plain");
                 context.environment().resetBilling();
                 try (Processors.Closeable processor = Processors.inbox(context.environment().billing(),
@@ -49,6 +50,12 @@ public final class I3Duplicates implements Scenario {
             }
         }
         return report.finish();
+    }
+
+    /** MySQL has one form of the write: the guarded one is PostgreSQL's. */
+    private static java.util.List<Boolean> forms(ScenarioContext context) {
+        return context.environment().database() == Database.MYSQL ? java.util.List.of(false)
+                : java.util.List.of(false, true);
     }
 
     /** A second consumer group reads the topic from the start: every record is discarded. */

@@ -1,0 +1,7 @@
+tandem-inbox-benchmark database=postgres smoke=false duration=120s warmup=20s rate=200/s aggregates=2000 connections=16 out=<dir>/a-postgres-latency ids=I8 drainRecords=120000
+host start: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 6144.00M  used = 5102.75M  free = 1041.25M  (encrypted)
+postgres server_version=16.16 fsync=on synchronous_commit=on full_page_writes=on wal_level=replica wal_sync_method=fdatasync shared_buffers=128MB max_wal_size=1GB checkpoint_timeout=5min autovacuum_naptime=1min max_connections=100
+--- Running I8 ---
+PASS I8: 28000 events at 200/s, latency p50 9.6ms p99 14.0ms, driver late p99 2.3ms
+host end: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 6144.00M  used = 4824.75M  free = 1319.25M  (encrypted)
+results: <dir>/a-postgres-latency/results.csv

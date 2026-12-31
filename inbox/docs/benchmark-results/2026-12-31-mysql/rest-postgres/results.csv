@@ -1,0 +1,154 @@
+scenario,variant,metric,value,unit
+I4,marks-10000,throughput,1273.907,records/s
+I4,marks-10000,records.measured,27116,records
+I4,marks-10000,window,21.286,s
+I4,marks-10000,service_time.count,27116,events
+I4,marks-10000,service_time.p50,2.832,ms
+I4,marks-10000,service_time.p99,4.817,ms
+I4,marks-10000,service_time.p99.9,19.841,ms
+I4,marks-10000,service_time.max,67.699,ms
+I4,marks-10000,records.handled,40000,records
+I4,marks-10000,transactions.retried,0,transactions
+I4,marks-10000,cpu.window,21.286,s
+I4,marks-10000,cpu.events,27119,events
+I4,marks-10000,cpu.harness,6.574,core-s
+I4,marks-10000,cpu.postgres,21.411,core-s
+I4,marks-10000,cpu.kafka,1.181,core-s
+I4,marks-10000,cpu.harness.per_1k,242.397,ms/1k events
+I4,marks-10000,cpu.postgres.per_1k,789.528,ms/1k events
+I4,marks-10000,cpu.kafka.per_1k,43.533,ms/1k events
+I4,marks-10000,cpu.total.per_1k,1075.459,ms/1k events
+I4,marks-10000,memory.postgres.peak,83.090,MiB
+I4,marks-10000,applied,40000,events
+I4,marks-10000,duplicates,0,events
+I4,marks-10000,order_violations,0,events
+I4,marks-10000,marks.rows,20000,rows
+I4,marks-10000,marks.table_before,1.281,MiB
+I4,marks-10000,marks.index_before,0.828,MiB
+I4,marks-10000,marks.table,3.125,MiB
+I4,marks-10000,marks.index,1.797,MiB
+I4,marks-100000,throughput,1314.102,records/s
+I4,marks-100000,records.measured,26956,records
+I4,marks-100000,window,20.513,s
+I4,marks-100000,service_time.count,26956,events
+I4,marks-100000,service_time.p50,2.873,ms
+I4,marks-100000,service_time.p99,4.694,ms
+I4,marks-100000,service_time.p99.9,9.994,ms
+I4,marks-100000,service_time.max,76.022,ms
+I4,marks-100000,records.handled,40000,records
+I4,marks-100000,transactions.retried,0,transactions
+I4,marks-100000,cpu.window,20.513,s
+I4,marks-100000,cpu.events,26959,events
+I4,marks-100000,cpu.harness,6.558,core-s
+I4,marks-100000,cpu.postgres,20.836,core-s
+I4,marks-100000,cpu.kafka,0.914,core-s
+I4,marks-100000,cpu.harness.per_1k,243.245,ms/1k events
+I4,marks-100000,cpu.postgres.per_1k,772.882,ms/1k events
+I4,marks-100000,cpu.kafka.per_1k,33.905,ms/1k events
+I4,marks-100000,cpu.total.per_1k,1050.032,ms/1k events
+I4,marks-100000,memory.postgres.peak,107.957,MiB
+I4,marks-100000,applied,40000,events
+I4,marks-100000,duplicates,0,events
+I4,marks-100000,order_violations,0,events
+I4,marks-100000,marks.rows,120000,rows
+I4,marks-100000,marks.table_before,14.594,MiB
+I4,marks-100000,marks.index_before,9.234,MiB
+I4,marks-100000,marks.table,16.523,MiB
+I4,marks-100000,marks.index,10.344,MiB
+I4,marks-1000000,throughput,1266.459,records/s
+I4,marks-1000000,records.measured,25542,records
+I4,marks-1000000,window,20.168,s
+I4,marks-1000000,service_time.count,25542,events
+I4,marks-1000000,service_time.p50,2.877,ms
+I4,marks-1000000,service_time.p99,4.817,ms
+I4,marks-1000000,service_time.p99.9,37.978,ms
+I4,marks-1000000,service_time.max,247.464,ms
+I4,marks-1000000,records.handled,40000,records
+I4,marks-1000000,transactions.retried,0,transactions
+I4,marks-1000000,cpu.window,20.168,s
+I4,marks-1000000,cpu.events,25545,events
+I4,marks-1000000,cpu.harness,6.343,core-s
+I4,marks-1000000,cpu.postgres,19.819,core-s
+I4,marks-1000000,cpu.kafka,0.994,core-s
+I4,marks-1000000,cpu.harness.per_1k,248.303,ms/1k events
+I4,marks-1000000,cpu.postgres.per_1k,775.842,ms/1k events
+I4,marks-1000000,cpu.kafka.per_1k,38.902,ms/1k events
+I4,marks-1000000,cpu.total.per_1k,1063.047,ms/1k events
+I4,marks-1000000,memory.postgres.peak,194.387,MiB
+I4,marks-1000000,applied,40000,events
+I4,marks-1000000,duplicates,0,events
+I4,marks-1000000,order_violations,0,events
+I4,marks-1000000,marks.rows,1030000,rows
+I4,marks-1000000,marks.table_before,137.680,MiB
+I4,marks-1000000,marks.index_before,96.484,MiB
+I4,marks-1000000,marks.table,139.633,MiB
+I4,marks-1000000,marks.index,97.609,MiB
+I4,marks-10000000,throughput,1329.987,records/s
+I4,marks-10000000,records.measured,25765,records
+I4,marks-10000000,window,19.372,s
+I4,marks-10000000,service_time.count,25765,events
+I4,marks-10000000,service_time.p50,2.732,ms
+I4,marks-10000000,service_time.p99,4.469,ms
+I4,marks-10000000,service_time.p99.9,8.839,ms
+I4,marks-10000000,service_time.max,368.837,ms
+I4,marks-10000000,records.handled,40000,records
+I4,marks-10000000,transactions.retried,0,transactions
+I4,marks-10000000,cpu.window,19.372,s
+I4,marks-10000000,cpu.events,25768,events
+I4,marks-10000000,cpu.harness,5.550,core-s
+I4,marks-10000000,cpu.postgres,19.169,core-s
+I4,marks-10000000,cpu.kafka,0.542,core-s
+I4,marks-10000000,cpu.harness.per_1k,215.388,ms/1k events
+I4,marks-10000000,cpu.postgres.per_1k,743.914,ms/1k events
+I4,marks-10000000,cpu.kafka.per_1k,21.016,ms/1k events
+I4,marks-10000000,cpu.total.per_1k,980.318,ms/1k events
+I4,marks-10000000,memory.postgres.peak,275.211,MiB
+I4,marks-10000000,applied,40000,events
+I4,marks-10000000,duplicates,0,events
+I4,marks-10000000,order_violations,0,events
+I4,marks-10000000,marks.rows,10040000,rows
+I4,marks-10000000,marks.table_before,1351.898,MiB
+I4,marks-10000000,marks.index_before,993.281,MiB
+I4,marks-10000000,marks.table,1353.836,MiB
+I4,marks-10000000,marks.index,994.398,MiB
+I6,week1,marks.rows,70000,rows
+I6,week1,marks.bytes,17104896,bytes
+I6,week1,processed.rows,280000,rows
+I6,week1,processed.bytes,32219136,bytes
+I6,week2,marks.rows,140000,rows
+I6,week2,marks.bytes,35176448,bytes
+I6,week2,processed.rows,280000,rows
+I6,week2,processed.bytes,64503808,bytes
+I6,week3,marks.rows,210000,rows
+I6,week3,marks.bytes,53682176,bytes
+I6,week3,processed.rows,280000,rows
+I6,week3,processed.bytes,77611008,bytes
+I6,week4,marks.rows,280000,rows
+I6,week4,marks.bytes,72163328,bytes
+I6,week4,processed.rows,280000,rows
+I6,week4,processed.bytes,77660160,bytes
+I6,week5,marks.rows,350000,rows
+I6,week5,marks.bytes,90660864,bytes
+I6,week5,processed.rows,280000,rows
+I6,week5,processed.bytes,77660160,bytes
+I6,week6,marks.rows,420000,rows
+I6,week6,marks.bytes,109158400,bytes
+I6,week6,processed.rows,280000,rows
+I6,week6,processed.bytes,77660160,bytes
+I6,week7,marks.rows,490000,rows
+I6,week7,marks.bytes,127647744,bytes
+I6,week7,processed.rows,280000,rows
+I6,week7,processed.bytes,77660160,bytes
+I6,week8,marks.rows,560000,rows
+I6,week8,marks.bytes,146145280,bytes
+I6,week8,processed.rows,280000,rows
+I6,week8,processed.bytes,77660160,bytes
+I6,-,overtake.week.measured,5,week
+I6,-,overtake.week.by_rows,5,week
+I7,crash,events.sent,20000,events
+I7,crash,effects,20000,events
+I7,crash,applied,20000,events
+I7,crash,duplicates,310,events
+I7,crash,order_violations,0,events
+I7,crash,crashes,9,crashes
+I7,crash,handler_failures,4,events

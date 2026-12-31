@@ -1,6 +1,7 @@
 package com.codingful.tandem.inbox.benchmark.scenario;
 
 import com.codingful.tandem.inbox.benchmark.BenchmarkEnvironment;
+import com.codingful.tandem.inbox.benchmark.Database;
 import com.codingful.tandem.inbox.benchmark.EventSource;
 import com.codingful.tandem.inbox.benchmark.Report;
 import com.codingful.tandem.inbox.benchmark.Row;
@@ -28,6 +29,18 @@ public final class I6ShortLived implements Scenario {
     private static final String CONSUMER = "bench-i6";
     private static final String BASE = "TIMESTAMPTZ '2026-01-05 00:00:00+00'";
     private static final int BATCH = 10_000;
+
+    private static final String MYSQL_BASE = "TIMESTAMP '2026-01-05 00:00:00'";
+    private static final String MYSQL_MARKS = "INSERT INTO tandem_inbox_mark (consumer, source, stream, aggregate_id, "
+            + "mark, recent_ids, last_partition, last_offset, updated_at, write_token) SELECT ?, ?, 'orders', "
+            + "CONCAT('o-', ?, '-', n + 1), " + EVENTS_PER_ORDER + ", '[4, 3, 2, 1]', n % 16, n, " + MYSQL_BASE
+            + " + INTERVAL ? DAY, RANDOM_BYTES(16) FROM bench_number WHERE n < ?";
+    private static final String MYSQL_EVENTS = "INSERT INTO bench_processed (source, stream, subject, event_id, "
+            + "received_at) SELECT ?, 'orders', CONCAT('o-', ?, '-', g.n + 1), e.n + 1, " + MYSQL_BASE
+            + " + INTERVAL ? DAY FROM bench_number g JOIN bench_number e ON e.n < " + EVENTS_PER_ORDER
+            + " WHERE g.n < ?";
+    private static final String MYSQL_CLEANUP = "DELETE FROM bench_processed WHERE received_at <= " + MYSQL_BASE
+            + " + INTERVAL ? DAY LIMIT " + BATCH;
 
     @Override
     public String id() {
@@ -85,8 +98,9 @@ public final class I6ShortLived implements Scenario {
      * {@code processed}, stamped with the day), then the cleanup of what is older than the retention.
      */
     private static void simulateDay(BenchmarkEnvironment environment, int day, long orders) throws SQLException {
+        boolean mysql = environment.database() == Database.MYSQL;
         try (Connection connection = environment.billing().getConnection()) {
-            try (PreparedStatement marks = connection.prepareStatement(
+            try (PreparedStatement marks = connection.prepareStatement(mysql ? MYSQL_MARKS :
                     "INSERT INTO tandem_inbox_mark (consumer, source, stream, aggregate_id, mark, recent_ids, "
                             + "last_partition, last_offset, updated_at) SELECT ?, ?, 'orders', 'o-' || ? || '-' || g, "
                             + EVENTS_PER_ORDER + ", ARRAY[4,3,2,1]::bigint[], g % 16, g, " + BASE
@@ -98,7 +112,7 @@ public final class I6ShortLived implements Scenario {
                 marks.setLong(5, orders);
                 marks.executeUpdate();
             }
-            try (PreparedStatement events = connection.prepareStatement(
+            try (PreparedStatement events = connection.prepareStatement(mysql ? MYSQL_EVENTS :
                     "INSERT INTO bench_processed (source, stream, subject, event_id, received_at) SELECT ?, 'orders', "
                             + "'o-' || ? || '-' || g, e, " + BASE + " + (? * INTERVAL '1 day') "
                             + "FROM generate_series(1, ?) g, generate_series(1, " + EVENTS_PER_ORDER + ") e")) {
@@ -109,7 +123,7 @@ public final class I6ShortLived implements Scenario {
                 events.executeUpdate();
             }
             // The events of the last 7 days stay: what is as old as the retention, or older, goes.
-            try (PreparedStatement cleanup = connection.prepareStatement(
+            try (PreparedStatement cleanup = connection.prepareStatement(mysql ? MYSQL_CLEANUP :
                     "DELETE FROM bench_processed WHERE ctid = ANY (ARRAY(SELECT ctid FROM bench_processed "
                             + "WHERE received_at <= " + BASE + " + (? * INTERVAL '1 day') LIMIT " + BATCH + "))")) {
                 cleanup.setInt(1, day - RETENTION_DAYS);

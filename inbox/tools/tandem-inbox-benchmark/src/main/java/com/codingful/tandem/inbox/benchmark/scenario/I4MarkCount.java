@@ -1,6 +1,7 @@
 package com.codingful.tandem.inbox.benchmark.scenario;
 
 import com.codingful.tandem.inbox.benchmark.BenchmarkEnvironment;
+import com.codingful.tandem.inbox.benchmark.Database;
 import com.codingful.tandem.inbox.benchmark.Drain;
 import com.codingful.tandem.inbox.benchmark.EventSource;
 import com.codingful.tandem.inbox.benchmark.Processors;
@@ -76,6 +77,12 @@ public final class I4MarkCount implements Scenario {
         String sql = "INSERT INTO tandem_inbox_mark (consumer, source, stream, aggregate_id, mark, recent_ids, "
                 + "last_partition, last_offset, updated_at) SELECT ?, ?, ?, 'seed-' || g, 1, ARRAY[1]::bigint[], "
                 + "g % 16, g, now() FROM generate_series(?, ?) g";
+        if (environment.database() == Database.MYSQL) {
+            sql = "INSERT INTO tandem_inbox_mark (consumer, source, stream, aggregate_id, mark, recent_ids, "
+                    + "last_partition, last_offset, updated_at, write_token) SELECT ?, ?, ?, CONCAT('seed-', g), 1, '[1]', "
+                    + "g % 16, g, UTC_TIMESTAMP(6), RANDOM_BYTES(16) FROM (SELECT ? + n AS g FROM bench_number) s "
+                    + "WHERE g <= ?";
+        }
         for (int start = from; start <= to; start += CHUNK) {
             int end = Math.min(to, start + CHUNK - 1);
             try (Connection connection = environment.billing().getConnection();

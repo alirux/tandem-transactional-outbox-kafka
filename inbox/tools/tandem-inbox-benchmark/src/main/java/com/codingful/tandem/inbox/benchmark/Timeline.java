@@ -11,17 +11,25 @@ import java.util.function.LongSupplier;
 
 /**
  * The time series of a run (docs/LLD-benchmark.md §3): every second, the cores used by the harness, by
- * PostgreSQL and by Kafka, and the records the running variant has handled, written to
+ * the database and by Kafka, the records the running variant has handled and the memory of each, written to
  * {@code timeseries.csv}. The scenarios say what is running with {@link #scenario} and {@link #variant}; it
  * is a label and a counter, nothing is measured by it, so the charts can shade the scenarios.
  */
 public final class Timeline implements AutoCloseable {
 
-    /** The header line. */
-    public static final String HEADER =
-            "elapsed_s,scenario,variant,harness_cpu_cores,postgres_cpu_cores,kafka_cpu_cores,records_done";
+    private static final double MIB = 1024.0 * 1024.0;
 
     private static final long PERIOD_MS = 1000;
+
+    /**
+     * @param database the database, which names its columns
+     * @return the header line
+     */
+    public static String header(Database database) {
+        String db = database.label();
+        return "elapsed_s,scenario,variant,harness_cpu_cores," + db + "_cpu_cores,kafka_cpu_cores,records_done,"
+                + "harness_heap_mib," + db + "_memory_mib,kafka_memory_mib";
+    }
 
     private volatile String scenario = "-";
     private volatile String variant = "-";
@@ -55,15 +63,19 @@ public final class Timeline implements AutoCloseable {
      * @param scenario       the scenario label
      * @param variant        the variant label
      * @param harness        cores used by the harness since the last line
-     * @param postgres       cores used by PostgreSQL
+     * @param database       cores used by the database
      * @param kafka          cores used by Kafka
      * @param records        the records handled
+     * @param heap           bytes used in the heap of the harness
+     * @param databaseMemory bytes used by the container of the database
+     * @param kafkaMemory    bytes used by the container of Kafka
      * @return the line of the CSV
      */
-    public static String line(double elapsedSeconds, String scenario, String variant, double harness, double postgres,
-                              double kafka, long records) {
-        return String.format(Locale.ROOT, "%.1f,%s,%s,%.3f,%.3f,%.3f,%d", elapsedSeconds,
-                ResultsWriter.field(scenario), ResultsWriter.field(variant), harness, postgres, kafka, records);
+    public static String line(double elapsedSeconds, String scenario, String variant, double harness, double database,
+                              double kafka, long records, long heap, long databaseMemory, long kafkaMemory) {
+        return String.format(Locale.ROOT, "%.1f,%s,%s,%.3f,%.3f,%.3f,%d,%.0f,%.0f,%.0f", elapsedSeconds,
+                ResultsWriter.field(scenario), ResultsWriter.field(variant), harness, database, kafka, records,
+                heap / MIB, databaseMemory / MIB, kafkaMemory / MIB);
     }
 
     /**
@@ -76,7 +88,7 @@ public final class Timeline implements AutoCloseable {
         Path file = directory.resolve("timeseries.csv");
         try {
             Files.createDirectories(directory);
-            Files.writeString(file, HEADER + "\n", StandardCharsets.UTF_8);
+            Files.writeString(file, header(environment.database()) + "\n", StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -96,7 +108,9 @@ public final class Timeline implements AutoCloseable {
                 CpuUsage.Mark now = environment.mark(done);
                 String text = line((now.wallNanos() - begin) / 1e9, scenario, variant,
                         CpuUsage.cores(last.harnessNanos(), now.harnessNanos(), now.wallNanos() - last.wallNanos()),
-                        environment.postgresCores(), environment.kafkaCores(), done) + "\n";
+                        environment.databaseCores(), environment.kafkaCores(), done,
+                        Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory(),
+                        environment.databaseMemory(), environment.kafkaMemory()) + "\n";
                 Files.writeString(file, text, StandardCharsets.UTF_8, StandardOpenOption.APPEND);
                 last = now;
             }

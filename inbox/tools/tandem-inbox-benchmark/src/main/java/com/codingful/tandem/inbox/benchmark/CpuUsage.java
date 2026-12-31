@@ -4,7 +4,7 @@ import java.lang.management.ManagementFactory;
 import java.util.List;
 
 /**
- * The CPU of a run (docs/LLD-benchmark.md §3): the harness JVM, the PostgreSQL container and the Kafka
+ * The CPU of a run (docs/LLD-benchmark.md §3): the harness JVM, the container of the database and the Kafka
  * container, read as cumulative nanoseconds of CPU time, so that two readings give the CPU of what happened
  * between them. The arithmetic is pure and tested; the readers are the two small methods at the end.
  */
@@ -18,11 +18,11 @@ public final class CpuUsage {
      *
      * @param wallNanos     {@link System#nanoTime()} at the reading
      * @param harnessNanos  CPU time of the harness JVM
-     * @param postgresNanos CPU time of the PostgreSQL container
+     * @param databaseNanos CPU time of the container of the database
      * @param kafkaNanos    CPU time of the Kafka container
      * @param events        the records handled so far by what is measured
      */
-    public record Snapshot(long wallNanos, long harnessNanos, long postgresNanos, long kafkaNanos, long events) {
+    public record Snapshot(long wallNanos, long harnessNanos, long databaseNanos, long kafkaNanos, long events) {
     }
 
     /**
@@ -41,31 +41,32 @@ public final class CpuUsage {
      *
      * @param seconds         the wall time
      * @param harnessSeconds  the CPU seconds of the harness
-     * @param postgresSeconds the CPU seconds of PostgreSQL
+     * @param databaseSeconds the CPU seconds of the database
      * @param kafkaSeconds    the CPU seconds of Kafka
      * @param events          the records handled between the readings
      */
-    public record Window(double seconds, double harnessSeconds, double postgresSeconds, double kafkaSeconds,
+    public record Window(double seconds, double harnessSeconds, double databaseSeconds, double kafkaSeconds,
                          long events) {
 
         /** @return the CPU seconds of the three components */
         public double totalSeconds() {
-            return harnessSeconds + postgresSeconds + kafkaSeconds;
+            return harnessSeconds + databaseSeconds + kafkaSeconds;
         }
 
         /**
-         * @param variant the variant of the rows
+         * @param variant  the variant of the rows
+         * @param database the database, which names its rows
          * @return the CPU in core seconds, and in milliseconds of CPU per thousand events, per component and in total
          */
-        public List<Row> rows(String variant) {
+        public List<Row> rows(String variant, Database database) {
             return List.of(
                     Row.of(variant, "cpu.window", seconds, "s"),
                     Row.of(variant, "cpu.events", events, "events"),
                     Row.of(variant, "cpu.harness", harnessSeconds, "core-s"),
-                    Row.of(variant, "cpu.postgres", postgresSeconds, "core-s"),
+                    Row.of(variant, "cpu." + database.label(), databaseSeconds, "core-s"),
                     Row.of(variant, "cpu.kafka", kafkaSeconds, "core-s"),
                     Row.of(variant, "cpu.harness.per_1k", perThousand(harnessSeconds, events), "ms/1k events"),
-                    Row.of(variant, "cpu.postgres.per_1k", perThousand(postgresSeconds, events), "ms/1k events"),
+                    Row.of(variant, "cpu." + database.label() + ".per_1k", perThousand(databaseSeconds, events), "ms/1k events"),
                     Row.of(variant, "cpu.kafka.per_1k", perThousand(kafkaSeconds, events), "ms/1k events"),
                     Row.of(variant, "cpu.total.per_1k", perThousand(totalSeconds(), events), "ms/1k events"));
         }
@@ -80,7 +81,7 @@ public final class CpuUsage {
         return new Window(
                 Math.max(0, to.wallNanos() - from.wallNanos()) / 1e9,
                 Math.max(0, to.harnessNanos() - from.harnessNanos()) / 1e9,
-                Math.max(0, to.postgresNanos() - from.postgresNanos()) / 1e9,
+                Math.max(0, to.databaseNanos() - from.databaseNanos()) / 1e9,
                 Math.max(0, to.kafkaNanos() - from.kafkaNanos()) / 1e9,
                 Math.max(0, to.events() - from.events()));
     }

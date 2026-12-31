@@ -1,0 +1,13 @@
+tandem-inbox-benchmark database=mysql smoke=false duration=40s warmup=10s rate=500/s aggregates=10000 connections=16 out=<dir>/a-mysql ids=I1,I2,I3,I5 drainRecords=40000
+host start: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 6144.00M  used = 4824.75M  free = 1319.25M  (encrypted)
+mysql version=8.4.13 innodb_flush_log_at_trx_commit=1 sync_binlog=1 innodb_doublewrite=ON log_bin=ON binlog_format=ROW innodb_flush_method=O_DIRECT innodb_buffer_pool_size=134217728 innodb_redo_log_capacity=104857600 innodb_io_capacity=10000 transaction_isolation=REPEATABLE-READ max_connections=151
+--- Running I1 ---
+PASS I1: baseline 577/s p50 6.20ms p99 17.40ms; inline 487/s p50 7.32ms p99 23.02ms (throughput -15.6% against baseline); inline-observed 488/s p50 7.27ms p99 23.79ms (throughput -15.5% against baseline)
+--- Running I2 ---
+PASS I2: spring-plain 494/s p50 7.26ms p99 22.87ms; spring-annotation 486/s p50 7.34ms p99 24.48ms
+--- Running I3 ---
+PASS I3: dup0-plain 483/s p50 7.30ms p99 25.82ms; dup10-plain 516/s p50 7.06ms p99 24.38ms; dup100-plain 653/s p50 5.69ms p99 18.43ms; dup100-plain-reread 1099/s p50 3.29ms p99 5.94ms
+--- Running I5 ---
+PASS I5: marks 472/s p50 7.82ms p99 28.49ms, processed 538/s p50 7.09ms p99 25.94ms, cleanup 40000 rows in 0.24s
+host end: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 6144.00M  used = 5363.25M  free = 780.75M  (encrypted)
+results: <dir>/a-mysql/results.csv

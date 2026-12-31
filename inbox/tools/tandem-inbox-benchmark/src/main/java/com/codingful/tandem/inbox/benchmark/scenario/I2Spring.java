@@ -78,7 +78,7 @@ public final class I2Spring implements Scenario {
             report.check(meter.result().failures() == 0, variant + ": " + meter.result().failures() + " failed records");
             new Ledger(environment.billing()).verify(report, variant, sent.distinct(), sent.amountSum(),
                     meter.result().failures());
-            drained.put(variant, new Drain.Result(meter.result(), meter.latency(), 0, 0, 0, false,
+            drained.put(variant, new Drain.Result(meter.result(), meter.latency(), 0, 0, 0, false, 0,
                     java.util.List.of()));
         }
         report.rows(DrainSupport.overhead("spring-annotation", drained.get("spring-plain"),
@@ -98,10 +98,9 @@ public final class I2Spring implements Scenario {
         properties.put("spring.main.banner-mode", "off");
         properties.put("spring.main.web-application-type", "none");
         properties.put("logging.level.root", "WARN");
-        properties.put("spring.datasource.url", "jdbc:postgresql://" + environment.postgresHost() + ":"
-                + environment.postgresPort() + "/billing");
-        properties.put("spring.datasource.username", environment.postgresUser());
-        properties.put("spring.datasource.password", environment.postgresPassword());
+        properties.put("spring.datasource.url", environment.billingUrl());
+        properties.put("spring.datasource.username", environment.databaseUser());
+        properties.put("spring.datasource.password", environment.databasePassword());
         properties.put("spring.datasource.hikari.maximum-pool-size", String.valueOf(RunConfig.DRAIN_CONSUMERS * 2));
         properties.put("spring.kafka.bootstrap-servers", environment.bootstrapServers());
         properties.put("spring.kafka.consumer.auto-offset-reset", "earliest");

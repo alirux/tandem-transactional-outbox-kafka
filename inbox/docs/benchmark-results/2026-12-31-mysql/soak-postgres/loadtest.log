@@ -1,0 +1,562 @@
+tandem-inbox-benchmark database=postgres smoke=false duration=300s warmup=20s rate=200/s aggregates=2000 connections=16 out=<dir>/soak-postgres ids=I9 drainRecords=300000
+host start: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 6144.00M  used = 4931.50M  free = 1212.50M  (encrypted)
+postgres server_version=16.16 fsync=on synchronous_commit=on full_page_writes=on wal_level=replica wal_sync_method=fdatasync shared_buffers=128MB max_wal_size=1GB checkpoint_timeout=5min autovacuum_naptime=1min max_connections=100
+--- Running I9 ---
+Dec 31, 2026 2:03:21 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-0 stream=bench-i9-2k6h86sb4g partition=15 offset=2 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:21 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-0 stream=bench-i9-2k6h86sb4g partition=15 offset=2 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:23 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-500 stream=bench-i9-2k6h86sb4g partition=2 offset=45 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:23 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-500 stream=bench-i9-2k6h86sb4g partition=2 offset=45 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:26 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-1000 stream=bench-i9-2k6h86sb4g partition=9 offset=84 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:26 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-1000 stream=bench-i9-2k6h86sb4g partition=9 offset=84 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:28 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-1500 stream=bench-i9-2k6h86sb4g partition=6 offset=102 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:28 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-1500 stream=bench-i9-2k6h86sb4g partition=6 offset=102 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:31 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-2000 stream=bench-i9-2k6h86sb4g partition=2 offset=141 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:31 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-2000 stream=bench-i9-2k6h86sb4g partition=2 offset=141 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:33 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-2500 stream=bench-i9-2k6h86sb4g partition=3 offset=162 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:33 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-2500 stream=bench-i9-2k6h86sb4g partition=3 offset=162 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:36 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-3000 stream=bench-i9-2k6h86sb4g partition=6 offset=210 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:36 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-3000 stream=bench-i9-2k6h86sb4g partition=6 offset=210 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:38 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-3500 stream=bench-i9-2k6h86sb4g partition=3 offset=238 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:38 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-3500 stream=bench-i9-2k6h86sb4g partition=3 offset=238 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:41 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-4000 stream=bench-i9-2k6h86sb4g partition=1 offset=237 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:41 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-4000 stream=bench-i9-2k6h86sb4g partition=1 offset=237 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:41 AM com.codingful.tandem.inbox.core.MarkInbox lambda$watchCompletion$5
+WARNING: transaction did not commit: consumer=bench-i9 source=/bench id=3 subject=i9-7 stream=bench-i9-2k6h86sb4g partition=5 offset=284 attempt=1
+Dec 31, 2026 2:03:41 AM com.codingful.tandem.inbox.core.MarkInbox lambda$watchCompletion$5
+WARNING: transaction did not commit: consumer=bench-i9 source=/bench id=3 subject=i9-2 stream=bench-i9-2k6h86sb4g partition=6 offset=282 attempt=1
+Dec 31, 2026 2:03:41 AM com.codingful.tandem.inbox.core.MarkInbox lambda$watchCompletion$5
+WARNING: transaction did not commit: consumer=bench-i9 source=/bench id=3 subject=i9-7 stream=bench-i9-2k6h86sb4g partition=5 offset=284 attempt=2
+Dec 31, 2026 2:03:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=3 subject=i9-8 stream=bench-i9-2k6h86sb4g partition=9 offset=327 attempt=1 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=3 subject=i9-8 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:03:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=3 subject=i9-12 stream=bench-i9-2k6h86sb4g partition=13 offset=302 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=3 subject=i9-12 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:03:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=3 subject=i9-12 stream=bench-i9-2k6h86sb4g partition=13 offset=302 attempt=1 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=3 subject=i9-12 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:03:43 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-4500 stream=bench-i9-2k6h86sb4g partition=6 offset=321 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:43 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-4500 stream=bench-i9-2k6h86sb4g partition=6 offset=321 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:46 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-5000 stream=bench-i9-2k6h86sb4g partition=4 offset=336 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:46 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-5000 stream=bench-i9-2k6h86sb4g partition=4 offset=336 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:48 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-5500 stream=bench-i9-2k6h86sb4g partition=5 offset=399 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:48 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-5500 stream=bench-i9-2k6h86sb4g partition=5 offset=399 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:51 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-6000 stream=bench-i9-2k6h86sb4g partition=10 offset=440 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:51 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-6000 stream=bench-i9-2k6h86sb4g partition=10 offset=440 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:53 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-6500 stream=bench-i9-2k6h86sb4g partition=15 offset=481 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:53 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-6500 stream=bench-i9-2k6h86sb4g partition=15 offset=481 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:56 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-7000 stream=bench-i9-2k6h86sb4g partition=9 offset=575 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:56 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-7000 stream=bench-i9-2k6h86sb4g partition=9 offset=575 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:58 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-7500 stream=bench-i9-2k6h86sb4g partition=8 offset=497 mark=3 policy=DISCARD
+Dec 31, 2026 2:03:58 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-7500 stream=bench-i9-2k6h86sb4g partition=8 offset=497 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:01 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-8000 stream=bench-i9-2k6h86sb4g partition=5 offset=575 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:01 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-8000 stream=bench-i9-2k6h86sb4g partition=5 offset=575 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:01 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=5 subject=i9-19 stream=bench-i9-2k6h86sb4g partition=9 offset=657 attempt=1 exception=com.codingful.tandem.inbox.benchmark.ConsumerGroup$SimulatedCrash message="simulated crash"
+Dec 31, 2026 2:04:03 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-8500 stream=bench-i9-2k6h86sb4g partition=13 offset=646 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:03 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-8500 stream=bench-i9-2k6h86sb4g partition=13 offset=646 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:06 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-9000 stream=bench-i9-2k6h86sb4g partition=7 offset=711 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:06 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-9000 stream=bench-i9-2k6h86sb4g partition=7 offset=711 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:08 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-9500 stream=bench-i9-2k6h86sb4g partition=4 offset=639 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:08 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-9500 stream=bench-i9-2k6h86sb4g partition=4 offset=639 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:11 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-10000 stream=bench-i9-2k6h86sb4g partition=4 offset=685 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:11 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-10000 stream=bench-i9-2k6h86sb4g partition=4 offset=685 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:13 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-10500 stream=bench-i9-2k6h86sb4g partition=0 offset=668 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:13 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-10500 stream=bench-i9-2k6h86sb4g partition=0 offset=668 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:16 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-11000 stream=bench-i9-2k6h86sb4g partition=10 offset=806 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:16 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-11000 stream=bench-i9-2k6h86sb4g partition=10 offset=806 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:18 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-11500 stream=bench-i9-2k6h86sb4g partition=4 offset=781 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:18 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-11500 stream=bench-i9-2k6h86sb4g partition=4 offset=781 mark=3 policy=DISCARD
+I9   60 s: sent 12002, applied 12046, duplicates 14849, late 48, faults {CRASH_AFTER_COMMIT=0, KILL_CONNECTIONS=1, CRASH_IN_TRANSACTION=1, KILL_SERVER=0}, again {PSQLException:57P01=6}
+Dec 31, 2026 2:04:21 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-12000 stream=bench-i9-2k6h86sb4g partition=10 offset=884 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:21 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-12000 stream=bench-i9-2k6h86sb4g partition=10 offset=884 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:23 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-12500 stream=bench-i9-2k6h86sb4g partition=9 offset=1030 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:23 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-12500 stream=bench-i9-2k6h86sb4g partition=9 offset=1030 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:26 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-13000 stream=bench-i9-2k6h86sb4g partition=7 offset=1034 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:26 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-13000 stream=bench-i9-2k6h86sb4g partition=7 offset=1034 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:28 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-13500 stream=bench-i9-2k6h86sb4g partition=6 offset=939 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:28 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-13500 stream=bench-i9-2k6h86sb4g partition=6 offset=939 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:31 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-14000 stream=bench-i9-2k6h86sb4g partition=12 offset=933 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:31 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-14000 stream=bench-i9-2k6h86sb4g partition=12 offset=933 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:33 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-14500 stream=bench-i9-2k6h86sb4g partition=2 offset=1022 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:33 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-14500 stream=bench-i9-2k6h86sb4g partition=2 offset=1022 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:36 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-15000 stream=bench-i9-2k6h86sb4g partition=15 offset=1116 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:36 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-15000 stream=bench-i9-2k6h86sb4g partition=15 offset=1116 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:38 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-15500 stream=bench-i9-2k6h86sb4g partition=11 offset=1035 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:38 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-15500 stream=bench-i9-2k6h86sb4g partition=11 offset=1035 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:41 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-16000 stream=bench-i9-2k6h86sb4g partition=10 offset=1179 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:41 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-16000 stream=bench-i9-2k6h86sb4g partition=10 offset=1179 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=9 subject=i9-38 stream=bench-i9-2k6h86sb4g partition=10 offset=1180 attempt=1 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=9 subject=i9-38 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:04:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=9 subject=i9-39 stream=bench-i9-2k6h86sb4g partition=10 offset=1181 exception=org.postgresql.util.PSQLException message="FATAL: terminating connection due to administrator command"
+Dec 31, 2026 2:04:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=9 subject=i9-44 stream=bench-i9-2k6h86sb4g partition=5 offset=1152 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=9 subject=i9-44 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:04:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=9 subject=i9-44 stream=bench-i9-2k6h86sb4g partition=5 offset=1152 attempt=1 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=9 subject=i9-44 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:04:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=9 subject=i9-53 stream=bench-i9-2k6h86sb4g partition=14 offset=1079 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=9 subject=i9-53 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:04:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=9 subject=i9-53 stream=bench-i9-2k6h86sb4g partition=14 offset=1079 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=9 subject=i9-53 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:04:43 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-16500 stream=bench-i9-2k6h86sb4g partition=7 offset=1318 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:43 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-16500 stream=bench-i9-2k6h86sb4g partition=7 offset=1318 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:46 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-17000 stream=bench-i9-2k6h86sb4g partition=0 offset=1090 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:46 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-17000 stream=bench-i9-2k6h86sb4g partition=0 offset=1090 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:48 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-17500 stream=bench-i9-2k6h86sb4g partition=7 offset=1403 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:48 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-17500 stream=bench-i9-2k6h86sb4g partition=7 offset=1403 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:51 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-18000 stream=bench-i9-2k6h86sb4g partition=3 offset=1210 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:51 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-18000 stream=bench-i9-2k6h86sb4g partition=3 offset=1210 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:53 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-18500 stream=bench-i9-2k6h86sb4g partition=14 offset=1245 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:53 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-18500 stream=bench-i9-2k6h86sb4g partition=14 offset=1245 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:56 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-19000 stream=bench-i9-2k6h86sb4g partition=9 offset=1559 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:56 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-19000 stream=bench-i9-2k6h86sb4g partition=9 offset=1559 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:58 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-19500 stream=bench-i9-2k6h86sb4g partition=9 offset=1606 mark=3 policy=DISCARD
+Dec 31, 2026 2:04:58 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-19500 stream=bench-i9-2k6h86sb4g partition=9 offset=1606 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:01 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-20000 stream=bench-i9-2k6h86sb4g partition=12 offset=1335 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:01 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-20000 stream=bench-i9-2k6h86sb4g partition=12 offset=1335 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:01 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=11 subject=i9-50 stream=bench-i9-2k6h86sb4g partition=2 offset=1399 attempt=1 exception=com.codingful.tandem.inbox.benchmark.ConsumerGroup$SimulatedCrash message="simulated crash"
+Dec 31, 2026 2:05:03 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-20500 stream=bench-i9-2k6h86sb4g partition=7 offset=1644 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:03 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-20500 stream=bench-i9-2k6h86sb4g partition=7 offset=1644 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:06 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-21000 stream=bench-i9-2k6h86sb4g partition=8 offset=1395 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:06 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-21000 stream=bench-i9-2k6h86sb4g partition=8 offset=1395 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:08 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-21500 stream=bench-i9-2k6h86sb4g partition=1 offset=1281 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:08 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-21500 stream=bench-i9-2k6h86sb4g partition=1 offset=1281 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:11 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-22000 stream=bench-i9-2k6h86sb4g partition=3 offset=1481 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:11 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-22000 stream=bench-i9-2k6h86sb4g partition=3 offset=1481 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:13 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-22500 stream=bench-i9-2k6h86sb4g partition=0 offset=1448 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:13 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-22500 stream=bench-i9-2k6h86sb4g partition=0 offset=1448 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:16 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-23000 stream=bench-i9-2k6h86sb4g partition=0 offset=1483 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:16 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-23000 stream=bench-i9-2k6h86sb4g partition=0 offset=1483 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:18 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-23500 stream=bench-i9-2k6h86sb4g partition=0 offset=1523 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:18 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-23500 stream=bench-i9-2k6h86sb4g partition=0 offset=1523 mark=3 policy=DISCARD
+I9  120 s: sent 24004, applied 24096, duplicates 29781, late 96, faults {CRASH_AFTER_COMMIT=1, KILL_CONNECTIONS=2, CRASH_IN_TRANSACTION=2, KILL_SERVER=0}, again {PSQLException:57P01=12}
+Dec 31, 2026 2:05:21 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-24000 stream=bench-i9-2k6h86sb4g partition=6 offset=1670 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:21 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-24000 stream=bench-i9-2k6h86sb4g partition=6 offset=1670 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:23 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-24500 stream=bench-i9-2k6h86sb4g partition=5 offset=1760 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:23 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-24500 stream=bench-i9-2k6h86sb4g partition=5 offset=1760 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:26 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-25000 stream=bench-i9-2k6h86sb4g partition=5 offset=1806 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:26 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-25000 stream=bench-i9-2k6h86sb4g partition=5 offset=1806 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:28 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-25500 stream=bench-i9-2k6h86sb4g partition=0 offset=1655 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:28 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-25500 stream=bench-i9-2k6h86sb4g partition=0 offset=1655 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:31 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-26000 stream=bench-i9-2k6h86sb4g partition=2 offset=1815 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:31 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-26000 stream=bench-i9-2k6h86sb4g partition=2 offset=1815 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:33 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-26500 stream=bench-i9-2k6h86sb4g partition=4 offset=1816 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:33 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-26500 stream=bench-i9-2k6h86sb4g partition=4 offset=1816 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:36 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-27000 stream=bench-i9-2k6h86sb4g partition=15 offset=2007 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:36 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-27000 stream=bench-i9-2k6h86sb4g partition=15 offset=2007 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:38 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-27500 stream=bench-i9-2k6h86sb4g partition=5 offset=1984 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:38 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-27500 stream=bench-i9-2k6h86sb4g partition=5 offset=1984 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:41 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-28000 stream=bench-i9-2k6h86sb4g partition=2 offset=1957 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:41 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-28000 stream=bench-i9-2k6h86sb4g partition=2 offset=1957 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=15 subject=i9-61 stream=bench-i9-2k6h86sb4g partition=8 offset=1858 attempt=1 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=15 subject=i9-61 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:05:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=15 subject=i9-62 stream=bench-i9-2k6h86sb4g partition=13 offset=2131 attempt=1 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=15 subject=i9-62 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:05:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=15 subject=i9-60 stream=bench-i9-2k6h86sb4g partition=3 offset=1889 attempt=1 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=15 subject=i9-60 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:05:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=15 subject=i9-61 stream=bench-i9-2k6h86sb4g partition=8 offset=1858 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=15 subject=i9-61 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:05:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=15 subject=i9-62 stream=bench-i9-2k6h86sb4g partition=13 offset=2131 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=15 subject=i9-62 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:05:41 AM com.codingful.tandem.inbox.core.MarkInbox lambda$watchCompletion$5
+WARNING: transaction did not commit: consumer=bench-i9 source=/bench id=15 subject=i9-60 stream=bench-i9-2k6h86sb4g partition=3 offset=1888 attempt=1
+Dec 31, 2026 2:05:43 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-28500 stream=bench-i9-2k6h86sb4g partition=7 offset=2287 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:43 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-28500 stream=bench-i9-2k6h86sb4g partition=7 offset=2287 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:46 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-29000 stream=bench-i9-2k6h86sb4g partition=4 offset=1983 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:46 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-29000 stream=bench-i9-2k6h86sb4g partition=4 offset=1983 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:48 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-29500 stream=bench-i9-2k6h86sb4g partition=3 offset=1989 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:48 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-29500 stream=bench-i9-2k6h86sb4g partition=3 offset=1989 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:51 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-30000 stream=bench-i9-2k6h86sb4g partition=3 offset=2023 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:51 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-30000 stream=bench-i9-2k6h86sb4g partition=3 offset=2023 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:53 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-30500 stream=bench-i9-2k6h86sb4g partition=15 offset=2266 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:53 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-30500 stream=bench-i9-2k6h86sb4g partition=15 offset=2266 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:56 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-31000 stream=bench-i9-2k6h86sb4g partition=7 offset=2489 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:56 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-31000 stream=bench-i9-2k6h86sb4g partition=7 offset=2489 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:58 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-31500 stream=bench-i9-2k6h86sb4g partition=15 offset=2349 mark=3 policy=DISCARD
+Dec 31, 2026 2:05:58 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-31500 stream=bench-i9-2k6h86sb4g partition=15 offset=2349 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:01 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-32000 stream=bench-i9-2k6h86sb4g partition=0 offset=2081 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:01 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-32000 stream=bench-i9-2k6h86sb4g partition=0 offset=2081 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:01 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=17 subject=i9-64 stream=bench-i9-2k6h86sb4g partition=5 offset=2308 attempt=1 exception=com.codingful.tandem.inbox.benchmark.ConsumerGroup$SimulatedCrash message="simulated crash"
+Dec 31, 2026 2:06:03 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-32500 stream=bench-i9-2k6h86sb4g partition=10 offset=2388 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:03 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-32500 stream=bench-i9-2k6h86sb4g partition=10 offset=2388 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:06 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-33000 stream=bench-i9-2k6h86sb4g partition=15 offset=2460 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:06 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-33000 stream=bench-i9-2k6h86sb4g partition=15 offset=2460 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:08 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-33500 stream=bench-i9-2k6h86sb4g partition=0 offset=2177 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:08 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-33500 stream=bench-i9-2k6h86sb4g partition=0 offset=2177 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:11 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-34000 stream=bench-i9-2k6h86sb4g partition=3 offset=2294 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:11 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-34000 stream=bench-i9-2k6h86sb4g partition=3 offset=2294 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:13 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-34500 stream=bench-i9-2k6h86sb4g partition=13 offset=2625 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:13 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-34500 stream=bench-i9-2k6h86sb4g partition=13 offset=2625 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:16 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-35000 stream=bench-i9-2k6h86sb4g partition=8 offset=2322 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:16 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-35000 stream=bench-i9-2k6h86sb4g partition=8 offset=2322 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:18 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-35500 stream=bench-i9-2k6h86sb4g partition=12 offset=2366 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:18 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-35500 stream=bench-i9-2k6h86sb4g partition=12 offset=2366 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:21 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-36000 stream=bench-i9-2k6h86sb4g partition=15 offset=2682 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:21 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-36000 stream=bench-i9-2k6h86sb4g partition=15 offset=2682 mark=3 policy=DISCARD
+I9  180 s: sent 36006, applied 36147, duplicates 44713, late 146, faults {CRASH_AFTER_COMMIT=2, KILL_CONNECTIONS=3, CRASH_IN_TRANSACTION=3, KILL_SERVER=0}, again {PSQLException:57P01=18}
+Dec 31, 2026 2:06:23 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-36500 stream=bench-i9-2k6h86sb4g partition=12 offset=2444 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:23 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-36500 stream=bench-i9-2k6h86sb4g partition=12 offset=2444 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:26 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-37000 stream=bench-i9-2k6h86sb4g partition=14 offset=2499 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:26 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-37000 stream=bench-i9-2k6h86sb4g partition=14 offset=2499 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:28 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-37500 stream=bench-i9-2k6h86sb4g partition=6 offset=2601 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:28 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-37500 stream=bench-i9-2k6h86sb4g partition=6 offset=2601 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:31 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-38000 stream=bench-i9-2k6h86sb4g partition=2 offset=2655 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:31 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-38000 stream=bench-i9-2k6h86sb4g partition=2 offset=2655 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:33 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-38500 stream=bench-i9-2k6h86sb4g partition=5 offset=2770 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:33 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-38500 stream=bench-i9-2k6h86sb4g partition=5 offset=2770 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:36 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-39000 stream=bench-i9-2k6h86sb4g partition=9 offset=3195 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:36 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-39000 stream=bench-i9-2k6h86sb4g partition=9 offset=3195 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:38 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-39500 stream=bench-i9-2k6h86sb4g partition=14 offset=2666 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:38 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-39500 stream=bench-i9-2k6h86sb4g partition=14 offset=2666 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:41 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-40000 stream=bench-i9-2k6h86sb4g partition=0 offset=2603 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:41 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-40000 stream=bench-i9-2k6h86sb4g partition=0 offset=2603 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=21 subject=i9-85 stream=bench-i9-2k6h86sb4g partition=12 offset=2678 attempt=1 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=21 subject=i9-85 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:06:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=21 subject=i9-84 stream=bench-i9-2k6h86sb4g partition=2 offset=2804 attempt=1 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=21 subject=i9-84 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:06:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=21 subject=i9-84 stream=bench-i9-2k6h86sb4g partition=2 offset=2804 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=21 subject=i9-84 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:06:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=21 subject=i9-85 stream=bench-i9-2k6h86sb4g partition=12 offset=2678 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=21 subject=i9-85 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:06:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=21 subject=i9-86 stream=bench-i9-2k6h86sb4g partition=8 offset=2654 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=21 subject=i9-86 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:06:41 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=21 subject=i9-86 stream=bench-i9-2k6h86sb4g partition=8 offset=2654 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=21 subject=i9-86 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:06:43 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-40500 stream=bench-i9-2k6h86sb4g partition=13 offset=3084 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:43 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-40500 stream=bench-i9-2k6h86sb4g partition=13 offset=3084 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:46 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-41000 stream=bench-i9-2k6h86sb4g partition=7 offset=3292 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:46 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-41000 stream=bench-i9-2k6h86sb4g partition=7 offset=3292 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:48 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-41500 stream=bench-i9-2k6h86sb4g partition=6 offset=2880 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:48 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-41500 stream=bench-i9-2k6h86sb4g partition=6 offset=2880 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:51 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-42000 stream=bench-i9-2k6h86sb4g partition=2 offset=2936 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:51 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-42000 stream=bench-i9-2k6h86sb4g partition=2 offset=2936 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:53 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-42500 stream=bench-i9-2k6h86sb4g partition=6 offset=2958 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:53 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-42500 stream=bench-i9-2k6h86sb4g partition=6 offset=2958 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:56 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-43000 stream=bench-i9-2k6h86sb4g partition=12 offset=2881 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:56 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-43000 stream=bench-i9-2k6h86sb4g partition=12 offset=2881 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:58 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-43500 stream=bench-i9-2k6h86sb4g partition=5 offset=3134 mark=3 policy=DISCARD
+Dec 31, 2026 2:06:58 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-43500 stream=bench-i9-2k6h86sb4g partition=5 offset=3134 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:01 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-44000 stream=bench-i9-2k6h86sb4g partition=0 offset=2864 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:01 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-44000 stream=bench-i9-2k6h86sb4g partition=0 offset=2864 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:03 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=23 subject=i9-353 stream=bench-i9-2k6h86sb4g partition=6 offset=3086 attempt=1 exception=com.codingful.tandem.inbox.benchmark.ConsumerGroup$SimulatedCrash message="simulated crash"
+Dec 31, 2026 2:07:03 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-44500 stream=bench-i9-2k6h86sb4g partition=11 offset=2959 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:03 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-44500 stream=bench-i9-2k6h86sb4g partition=11 offset=2959 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:06 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-45000 stream=bench-i9-2k6h86sb4g partition=15 offset=3354 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:06 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-45000 stream=bench-i9-2k6h86sb4g partition=15 offset=3354 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:08 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-45500 stream=bench-i9-2k6h86sb4g partition=7 offset=3658 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:08 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-45500 stream=bench-i9-2k6h86sb4g partition=7 offset=3658 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:11 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-46000 stream=bench-i9-2k6h86sb4g partition=2 offset=3217 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:11 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-46000 stream=bench-i9-2k6h86sb4g partition=2 offset=3217 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:13 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-46500 stream=bench-i9-2k6h86sb4g partition=11 offset=3095 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:13 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-46500 stream=bench-i9-2k6h86sb4g partition=11 offset=3095 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:16 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-47000 stream=bench-i9-2k6h86sb4g partition=10 offset=3446 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:16 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-47000 stream=bench-i9-2k6h86sb4g partition=10 offset=3446 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:18 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-47500 stream=bench-i9-2k6h86sb4g partition=11 offset=3172 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:18 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-47500 stream=bench-i9-2k6h86sb4g partition=11 offset=3172 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:21 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-48000 stream=bench-i9-2k6h86sb4g partition=1 offset=2861 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:21 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-48000 stream=bench-i9-2k6h86sb4g partition=1 offset=2861 mark=3 policy=DISCARD
+I9  240 s: sent 48007, applied 48195, duplicates 59644, late 194, faults {CRASH_AFTER_COMMIT=3, KILL_CONNECTIONS=3, CRASH_IN_TRANSACTION=4, KILL_SERVER=1}, again {PSQLException:57P01=24}
+Dec 31, 2026 2:07:23 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-48500 stream=bench-i9-2k6h86sb4g partition=3 offset=3265 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:23 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-48500 stream=bench-i9-2k6h86sb4g partition=3 offset=3265 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:26 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-49000 stream=bench-i9-2k6h86sb4g partition=9 offset=4013 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:26 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-49000 stream=bench-i9-2k6h86sb4g partition=9 offset=4013 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:28 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-49500 stream=bench-i9-2k6h86sb4g partition=3 offset=3341 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:28 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-49500 stream=bench-i9-2k6h86sb4g partition=3 offset=3341 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:31 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-50000 stream=bench-i9-2k6h86sb4g partition=9 offset=4096 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:31 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-50000 stream=bench-i9-2k6h86sb4g partition=9 offset=4096 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:33 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-50500 stream=bench-i9-2k6h86sb4g partition=10 offset=3708 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:33 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-50500 stream=bench-i9-2k6h86sb4g partition=10 offset=3708 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:36 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-51000 stream=bench-i9-2k6h86sb4g partition=2 offset=3573 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:36 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-51000 stream=bench-i9-2k6h86sb4g partition=2 offset=3573 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:38 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-51500 stream=bench-i9-2k6h86sb4g partition=1 offset=3072 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:38 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-51500 stream=bench-i9-2k6h86sb4g partition=1 offset=3072 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:41 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-52000 stream=bench-i9-2k6h86sb4g partition=7 offset=4185 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:41 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-52000 stream=bench-i9-2k6h86sb4g partition=7 offset=4185 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:43 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=27 subject=i9-367 stream=bench-i9-2k6h86sb4g partition=11 offset=3491 attempt=1 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=27 subject=i9-367 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:07:43 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=27 subject=i9-370 stream=bench-i9-2k6h86sb4g partition=7 offset=4204 attempt=1 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=27 subject=i9-370 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:07:43 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=27 subject=i9-369 stream=bench-i9-2k6h86sb4g partition=15 offset=3897 attempt=1 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=27 subject=i9-369 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:07:43 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=27 subject=i9-370 stream=bench-i9-2k6h86sb4g partition=7 offset=4204 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=27 subject=i9-370 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:07:43 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=27 subject=i9-371 stream=bench-i9-2k6h86sb4g partition=5 offset=3764 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=27 subject=i9-371 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:07:43 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=27 subject=i9-371 stream=bench-i9-2k6h86sb4g partition=5 offset=3764 attempt=2 exception=com.codingful.tandem.inbox.core.MarkStoreException message="mark write failed: consumer=bench-i9 source=/bench id=27 subject=i9-371 stream=bench-i9-2k6h86sb4g"
+Dec 31, 2026 2:07:43 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-52500 stream=bench-i9-2k6h86sb4g partition=15 offset=3909 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:43 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-52500 stream=bench-i9-2k6h86sb4g partition=15 offset=3909 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:46 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-53000 stream=bench-i9-2k6h86sb4g partition=3 offset=3572 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:46 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-53000 stream=bench-i9-2k6h86sb4g partition=3 offset=3572 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:48 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-53500 stream=bench-i9-2k6h86sb4g partition=0 offset=3476 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:48 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-53500 stream=bench-i9-2k6h86sb4g partition=0 offset=3476 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:51 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-54000 stream=bench-i9-2k6h86sb4g partition=8 offset=3573 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:51 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-54000 stream=bench-i9-2k6h86sb4g partition=8 offset=3573 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:53 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-54500 stream=bench-i9-2k6h86sb4g partition=4 offset=3726 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:53 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-54500 stream=bench-i9-2k6h86sb4g partition=4 offset=3726 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:56 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-55000 stream=bench-i9-2k6h86sb4g partition=12 offset=3682 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:56 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-55000 stream=bench-i9-2k6h86sb4g partition=12 offset=3682 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:58 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-55500 stream=bench-i9-2k6h86sb4g partition=11 offset=3707 mark=3 policy=DISCARD
+Dec 31, 2026 2:07:58 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-55500 stream=bench-i9-2k6h86sb4g partition=11 offset=3707 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:01 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-56000 stream=bench-i9-2k6h86sb4g partition=14 offset=3789 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:01 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-56000 stream=bench-i9-2k6h86sb4g partition=14 offset=3789 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:03 AM com.codingful.tandem.inbox.core.MarkInbox failed
+WARNING: attempt failed: consumer=bench-i9 source=/bench id=29 subject=i9-376 stream=bench-i9-2k6h86sb4g partition=3 offset=3799 attempt=1 exception=com.codingful.tandem.inbox.benchmark.ConsumerGroup$SimulatedCrash message="simulated crash"
+Dec 31, 2026 2:08:03 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-56500 stream=bench-i9-2k6h86sb4g partition=5 offset=4063 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:03 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-56500 stream=bench-i9-2k6h86sb4g partition=5 offset=4063 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:06 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-57000 stream=bench-i9-2k6h86sb4g partition=3 offset=3843 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:06 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-57000 stream=bench-i9-2k6h86sb4g partition=3 offset=3843 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:08 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-57500 stream=bench-i9-2k6h86sb4g partition=2 offset=4027 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:08 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-57500 stream=bench-i9-2k6h86sb4g partition=2 offset=4027 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:11 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-58000 stream=bench-i9-2k6h86sb4g partition=8 offset=3840 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:11 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-58000 stream=bench-i9-2k6h86sb4g partition=8 offset=3840 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:13 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-58500 stream=bench-i9-2k6h86sb4g partition=13 offset=4455 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:13 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-58500 stream=bench-i9-2k6h86sb4g partition=13 offset=4455 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:16 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-59000 stream=bench-i9-2k6h86sb4g partition=8 offset=3915 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:16 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-59000 stream=bench-i9-2k6h86sb4g partition=8 offset=3915 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:18 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-59500 stream=bench-i9-2k6h86sb4g partition=14 offset=4022 mark=3 policy=DISCARD
+Dec 31, 2026 2:08:18 AM com.codingful.tandem.inbox.core.MarkInbox applyInTransaction
+SEVERE: ordering violation: consumer=bench-i9 source=/bench id=2 subject=i9v-59500 stream=bench-i9-2k6h86sb4g partition=14 offset=4022 mark=3 policy=DISCARD
+I9  300 s: sent 60000, applied 60238, duplicates 74566, late 240, faults {CRASH_AFTER_COMMIT=4, KILL_CONNECTIONS=4, CRASH_IN_TRANSACTION=5, KILL_SERVER=1}, again {PSQLException:57P01=30}
+PASS I9: 60240 events in 300 s, each with one effect and in order; 74566 duplicates and 240 late events discarded; faults {CRASH_AFTER_COMMIT=4, KILL_CONNECTIONS=4, CRASH_IN_TRANSACTION=5, KILL_SERVER=1}; attempts made again {PSQLException:57P01=30}
+host end: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 6144.00M  used = 5282.75M  free = 861.25M  (encrypted)
+results: <dir>/soak-postgres/results.csv

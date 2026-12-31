@@ -1,0 +1,76 @@
+scenario,variant,metric,value,unit
+I1,baseline,throughput,743.205,records/s
+I1,baseline,records.measured,8115,records
+I1,baseline,window,10.919,s
+I1,baseline,service_time.count,8115,events
+I1,baseline,service_time.p50,4.792,ms
+I1,baseline,service_time.p99,11.198,ms
+I1,baseline,service_time.p99.9,22.053,ms
+I1,baseline,service_time.max,54.886,ms
+I1,baseline,records.handled,10000,records
+I1,baseline,transactions.retried,0,transactions
+I1,baseline,cpu.window,10.919,s
+I1,baseline,cpu.events,8118,events
+I1,baseline,cpu.harness,5.182,core-s
+I1,baseline,cpu.mysql,7.981,core-s
+I1,baseline,cpu.kafka,0.705,core-s
+I1,baseline,cpu.harness.per_1k,638.348,ms/1k events
+I1,baseline,cpu.mysql.per_1k,983.152,ms/1k events
+I1,baseline,cpu.kafka.per_1k,86.860,ms/1k events
+I1,baseline,cpu.total.per_1k,1708.359,ms/1k events
+I1,baseline,memory.mysql.peak,548.461,MiB
+I1,baseline,applied,10000,events
+I1,baseline,duplicates,0,events
+I1,baseline,order_violations,0,events
+I1,inline,throughput,499.292,records/s
+I1,inline,records.measured,8858,records
+I1,inline,window,17.741,s
+I1,inline,service_time.count,8858,events
+I1,inline,service_time.p50,7.385,ms
+I1,inline,service_time.p99,18.809,ms
+I1,inline,service_time.p99.9,36.569,ms
+I1,inline,service_time.max,86.639,ms
+I1,inline,records.handled,10000,records
+I1,inline,transactions.retried,0,transactions
+I1,inline,cpu.window,17.741,s
+I1,inline,cpu.events,8861,events
+I1,inline,cpu.harness,12.069,core-s
+I1,inline,cpu.mysql,15.554,core-s
+I1,inline,cpu.kafka,0.976,core-s
+I1,inline,cpu.harness.per_1k,1362.038,ms/1k events
+I1,inline,cpu.mysql.per_1k,1755.287,ms/1k events
+I1,inline,cpu.kafka.per_1k,110.191,ms/1k events
+I1,inline,cpu.total.per_1k,3227.516,ms/1k events
+I1,inline,memory.mysql.peak,554.766,MiB
+I1,inline,applied,10000,events
+I1,inline,duplicates,0,events
+I1,inline,order_violations,0,events
+I1,inline-observed,throughput,553.242,records/s
+I1,inline-observed,records.measured,8529,records
+I1,inline-observed,window,15.416,s
+I1,inline-observed,service_time.count,8529,events
+I1,inline-observed,service_time.p50,6.554,ms
+I1,inline-observed,service_time.p99,16.425,ms
+I1,inline-observed,service_time.p99.9,33.260,ms
+I1,inline-observed,service_time.max,44.663,ms
+I1,inline-observed,records.handled,10000,records
+I1,inline-observed,transactions.retried,0,transactions
+I1,inline-observed,cpu.window,15.416,s
+I1,inline-observed,cpu.events,8532,events
+I1,inline-observed,cpu.harness,7.808,core-s
+I1,inline-observed,cpu.mysql,14.230,core-s
+I1,inline-observed,cpu.kafka,0.635,core-s
+I1,inline-observed,cpu.harness.per_1k,915.195,ms/1k events
+I1,inline-observed,cpu.mysql.per_1k,1667.831,ms/1k events
+I1,inline-observed,cpu.kafka.per_1k,74.471,ms/1k events
+I1,inline-observed,cpu.total.per_1k,2657.497,ms/1k events
+I1,inline-observed,memory.mysql.peak,558.316,MiB
+I1,inline-observed,applied,10000,events
+I1,inline-observed,duplicates,0,events
+I1,inline-observed,order_violations,0,events
+I1,inline,overhead.throughput_loss,32.819,%
+I1,inline,overhead.service_time.p50,54.103,%
+I1,inline,overhead.service_time.p99,67.959,%
+I1,inline-observed,overhead.throughput_loss,25.560,%
+I1,inline-observed,overhead.service_time.p50,36.752,%
+I1,inline-observed,overhead.service_time.p99,46.672,%

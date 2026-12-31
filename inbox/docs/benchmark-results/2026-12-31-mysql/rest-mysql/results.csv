@@ -1,0 +1,154 @@
+scenario,variant,metric,value,unit
+I4,marks-10000,throughput,507.641,records/s
+I4,marks-10000,records.measured,35593,records
+I4,marks-10000,window,70.115,s
+I4,marks-10000,service_time.count,35593,events
+I4,marks-10000,service_time.p50,7.045,ms
+I4,marks-10000,service_time.p99,21.709,ms
+I4,marks-10000,service_time.p99.9,66.290,ms
+I4,marks-10000,service_time.max,117.965,ms
+I4,marks-10000,records.handled,40000,records
+I4,marks-10000,transactions.retried,0,transactions
+I4,marks-10000,cpu.window,70.115,s
+I4,marks-10000,cpu.events,35596,events
+I4,marks-10000,cpu.harness,25.801,core-s
+I4,marks-10000,cpu.mysql,83.709,core-s
+I4,marks-10000,cpu.kafka,2.984,core-s
+I4,marks-10000,cpu.harness.per_1k,724.825,ms/1k events
+I4,marks-10000,cpu.mysql.per_1k,2351.650,ms/1k events
+I4,marks-10000,cpu.kafka.per_1k,83.818,ms/1k events
+I4,marks-10000,cpu.total.per_1k,3160.293,ms/1k events
+I4,marks-10000,memory.mysql.peak,557.688,MiB
+I4,marks-10000,applied,40000,events
+I4,marks-10000,duplicates,0,events
+I4,marks-10000,order_violations,0,events
+I4,marks-10000,marks.rows,20000,rows
+I4,marks-10000,marks.table_before,2.516,MiB
+I4,marks-10000,marks.index_before,0.000,MiB
+I4,marks-10000,marks.table,4.516,MiB
+I4,marks-10000,marks.index,0.000,MiB
+I4,marks-100000,throughput,515.956,records/s
+I4,marks-100000,records.measured,34973,records
+I4,marks-100000,window,67.783,s
+I4,marks-100000,service_time.count,34973,events
+I4,marks-100000,service_time.p50,7.012,ms
+I4,marks-100000,service_time.p99,23.691,ms
+I4,marks-100000,service_time.p99.9,67.895,ms
+I4,marks-100000,service_time.max,144.179,ms
+I4,marks-100000,records.handled,40000,records
+I4,marks-100000,transactions.retried,0,transactions
+I4,marks-100000,cpu.window,67.783,s
+I4,marks-100000,cpu.events,34976,events
+I4,marks-100000,cpu.harness,22.599,core-s
+I4,marks-100000,cpu.mysql,82.503,core-s
+I4,marks-100000,cpu.kafka,2.662,core-s
+I4,marks-100000,cpu.harness.per_1k,646.142,ms/1k events
+I4,marks-100000,cpu.mysql.per_1k,2358.860,ms/1k events
+I4,marks-100000,cpu.kafka.per_1k,76.117,ms/1k events
+I4,marks-100000,cpu.total.per_1k,3081.119,ms/1k events
+I4,marks-100000,memory.mysql.peak,572.242,MiB
+I4,marks-100000,applied,40000,events
+I4,marks-100000,duplicates,0,events
+I4,marks-100000,order_violations,0,events
+I4,marks-100000,marks.rows,120000,rows
+I4,marks-100000,marks.table_before,22.578,MiB
+I4,marks-100000,marks.index_before,0.000,MiB
+I4,marks-100000,marks.table,25.594,MiB
+I4,marks-100000,marks.index,0.000,MiB
+I4,marks-1000000,throughput,515.094,records/s
+I4,marks-1000000,records.measured,34583,records
+I4,marks-1000000,window,67.139,s
+I4,marks-1000000,service_time.count,34583,events
+I4,marks-1000000,service_time.p50,6.947,ms
+I4,marks-1000000,service_time.p99,23.691,ms
+I4,marks-1000000,service_time.p99.9,61.309,ms
+I4,marks-1000000,service_time.max,122.749,ms
+I4,marks-1000000,records.handled,40000,records
+I4,marks-1000000,transactions.retried,0,transactions
+I4,marks-1000000,cpu.window,67.139,s
+I4,marks-1000000,cpu.events,34586,events
+I4,marks-1000000,cpu.harness,21.296,core-s
+I4,marks-1000000,cpu.mysql,81.368,core-s
+I4,marks-1000000,cpu.kafka,1.855,core-s
+I4,marks-1000000,cpu.harness.per_1k,615.743,ms/1k events
+I4,marks-1000000,cpu.mysql.per_1k,2352.632,ms/1k events
+I4,marks-1000000,cpu.kafka.per_1k,53.641,ms/1k events
+I4,marks-1000000,cpu.total.per_1k,3022.016,ms/1k events
+I4,marks-1000000,memory.mysql.peak,611.184,MiB
+I4,marks-1000000,applied,40000,events
+I4,marks-1000000,duplicates,0,events
+I4,marks-1000000,order_violations,0,events
+I4,marks-1000000,marks.rows,1030000,rows
+I4,marks-1000000,marks.table_before,229.984,MiB
+I4,marks-1000000,marks.index_before,0.000,MiB
+I4,marks-1000000,marks.table,231.984,MiB
+I4,marks-1000000,marks.index,0.000,MiB
+I4,marks-10000000,throughput,526.792,records/s
+I4,marks-10000000,records.measured,34431,records
+I4,marks-10000000,window,65.360,s
+I4,marks-10000000,service_time.count,34431,events
+I4,marks-10000000,service_time.p50,6.836,ms
+I4,marks-10000000,service_time.p99,22.905,ms
+I4,marks-10000000,service_time.p99.9,60.555,ms
+I4,marks-10000000,service_time.max,86.835,ms
+I4,marks-10000000,records.handled,40000,records
+I4,marks-10000000,transactions.retried,0,transactions
+I4,marks-10000000,cpu.window,65.360,s
+I4,marks-10000000,cpu.events,34434,events
+I4,marks-10000000,cpu.harness,20.292,core-s
+I4,marks-10000000,cpu.mysql,78.822,core-s
+I4,marks-10000000,cpu.kafka,1.672,core-s
+I4,marks-10000000,cpu.harness.per_1k,589.295,ms/1k events
+I4,marks-10000000,cpu.mysql.per_1k,2289.084,ms/1k events
+I4,marks-10000000,cpu.kafka.per_1k,48.566,ms/1k events
+I4,marks-10000000,cpu.total.per_1k,2926.945,ms/1k events
+I4,marks-10000000,memory.mysql.peak,665.797,MiB
+I4,marks-10000000,applied,40000,events
+I4,marks-10000000,duplicates,0,events
+I4,marks-10000000,order_violations,0,events
+I4,marks-10000000,marks.rows,10040000,rows
+I4,marks-10000000,marks.table_before,2186.813,MiB
+I4,marks-10000000,marks.index_before,0.000,MiB
+I4,marks-10000000,marks.table,2189.813,MiB
+I4,marks-10000000,marks.index,0.000,MiB
+I6,week1,marks.rows,70000,rows
+I6,week1,marks.bytes,17367040,bytes
+I6,week1,processed.rows,280000,rows
+I6,week1,processed.bytes,39436288,bytes
+I6,week2,marks.rows,140000,rows
+I6,week2,marks.bytes,34193408,bytes
+I6,week2,processed.rows,280000,rows
+I6,week2,processed.bytes,43155456,bytes
+I6,week3,marks.rows,210000,rows
+I6,week3,marks.bytes,51052544,bytes
+I6,week3,processed.rows,280000,rows
+I6,week3,processed.bytes,41058304,bytes
+I6,week4,marks.rows,280000,rows
+I6,week4,marks.bytes,66813952,bytes
+I6,week4,processed.rows,280000,rows
+I6,week4,processed.bytes,43171840,bytes
+I6,week5,marks.rows,350000,rows
+I6,week5,marks.bytes,82608128,bytes
+I6,week5,processed.rows,280000,rows
+I6,week5,processed.bytes,44187648,bytes
+I6,week6,marks.rows,420000,rows
+I6,week6,marks.bytes,99418112,bytes
+I6,week6,processed.rows,280000,rows
+I6,week6,processed.bytes,40009728,bytes
+I6,week7,marks.rows,490000,rows
+I6,week7,marks.bytes,115195904,bytes
+I6,week7,processed.rows,280000,rows
+I6,week7,processed.bytes,44171264,bytes
+I6,week8,marks.rows,560000,rows
+I6,week8,marks.bytes,132038656,bytes
+I6,week8,processed.rows,280000,rows
+I6,week8,processed.bytes,44220416,bytes
+I6,-,overtake.week.measured,3,week
+I6,-,overtake.week.by_rows,5,week
+I7,crash,events.sent,20000,events
+I7,crash,effects,20000,events
+I7,crash,applied,20000,events
+I7,crash,duplicates,360,events
+I7,crash,order_violations,0,events
+I7,crash,crashes,9,crashes
+I7,crash,handler_failures,4,events

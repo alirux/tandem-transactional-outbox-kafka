@@ -1,0 +1,13 @@
+tandem-inbox-benchmark database=postgres smoke=false duration=40s warmup=10s rate=500/s aggregates=10000 connections=16 out=<dir>/c-postgres ids=I1,I2,I3,I5 drainRecords=40000
+host start: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 6144.00M  used = 4942.00M  free = 1202.00M  (encrypted)
+postgres server_version=16.16 fsync=on synchronous_commit=on full_page_writes=on wal_level=replica wal_sync_method=fdatasync shared_buffers=128MB max_wal_size=1GB checkpoint_timeout=5min autovacuum_naptime=1min max_connections=100
+--- Running I1 ---
+PASS I1: baseline 1545/s p50 2.34ms p99 3.96ms; inline 1145/s p50 3.14ms p99 5.38ms (throughput -25.9% against baseline); inline-observed 1189/s p50 3.01ms p99 5.17ms (throughput -23.1% against baseline)
+--- Running I2 ---
+PASS I2: spring-plain 1205/s p50 3.06ms p99 5.12ms; spring-annotation 1269/s p50 2.90ms p99 4.86ms
+--- Running I3 ---
+PASS I3: dup0-plain 1197/s p50 3.01ms p99 5.13ms; dup0-guarded 1183/s p50 3.08ms p99 5.39ms; dup10-plain 1226/s p50 2.90ms p99 5.03ms; dup10-guarded 1202/s p50 3.04ms p99 5.21ms; dup100-plain 1372/s p50 2.71ms p99 5.19ms; dup100-plain-reread 1528/s p50 2.43ms p99 4.09ms; dup100-guarded 1456/s p50 2.63ms p99 5.11ms; dup100-guarded-reread 1909/s p50 1.90ms p99 3.31ms
+--- Running I5 ---
+PASS I5: marks 1247/s p50 2.95ms p99 5.04ms, processed 1340/s p50 2.83ms p99 5.83ms, cleanup 40000 rows in 0.04s
+host end: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 6144.00M  used = 5555.00M  free = 589.00M  (encrypted)
+results: <dir>/c-postgres/results.csv
