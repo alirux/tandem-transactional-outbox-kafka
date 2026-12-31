@@ -1,0 +1,11 @@
+tandem-inbox-benchmark database=postgres smoke=false duration=20s warmup=5s rate=500/s aggregates=5000 connections=16 out=<dir>/out/c-postgres ids=I1,I3,I5 drainRecords=20000
+host start: docker 29.7.2 on Ubuntu 24.04.4 LTS, 2 CPUs, 7776 MiB; SwapTotal:             0 kB SwapFree:              0 kB
+postgres server_version=16.16 fsync=on synchronous_commit=on full_page_writes=on wal_level=replica wal_sync_method=fdatasync shared_buffers=128MB max_wal_size=1GB checkpoint_timeout=5min autovacuum_naptime=1min max_connections=100
+--- Running I1 ---
+PASS I1: baseline 1904/s p50 1.95ms p99 3.19ms; inline 1874/s p50 1.96ms p99 3.83ms (throughput -1.6% against baseline); inline-observed 1868/s p50 1.96ms p99 4.01ms (throughput -1.9% against baseline)
+--- Running I3 ---
+PASS I3: dup0-plain 1908/s p50 1.97ms p99 3.55ms; dup0-guarded 1908/s p50 1.98ms p99 3.35ms; dup10-plain 1868/s p50 1.97ms p99 3.24ms; dup10-guarded 1956/s p50 1.97ms p99 3.62ms; dup100-plain 1921/s p50 1.96ms p99 3.38ms; dup100-plain-reread 1957/s p50 1.94ms p99 2.96ms; dup100-guarded 2890/s p50 1.44ms p99 3.19ms; dup100-guarded-reread 3981/s p50 0.64ms p99 4.04ms
+--- Running I5 ---
+PASS I5: marks 1877/s p50 1.96ms p99 3.17ms, processed 2054/s p50 1.94ms p99 2.72ms, cleanup 20000 rows in 0.02s
+host end: docker 29.7.2 on Ubuntu 24.04.4 LTS, 2 CPUs, 7776 MiB; SwapTotal:             0 kB SwapFree:              0 kB
+results: <dir>/out/c-postgres/results.csv

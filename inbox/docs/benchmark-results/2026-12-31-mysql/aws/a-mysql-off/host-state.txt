@@ -1,0 +1,19 @@
+== start 2026-12-31T09:28:30.816070464Z[Etc/UTC]
+os Linux 7.0.0-1011-aws amd64, 2 processors seen by the JVM, JVM 25.0.4+7-1-24.04-Ubuntu
+docker 29.7.2 on Ubuntu 24.04.4 LTS, 2 CPUs, 7776 MiB
+2.88 3.56 2.39 2/275 14618
+SwapTotal:             0 kB SwapFree:              0 kB
+processes by CPU (system, Docker and harness by name, idle ones left out, top 12)
+  0.9% cpu   0.6% mem  containerd
+  0.5% cpu   1.2% mem  dockerd
+  1.0% cpu in 162 other processes, the busiest 0.5%
+== end 2026-12-31T09:30:48.427862687Z[Etc/UTC]
+os Linux 7.0.0-1011-aws amd64, 2 processors seen by the JVM, JVM 25.0.4+7-1-24.04-Ubuntu
+docker 29.7.2 on Ubuntu 24.04.4 LTS, 2 CPUs, 7776 MiB
+3.28 3.38 2.48 1/280 16502
+SwapTotal:             0 kB SwapFree:              0 kB
+processes by CPU (system, Docker and harness by name, idle ones left out, top 12)
+ 24.7% cpu   3.3% mem  java
+  0.9% cpu   0.7% mem  containerd
+  0.5% cpu   1.2% mem  dockerd
+  1.0% cpu in 164 other processes, the busiest 0.6%

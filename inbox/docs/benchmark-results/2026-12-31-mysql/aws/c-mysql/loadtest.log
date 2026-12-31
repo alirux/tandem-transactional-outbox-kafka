@@ -1,0 +1,13 @@
+tandem-inbox-benchmark database=mysql smoke=false duration=20s warmup=5s rate=500/s aggregates=5000 connections=16 out=<dir>/out/c-mysql ids=I1,I3,I5 drainRecords=20000
+host start: docker 29.7.2 on Ubuntu 24.04.4 LTS, 2 CPUs, 7776 MiB; SwapTotal:             0 kB SwapFree:              0 kB
+mysql version=8.4.13 innodb_flush_log_at_trx_commit=1 sync_binlog=1 innodb_doublewrite=ON log_bin=ON binlog_format=ROW innodb_flush_method=O_DIRECT innodb_buffer_pool_size=134217728 innodb_redo_log_capacity=104857600 innodb_log_writer_threads=ON innodb_io_capacity=10000 transaction_isolation=REPEATABLE-READ max_connections=151
+--- Running I1 ---
+09:55:21.540 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-i1-baseline-1, groupId=bench-i1-baseline] Offset commit failed on partition bench-i1-zxci3wfj-3 at offset 500: The coordinator is loading and hence can't process requests.
+09:55:21.539 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-i1-baseline-4, groupId=bench-i1-baseline] Offset commit failed on partition bench-i1-zxci3wfj-6 at offset 0: The coordinator is loading and hence can't process requests.
+PASS I1: baseline 529/s p50 7.10ms p99 12.81ms; inline 506/s p50 7.73ms p99 14.46ms (throughput -4.3% against baseline); inline-observed 504/s p50 8.31ms p99 13.59ms (throughput -4.7% against baseline)
+--- Running I3 ---
+PASS I3: dup0-plain 502/s p50 8.42ms p99 12.95ms; dup10-plain 535/s p50 7.49ms p99 13.16ms; dup100-plain 908/s p50 4.45ms p99 11.46ms; dup100-plain-reread 2242/s p50 1.66ms p99 4.06ms
+--- Running I5 ---
+PASS I5: marks 560/s p50 6.87ms p99 12.88ms, processed 618/s p50 5.89ms p99 12.58ms, cleanup 20000 rows in 0.09s
+host end: docker 29.7.2 on Ubuntu 24.04.4 LTS, 2 CPUs, 7776 MiB; SwapTotal:             0 kB SwapFree:              0 kB
+results: <dir>/out/c-mysql/results.csv

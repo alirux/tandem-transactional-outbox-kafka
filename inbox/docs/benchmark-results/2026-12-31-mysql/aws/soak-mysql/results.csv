@@ -1,0 +1,14 @@
+scenario,variant,metric,value,unit
+I9,soak,duration,3600,s
+I9,soak,events.sent,361440,events
+I9,soak,events.repeated,43180,events
+I9,soak,events.reordered,720,events
+I9,soak,applied,361419,events
+I9,soak,commits.answer_lost,21,events
+I9,soak,duplicates,447875,events
+I9,soak,order_violations,1440,events
+I9,soak,fault.crash_after_commit,54,faults
+I9,soak,fault.kill_connections,53,faults
+I9,soak,fault.crash_in_transaction,53,faults
+I9,soak,fault.kill_server,17,faults
+I9,soak,retried.CommunicationsException:08S01,393,attempts

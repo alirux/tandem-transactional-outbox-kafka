@@ -1,0 +1,8 @@
+tandem-inbox-benchmark database=mysql smoke=false duration=20s warmup=5s rate=500/s aggregates=5000 connections=16 out=<dir>/out/a-mysql-old ids=I1 drainRecords=20000
+host start: docker 29.7.2 on Ubuntu 24.04.4 LTS, 2 CPUs, 7776 MiB; SwapTotal:             0 kB SwapFree:              0 kB
+mysql version=8.4.13 innodb_flush_log_at_trx_commit=1 sync_binlog=1 innodb_doublewrite=ON log_bin=ON binlog_format=ROW innodb_flush_method=O_DIRECT innodb_buffer_pool_size=134217728 innodb_redo_log_capacity=104857600 innodb_log_writer_threads=ON innodb_io_capacity=10000 transaction_isolation=REPEATABLE-READ max_connections=151
+--- Running I1 ---
+09:18:40.066 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-i1-baseline-3, groupId=bench-i1-baseline] Offset commit failed on partition bench-i1-7u1tvozg-8 at offset 500: This is not the correct coordinator.
+PASS I1: baseline 531/s p50 7.04ms p99 12.81ms; inline 482/s p50 8.48ms p99 14.57ms (throughput -9.3% against baseline); inline-observed 497/s p50 8.41ms p99 14.02ms (throughput -6.4% against baseline)
+host end: docker 29.7.2 on Ubuntu 24.04.4 LTS, 2 CPUs, 7776 MiB; SwapTotal:             0 kB SwapFree:              0 kB
+results: <dir>/out/a-mysql-old/results.csv

@@ -1,0 +1,7 @@
+tandem-inbox-benchmark database=mysql smoke=false duration=60s warmup=15s rate=100/s aggregates=1000 connections=16 out=<dir>/out/a-mysql-latency ids=I8 drainRecords=60000
+host start: docker 29.7.2 on Ubuntu 24.04.4 LTS, 2 CPUs, 7776 MiB; SwapTotal:             0 kB SwapFree:              0 kB
+mysql version=8.4.13 innodb_flush_log_at_trx_commit=1 sync_binlog=1 innodb_doublewrite=ON log_bin=ON binlog_format=ROW innodb_flush_method=O_DIRECT innodb_buffer_pool_size=134217728 innodb_redo_log_capacity=104857600 innodb_log_writer_threads=ON innodb_io_capacity=10000 transaction_isolation=REPEATABLE-READ max_connections=151
+--- Running I8 ---
+PASS I8: 7500 events at 100/s, latency p50 11.4ms p99 37.6ms, driver late p99 1.3ms
+host end: docker 29.7.2 on Ubuntu 24.04.4 LTS, 2 CPUs, 7776 MiB; SwapTotal:             0 kB SwapFree:              0 kB
+results: <dir>/out/a-mysql-latency/results.csv
