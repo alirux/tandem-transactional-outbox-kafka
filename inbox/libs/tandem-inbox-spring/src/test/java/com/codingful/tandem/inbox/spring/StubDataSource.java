@@ -17,13 +17,24 @@ final class StubDataSource extends AbstractDataSource {
 
     private final List<String> log = new CopyOnWriteArrayList<>();
     private final boolean reachable;
+    private final boolean autoCommitOfThePool;
 
     StubDataSource() {
         this(true);
     }
 
     StubDataSource(boolean reachable) {
+        this(reachable, true);
+    }
+
+    private StubDataSource(boolean reachable, boolean autoCommitOfThePool) {
         this.reachable = reachable;
+        this.autoCommitOfThePool = autoCommitOfThePool;
+    }
+
+    /** Hands out connections with auto commit already off, as a pool may be configured to. */
+    static StubDataSource withAutoCommitOff() {
+        return new StubDataSource(true, false);
     }
 
     List<String> log() {
@@ -35,7 +46,7 @@ final class StubDataSource extends AbstractDataSource {
         if (!reachable) {
             throw new SQLException("the database is down");
         }
-        boolean[] autoCommit = {true};
+        boolean[] autoCommit = {autoCommitOfThePool};
         InvocationHandler handler = (proxy, method, args) -> switch (method.getName()) {
             case "getAutoCommit" -> autoCommit[0];
             case "setAutoCommit" -> {

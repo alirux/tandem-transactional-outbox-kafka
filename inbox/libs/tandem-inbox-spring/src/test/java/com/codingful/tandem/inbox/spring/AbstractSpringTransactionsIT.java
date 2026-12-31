@@ -10,6 +10,8 @@ import com.codingful.tandem.inbox.core.Position;
 import com.codingful.tandem.inbox.core.port.Inbox;
 import com.codingful.tandem.inbox.jdbc.JdbcMarkStore;
 import com.codingful.tandem.inbox.jdbc.TransactionRolledBackException;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -104,6 +106,27 @@ abstract class AbstractSpringTransactionsIT {
                 new DataSourceTransactionManager(new DelegatingDataSource(dataSource)));
 
         assertThatThrownBy(() -> elsewhere.executeWithoutResult(status -> inbox.apply(event(1), this::effect)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("not bound to this DataSource");
+
+        assertThat(effects()).isZero();
+        assertThat(marks()).isZero();
+    }
+
+    /** The effect would commit with the other transaction and the mark would be lost: every delivery applied again. */
+    @Test
+    void aTransactionOnAnotherDataSourceIsRefusedAlsoWhenThePoolTurnsAutoCommitOff() {
+        SpringTransactions unbound = new SpringTransactions(new DelegatingDataSource(dataSource) {
+            @Override
+            public Connection getConnection() throws SQLException {
+                Connection connection = super.getConnection();
+                connection.setAutoCommit(false);
+                return connection;
+            }
+        });
+        Inbox misplaced = MarkInbox.builder(consumer, new JdbcMarkStore(unbound), unbound).build();
+
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> misplaced.apply(event(1), this::effect)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("not bound to this DataSource");
 

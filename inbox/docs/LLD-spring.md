@@ -57,11 +57,16 @@ SpringTransactions transactions = new SpringTransactions(dataSource);
 | `requireActive()` | `TransactionSynchronizationManager.isActualTransactionActive()` and `isSynchronizationActive()`, else `IllegalStateException`. |
 | `setRollbackOnly()` | Registers once per transaction a synchronization whose `beforeCommit` throws `TransactionRolledBackException` (from `tandem-inbox-jdbc`): a commit after a failed attempt never succeeds, whatever the transaction manager. |
 | `afterCompletion(callback)` | Registers a synchronization whose `afterCompletion` calls `callback` with `status == STATUS_COMMITTED`; a callback that throws is logged at `WARN`. |
-| `withConnection(work)` | `DataSourceUtils.getConnection(dataSource)`, the work, then `DataSourceUtils.releaseConnection`. Before the work: no active transaction, or a connection in auto commit (the transaction belongs to another `DataSource`), is an `IllegalStateException`. |
+| `withConnection(work)` | `DataSourceUtils.getConnection(dataSource)`, the work, then `DataSourceUtils.releaseConnection`. Before the work, an `IllegalStateException` when no transaction is active, or when it belongs to another `DataSource`: nothing is bound for this one (checked before a connection is taken), or the connection bound is in auto commit. |
 
 - Works with any transaction manager that binds a JDBC connection for the `DataSource`:
   `DataSourceTransactionManager`, `JdbcTransactionManager`, `JpaTransactionManager` given the
   `DataSource` (as Spring Boot configures it).
+- The bound resource decides, not auto commit alone: a pool may hand out connections with auto commit off. A mark
+  written on one of them outside its transaction is rolled back when the connection returns to the pool, while the effect
+  commits elsewhere. A `TransactionAwareDataSourceProxy` counts as the `DataSource` behind it.
+- Not detected: auto commit off in the pool, the transaction of another `DataSource`, and the application already used
+  this one inside it. Spring binds a connection for that use too, and does not tell it from a transaction manager's.
 - A caller that catches the inbox's exception and returns normally gets a rollback and a
   `TransactionRolledBackException` from the commit, as with `JdbcTransactions`: the record is retried,
   never acknowledged with its effect undone.
@@ -300,12 +305,12 @@ Unit tests run on the three lines of §1; `@Tag("integration")` tests on the bas
 
 | Module | Class | Covers |
 |---|---|---|
-| spring | `SpringTransactionsTest` | Each row of §2.1 on a `DataSourceTransactionManager` over an in memory `DataSource` stub: no transaction, rollback only through a commit that throws, callbacks with `true` and `false`, a connection in auto commit refused. |
+| spring | `SpringTransactionsTest` | Each row of §2.1 on a `DataSourceTransactionManager` over an in memory `DataSource` stub: no transaction, rollback only through a commit that throws, callbacks with `true` and `false`, a transaction of another `DataSource` refused, with auto commit on or off in the pool and after a read of the application; the pool with auto commit off and the transaction aware proxy accepted. |
 | spring | `TandemInboxAutoConfigurationTest` | `ApplicationContextRunner`: the beans of §2.7, each replaceable; no `Inbox` without `tandem.inbox.consumer`; the properties bound with their defaults; no `DataSource`, no beans. |
 | spring | `TransactionalInboxValidatorTest` | Each refusal of §2.8 with a fake `ListenerBinder`, and the advisor ordered inside the transaction advisor on each line. |
 | spring | `ConfigurationReferenceTest` | `guide/configuration.md` holds the table rendered from the generated metadata. |
 | spring | `JoinedTransactionNoticeIT` | The hint of §2.5 on MySQL: once per method; nothing for a transaction of its own, at `READ COMMITTED`, or on PostgreSQL; still given when `DEBUG` is turned on later; the event handled when the isolation cannot be read. |
-| spring | `SpringTransactionsIT`, `MySqlSpringTransactionsIT` | On PostgreSQL and on MySQL: the mark and a `JdbcTemplate` write commit and roll back together; a caller that swallows the inbox's exception gets `TransactionRolledBackException` and no trace; a transaction on another `DataSource` refused. |
+| spring | `SpringTransactionsIT`, `MySqlSpringTransactionsIT` | On PostgreSQL and on MySQL: the mark and a `JdbcTemplate` write commit and roll back together; a caller that swallows the inbox's exception gets `TransactionRolledBackException` and no trace; a transaction on another `DataSource` refused, also with auto commit off in the pool. |
 | spring-kafka | `SpringKafkaDeliveryTest` | Each case of §3.1. |
 | spring-kafka | `KafkaListenerBinderTest` | Each refusal of §3.2, the group id read on the listener thread. |
 | spring-kafka | `TandemInboxKafkaAutoConfigurationTest` | The error handler present, absent when the application has one, its back off from the properties. |

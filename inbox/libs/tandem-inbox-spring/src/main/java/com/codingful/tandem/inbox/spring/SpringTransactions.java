@@ -11,6 +11,7 @@ import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -81,22 +82,41 @@ public final class SpringTransactions implements TransactionContext, ConnectionS
     }
 
     /**
-     * @throws IllegalStateException when no transaction is active, or when the connection is in auto commit
-     *         because the active transaction belongs to another {@code DataSource}
+     * @throws IllegalStateException when no transaction is active, or when the active transaction belongs to another
+     *         {@code DataSource}
      */
     @Override
     public <T> T withConnection(SqlWork<T> work) throws SQLException {
         requireActive();
+        // Asked before a connection is taken, which would bind one. Auto commit alone does not tell: a pool may turn it
+        // off, and the mark would be rolled back when the connection returns to the pool, with no error.
+        if (!TransactionSynchronizationManager.hasResource(boundDataSource())) {
+            throw notBound();
+        }
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try {
+            // Bound, but by a read of the application inside the transaction of another DataSource.
             if (connection.getAutoCommit()) {
-                throw new IllegalStateException("the active Spring transaction is not bound to this DataSource:"
-                        + " the mark would be written outside it");
+                throw notBound();
             }
             return work.run(connection);
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
+    }
+
+    /** The transaction managers bind the {@code DataSource} behind Spring's transaction aware proxy, not the proxy. */
+    private DataSource boundDataSource() {
+        DataSource bound = dataSource;
+        while (bound instanceof TransactionAwareDataSourceProxy proxy && proxy.getTargetDataSource() != null) {
+            bound = proxy.getTargetDataSource();
+        }
+        return bound;
+    }
+
+    private static IllegalStateException notBound() {
+        return new IllegalStateException("the active Spring transaction is not bound to this DataSource:"
+                + " the mark would be written outside it");
     }
 
     /** Makes a commit after a failed attempt fail, whatever the transaction manager. */
