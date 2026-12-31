@@ -339,10 +339,6 @@ What [HLD §6](HLD.md#6-increments) asks of the increment beyond the four module
   the store and the schema with the concurrency tests moved onto it, then the Kafka mapping and the end
   to end test, then the guide.
 
-## 10. Decisions to confirm
-
-With their status in [decisions.md](decisions.md#lld-core-10).
-
 ## 11. Open questions
 
 - The memory of §5.4 and the diagnosis of §5.3 key the partition by stream. A consumer that maps two
@@ -481,7 +477,3 @@ The operations write what the diagnosis and the failure memory read.
 |---|---|
 | `MarkAdminTest` | Each row of §12.2 on `InMemoryMarkStore`: no transaction refused before the store; the validation of the arguments; the store failure marking rollback only; `skipped` counted on a skip only; the dry runs writing nothing. Each row of §12.5 through `MarkInbox` on the same store. |
 | Value tests | The bounds of `MarkSelector` and `Audit`; an empty window accepted by `Mark`; the skipped ids at or below the mark dropped by `Mark`. |
-
-### 12.7 Decisions to confirm (increment 3)
-
-With their status in [decisions.md](decisions.md#lld-core-127).

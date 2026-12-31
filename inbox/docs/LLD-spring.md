@@ -317,10 +317,6 @@ Unit tests run on the three lines of §1; `@Tag("integration")` tests on the bas
 | spring-kafka | `SpringKafkaEndToEndIT`, `MySqlSpringKafkaEndToEndIT` | With the marks on PostgreSQL and on MySQL, a Spring Boot context with both tiers, events produced by a released Tandem (relay in process): steady consumption, a redelivery after the offsets are moved back, a handler failure retried in place by the default error handler, a checked exception rolling back, Spring Kafka's own `DefaultErrorHandler` skipping a record counted as an unrecorded skip, a record from a dead letter topic read under its origin stream, each effect applied once. |
 | spring-kafka | `PartitionRetryIT` | §3.4 on a real broker with one thread for every partition, on Spring Boot 4 too (`bootFourIntegrationTest`): the other partitions move while one waits, the order within the partition, two partitions waiting at once, another that moves while two are retried in quick succession, a back off longer than the poll interval, a rebalance during the wait, a container paused by the application, a prompt stop. |
 
-## 6. Decisions to confirm
-
-With their status in [decisions.md](decisions.md#lld-spring-6).
-
 ## 7. Open questions
 
 - Batch listeners ([HLD-spring §5](HLD-spring.md#5-open-questions)) stay refused.

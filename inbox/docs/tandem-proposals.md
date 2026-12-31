@@ -13,7 +13,7 @@ applies them in one change to Tandem and may reword to Tandem's voice. See
 
 URLs below point at the guide on Read the Docs (`https://tandem-inbox.readthedocs.io/en/latest/`) and at
 the repository (`https://github.com/alirux/tandem-inbox`); the repository does not exist yet at the time of
-writing ([decisions, LLD-release §10](decisions.md#lld-release-10)), so check both before sending.
+writing, so check both before sending.
 
 | # | Change | File in Tandem | Status |
 |---|---|---|---|

@@ -183,7 +183,8 @@ A producer writes with Tandem's `JdbcOutboxRepository` (`lockedWrite()`, as the 
   seconds until autovacuum analyzes the table, at a moment set by its one minute cycle. With statistics the
   claim is an index scan, which marks them and skips them after. An outbox in production has its
   statistics.
-- `E1` to `E4` run four consumers in one group (§8, decision 15). They shorten the relay's row lease (20 s) and delivery timeout (15 s), so that the failover of
+- `E1` to `E4` run four consumers in one group: with durable commits a transaction takes about 4 ms, so two would apply
+  about 500 events a second, the rate of `E1`, and its latency would be their queue. They shorten the relay's row lease (20 s) and delivery timeout (15 s), so that the failover of
   `E2` takes seconds.
 - `E3` uses Tandem's outbox without `lockedWrite()` and two connections: the ids are allocated in the order
   of the inserts, the commits are reversed on purpose. The test holds the first commit with a latch on the
@@ -246,7 +247,3 @@ on a laptop misleads. The rules below hold each of them.
 - A duplicate is counted where it is made. The comparison counted test consumer re reads after a broker
   pause as messages written twice. Here every duplicate is what the consumer under test discarded, and the
   archive says what produced it (a crash before an offset commit, a rebalance, a relay re send), not more.
-
-## 8. Decisions to confirm
-
-With their status in [decisions.md](decisions.md#lld-benchmark-8).

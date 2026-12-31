@@ -53,9 +53,8 @@ move it to an `AGENTS.md` in that module's folder.
 - `tandem-inbox-core`: no runtime dependency, JDK only. Anything that needs a library belongs in an
   adapter module. Any path that raises a mark (apply, a new operation; a skip never does) must say what an id
   the producer never wrote does to it: bugs and human errors poison marks (docs/HLD.md §3.6).
-- A decision taken without the user goes to `docs/decisions.md` as `Open`, in the section of its LLD; the LLD
-  states the design only, with no history and no confirmation marks. A confirmed or changed decision is applied
-  in the LLD and its row set to `Confirmed`.
+- A decision taken without the user is put to them for confirmation, never recorded in a file of the repository. The LLD
+  states the design only, with no history and no confirmation marks; a changed decision is applied there.
 - `tandem-inbox-jdbc`: a released changeset under `schema/postgres/changelog` is immutable, evolution
   is a new additive changeset, with the same version number in `schema/mysql/changelog`, where a directive is
   `-- changeset`, with the space (MySQL reads no comment without it). After any change to a changelog run

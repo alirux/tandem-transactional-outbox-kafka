@@ -88,7 +88,7 @@ final class Chain implements AutoCloseable {
         }
         ConsumerGroup group = new ConsumerGroup(environment, topic, name, builder.build(), transactions, latency);
         // As many consumers as a drain: with durable commits two of them apply about 500 events a second,
-        // the rate of E1, and its latency would measure their queue (docs/LLD-benchmark.md §8, decision 15).
+        // the rate of E1, and its latency would measure their queue (docs/LLD-benchmark.md §4.3).
         group.start(com.codingful.tandem.inbox.benchmark.RunConfig.DRAIN_CONSUMERS);
         OrdersService orders = new OrdersService(environment.orders(), telemetry);
         OrdersRelay relay = OrdersRelay.start(environment.orders(), environment.bootstrapServers(), topic, telemetry);

@@ -26,8 +26,6 @@ This file holds the core of the design and the plan of increments. Each topic ha
 | [HLD-examples.md](HLD-examples.md) | Runnable examples that use Tandem and Tandem Inbox together. |
 | [HLD-trust.md](HLD-trust.md) | What the inbox trusts, signatures, the personal data it holds, erasure. Direction only. |
 
-The decisions of the LLDs still to confirm, with their status, are in [decisions.md](decisions.md).
-
 ## 1. Goal
 
 Turn Tandem's at-least-once delivery into an effect applied exactly once. **The effect and the
