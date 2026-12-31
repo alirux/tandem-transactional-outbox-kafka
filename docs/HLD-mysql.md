@@ -188,10 +188,10 @@ The count of rows says which case happened, except one:
 | Duplicate, or a skipped id | **1** | 0 |
 
 Each write therefore carries a random token, stored in a column of the row (`write_token BINARY(16)`) only when it
-advances the mark. A count of 2 is `ADVANCED`, with no further statement. Otherwise the store reads the row with
-`FOR UPDATE`: its own token means a first event, another one means a duplicate, already read and locked for the
-diagnosis. **The first event of an aggregate therefore costs a second statement**, on every aggregate: one event in four
-when aggregates have four events.
+advances the mark. The write also reports whether it created the row, through `LAST_INSERT_ID(x)`, which comes back with
+the count. A count of 2, or a row just created, is `ADVANCED`, with no further statement. Otherwise the store reads the
+row with `FOR UPDATE`: another token means a duplicate, already read and locked for the diagnosis, and its own token
+means a first event whose report was lost on the way. **A new event costs one statement, a duplicate two.**
 
 Verified with 8 threads racing 6,000 deliveries of 2,000 events, with random rollbacks, at both isolation levels: 2,000
 effects, none twice, ids ascending in every aggregate, every mark equal to the last effect.

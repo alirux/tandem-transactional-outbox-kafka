@@ -176,3 +176,4 @@ Increment 7, [LLD-mysql §11](LLD-mysql.md). The decisions shared with the outbo
 | 4 | Confirmed | The first schema version on MySQL is 3, that of the PostgreSQL schema it mirrors, so a number means the same on both. |
 | 5 | Confirmed | The seam lands first, with PostgreSQL alone and its suites unchanged. |
 | 6 | Confirmed | The guarded form of the write, used by tests and the benchmark, stays on PostgreSQL only. |
+| 7 | Confirmed | The write reports whether it created the row through `LAST_INSERT_ID(x)`, so the first event of an aggregate costs one statement, as a later one. The token stays, for the answer that lost it. The price is a changed `LAST_INSERT_ID()` in the session. |
