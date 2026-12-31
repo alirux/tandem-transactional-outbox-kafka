@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -106,5 +108,62 @@ class SpringTransactionsTest {
         template.executeWithoutResult(status -> assertThatThrownBy(() -> other.withConnection(connection -> null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("not bound to this DataSource"));
+    }
+
+    @Test
+    void aTransactionOfAnotherDataSourceIsRefusedAlsoWhenThePoolTurnsAutoCommitOff() {
+        StubDataSource unbound = StubDataSource.withAutoCommitOff();
+        SpringTransactions other = new SpringTransactions(unbound);
+
+        template.executeWithoutResult(status -> assertThatThrownBy(() -> other.withConnection(connection -> null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("not bound to this DataSource"));
+
+        assertThat(unbound.log()).as("no connection was taken from the wrong pool").isEmpty();
+    }
+
+    @Test
+    void aTransactionOfAnotherDataSourceIsRefusedAlsoWhenThisOneWasReadInItBefore() {
+        StubDataSource unbound = new StubDataSource();
+        SpringTransactions other = new SpringTransactions(unbound);
+
+        template.executeWithoutResult(status -> {
+            DataSourceUtils.releaseConnection(DataSourceUtils.getConnection(unbound), unbound);
+            assertThatThrownBy(() -> other.withConnection(connection -> null))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("not bound to this DataSource");
+        });
+    }
+
+    @Test
+    void theWorkRunsInItsTransactionWhenThePoolTurnsAutoCommitOff() {
+        StubDataSource pool = StubDataSource.withAutoCommitOff();
+        SpringTransactions own = new SpringTransactions(pool);
+
+        String result = new TransactionTemplate(new DataSourceTransactionManager(pool)).execute(status -> {
+            try {
+                return own.withConnection(connection -> "done");
+            } catch (java.sql.SQLException e) {
+                throw new AssertionError(e);
+            }
+        });
+
+        assertThat(result).isEqualTo("done");
+        assertThat(pool.log()).contains("commit");
+    }
+
+    @Test
+    void aTransactionAwareProxyOfTheDataSourceIsTheSameDataSource() {
+        SpringTransactions proxied = new SpringTransactions(new TransactionAwareDataSourceProxy(dataSource));
+
+        String result = template.execute(status -> {
+            try {
+                return proxied.withConnection(connection -> "done");
+            } catch (java.sql.SQLException e) {
+                throw new AssertionError(e);
+            }
+        });
+
+        assertThat(result).isEqualTo("done");
     }
 }
