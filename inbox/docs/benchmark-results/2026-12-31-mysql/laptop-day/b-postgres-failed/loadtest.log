@@ -1,0 +1,29 @@
+tandem-inbox-benchmark database=postgres smoke=false duration=40s warmup=10s rate=500/s aggregates=10000 connections=16 out=<dir>/mac/b-postgres ids=I1,I2,I3,I5 drainRecords=40000 reverse
+host start: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 2048.00M  used = 582.25M  free = 1465.75M  (encrypted)
+postgres server_version=16.16 fsync=on synchronous_commit=on full_page_writes=on wal_level=replica wal_sync_method=fdatasync shared_buffers=128MB max_wal_size=1GB checkpoint_timeout=5min autovacuum_naptime=1min max_connections=100
+--- Running I1 ---
+java.lang.IllegalStateException: could not create the topic bench-i1-2qjuwbt8ws
+Caused by: java.util.concurrent.ExecutionException: org.apache.kafka.common.errors.TimeoutException: Timed out waiting for a node assignment. Call: createTopics
+	... 5 more
+Caused by: org.apache.kafka.common.errors.TimeoutException: Timed out waiting for a node assignment. Call: createTopics
+FAIL I1: exception: java.lang.IllegalStateException: could not create the topic bench-i1-2qjuwbt8ws
+--- Running I2 ---
+java.lang.IllegalStateException: could not create the topic bench-i2-2qkmjq5tcy
+Caused by: java.util.concurrent.ExecutionException: org.apache.kafka.common.errors.TimeoutException: Timed out waiting for a node assignment. Call: createTopics
+	... 5 more
+Caused by: org.apache.kafka.common.errors.TimeoutException: Timed out waiting for a node assignment. Call: createTopics
+FAIL I2: exception: java.lang.IllegalStateException: could not create the topic bench-i2-2qkmjq5tcy
+--- Running I3 ---
+java.lang.IllegalStateException: could not create the topic bench-i3-dup0-2qle45x18n
+Caused by: java.util.concurrent.ExecutionException: org.apache.kafka.common.errors.TimeoutException: Timed out waiting for a node assignment. Call: createTopics
+	... 5 more
+Caused by: org.apache.kafka.common.errors.TimeoutException: Timed out waiting for a node assignment. Call: createTopics
+FAIL I3: exception: java.lang.IllegalStateException: could not create the topic bench-i3-dup0-2qle45x18n
+--- Running I5 ---
+java.lang.IllegalStateException: could not create the topic bench-i5-2qm5om51la
+Caused by: java.util.concurrent.ExecutionException: org.apache.kafka.common.errors.TimeoutException: Timed out waiting for a node assignment. Call: createTopics
+	... 5 more
+Caused by: org.apache.kafka.common.errors.TimeoutException: Timed out waiting for a node assignment. Call: createTopics
+FAIL I5: exception: java.lang.IllegalStateException: could not create the topic bench-i5-2qm5om51la
+host end: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 2048.00M  used = 518.25M  free = 1529.75M  (encrypted)
+results: <dir>/mac/b-postgres/results.csv

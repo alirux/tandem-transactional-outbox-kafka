@@ -1,0 +1,15 @@
+tandem-inbox-benchmark database=mysql smoke=false duration=40s warmup=10s rate=500/s aggregates=10000 connections=16 out=<dir>/mac/c-mysql ids=I1,I2,I3,I5 drainRecords=40000
+host start: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 2048.00M  used = 518.25M  free = 1529.75M  (encrypted)
+mysql version=8.4.13 innodb_flush_log_at_trx_commit=1 sync_binlog=1 innodb_doublewrite=ON log_bin=ON binlog_format=ROW innodb_flush_method=O_DIRECT innodb_buffer_pool_size=134217728 innodb_redo_log_capacity=104857600 innodb_log_writer_threads=ON innodb_io_capacity=10000 transaction_isolation=REPEATABLE-READ max_connections=151
+--- Running I1 ---
+11:39:13.044 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-i1-baseline-1, groupId=bench-i1-baseline] Offset commit failed on partition bench-i1-2qyh4gyzu9-0 at offset 0: The coordinator is loading and hence can't process requests.
+11:39:13.044 WARN  o.a.k.c.c.i.ConsumerCoordinator [Consumer clientId=consumer-bench-i1-baseline-3, groupId=bench-i1-baseline] Offset commit failed on partition bench-i1-2qyh4gyzu9-14 at offset 500: The coordinator is loading and hence can't process requests.
+PASS I1: baseline 608/s p50 6.04ms p99 14.33ms; inline 533/s p50 6.92ms p99 18.50ms (throughput -12.5% against baseline); inline-observed 525/s p50 7.02ms p99 21.09ms (throughput -13.8% against baseline)
+--- Running I2 ---
+PASS I2: spring-plain 528/s p50 7.03ms p99 19.69ms; spring-annotation 519/s p50 7.23ms p99 20.92ms
+--- Running I3 ---
+PASS I3: dup0-plain 525/s p50 7.09ms p99 21.33ms; dup10-plain 547/s p50 6.86ms p99 22.38ms; dup100-plain 693/s p50 5.17ms p99 12.68ms; dup100-plain-reread 1144/s p50 3.38ms p99 4.82ms
+--- Running I5 ---
+PASS I5: marks 539/s p50 7.18ms p99 20.51ms, processed 569/s p50 6.83ms p99 22.20ms, cleanup 40000 rows in 0.26s
+host end: docker 29.9.3 on Docker Desktop, 12 CPUs, 7936 MiB; vm.swapusage: total = 2048.00M  used = 518.25M  free = 1529.75M  (encrypted)
+results: <dir>/mac/c-mysql/results.csv

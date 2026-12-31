@@ -1,0 +1,23 @@
+scenario,variant,metric,value,unit
+I8,paced,cpu.window,120.000,s
+I8,paced,cpu.events,23999,events
+I8,paced,cpu.harness,31.409,core-s
+I8,paced,cpu.mysql,55.758,core-s
+I8,paced,cpu.kafka,34.664,core-s
+I8,paced,cpu.harness.per_1k,1308.779,ms/1k events
+I8,paced,cpu.mysql.per_1k,2323.328,ms/1k events
+I8,paced,cpu.kafka.per_1k,1444.413,ms/1k events
+I8,paced,cpu.total.per_1k,5076.521,ms/1k events
+I8,paced,memory.mysql.peak,585.922,MiB
+I8,paced,rate.target,200,events/s
+I8,paced,transactions.retried,0,transactions
+I8,paced,latency.count,24003,events
+I8,paced,latency.p50,11.010,ms
+I8,paced,latency.p99,29.688,ms
+I8,paced,latency.p99.9,96.010,ms
+I8,paced,latency.max,172.229,ms
+I8,paced,driver.lateness.count,24000,events
+I8,paced,driver.lateness.p50,0.141,ms
+I8,paced,driver.lateness.p99,1.422,ms
+I8,paced,driver.lateness.p99.9,2.400,ms
+I8,paced,driver.lateness.max,3.422,ms

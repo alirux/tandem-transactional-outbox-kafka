@@ -1,0 +1,11 @@
+tandem-inbox-benchmark database=mysql smoke=false duration=20s warmup=5s rate=500/s aggregates=5000 connections=16 out=<dir>/out/a-mysql ids=I1,I3,I5 drainRecords=20000
+host start: docker 29.7.2 on Ubuntu 24.04.4 LTS, 2 CPUs, 7776 MiB; SwapTotal:             0 kB SwapFree:              0 kB
+mysql version=8.4.13 innodb_flush_log_at_trx_commit=1 sync_binlog=1 innodb_doublewrite=ON log_bin=ON binlog_format=ROW innodb_flush_method=O_DIRECT innodb_buffer_pool_size=134217728 innodb_redo_log_capacity=104857600 innodb_log_writer_threads=ON innodb_io_capacity=10000 transaction_isolation=REPEATABLE-READ max_connections=151
+--- Running I1 ---
+PASS I1: baseline 533/s p50 7.16ms p99 12.90ms; inline 505/s p50 7.92ms p99 13.68ms (throughput -5.3% against baseline); inline-observed 509/s p50 7.89ms p99 13.44ms (throughput -4.5% against baseline)
+--- Running I3 ---
+PASS I3: dup0-plain 512/s p50 8.09ms p99 13.62ms; dup10-plain 542/s p50 7.13ms p99 13.07ms; dup100-plain 925/s p50 3.57ms p99 11.16ms; dup100-plain-reread 2304/s p50 1.65ms p99 3.28ms
+--- Running I5 ---
+PASS I5: marks 546/s p50 7.13ms p99 13.10ms, processed 611/s p50 5.91ms p99 12.24ms, cleanup 20000 rows in 0.08s
+host end: docker 29.7.2 on Ubuntu 24.04.4 LTS, 2 CPUs, 7776 MiB; SwapTotal:             0 kB SwapFree:              0 kB
+results: <dir>/out/a-mysql/results.csv
