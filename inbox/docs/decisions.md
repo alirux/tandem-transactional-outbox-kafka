@@ -107,10 +107,10 @@ Increment 5, [LLD-benchmark §8](LLD-benchmark.md).
 | 13 | Confirmed | Three replicates of every comparison and of `E1` in one session, alternated (forward, `--reverse`, forward), and one replicate of the scenarios that compare nothing (`I4`, `I6`, `I7`, `E2` to `E4`), whose figures are sizes and counts. |
 | 14 | Confirmed | `HostState` records the host from inside the harness (best effort, a missing command is noted), instead of a session script beside it: a run started by hand is recorded too. |
 | 15 | Confirmed | The consumers of the chain (`E1` to `E4`) are four, as many as a drain, instead of two. With durable commits a consumer transaction takes about 4 ms, so two consumers apply about 500 events a second, the rate of `E1`: the first durable runs measured their queue (p50 56 ms to 3.1 s, records waiting up to 600 ms in a polled batch, `e1-probe.csv`), not the chain. `I7` keeps two: it counts, it does not time. |
-| 16 | Open | `--database=mysql` runs the inbox alone on MySQL 8.4, with the server's defaults and the same durability check. The binary log stays on, as shipped. |
-| 17 | Open | A deadlock is tried again by the drain and counted, as an error handler does, instead of failing the run. |
-| 18 | Open | `I8`, the latency at a fixed rate without the outbox, so that both databases have one. |
-| 19 | Open | `I9`, correctness over a long run under faults. Its smoke run is part of `check`; the long one is started by hand. |
+| 16 | Confirmed | `--database=mysql` runs the inbox alone on MySQL 8.4, with the server's defaults and the same durability check. The binary log stays on, as shipped. |
+| 17 | Confirmed | A deadlock is tried again by the drain and counted, as an error handler does, instead of failing the run. |
+| 18 | Confirmed | `I8`, the latency at a fixed rate without the outbox, so that both databases have one. |
+| 19 | Confirmed | `I9`, correctness over a long run under faults. Its smoke run is part of `check`; the long one is started by hand. |
 
 ## LLD-release §10
 
