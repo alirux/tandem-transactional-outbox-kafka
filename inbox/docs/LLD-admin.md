@@ -7,7 +7,7 @@
 **Depends on:** `tandem-inbox-admin`: `tandem-inbox-spring` (api), Spring Web MVC and
 `jackson-annotations` `compileOnly`. `tandem-inbox-admin-server`: `tandem-inbox-admin`, Spring Boot,
 the PostgreSQL driver.  
-**Increment:** 12 ([HLD §6.1](HLD.md#61-roadmap-after-the-first-release))  
+**Increment:** 12 ([HLD §6](HLD.md#6-increments))  
 **Implements:** [HLD-admin §1 to §4](HLD-admin.md), the contract [admin-api.openapi.yaml](admin-api.openapi.yaml)
 
 Decisions only; the reasoning is in [background.md §26](background.md#26-the-admin-api-and-the-cli). The CLI

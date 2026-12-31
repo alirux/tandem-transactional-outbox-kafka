@@ -1,7 +1,6 @@
 # Tandem Inbox: Quarkus Integration
 
-Status: draft. Direction only, not designed yet: increment 9 of the roadmap
-([HLD §6.1](HLD.md#61-roadmap-after-the-first-release)); the content below records the direction, not
+Status: draft. Direction only, not designed yet; the content below records the direction, not
 a committed design. Part of the [HLD](HLD.md); the reasoning is in
 [background.md](background.md#9-quarkus-integration).
 

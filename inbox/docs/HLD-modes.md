@@ -2,7 +2,7 @@
 
 Status: draft. Part of the [HLD](HLD.md); decisions only, the reasoning is in
 [background.md](background.md#3-why-two-modes). The inline mode is designed (increment 1); the
-parallel and durable modes are direction only, not designed yet ([HLD §6.1](HLD.md#61-roadmap-after-the-first-release)).
+parallel and durable modes are direction only, not designed yet.
 
 Three modes share the high-water mark and the handler contract ([HLD §3, §4](HLD.md)). They differ in
 when the broker's progress (the Kafka offset) is committed, in how records of one partition run, and

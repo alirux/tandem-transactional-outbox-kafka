@@ -24,7 +24,7 @@ consumer's effect; the guide chapter of §4 explains it.
 | `tandem-inbox-sample` | Plain Java: Tandem's outbox and in process relay on the producer, `Inbox.apply` with `JdbcTransactions` on the consumer. | 1 |
 | `tandem-inbox-sample-spring` | The same story on Spring Boot: Tandem's Spring starter on the producer, the Spring Kafka tier of Tandem Inbox on the consumer. | 2 |
 
-Each later integration tier gets its example in the same increment (RabbitMQ in 8, Quarkus in 9),
+Each later integration tier gets its example in the same increment (RabbitMQ, Quarkus),
 with the same story. The examples have no LLD: this file and each module's README are their design.
 
 ## 3. The story

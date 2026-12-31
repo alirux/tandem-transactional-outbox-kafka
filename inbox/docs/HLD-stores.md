@@ -2,8 +2,7 @@
 
 Status: draft. Part of the [HLD](HLD.md); decisions only, the reasoning is in
 [background.md](background.md#8-stores). Relational stores with the separate shape are designed; the
-embedded shape and the stores beyond relational are direction only, not designed yet
-([HLD §6.1](HLD.md#61-roadmap-after-the-first-release)).
+embedded shape and the stores beyond relational are direction only, not designed yet.
 
 ## 1. The store is the application's
 
@@ -26,7 +25,7 @@ The inline mode needs nothing else: no `SKIP LOCKED`, no claim, no lease.
 | **Embedded** (later, direction only) | A field of the aggregate's own record, keyed by consumer name, `ce_source` and stream. | An atomic conditional write on one record. | The application, in its own write, with a condition the library supplies. |
 
 - **The core port and the handler contract are designed on the separate shape only.** The embedded
-  shape is a distinct, later API, with the document and key value stores (increment 11); it does not
+  shape is a distinct, later API, with the document and key value stores; it does not
   constrain increment 1. ([Why](background.md#83-why-two-shapes))
 - The separate shape keeps the handler free of any inbox detail; the embedded shape costs one write
   instead of two, and is the only one available on stores without multi record transactions.
@@ -37,10 +36,10 @@ The inline mode needs nothing else: no `SKIP LOCKED`, no claim, no lease.
 
 | Store | Shapes | Module | Increment |
 |---|---|---|---|
-| PostgreSQL | Separate; embedded later | `tandem-inbox-jdbc` | 1; embedded 11 |
-| MySQL 8.4, then Oracle and SQL Server | Separate; embedded later | `tandem-inbox-jdbc` (dialects) | 7; embedded 11 |
-| MongoDB | Separate (replica set transactions), embedded | `tandem-inbox-mongodb` | 11 |
-| DynamoDB | Separate (`TransactWriteItems`), embedded (condition expression) | `tandem-inbox-dynamodb` | 11 |
+| PostgreSQL | Separate; embedded later | `tandem-inbox-jdbc` | 1; embedded later |
+| MySQL 8.4, then Oracle and SQL Server | Separate; embedded later | `tandem-inbox-jdbc` (dialects) | 7 (MySQL); the rest later |
+| MongoDB | Separate (replica set transactions), embedded | `tandem-inbox-mongodb` | Later |
+| DynamoDB | Separate (`TransactWriteItems`), embedded (condition expression) | `tandem-inbox-dynamodb` | Later |
 | Cassandra | Embedded only (lightweight transactions within a partition) | | Out of scope for now |
 | Redis and caches | | | Not supported: not the store of record of the effect |
 
@@ -69,5 +68,5 @@ The inline mode needs nothing else: no `SKIP LOCKED`, no claim, no lease.
 
 ## 5. Open questions
 
-- The embedded shape's API, designed with increment 11: the exact form of the condition the library
+- The embedded shape's API, designed with the first store that needs it: the exact form of the condition the library
   supplies, per store, and how the application registers where its marks are.

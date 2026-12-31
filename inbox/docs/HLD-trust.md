@@ -44,7 +44,7 @@ for the verification of a producer's signature, after the cheaper defenses
 | `tandem_inbox_operation` | The aggregate id, the operator's name, the free text reason | None |
 | Logs, MDC, span attributes | The aggregate id; the exception's message in the failure log, which can quote the payload | The application's |
 | Admin API, CLI, dashboard | The aggregate id | None |
-| `tandem_inbox_message` (durable mode, increment 10) | The whole payload | To design |
+| `tandem_inbox_message` (durable mode, later) | The whole payload | To design |
 
 The guide is to state this table for adopters, as Tandem's guide does for the outbox. Directions:
 

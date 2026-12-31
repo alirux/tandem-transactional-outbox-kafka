@@ -18,7 +18,7 @@ The library writes only these tables (and, once the embedded shape exists, the a
 | `tandem_inbox_mark` | One row per `(consumer, source, stream, aggregate_id)` ever seen. | 1 |
 | `tandem_inbox_operation` | One row per operation on the marks: reset, skip, delete. | 3 |
 | `tandem_inbox_meta` | Key and value pairs, starting with the schema version. | 1 |
-| `tandem_inbox_message` | The stored messages of the durable mode. | 10 |
+| `tandem_inbox_message` | The stored messages of the durable mode. | Later |
 
 ## 2. `tandem_inbox_mark`
 
@@ -51,8 +51,7 @@ The library writes only these tables (and, once the embedded shape exists, the a
   writes no WAL, and its commit does not wait for the disk. On durable PostgreSQL it re read a whole topic
   about 35% faster, and read new events 1% to 6% slower with about 14% more CPU in PostgreSQL
   ([results](benchmark-results/2026-11-21-first-release/README.md), `run7-durable`). New events are the
-  normal case; an adaptive choice of the form, guarded only after a duplicate, is increment 13
-  ([HLD §6.1](HLD.md#61-roadmap-after-the-first-release)).
+  normal case; an adaptive choice of the form, guarded only after a duplicate, is a later direction.
 - Not an `UPDATE` followed by an `INSERT`: an `UPDATE` that matches no row locks nothing, and the
   insert of an aggregate's first event can conflict with a concurrent insert of a lower id, which must
   not be read as a duplicate.
@@ -120,5 +119,5 @@ for a skip, the reason, the operator, the time. It is written in the transaction
   longer than both the topic's retention and the producer's outbox retention, accepting the
   compromise other libraries accept: a redelivery older than that would be applied again.
   ([Why](background.md#12-data-model))
-- The embedded shape's columns (increment 11): their naming convention when an entity serves several
+- The embedded shape's columns: their naming convention when an entity serves several
   consumers.

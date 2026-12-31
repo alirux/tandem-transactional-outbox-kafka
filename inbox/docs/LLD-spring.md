@@ -125,7 +125,7 @@ public interface ListenerBinding {
 
 - `bind` runs at startup and throws `IllegalStateException` for a method the transport recognises but
   refuses (§3.2). `tandem-inbox-spring-kafka` provides the only binder of increment 2;
-  `tandem-inbox-spring-rabbit` adds its own with increment 8.
+  `tandem-inbox-spring-rabbit` adds its own with the RabbitMQ transport.
 
 ### 2.5 The interceptor
 

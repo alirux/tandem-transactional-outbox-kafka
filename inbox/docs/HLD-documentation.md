@@ -27,16 +27,17 @@ window, the skill for integrating. None of them repeats another; each links to t
 
 | Chapter | Increment |
 |---|---|
-| Getting started: plain Java, then Spring, then Quarkus | 1, 2, 9 |
+| Getting started: plain Java, then Spring, then Quarkus | 1, 2; Quarkus later |
 | Tandem and Tandem Inbox together: the whole chain on the examples ([HLD-examples §5](HLD-examples.md#5-documentation)) | 1, 2 |
-| Prerequisites: serialized writers and ids that never go back on the producer, no partitions added under lag, one consumer per aggregate on RabbitMQ | 1, 8 |
+| Prerequisites: serialized writers and ids that never go back on the producer, no partitions added under lag, one consumer per aggregate on RabbitMQ | 1; RabbitMQ later |
 | The handler contract | 1 |
 | Errors, poison events and unrecorded skips | 1, 2 |
 | Recovery runbooks: redelivery, restore of either database, rebuild, reprocess, skip | 3 |
 | The Admin API, the command line and its reference, generated from the command tree | 12 |
 | Observability: metrics, alerts, traces | 4 |
 | Configuration reference, generated from the configuration metadata | 2 |
-| Modes, stores, RabbitMQ, Quarkus (roadmap) | 6 to 11 |
+| Stores | 1, 7 |
+| Modes, RabbitMQ, Quarkus | Later |
 | Troubleshooting and compatibility | 5 |
 
 ## 3. Site

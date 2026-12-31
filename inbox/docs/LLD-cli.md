@@ -3,7 +3,7 @@
 **Version:** 0.1 (draft)  
 **Module:** `apps/tandem-inbox-cli` · Go, not a Gradle subproject  
 **Depends on:** [admin-api.openapi.yaml](admin-api.openapi.yaml), the only interface it talks to  
-**Increment:** 12 ([HLD §6.1](HLD.md#61-roadmap-after-the-first-release))  
+**Increment:** 12 ([HLD §6](HLD.md#6-increments))  
 **Implements:** [HLD-admin §5](HLD-admin.md#5-the-cli)  
 **Published:** binaries on the GitHub release, tagged `inbox-cli-v<semver>`; not a JVM artifact
 

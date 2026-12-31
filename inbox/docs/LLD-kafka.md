@@ -3,7 +3,7 @@
 **Version:** 0.1 (draft)  
 **Module:** `tandem-inbox-kafka` · package `com.codingful.tandem.inbox.kafka`  
 **Depends on:** `tandem-inbox-core`, `kafka-clients` (api)  
-**Increment:** 1 (the mapping of a record); the library's own consumer loop with increment 6  
+**Increment:** 1 (the mapping of a record); the library's own consumer loop later ([HLD-modes §2](HLD-modes.md#2-parallel-per-aggregate-later))  
 **Implements:** [HLD §5](HLD.md#5-modules-and-ports) ([Why](background.md#196-why-the-kafka-mapping-comes-with-increment-1))
 
 Decisions only; the reasoning is in [background.md §20](background.md#20-the-low-level-design-of-increment-1).

@@ -47,8 +47,8 @@ repository, as the examples do, and uses their story (orders and billing,
 | Unserialized producer, injected on purpose | `order_violation.count` on the consumer matches the reorders injected. |
 | Tracing on | One trace from the producer's request to the consumer's effect, as a published example. |
 
-Later scenarios, with their increments: the embedded mark (one write instead of two, increment 11),
-the parallel per aggregate mode against inline under a slow handler (increment 6).
+Later scenarios, with what they measure: the embedded mark (one write instead of two), the parallel per
+aggregate mode against inline under a slow handler.
 
 ## 4. Targets and results
 

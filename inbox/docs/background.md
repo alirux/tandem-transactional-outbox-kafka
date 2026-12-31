@@ -194,8 +194,8 @@ Most consumers only need deduplication, hence inline as the default and durable 
 cases above.
 
 Between the two sits parallelism per aggregate inside a partition (§17.5): it removes the partition
-wide blocking without a stored message per event, so it comes first on the roadmap, and the durable
-mode stays for slow handlers and for the reordering strategies of Tandem's projection inbox (§15).
+wide blocking without a stored message per event, so it comes before the durable
+mode, which stays for slow handlers and for the reordering strategies of Tandem's projection inbox (§15).
 
 In the durable mode the mark moves on receipt, before the handler runs: it means "received", not
 "applied". An event below the mark may still be pending or failed in the inbox table. A skip that
@@ -983,7 +983,7 @@ completes. If the consumer crashes, B:7 and C:9 are read again and discarded.
 What it costs: a pool of workers and database connections per consumer, a lock per aggregate in
 memory, a bound on how far ahead of the committed offset the consumer reads, and care on rebalance
 (work in flight on a revoked partition is abandoned, and its redelivery is harmless). It sits
-between the two modes, as the parallel mode of [HLD-modes](HLD-modes.md), placed on the roadmap
+between the two modes, as the parallel mode of [HLD-modes](HLD-modes.md), placed
 before the durable mode: no stored message, no partition wide blocking. The key must be the aggregate
 id (`ce_subject`), not the Kafka key, in case a producer keys by something else.
 
@@ -1049,8 +1049,8 @@ offset stored with its mark is still the highest it has applied.
 The design grew in breadth (fifteen modules, eleven increments) while its core, the contract with the
 application and the ports, was still a TODO. Every later topic leans on that core: a topic designed in
 detail before it constrains it in directions nobody has tested, as the embedded shape did (§8.3). The
-detailed design therefore covers the increments up to the first release, and everything after it is a
-roadmap of one line per item. Its topic files keep their content as the direction taken so far, marked
+detailed design therefore covers the increments up to the first release, and everything after it is
+direction only. Its topic files keep their content as the direction taken so far, marked
 as such, so that the research is not lost and nothing in them reads as committed. The contract and
 the ports come first, before any topic is extended.
 
@@ -1318,7 +1318,7 @@ runs on PostgreSQL. The contract kit then states the store side once.
 ### 23.2 Why in the caller's transaction
 
 An operation that opened its own transaction would need a way to open one, which the core does not have
-before increment 6, and would differ from `apply` for no gain. In the caller's transaction an operator's
+before the library's own loop, and would differ from `apply` for no gain. In the caller's transaction an operator's
 endpoint can also check something of its own before skipping, and commit both together. The
 `InboxSkipRecoverer` is the one caller that has no transaction, and it opens one with Spring's
 `TransactionOperations`.

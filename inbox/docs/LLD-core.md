@@ -298,7 +298,7 @@ The Kafka binary binding of [HLD §2](HLD.md#2-event-identity), the prefix `ce_`
 | `time` | `ce_time`, RFC 3339 (`OffsetDateTime.parse`) | Ignored: `time` is `null` |
 | `traceHeaders` | `traceparent`, `tracestate`, `correlation-id` | Left out |
 
-Constructor `new CloudEventsReader()`. The AMQP binding (`cloudEvents_`) is added with increment 8.
+Constructor `new CloudEventsReader()`. The AMQP binding (`cloudEvents_`) is added with the RabbitMQ transport.
 The other `ce_` attributes are ignored (tolerant reader).
 
 ### 6.2 `TandemRawReader`

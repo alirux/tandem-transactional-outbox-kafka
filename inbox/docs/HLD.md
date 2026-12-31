@@ -241,7 +241,7 @@ public enum Outcome { APPLIED, DUPLICATE, ORDER_VIOLATION }
 |---|---|---|
 | `tandem-inbox-core` | Event identity, the built in envelope readers, the deduplication decision, the ports, the handler contract, the plain tier (`Inbox.apply`). JDK only, `java.base` alone. | 1 |
 | `tandem-inbox-jdbc` | The mark store, the plain JDBC transactions and the operations on PostgreSQL; other dialects later. | 1, 7 |
-| `tandem-inbox-kafka` | The mapping of a Kafka record to a `Delivery` (increment 1); the library's own consumer loop, for applications without a framework: inline and parallel per aggregate ([HLD-modes §2](HLD-modes.md#2-parallel-per-aggregate-later)) (increment 6). | 1, 6 |
+| `tandem-inbox-kafka` | The mapping of a Kafka record to a `Delivery` (increment 1); the library's own consumer loop, for applications without a framework: inline and parallel per aggregate ([HLD-modes §2](HLD-modes.md#2-parallel-per-aggregate-later)) (later). | 1, later |
 | `tandem-inbox-test` | Test support for applications and adapter authors ([HLD-testing](HLD-testing.md)). | 1 |
 | `tandem-inbox-spring`, `tandem-inbox-spring-kafka` | Spring Boot integration ([HLD-spring](HLD-spring.md)). | 2 |
 | `tandem-inbox-micrometer`, `tandem-inbox-tracing-otel` | Observability adapters ([HLD-observability](HLD-observability.md)). | 4 |
@@ -250,9 +250,9 @@ public enum Outcome { APPLIED, DUPLICATE, ORDER_VIOLATION }
 | `tandem-inbox-bom` | The bill of materials, no code. | 5 |
 | `tandem-inbox-admin` | The REST Admin API on Spring MVC, embedded or standalone ([HLD-admin](HLD-admin.md)). | 12 |
 | `tandem-inbox-admin-server`, `tandem-inbox-cli` | The standalone Admin API server (image and jar) and the command line, not on Maven Central ([HLD-admin](HLD-admin.md)). | 12 |
-| `tandem-inbox-rabbitmq`, `tandem-inbox-spring-rabbit` | The RabbitMQ transport ([HLD-rabbitmq](HLD-rabbitmq.md)). | 8 |
-| `tandem-inbox-quarkus` | Quarkus extension, Kafka and RabbitMQ ([HLD-quarkus](HLD-quarkus.md)). | 9 |
-| `tandem-inbox-mongodb`, `tandem-inbox-dynamodb` | Document and key value stores ([HLD-stores](HLD-stores.md)). | 11 |
+| `tandem-inbox-rabbitmq`, `tandem-inbox-spring-rabbit` | The RabbitMQ transport ([HLD-rabbitmq](HLD-rabbitmq.md)). | Later |
+| `tandem-inbox-quarkus` | Quarkus extension, Kafka and RabbitMQ ([HLD-quarkus](HLD-quarkus.md)). | Later |
+| `tandem-inbox-mongodb`, `tandem-inbox-dynamodb` | Document and key value stores ([HLD-stores](HLD-stores.md)). | Later |
 
 ### 5.1 Ports
 
@@ -303,7 +303,7 @@ public interface TransactionContext {
 - **Opening a transaction is not a core port yet.** Without a framework, `JdbcTransactions`
   (`tandem-inbox-jdbc`) runs a unit of work on a connection it binds to the thread, and is the
   `TransactionContext` and the `ConnectionSource` of the plain tier. A core port to run a unit of work
-  comes with the library's own loop (increment 6).
+  comes with the library's own loop.
 
 ### 5.2 What `apply` does
 
@@ -329,7 +329,7 @@ public interface TransactionContext {
 
 ## 6. Increments
 
-The detailed design covers the increments up to the first release (1 to 5). Each increment ends with
+The increments built so far. The number of an increment is its name, not its place in an order. Each ends with
 something usable on its own, tested against events produced by a real Tandem release. Following
 Tandem's convention, each starts with its LLD, one file per module, which later increments extend:
 [LLD-core](LLD-core.md), [LLD-jdbc](LLD-jdbc.md), [LLD-kafka](LLD-kafka.md), [LLD-test](LLD-test.md),
@@ -349,30 +349,19 @@ scenario when it touches the path of an event, and its example when it adds an i
 | 3 | **Operations** as a Java API: get, reset, skip, delete; the skip record; `InboxSkipRecoverer` for Spring. | [HLD-recovery §2, §3](HLD-recovery.md#2-operations) | A poison event can be skipped and a range reprocessed without hand written SQL. |
 | 4 | **Observability adapters**: Micrometer, OpenTelemetry, MDC. | [HLD-observability](HLD-observability.md) | The critical signals reach dashboards and traces. |
 | 5 | **First release**: the guide on Read the Docs, the benchmarks alone and end to end with Tandem, the adoption skill, the site section prepared for Tandem's site. | [HLD-documentation](HLD-documentation.md), [HLD-benchmark](HLD-benchmark.md) | A team can adopt Tandem Inbox from the guide or the skill, with measured costs; the stability gates of [HLD-api-stability](HLD-api-stability.md) start; the changes of [HLD-tandem §3](HLD-tandem.md#3-changes-to-propose-to-tandem) are proposed to Tandem. |
+| 7 | **MySQL 8.4**, as a dialect of `tandem-inbox-jdbc`, from 0.2. | [HLD-stores §3](HLD-stores.md#3-supported-stores), [LLD-mysql](LLD-mysql.md) | A consumer whose state is on MySQL applies Tandem's events once. |
+| 12 | **REST Admin API**, its standalone server and the CLI. | [HLD-admin](HLD-admin.md), [LLD-admin](LLD-admin.md), [LLD-cli](LLD-cli.md) | An operator reads and changes the marks without access to the database. |
 
 Increments 1 to 4 are the minimum for production use: without 3, a poison event can only be fixed by
 redeploying or by editing the marks by hand; without 4, a stuck partition or an ordering violation
 goes unseen. Increment 5 makes it a release.
 
-The framework tier (increment 2) comes before the library's own Kafka loop (increment 6), whose reason
+The framework tier (increment 2) comes before the library's own Kafka loop, whose reason
 to exist is the parallel mode. ([Why](background.md#61-why-on-spring-kafka-not-on-our-own-loop))
 
-### 6.1 Roadmap after the first release
-
-Not designed yet, direction only: each item gets its design when it becomes the next increment, and
-its topic file is marked as direction until then.
-
-| # | Direction | Topic |
-|---|---|---|
-| 6 | The library's own Kafka loop (`tandem-inbox-kafka`), for parallelism per aggregate inside a partition. | [HLD-modes §2](HLD-modes.md#2-parallel-per-aggregate-later) |
-| 7 | More relational DBMS: MySQL 8.4 (done: [LLD-mysql](LLD-mysql.md)), then Oracle and SQL Server, as dialects of `tandem-inbox-jdbc`. | [HLD-stores §3](HLD-stores.md#3-supported-stores) |
-| 8 | RabbitMQ: Spring AMQP and the plain consumer. | [HLD-rabbitmq](HLD-rabbitmq.md) |
-| 9 | Quarkus: the extension on SmallRye Reactive Messaging, imperative model. | [HLD-quarkus](HLD-quarkus.md) |
-| 10 | Durable mode on relational stores, for slow handlers and reordering strategies. | [HLD-modes §3](HLD-modes.md#3-durable-opt-in-later) |
-| 11 | Document and key value stores (MongoDB, then DynamoDB), with the embedded shape as a distinct API. | [HLD-stores](HLD-stores.md) |
-| 12 | REST Admin API, its standalone server and the CLI. Done: [LLD-admin](LLD-admin.md), [LLD-cli](LLD-cli.md). | [HLD-admin](HLD-admin.md) |
-| 13 | The adaptive conditional write on relational stores: the plain form by default, the guarded form on a partition after a duplicate until the next new event, so that a replay or a re read after a crash does not wait for the disk on every duplicate (about 35% faster on a full re read with durable commits) and new events keep the cheaper plain form. | [HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark) |
-| 14 | The read position per partition: the consumer keeps, per consumer name, stream and partition, the last offset it read and when, duplicates included, written at most every few seconds outside the effect's transaction (a cost bound by the partitions, not the traffic; a failure never fails an event). The summary and the CLI dashboard then show the read offset beside the applied one: a re read of duplicates (read moving, applied still), a held partition (read stopped on the record) and a stopped consumer (both ageing) told apart without Kafka. Only "nothing arrives" still needs Kafka's lag. A new table by an additive changeset, fields added within `/v1`; designed with increment 13, which optimises the same duplicate path. | [HLD-admin](HLD-admin.md), [LLD-cli §2.2](LLD-cli.md#22-marks-summary-and-its-dashboard) |
+Later directions, not designed yet and in no order: parallelism per aggregate inside a partition, a durable
+mode, more relational and document stores, RabbitMQ, Quarkus. Each gets its design when it is taken up;
+until then its topic file is marked as direction only.
 
 ## 7. Open questions
 

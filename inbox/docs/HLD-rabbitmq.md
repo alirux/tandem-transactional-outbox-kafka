@@ -1,7 +1,6 @@
 # Tandem Inbox: RabbitMQ
 
-Status: draft. Direction only, not designed yet: increment 8 of the roadmap
-([HLD §6.1](HLD.md#61-roadmap-after-the-first-release)). Part of the [HLD](HLD.md); the reasoning is in
+Status: draft. Direction only, not designed yet. Part of the [HLD](HLD.md); the reasoning is in
 [background.md](background.md#7-rabbitmq).
 
 Tandem also publishes to RabbitMQ (`tandem-rabbitmq`). Tandem Inbox follows, after Kafka.
