@@ -293,7 +293,3 @@ Tandem's OpenAPI gate, ported into `buildSrc` (`../docs/LLD-api-stability.md` §
   Framework 7 changed the return types of `MockHttpServletRequestBuilder`, so test code compiled on the Boot 3
   baseline would not link on the Boot 4 line.
 - Responses are validated with `swagger-request-validator` against the document, as Tandem's.
-
-## 7. Decisions to confirm
-
-With their status in [decisions.md](decisions.md#lld-admin-7).

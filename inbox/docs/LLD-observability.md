@@ -227,7 +227,3 @@ Inbox inbox = MarkInbox.builder("billing", store, transactions)
 | spring | `TandemInboxAutoConfigurationTest` | The recorder bean with an `ObservationRegistry`; the inboxes built with every recorder bean. |
 | spring-kafka | `TandemInboxKafkaAutoConfigurationTest` | The MDC bean, and none with the property false. |
 | spring-kafka | `SpringKafkaEndToEndIT` | With Spring Kafka's observation on and an `ObservationRegistry` that keeps what it observed: the outcome and ids on the listener's observation, and the MDC the annotated listener sees, for events produced by a released Tandem. |
-
-## 7. Decisions to confirm
-
-With their status in [decisions.md](decisions.md#lld-observability-7).

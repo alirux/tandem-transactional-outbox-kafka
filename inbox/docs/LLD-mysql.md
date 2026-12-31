@@ -407,7 +407,3 @@ Run on the stores, by the suites of §8 or once by hand:
 - **JPA's `@Version` after an early read**, once by hand on Spring Boot 3.3 and 4.1, at `REPEATABLE READ`. The handler that
   changes a stale entity fails with an optimistic locking exception, the mark is rolled back and the redelivery is applied;
   without the field the other transaction's change is lost. An entity that is only read is not protected.
-
-## 11. Decisions to confirm
-
-With their status in [decisions.md](decisions.md#lld-mysql-11).

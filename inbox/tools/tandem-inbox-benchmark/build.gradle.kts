@@ -29,7 +29,7 @@ dependencies {
     // RecordingMetrics, the counts of the inbox as the scenarios compare them with what the driver injected.
     implementation(project(":tandem-inbox-test"))
 
-    // The Spring scenarios run on the Spring Boot 4 line (docs/LLD-benchmark.md section 8, decision 5). The
+    // The Spring scenarios run on the Spring Boot 4 line (docs/LLD-benchmark.md section 1). The
     // Boot BOM aligns Spring, Spring Kafka and the Kafka client; Boot 4 split its autoconfigurations into
     // modules (see the catalog comments).
     implementation(platform(libs.spring.boot.dependencies.v4))

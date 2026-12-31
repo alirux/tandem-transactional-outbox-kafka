@@ -156,7 +156,3 @@ In `docs/release-checklist.md`, the steps a person runs: `check` green on CI; th
 reference host and its archive committed; the reference file diff read; `accepted-breaks.txt` turned into
 the release notes; the versions of the skill set; the annotated tag; the staged deployment inspected and
 published; the baseline moved; Read the Docs built for the tag.
-
-## 10. Decisions to confirm
-
-With their status in [decisions.md](decisions.md#lld-release-10).

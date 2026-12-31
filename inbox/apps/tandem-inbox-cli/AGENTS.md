@@ -39,7 +39,7 @@ finds a defect the tests did not.
    a result; an interrupted animation leaves the terminal in its normal state.
 
 6. **Alignment with tandem-cli taken as a reason.** Alignment is the default, not a constraint: when
-   tandem-cli's behaviour is a flaw (3 above), fix it here, record it in `docs/decisions.md` (section LLD-cli) and
+   tandem-cli's behaviour is a flaw (3 above), fix it here, state the behaviour in `docs/LLD-cli.md` and
    note that tandem-cli could take the same change. A change to tandem-cli is a commit of its own.
 
 7. **Completion tested where the shell does not call it.** A test proved that `completion bash` needs no
