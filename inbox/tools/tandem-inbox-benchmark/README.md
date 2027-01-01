@@ -71,7 +71,7 @@ baseline of the same run, and latency at a fixed rate, are what travel.
 ## Tests
 
 The unit tests (arguments, the pacer, the CSV writer, the CPU arithmetic, the arithmetic of `I6`, the imports) run without
-Docker. The smoke test runs every scenario at the `--smoke` sizes against containers, on both databases, and asserts `passed`. `-Ptandem.inbox.test.mysql=false` leaves MySQL out.
+Docker. The smoke test runs every scenario at the `--smoke` sizes against containers, on both databases, and asserts `passed`. `-Ptandem.inbox.test.mysql=false` leaves MySQL out, `=only` PostgreSQL.
 
 ```bash
 ./gradlew :tandem-inbox-benchmark:test

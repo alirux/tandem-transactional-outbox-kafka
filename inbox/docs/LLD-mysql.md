@@ -40,8 +40,8 @@ what the server told them when the connection was opened: no statement runs, so 
 |---|---|---|
 | `MySQL` | contains `MariaDB` | Refused |
 | `MySQL` | below 8.4 | Refused |
-| `MySQL` | 8.4 | `MySqlEngine` |
-| `MySQL` | above 8.4 | `MySqlEngine`, and one `WARN`: `MySQL version not verified, 8.4 is the supported one version:<found>` |
+| `MySQL` | 8.4, 9.7 | `MySqlEngine` |
+| `MySQL` | any other above 8.4 | `MySqlEngine`, and one `WARN`: `MySQL version not verified, the supported ones are 8.4 and 9.7 version:<found>` |
 | `MariaDB` | any | Refused |
 | anything else | any | `PostgresEngine`, as today |
 
@@ -334,8 +334,9 @@ how a blocked connection is found (`performance_schema` instead of `pg_stat_acti
 `ConditionalWriteConcurrencyIT` adds what only PostgreSQL does.
 
 `TandemInboxTestContainer.mysql()` starts the container with the baseline applied. The image is
-`-Ptandem.inbox.test.mysql.image`, else `mysql:8.4`, and the server runs with its own defaults, not with those of
-Testcontainers, which MySQL 9 refuses. `tandem-inbox-test` does not bring the driver, which is GPLv2 with an
+`-Ptandem.inbox.test.mysql.image`, else `mysql:8.4`; a job of CI runs the suites on `mysql:9.7` too
+([LLD-release §4](LLD-release.md#4-ci)). The server runs with its own defaults, not with those of Testcontainers, which
+MySQL 9 refuses. `tandem-inbox-test` does not bring the driver, which is GPLv2 with an
 exception: without it on the classpath, `mysql()` says which artifact to add. A suite that starts it carries `@Tag("mysql")`.
 
 | Class | Covers, on MySQL only |
@@ -386,8 +387,8 @@ Run on the stores, by the suites of §8 or once by hand:
 
 - **The refusals of §2**: MySQL 8.0.46, and MariaDB 11.8 through MySQL's driver, which calls it `MySQL` with the version
   `11.8.10-MariaDB-ubu2404`.
-- **MySQL 9.7.4**: the suites of the table in §8 pass, with the `WARN` of §2. The suites on concurrency, load, skipped ids
-  and records, common to the two databases, were not run on it. It stays not supported: no build runs on it.
+- **MySQL 9.7.4**: every suite tagged `mysql` passes, those on concurrency, load, skipped ids and records included, and
+  so does the smoke run of the benchmark. CI runs them on each change.
 
 - **The Spring tiers and the Admin API** on Spring Boot 3.3, by the suites of §8.
 

@@ -156,12 +156,13 @@ subprojects {
         group = "verification"
         testClassesDirs = testSourceSet.output.classesDirs
         classpath = testSourceSet.runtimeClasspath
-        // -Ptandem.inbox.test.mysql=false leaves out the suites that start a MySQL: the postgres job of CI varies
-        // PostgreSQL only, and theirs would repeat what `build` ran.
-        val mysql = providers.gradleProperty("tandem.inbox.test.mysql").map { it.toBoolean() }.getOrElse(true)
+        // The suites that start a MySQL: -Ptandem.inbox.test.mysql=false leaves them out, =only runs nothing else.
+        // The postgres and mysql jobs of CI vary one database each, and the rest would repeat what `build` ran.
+        val mysql = providers.gradleProperty("tandem.inbox.test.mysql").getOrElse("true")
+        require(mysql in setOf("true", "false", "only")) { "tandem.inbox.test.mysql is true, false or only, not $mysql" }
         useJUnitPlatform {
-            includeTags("integration")
-            if (!mysql) {
+            includeTags(if (mysql == "only") "integration & mysql" else "integration")
+            if (mysql == "false") {
                 excludeTags("mysql")
             }
         }
@@ -172,7 +173,7 @@ subprojects {
         val postgresImage = providers.gradleProperty("tandem.inbox.test.postgres.image")
         inputs.property("postgresImage", postgresImage.orElse("default"))
         postgresImage.orNull?.let { systemProperty("tandem.inbox.test.postgres.image", it) }
-        // Another MySQL image: -Ptandem.inbox.test.mysql.image=mysql:8.4.13
+        // Another MySQL image: -Ptandem.inbox.test.mysql.image=mysql:9.7
         val mysqlImage = providers.gradleProperty("tandem.inbox.test.mysql.image")
         inputs.property("mysqlImage", mysqlImage.orElse("default"))
         mysqlImage.orNull?.let { systemProperty("tandem.inbox.test.mysql.image", it) }

@@ -1,6 +1,6 @@
 # On MySQL
 
-**Since 0.2.** Tandem Inbox runs on MySQL 8.4 as it does on PostgreSQL: the same modules, the same code, the
+**Since 0.2.** Tandem Inbox runs on MySQL 8.4 and 9.7 as it does on PostgreSQL: the same modules, the same code, the
 same guarantee. This page holds only what differs.
 
 !!! question "The question this page answers"
@@ -14,8 +14,8 @@ either. Tandem publishes from its own database, which is PostgreSQL: its outbox 
 
 | Server | What happens |
 |---|---|
-| MySQL 8.4 (LTS), InnoDB | Supported. |
-| MySQL newer than 8.4 | Runs, and logs one `WARN` per store: no build tests it. |
+| MySQL 8.4 and 9.7 (LTS), InnoDB | Supported. |
+| Any other MySQL newer than 8.4, the Innovation releases included | Runs, and logs one `WARN` per store: no build tests it. |
 | MySQL older than 8.4, 8.0 included | Refused at the first use, at startup on Spring, with an `IllegalStateException`. |
 | MariaDB | Refused the same way, also through MySQL's driver. |
 
@@ -147,7 +147,8 @@ The figures of [Performance](performance.md) are from PostgreSQL. There are none
 
 ## 7. Testing
 
-`TandemInboxTestContainer.mysql()` starts a MySQL 8.4 container on first use, with the schema applied. Add the driver to
+`TandemInboxTestContainer.mysql()` starts a MySQL 8.4 container on first use, with the schema applied; the system
+property `tandem.inbox.test.mysql.image` names another image, such as `mysql:9.7`. Add the driver to
 your tests: `tandem-inbox-test` does not bring it.
 
 ```java

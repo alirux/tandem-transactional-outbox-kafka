@@ -105,6 +105,7 @@ release work on the new schema until they are replaced.
 | `build` | `./gradlew check aggregatedCoverageReport` on JDK 17 (the libraries, the Boot matrix, the gates, the smoke of the benchmark on its own JDK 25 toolchain). |
 | `java-latest` | The unit and integration tests of the libraries on JDK 25: `-Ptandem.inbox.test.java=25` sets the launcher of every `Test` task. |
 | `postgres` | `./gradlew integrationTest` with `-Ptandem.inbox.test.postgres.image=` `postgres:14-alpine` and `postgres:18-alpine` (16 is the default of `build`), and `-Ptandem.inbox.test.mysql=false`, which leaves out the suites tagged `mysql`. |
+| `mysql` | `./gradlew integrationTest` with `-Ptandem.inbox.test.mysql.image=mysql:9.7` (8.4 is the default of `build`) and `-Ptandem.inbox.test.mysql=only`, which runs the suites tagged `mysql` alone. |
 | `kafka-latest` | The integration tests with `-Ptandem.inbox.test.kafka=4.2.2`: `kafka-clients` forced to the version Spring Boot 4 manages on the test runtime classpaths. |
 | `guide` | `mkdocs build --strict` with `guide/requirements.txt`. |
 | `cli` | Increment 12: the generated client and the guide's command reference regenerated without a difference, `make lint`, `make test` ([LLD-cli §10](LLD-cli.md#10-ci)). |

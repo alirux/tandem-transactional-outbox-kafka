@@ -3,6 +3,7 @@ package com.codingful.tandem.inbox.jdbc;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -13,9 +14,8 @@ final class DetectedEngine {
 
     private static final System.Logger LOG = System.getLogger("com.codingful.tandem.inbox.jdbc");
 
-    private static final int MYSQL_MAJOR = 8;
-    private static final int MYSQL_MINOR = 4;
-    private static final String MYSQL_VERSION = MYSQL_MAJOR + "." + MYSQL_MINOR;
+    /** The LTS lines, each one run by CI (LLD-release §4). */
+    private static final List<String> MYSQL_SUPPORTED = List.of("8.4", "9.7");
 
     private volatile MarkEngine engine;
     private volatile boolean schemaChecked;
@@ -68,12 +68,12 @@ final class DetectedEngine {
         if (!names(product, "mysql")) {
             return new PostgresEngine(JdbcMarkStore.Form.PLAIN);
         }
-        if (major < MYSQL_MAJOR || major == MYSQL_MAJOR && minor < MYSQL_MINOR) {
+        if (major < 8 || major == 8 && minor < 4) {
             throw refused("MySQL", version);
         }
-        if (major != MYSQL_MAJOR || minor != MYSQL_MINOR) {
-            LOG.log(System.Logger.Level.WARNING, () -> "MySQL version not verified, " + MYSQL_VERSION
-                    + " is the supported one version:" + version);
+        if (!MYSQL_SUPPORTED.contains(major + "." + minor)) {
+            LOG.log(System.Logger.Level.WARNING, () -> "MySQL version not verified, the supported ones are "
+                    + String.join(" and ", MYSQL_SUPPORTED) + " version:" + version);
         }
         return new MySqlEngine();
     }
@@ -84,6 +84,6 @@ final class DetectedEngine {
 
     private static IllegalStateException refused(String product, String version) {
         return new IllegalStateException("Tandem Inbox does not run on " + product + " " + version
-                + ": it needs PostgreSQL, or MySQL " + MYSQL_VERSION);
+                + ": it needs PostgreSQL, or MySQL " + String.join(" or ", MYSQL_SUPPORTED));
     }
 }

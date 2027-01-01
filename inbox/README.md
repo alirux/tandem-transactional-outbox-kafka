@@ -60,7 +60,7 @@ See [docs/HLD.md](docs/HLD.md).
 
 ## Databases
 
-PostgreSQL 14 or later. **Since 0.2**, MySQL 8.4 too: what differs there is in the guide, [On MySQL](guide/mysql.md).
+PostgreSQL 14 or later. **Since 0.2**, MySQL 8.4 and 9.7 too: what differs there is in the guide, [On MySQL](guide/mysql.md).
 The marks live in the database of your effects; the producer's can be another one.
 
 ## Modules
@@ -117,7 +117,7 @@ What it does and never does is in the [guide](guide/adoption.md).
 Increments 1 to 5 are implemented: the plain tier on PostgreSQL, the Spring Kafka tier, the operations on
 the marks (skip, reset, delete, each recorded), the observability adapters (Micrometer, OpenTelemetry, the
 MDC), and the first release. Increment 12 adds the REST Admin API, its standalone server and the command
-line. MySQL 8.4, from increment 7, comes with 0.2. The released versions are on
+line. MySQL 8.4 and 9.7, from increment 7, come with 0.2. The released versions are on
 [Maven Central](https://central.sonatype.com/artifact/com.codingful/tandem-inbox-bom), and the
 [guide](guide/index.md#adding-it-to-your-build) has the coordinates. Before 1.0.0 a minor version may change what
 an application relies on ([Compatibility](guide/compatibility.md#3-what-100-freezes)).

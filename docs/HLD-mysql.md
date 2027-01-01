@@ -31,18 +31,18 @@ guarantees need another mechanism than on PostgreSQL, and in which order the wor
 
 | In | Out |
 |---|---|
-| MySQL 8.4 (LTS), InnoDB | MySQL before 8.4, 8.0 included (below) |
+| MySQL 8.4 and, for the inbox, 9.7 (both LTS), InnoDB | MySQL before 8.4, 8.0 included (below) |
 | Outbox: write side, relay (`SINGLE` and `LEASE`), Admin API, cleanup, replay | MariaDB: another engine, not a variant (below) |
 | Inbox: marks, operations, Admin API | The post-commit wakeup: MySQL has no `LISTEN`/`NOTIFY` |
 | Row-based binary log, the default | Statement-based binary log, which refuses writes at `READ COMMITTED` |
 | | Group replication with several writers, Vitess and other sharded or proxied engines |
 
-**MySQL 8.4 is the only supported version**, because it is the long-term support line. One version means one set
-of query plans to verify, which matters because the plan decides which rows a claim locks (§3). **An older server is
-refused at the first use**, with a message that names the version required. MySQL 8.0 no longer gets community fixes;
-a service still on it upgrades first.
+**Only long-term support lines are supported: 8.4 and 9.7 for the inbox, 8.4 for the outbox.** Each version is a set
+of query plans to verify, which matters because the plan decides which rows a claim locks (§3). The outbox adds 9.7
+once its claim is verified there. **An older server is refused at the first use**, with a message that names the
+version required. MySQL 8.0 no longer gets community fixes; a service still on it upgrades first.
 
-**A newer version (9.x) is neither supported nor refused**: the library logs a `WARN` with the version found. It
+**Any other newer version is neither supported nor refused**: the library logs a `WARN` with the version found. It
 becomes supported when the same suites run on it in CI.
 
 **MariaDB is refused at the first use**, with a message that says so. It has its own collations and its own JSON
@@ -361,7 +361,8 @@ answers it, together with the rows put off during a partial outage, which were n
 - **No new dependency for the client.** `mysql-connector-j` is GPLv2 with the Universal FOSS Exception: test scope
   only, never redistributed by a library.
 - **The behaviour suites run on both engines**: one abstract suite per adapter, two containers. MySQL runs on 8.4
-  in every build, with no matrix. The new tasks take a slot of `dockerSlots`.
+  in every build; on 9.7 a job of the inbox's CI runs its MySQL suites alone. The new
+  tasks take a slot of `dockerSlots`.
 - **Locks are asserted, not timed**: a test reads `performance_schema.data_locks` and requires that a claim holds
   locks on the claimed rows only. It is exact, and fails on the regression of §4.4, which a functional test cannot see. A
   throughput threshold would fail at random in CI.
@@ -384,8 +385,8 @@ answers it, together with the rows put off during a partial outage, which were n
 
 Each side is released when it is ready, in a minor version. Until the inbox is, every public text keeps saying that
 PostgreSQL is the only supported database. From then until step 3 is released, it says that **Tandem Inbox supports
-MySQL 8.4 and the outbox requires PostgreSQL**, never that Tandem supports MySQL. In that period the inbox on MySQL
-serves consumers whose events come from an outbox on PostgreSQL, or from another producer that meets the inbox's
+MySQL 8.4 and 9.7 and the outbox requires PostgreSQL**, never that Tandem supports MySQL. In that period the
+inbox on MySQL serves consumers whose events come from an outbox on PostgreSQL, or from another producer that meets the inbox's
 prerequisites.
 
 **The cost that stays** is not the port but every later change of the claim, which must be designed and measured
@@ -397,8 +398,8 @@ conditional write rarely changes, to go first.
 Confirmed:
 
 - The order of work: the inbox first, then the claim spike, and the outbox only if the spike succeeds (§8).
-- MySQL 8.4 as the only supported version: an older one refused at the first use, a newer one accepted with a
-  `WARN` (§2).
+- The LTS lines as the only supported versions, 8.4 and, for the inbox, 9.7: an older one refused at the
+  first use, any other newer one accepted with a `WARN` (§2).
 - `latin1` for the source and the stream of the inbox; the consumer name and the aggregate id accept any text (§5.3).
 - `payload` as `LONGTEXT` on MySQL, which publishes the original text where PostgreSQL publishes a rewritten one
   (§4.2).

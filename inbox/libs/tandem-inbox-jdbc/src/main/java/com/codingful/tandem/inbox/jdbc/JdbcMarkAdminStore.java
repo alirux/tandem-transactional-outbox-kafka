@@ -16,7 +16,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The {@link MarkAdminStore} on PostgreSQL and on MySQL 8.4 (HLD-recovery §2, LLD-jdbc §10): the skip, the
+ * The {@link MarkAdminStore} on PostgreSQL and on MySQL 8.4 and 9.7 (HLD-recovery §2, LLD-jdbc §10): the skip, the
  * reset and the delete of the marks, each recorded in {@code tandem_inbox_operation} in the caller's transaction,
  * reached through a {@link ConnectionSource}. Thread safe; one instance serves every consumer name of
  * its database.

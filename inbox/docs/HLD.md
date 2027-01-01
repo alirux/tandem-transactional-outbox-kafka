@@ -349,7 +349,7 @@ scenario when it touches the path of an event, and its example when it adds an i
 | 3 | **Operations** as a Java API: get, reset, skip, delete; the skip record; `InboxSkipRecoverer` for Spring. | [HLD-recovery §2, §3](HLD-recovery.md#2-operations) | A poison event can be skipped and a range reprocessed without hand written SQL. |
 | 4 | **Observability adapters**: Micrometer, OpenTelemetry, MDC. | [HLD-observability](HLD-observability.md) | The critical signals reach dashboards and traces. |
 | 5 | **First release**: the guide on Read the Docs, the benchmarks alone and end to end with Tandem, the adoption skill, the site section prepared for Tandem's site. | [HLD-documentation](HLD-documentation.md), [HLD-benchmark](HLD-benchmark.md) | A team can adopt Tandem Inbox from the guide or the skill, with measured costs; the stability gates of [HLD-api-stability](HLD-api-stability.md) start; the changes of [HLD-tandem §3](HLD-tandem.md#3-changes-to-propose-to-tandem) are proposed to Tandem. |
-| 7 | **MySQL 8.4**, as a dialect of `tandem-inbox-jdbc`, from 0.2. | [HLD-stores §3](HLD-stores.md#3-supported-stores), [LLD-mysql](LLD-mysql.md) | A consumer whose state is on MySQL applies Tandem's events once. |
+| 7 | **MySQL 8.4 and 9.7**, as a dialect of `tandem-inbox-jdbc`, from 0.2. | [HLD-stores §3](HLD-stores.md#3-supported-stores), [LLD-mysql](LLD-mysql.md) | A consumer whose state is on MySQL applies Tandem's events once. |
 | 12 | **REST Admin API**, its standalone server and the CLI. | [HLD-admin](HLD-admin.md), [LLD-admin](LLD-admin.md), [LLD-cli](LLD-cli.md) | An operator reads and changes the marks without access to the database. |
 
 Increments 1 to 4 are the minimum for production use: without 3, a poison event can only be fixed by

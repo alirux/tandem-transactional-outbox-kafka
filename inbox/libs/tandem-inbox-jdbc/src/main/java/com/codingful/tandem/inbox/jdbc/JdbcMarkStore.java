@@ -11,7 +11,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The {@link MarkStore} on PostgreSQL and on MySQL 8.4 (HLD-data-model §2, LLD-jdbc §3): one conditional upsert per
+ * The {@link MarkStore} on PostgreSQL and on MySQL 8.4 and 9.7 (HLD-data-model §2, LLD-jdbc §3): one conditional upsert per
  * event, in the caller's transaction, reached through a {@link ConnectionSource}. A duplicate is
  * reported from the row the upsert locked. Thread safe; one instance serves every consumer name of its
  * database.

@@ -99,6 +99,28 @@ jobs:
       - name: Integration tests on ${{ matrix.image }}
         run: ./gradlew integrationTest -Ptandem.inbox.test.postgres.image=${{ matrix.image }} -Ptandem.inbox.test.mysql=false
 
+  # The integration tests that start a MySQL, on the other supported line (8.4 is the default of `build`).
+  mysql:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            25
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - uses: ./.github/actions/docker-hub-mirror
+
+      - name: Integration tests on mysql:9.7
+        run: ./gradlew integrationTest -Ptandem.inbox.test.mysql.image=mysql:9.7 -Ptandem.inbox.test.mysql=only
+
   # The integration tests with kafka-clients forced to the latest client on the test runtime classpaths.
   kafka-latest:
     runs-on: ubuntu-latest

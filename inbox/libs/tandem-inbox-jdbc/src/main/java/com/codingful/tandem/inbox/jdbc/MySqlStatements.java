@@ -1,6 +1,6 @@
 package com.codingful.tandem.inbox.jdbc;
 
-/** The SQL of the marks on MySQL 8.4 (LLD-mysql §4, §5). */
+/** The SQL of the marks on MySQL 8.4 and 9.7 (LLD-mysql §4, §5). */
 final class MySqlStatements {
 
     /**

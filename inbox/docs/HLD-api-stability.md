@@ -61,7 +61,7 @@ Floors, which rise only by decision, in a minor version, with the reason in the 
 | Kafka client | 3.9 | 3.9 and the latest 4.x |
 | Spring Boot | 3.3 and 4.x | The same lines as Tandem's Spring modules |
 | Quarkus | Set with its design | |
-| MySQL | 8.4, the one supported version | 8.4 |
+| MySQL | 8.4 and 9.7, the LTS lines | 8.4 and 9.7 |
 | Oracle, SQL Server, MongoDB, DynamoDB | Set with their design | |
 | Tandem | 1.0.0, as the producer | The oldest and the latest supported 1.x |
 

@@ -3,7 +3,7 @@
 # Getting Started
 
 This page takes a plain Java Kafka consumer from nothing to exactly-once effects on PostgreSQL, one
-step at a time. **Since 0.2** the same steps work on MySQL 8.4, with the differences in [On MySQL](https://tandem-inbox.readthedocs.io/en/latest/mysql/). There is no framework: you own the poll loop.
+step at a time. **Since 0.2** the same steps work on MySQL 8.4 and 9.7, with the differences in [On MySQL](https://tandem-inbox.readthedocs.io/en/latest/mysql/). There is no framework: you own the poll loop.
 
 !!! question "The question this page answers"
     **What do I add to my consumer, in what order, so that each event's effect is applied once?**
@@ -11,7 +11,7 @@ step at a time. **Since 0.2** the same steps work on MySQL 8.4, with the differe
 ## 1. Before you start
 
 - Java 17 or later.
-- PostgreSQL 14 or later, or [MySQL 8.4](https://tandem-inbox.readthedocs.io/en/latest/mysql/), and its JDBC driver on your classpath (Tandem Inbox does not bring
+- PostgreSQL 14 or later, or [MySQL 8.4 or 9.7](https://tandem-inbox.readthedocs.io/en/latest/mysql/), and its JDBC driver on your classpath (Tandem Inbox does not bring
   one).
 - A Kafka consumer reading events published by Tandem, with the CloudEvents headers (`ce_source`,
   `ce_id`, `ce_subject`).

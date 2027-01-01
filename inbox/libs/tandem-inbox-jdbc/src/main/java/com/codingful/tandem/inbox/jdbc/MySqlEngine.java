@@ -25,7 +25,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 /**
- * The marks on MySQL 8.4, with the SQL of {@link MySqlStatements} (LLD-mysql §3 to §5).
+ * The marks on MySQL 8.4 and 9.7, with the SQL of {@link MySqlStatements} (LLD-mysql §3 to §5).
  */
 final class MySqlEngine extends SqlEngine {
 

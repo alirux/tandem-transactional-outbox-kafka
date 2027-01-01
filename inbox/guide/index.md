@@ -47,7 +47,7 @@ consumer. Read them before you go live.
 | [Compatibility](compatibility.md) | Which Java, PostgreSQL, MySQL, Kafka, Spring Boot and Tandem versions, and what does 1.0.0 freeze? |
 | [Performance](performance.md) | What does the mark cost per event, and how does its state grow? |
 
-This covers plain Java and Spring Boot on Kafka, with PostgreSQL or, **Since 0.2**, MySQL 8.4, and the CloudEvents envelope Tandem
+This covers plain Java and Spring Boot on Kafka, with PostgreSQL or, **Since 0.2**, MySQL 8.4 or 9.7, and the CloudEvents envelope Tandem
 publishes. Quarkus and RabbitMQ come later and will get their own pages.
 
 ## Adding it to your build

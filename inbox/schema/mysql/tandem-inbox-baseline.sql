@@ -11,7 +11,7 @@
 -- The schema is a long-lived contract, so it MUST evolve ADDITIVELY only: new optional or nullable
 -- columns, new indexes or tables; never a removal, rename, type change, or newly required column.
 --
--- Targets MySQL 8.4.
+-- Targets MySQL 8.4 and 9.7.
 
 --  Changeset v3-baseline.sql::v3-create-tandem-inbox-mark::tandem-inbox
 -- ---------------------------------------------------------------------------

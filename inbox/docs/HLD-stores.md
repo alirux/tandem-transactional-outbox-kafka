@@ -37,7 +37,7 @@ The inline mode needs nothing else: no `SKIP LOCKED`, no claim, no lease.
 | Store | Shapes | Module | Increment |
 |---|---|---|---|
 | PostgreSQL | Separate; embedded later | `tandem-inbox-jdbc` | 1; embedded later |
-| MySQL 8.4, then Oracle and SQL Server | Separate; embedded later | `tandem-inbox-jdbc` (dialects) | 7 (MySQL); the rest later |
+| MySQL 8.4 and 9.7, then Oracle and SQL Server | Separate; embedded later | `tandem-inbox-jdbc` (dialects) | 7 (MySQL); the rest later |
 | MongoDB | Separate (replica set transactions), embedded | `tandem-inbox-mongodb` | Later |
 | DynamoDB | Separate (`TransactWriteItems`), embedded (condition expression) | `tandem-inbox-dynamodb` | Later |
 | Cassandra | Embedded only (lightweight transactions within a partition) | | Out of scope for now |

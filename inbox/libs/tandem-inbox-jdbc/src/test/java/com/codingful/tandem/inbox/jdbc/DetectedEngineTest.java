@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -16,7 +15,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 class DetectedEngineTest {
 
     @ParameterizedTest
-    @CsvSource({"MySQL, 8.4.0, 8, 4", "MySQL, 8.4.13-log, 8, 4", "MySQL, 8.5.0, 8, 5", "MySQL, 9.5.0, 9, 5", "MySQL, 10.0.1, 10, 0"})
+    @CsvSource({"MySQL, 8.4.0, 8, 4", "MySQL, 8.4.13-log, 8, 4", "MySQL, 8.5.0, 8, 5", "MySQL, 9.5.0, 9, 5",
+        "MySQL, 9.7.4, 9, 7", "MySQL, 10.0.1, 10, 0"})
     void GIVEN_a_supported_or_newer_mysql_WHEN_it_is_recognised_THEN_the_marks_use_its_statements(
             String product, String version, int major, int minor) {
         assertThat(DetectedEngine.of(product, version, major, minor)).isInstanceOf(MySqlEngine.class);
@@ -33,7 +33,8 @@ class DetectedEngineTest {
     void GIVEN_a_database_the_marks_do_not_run_on_WHEN_it_is_recognised_THEN_it_is_refused_naming_what_was_found(
             String product, String version, int major, int minor, String found) {
         assertThatThrownBy(() -> DetectedEngine.of(product, version, major, minor))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining(found).hasMessageContaining("MySQL 8.4");
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining(found)
+                .hasMessageContaining("MySQL 8.4 or 9.7");
     }
 
     @ParameterizedTest
@@ -43,13 +44,18 @@ class DetectedEngineTest {
         assertThat(DetectedEngine.of(product, version, major, minor)).isInstanceOf(PostgresEngine.class);
     }
 
-    @Test
-    void GIVEN_a_mysql_newer_than_the_supported_one_WHEN_it_is_recognised_THEN_one_warning_names_its_version() {
-        assertThat(warnings(() -> DetectedEngine.of("MySQL", "9.5.0", 9, 5)))
-                .containsExactly("MySQL version not verified, 8.4 is the supported one version:9.5.0");
-        assertThat(warnings(() -> DetectedEngine.of("MySQL", "8.5.0", 8, 5)))
-                .containsExactly("MySQL version not verified, 8.4 is the supported one version:8.5.0");
-        assertThat(warnings(() -> DetectedEngine.of("MySQL", "8.4.13", 8, 4))).isEmpty();
+    @ParameterizedTest
+    @CsvSource({"8.5.0, 8, 5", "9.6.0, 9, 6", "9.8.0, 9, 8", "26.10.0, 26, 10"})
+    void GIVEN_a_mysql_newer_than_8_4_that_is_not_a_supported_one_WHEN_it_is_recognised_THEN_one_warning_names_its_version(
+            String version, int major, int minor) {
+        assertThat(warnings(() -> DetectedEngine.of("MySQL", version, major, minor))).containsExactly(
+                "MySQL version not verified, the supported ones are 8.4 and 9.7 version:" + version);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"8.4.13, 8, 4", "9.7.4, 9, 7"})
+    void GIVEN_a_supported_mysql_WHEN_it_is_recognised_THEN_nothing_is_logged(String version, int major, int minor) {
+        assertThat(warnings(() -> DetectedEngine.of("MySQL", version, major, minor))).isEmpty();
     }
 
     private static List<String> warnings(Runnable work) {

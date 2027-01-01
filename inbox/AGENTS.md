@@ -32,8 +32,8 @@ mark on `ce_id`. Design: [docs/HLD.md](docs/HLD.md).
   database upgraded with the current changelog: no project of the build may reach its classpath (docs/LLD-release.md §3.1).
 - Test only properties, inputs of every `Test` task: `-Ptandem.inbox.test.java`,
   `-Ptandem.inbox.test.kafka`, `-Ptandem.inbox.test.postgres.image`, `-Ptandem.inbox.test.mysql.image`,
-  `-Ptandem.inbox.test.mysql=false` (skips the suites that start a MySQL, which carry `@Tag("mysql")`);
-  `-Ptandem.inbox.updateReference=true` rewrites the reference files (`meters.txt`, `spans.txt`, `guide/configuration.md`).
+  `-Ptandem.inbox.test.mysql=false` or `=only` (skips, or runs alone, the suites that start a MySQL, which carry
+  `@Tag("mysql")`); `-Ptandem.inbox.updateReference=true` rewrites the reference files (`meters.txt`, `spans.txt`, `guide/configuration.md`).
 - The adoption skill's `references/` are generated from the guide: after a change to a guide page it copies,
   run `./gradlew generateSkillReferences` (`checkSkillReferences` fails on drift). The skill's version in
   `plugin.json` equals the release's.

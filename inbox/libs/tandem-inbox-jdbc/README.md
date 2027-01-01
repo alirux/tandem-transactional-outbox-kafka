@@ -5,7 +5,7 @@ advances it in the same transaction as the handler's effect.
 
 - **Artifact**: `com.codingful:tandem-inbox-jdbc`.
 - **Dependencies**: `tandem-inbox-core` and `java.sql`. The JDBC driver is the application's.
-- **Database**: PostgreSQL 14 or later and, **Since 0.2**, MySQL 8.4, recognised from the connection
+- **Database**: PostgreSQL 14 or later and, **Since 0.2**, MySQL 8.4 and 9.7, recognised from the connection
   ([On MySQL](../../guide/mysql.md)). Other dialects come with later increments.
 - **Design**: [LLD-jdbc](../../docs/LLD-jdbc.md), [LLD-mysql](../../docs/LLD-mysql.md), [data model](../../docs/HLD-data-model.md),
   [stores](../../docs/HLD-stores.md).
