@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="894" height="530" viewBox="0 0 894 530">
+  <title>Tandem for Go</title>
+  <!-- Tandem ordered lanes and chevrons (=>>) after a colon: together they start with Go's := operator. -->
+  <rect x="3" y="3" width="888" height="524" rx="69" fill="#030520" stroke="#DFE0E2" stroke-width="6"/>
+  <!-- Colon, as wide as the lanes; #00ADD8 is Go's own blue and is specific to this module -->
+  <circle cx="147" cy="215" r="29" fill="#00ADD8"/>
+  <circle cx="147" cy="315" r="29" fill="#00ADD8"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Ordered lanes (original Tandem colors) -->
+    <g stroke-width="58">
+      <path d="M263 215 H507" stroke="#0F7CF2"/>
+      <path d="M263 315 H507" stroke="#5BD24A"/>
+    </g>
+    <!-- Two advancing chevrons (>>), lower arm first -->
+    <g stroke-width="64">
+      <path d="M563 265 L415 413" stroke="#0FD4C2"/>
+      <path d="M415 117 L563 265" stroke="#1A96FF"/>
+      <path d="M745 265 L597 413" stroke="#FF3D7F"/>
+      <path d="M597 117 L745 265" stroke="#FF9E16"/>
+    </g>
+  </g>
+</svg>

@@ -453,6 +453,12 @@ td code {
     margin: 12px 0 18px;
 }
 
+.module-logo {
+    display: block;
+    width: 200px;
+    margin: 0 0 28px;
+}
+
 .uri {
     font-family: var(--mono);
     font-size: 14px;

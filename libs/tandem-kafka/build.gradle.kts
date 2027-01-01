@@ -41,3 +41,11 @@ dependencies {
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.testcontainers.kafka)
 }
+
+// The write-side vectors (LLD-write-side-vectors §5) are read from the repository root, outside the module's
+// own sources: undeclared, a file edited by hand would leave a test task up to date.
+tasks.withType<Test>().configureEach {
+    inputs.files(rootProject.layout.projectDirectory.dir("schema/write-side"))
+        .withPropertyName("writeSideVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

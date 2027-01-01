@@ -42,6 +42,7 @@ walkthrough of the message flow.
 | Writing the service that reads the events | [Consuming Events](consuming-events.md), then, in Java on PostgreSQL, the [guide of Tandem Inbox](https://tandem-inbox.readthedocs.io/en/latest/) |
 | In the middle of an incident | [Troubleshooting](troubleshooting.md), then the [Admin API](admin-api.md) or the [Command Line](cli.md) |
 | Sizing a deployment | [Performance and Sizing](performance-and-sizing.md), then [Reliability and Topology](reliability.md) |
+| Publishing from a service that is not in Java | [Writing from Other Languages](other-languages.md), then [The Relay Image](relay-image.md) |
 | Running the relay as a container of its own | [Reliability and Topology](reliability.md), then [The Relay Image](relay-image.md) |
 
 ## Chapters
@@ -89,6 +90,7 @@ Beyond the defaults.
 |---|---|
 | [Advanced Integration](advanced-integration.md) | The Kafka producer and the settings Tandem protects, topic routing and partitions, batch inserts, `@TransactionalOutbox` and Spring events, object payload serializers, replay and query from your own code, replacing a default. |
 | [Publishing Your Own Message Format](message-format.md) | The format and transport seams, the raw passthrough envelope, writing a portable encoder and checking it with the contract kit, a worked example, wiring it in plain Java and in Spring, what the ordering key means per broker, and the compatibility rules a published envelope carries. |
+| [Writing from Other Languages](other-languages.md) | Writing an event with a plain `INSERT`, without the Java library: what goes in each column, computing the bucket (TypeScript, Rust, Ruby, Elixir) and values to check it, a complete example, mistakes to avoid, the lock and the wakeup. |
 
 ### Reference
 

@@ -21,6 +21,9 @@ import java.util.Objects;
  * {@value #UPDATE_PROPERTY} on every test task and the file is rewritten instead, in the source tree, so the change shows in the working
  * copy's diff where review judges it. Paths resolve against the module directory, the working directory
  * Gradle gives a test task. A test fixture of this repository, never published.
+ *
+ * <p>A file that belongs to no module, such as the write-side vectors ({@link VectorFile}), resolves against
+ * the repository root instead ({@link #inRepository}).
  */
 public final class ReferenceFile {
 
@@ -35,10 +38,9 @@ public final class ReferenceFile {
     private final String regenerationCommand;
     private final boolean update;
 
-    private ReferenceFile(Path directory, String fileName, String renderingTest, String regenerationCommand,
-            boolean update) {
-        this.file = directory.resolve(fileName);
-        this.displayPath = DIRECTORY.resolve(fileName).toString().replace('\\', '/');
+    private ReferenceFile(Path root, Path path, String renderingTest, String regenerationCommand, boolean update) {
+        this.file = root.resolve(path);
+        this.displayPath = path.toString().replace('\\', '/');
         this.renderingTest = renderingTest;
         this.regenerationCommand = regenerationCommand;
         this.update = update;
@@ -59,9 +61,39 @@ public final class ReferenceFile {
             throw new IllegalStateException("Reference files resolve against the module directory, the working"
                     + " directory Gradle gives a test task, workingDirectory:" + moduleDirectory);
         }
-        String command = "./gradlew :" + moduleDirectory.getFileName() + ":test -PupdateReferenceFiles";
-        return new ReferenceFile(moduleDirectory.resolve(DIRECTORY), fileName, renderingTest.getSimpleName(),
-                command, update);
+        return new ReferenceFile(moduleDirectory, DIRECTORY.resolve(fileName), renderingTest.getSimpleName(),
+                regenerationCommand(moduleDirectory, "test"), update);
+    }
+
+    /**
+     * @param path          the file's path from the repository root
+     * @param renderingTest the test class that renders the file and owns it
+     * @param testTask      the test task that runs {@code renderingTest}, which the regeneration command names
+     * @return the reference file, resolved against the repository root: the first directory upward holding
+     *         {@code settings.gradle.kts}
+     * @throws IllegalStateException if the working directory is not inside the repository
+     */
+    public static ReferenceFile inRepository(String path, Class<?> renderingTest, String testTask) {
+        return inRepository(Path.of("").toAbsolutePath(), path, renderingTest, testTask,
+                Boolean.getBoolean(UPDATE_PROPERTY));
+    }
+
+    static ReferenceFile inRepository(Path moduleDirectory, String path, Class<?> renderingTest, String testTask,
+            boolean update) {
+        Path root = moduleDirectory;
+        while (root != null && !Files.exists(root.resolve("settings.gradle.kts"))) {
+            root = root.getParent();
+        }
+        if (root == null) {
+            throw new IllegalStateException("No settings.gradle.kts upward of the working directory,"
+                    + " workingDirectory:" + moduleDirectory);
+        }
+        return new ReferenceFile(root, Path.of(path), renderingTest.getSimpleName(),
+                regenerationCommand(moduleDirectory, testTask), update);
+    }
+
+    private static String regenerationCommand(Path moduleDirectory, String testTask) {
+        return "./gradlew :" + moduleDirectory.getFileName() + ":" + testTask + " -PupdateReferenceFiles";
     }
 
     /**
@@ -74,7 +106,16 @@ public final class ReferenceFile {
      */
     public void assertMatches(List<String> lines) {
         Objects.requireNonNull(lines, "lines");
-        String rendered = render(lines);
+        assertMatchesText(render(lines));
+    }
+
+    /** The comment every file carries: the test that renders it and the command that regenerates it. */
+    String comment() {
+        return "Rendered by " + renderingTest + "; regenerate with " + regenerationCommand;
+    }
+
+    /** As {@link #assertMatches}, for a whole file whose format has a place of its own for {@link #comment()}. */
+    void assertMatchesText(String rendered) {
         String committed = read();
         if (update && !rendered.equals(committed)) {
             write(rendered);
@@ -88,8 +129,7 @@ public final class ReferenceFile {
     }
 
     private String render(List<String> lines) {
-        StringBuilder text = new StringBuilder("# Rendered by ").append(renderingTest)
-                .append("; regenerate with ").append(regenerationCommand).append('\n');
+        StringBuilder text = new StringBuilder("# ").append(comment()).append('\n');
         lines.forEach(line -> text.append(line).append('\n'));
         return text.toString();
     }

@@ -23,6 +23,7 @@ independent of each other.
 | `tandem-rabbitmq` | `rabbitmq-v1.0.0` | `rabbitmq-1.0.x` |
 | `tandem-relay` | `relay-v0.2.0` | `relay-0.2.x` |
 | `tandem-cli` | `cli-v1.0.0` | `cli-1.0.x` |
+| Go write-side SDK (`sdks/go/`) | `sdks/go/v0.1.0` | `sdk-go-0.1.x` |
 | Inbox (the modules of `tandem-inbox-bom`, and the `tandem-inbox-admin-server` image) | `inbox-v1.0.0` | `inbox-1.0.x` |
 | `tandem-inbox-cli` | `inbox-cli-v1.0.0` | `inbox-cli-1.0.x` |
 
@@ -79,6 +80,9 @@ guide for the rest. It is deployed from `main`, so a correction goes online as s
   results of the next minor is part of that pull request, because changing it on `main` publishes it.
 - A problem-type page is the exception: it goes online with the contract change that adds the type, so
   its URL already resolves when the minor is released.
+- So are the pages under `sdks/`, and the `go-import` tag of the home page: `go get` resolves a module through
+  them, so they go online before its first tag
+  ([LLD-go-sdk](write-side-sdks/LLD-go-sdk.md) §2.2).
 - The quickstart's `git clone` and the link to the README name the maintenance branch of the last
   released minor, since `main` holds code not released yet.
 

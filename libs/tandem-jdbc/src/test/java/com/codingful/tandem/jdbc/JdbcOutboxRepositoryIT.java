@@ -23,6 +23,9 @@ class JdbcOutboxRepositoryIT extends AbstractPostgresIT {
 
     private static final int BUCKETS = 256;
 
+    /** {@code {"note":"secret\\xFF"}} in ISO-8859-1: JSON in shape, but its {@code 0xFF} is no UTF-8 byte. */
+    private static final byte[] NOT_UTF_8 = "{\"note\":\"secret\u00FF\"}".getBytes(StandardCharsets.ISO_8859_1);
+
     /** A real, non-NOOP propagator standing in for tandem-spring-producer/tandem-tracing-otel. */
     private static final TracePropagator STUB_PROPAGATOR = new TracePropagator() {
         @Override
@@ -220,6 +223,20 @@ class JdbcOutboxRepositoryIT extends AbstractPostgresIT {
         }
     }
 
+    private static String noteOf(String aggregateId) {
+        try (Connection conn = DATA_SOURCE.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT payload->>'note' FROM tandem_outbox WHERE aggregate_id = ?")) {
+            ps.setString(1, aggregateId);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getString(1);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static long rowCount() {
         try (Connection conn = DATA_SOURCE.getConnection();
              PreparedStatement ps = conn.prepareStatement("SELECT count(*) FROM tandem_outbox");
@@ -303,6 +320,65 @@ class JdbcOutboxRepositoryIT extends AbstractPostgresIT {
                 .hasMessageNotContaining(notAUri);
         assertThatThrownBy(() -> repository.insertAll(List.of(valid, unpublishable)))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThat(rowCount()).isZero();
+    }
+
+    @Test
+    void GIVEN_a_text_holding_half_a_character_WHEN_inserted_THEN_it_is_refused_instead_of_being_stored_altered() {
+        String half = "secret\uD83D";   // the first half of a surrogate pair, without the second
+        Map<String, OutboxMessage.Builder> broken = Map.of(
+                "aggregateId", order().aggregateId("order-\uD83D"),   // identifies the event, so the failure shows it
+                "aggregateType", order().aggregateType(half),
+                "type", order().type(half),
+                "contentType", order().contentType(half),
+                "header name", order().header(half, "acme"),
+                "header value", order().header("x-tenant", half));
+
+        broken.forEach((field, message) -> {
+            assertThatThrownBy(() -> repository.insert(message.build())).as(field)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining(field)
+                    .hasMessageNotContaining("secret");
+            assertThatThrownBy(() -> repository.insertAll(List.of(order().build(), message.build()))).as(field)
+                    .isInstanceOf(IllegalArgumentException.class);
+        });
+        assertThat(rowCount()).isZero();
+    }
+
+    @Test
+    void GIVEN_an_empty_content_type_WHEN_inserted_THEN_it_counts_as_not_set_and_a_header_keeps_its_value() {
+        repository.insert(order().aggregateId("order-1").contentType("").build());
+        repository.insert(order().aggregateId("order-2").contentType("")
+                .header(TandemHeaders.CONTENT_TYPE, "text/plain").build());
+
+        assertThat(contentTypeOf("order-1")).isNull();
+        assertThat(contentTypeOf("order-2")).isEqualTo("text/plain");
+    }
+
+    @Test
+    void GIVEN_a_payload_holding_a_replacement_character_or_an_emoji_WHEN_inserted_THEN_it_is_stored_as_written() {
+        String note = "unreadable \uFFFD, smile \uD83D\uDE00";
+        byte[] payload = ("{\"note\": \"" + note + "\"}").getBytes(StandardCharsets.UTF_8);
+
+        repository.insert(order().aggregateId("order-" + note).payload(payload).build());
+
+        assertThat(noteOf("order-" + note)).isEqualTo(note);
+    }
+
+    @Test
+    void GIVEN_a_payload_that_is_not_utf_8_text_WHEN_inserted_THEN_it_is_refused_instead_of_being_stored_altered() {
+        OutboxMessage unreadable = OutboxMessage.builder()
+                .aggregateId("order-unreadable").aggregateType("Order").unsequenced().payload(NOT_UTF_8).build();
+        OutboxMessage valid = OutboxMessage.builder()
+                .aggregateId("order-valid").aggregateType("Order").unsequenced().payload("{}".getBytes()).build();
+
+        assertThatThrownBy(() -> repository.insert(unreadable))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(unreadable.aggregateId().value())
+                .hasMessageNotContaining("secret");
+        assertThatThrownBy(() -> repository.insertAll(List.of(valid, unreadable)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(unreadable.aggregateId().value());
         assertThat(rowCount()).isZero();
     }
 
@@ -425,5 +501,10 @@ class JdbcOutboxRepositoryIT extends AbstractPostgresIT {
         } catch (SQLException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static OutboxMessage.Builder order() {
+        return OutboxMessage.builder().aggregateId("order-7").aggregateType("Order").unsequenced()
+                .payload("{}".getBytes(StandardCharsets.UTF_8));
     }
 }

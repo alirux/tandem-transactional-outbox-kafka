@@ -11,6 +11,8 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -57,8 +59,13 @@ import javax.sql.DataSource;
  * one round trip per {@code insert}/{@code insertAll} call, whatever the number of rows, and nothing at
  * all with the default {@link Wakeup#NONE}.
  *
+ * <p><b>Text constraint:</b> every text field (aggregate id and type, event type, content type, header names
+ * and values) must be valid Unicode. One holding an unpaired surrogate is refused with an
+ * {@link IllegalArgumentException} before anything is written.
+ *
  * <p><b>Payload constraint:</b> the {@code payload} column is PostgreSQL {@code jsonb}, so this
- * adapter requires {@link OutboxMessage#payload()} to be valid UTF-8 JSON. A non-JSON payload is
+ * adapter requires {@link OutboxMessage#payload()} to be valid UTF-8 JSON. A payload that is not UTF-8 is
+ * refused with an {@link IllegalArgumentException} before anything is written. A non-JSON payload is
  * rejected by Postgres at insert time and surfaces as an {@link OutboxInsertException} (SQLSTATE
  * {@code 22P02}, {@code invalid_text_representation}). Callers that must carry opaque (non-JSON)
  * bytes JSON-encode them (e.g. a base64 string) before insert: a {@code bytea} column is not
@@ -167,13 +174,15 @@ public final class JdbcOutboxRepository implements OutboxRepository {
     @Override
     public void insert(OutboxMessage message) {
         Objects.requireNonNull(message, "message");
+        requireUnicodeText(message);
         requirePublishable(message);
+        String payload = textPayload(message);
         Jdbc.exec(dataSource, conn -> {
             if (message.lockedWrite()) {
                 lockAggregate(conn, message.aggregateId().value());
             }
             Jdbc.exec(conn, INSERT_SQL, ps -> {
-                bind(ps, message);
+                bind(ps, message, payload);
                 ps.executeUpdate();
             });
             signalWakeup(conn, message);
@@ -189,14 +198,20 @@ public final class JdbcOutboxRepository implements OutboxRepository {
         if (messages.isEmpty()) {
             return;
         }
-        messages.forEach(JdbcOutboxRepository::requirePublishable);   // all of them, before any row is written
+        List<OutboxMessage> batch = List.copyOf(messages);
+        List<String> payloads = new ArrayList<>(batch.size());
+        for (OutboxMessage message : batch) {   // all of them, before any row is written
+            requireUnicodeText(message);
+            requirePublishable(message);
+            payloads.add(textPayload(message));
+        }
         // The batch being executed when a statement fails, null outside one; read by the exception
         // mapper, hence a holder the lambdas close over rather than a plain local.
         AtomicReference<List<OutboxMessage>> executing = new AtomicReference<>();
         Jdbc.exec(dataSource, conn -> {
-            lockAggregatesInOrder(conn, messages);
-            insertBatch(conn, List.copyOf(messages), executing);
-            signalWakeup(conn, bucketsOf(messages));
+            lockAggregatesInOrder(conn, batch);
+            insertBatch(conn, batch, payloads, executing);
+            signalWakeup(conn, bucketsOf(batch));
         }, e -> {
             traceFailure(e, executing.get());
             return translateBatch(e, executing.get());
@@ -224,12 +239,68 @@ public final class JdbcOutboxRepository implements OutboxRepository {
         }
     }
 
-    private void insertBatch(Connection conn, List<OutboxMessage> batch,
+    /**
+     * Refuses a text field holding an unpaired surrogate, which has no UTF-8 form: the bucket and the driver
+     * would each encode it as {@code ?}, so the row would hold another value than the caller's, and two
+     * aggregates could become one. The value is left out of the message, except in the aggregate id that
+     * identifies it. Captured trace headers are not checked: they must never fail the caller's transaction.
+     */
+    private static void requireUnicodeText(OutboxMessage message) {
+        requireUnicodeText("aggregateId", message.aggregateId().value(), message);
+        requireUnicodeText("aggregateType", message.aggregateType(), message);
+        requireUnicodeText("type", message.type(), message);
+        requireUnicodeText("contentType", message.contentType(), message);
+        message.headers().forEach((name, value) -> {
+            requireUnicodeText("header name", name, message);
+            requireUnicodeText("header value", value, message);
+        });
+    }
+
+    private static void requireUnicodeText(String field, String text, OutboxMessage message) {
+        if (text != null && hasUnpairedSurrogate(text)) {
+            throw new IllegalArgumentException("A text field holds an unpaired surrogate field:" + field
+                    + ", aggregateId:" + message.aggregateId().value());
+        }
+    }
+
+    private static boolean hasUnpairedSurrogate(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isSurrogate(text.charAt(i))) {
+                if (i + 1 == text.length() || !Character.isSurrogatePair(text.charAt(i), text.charAt(i + 1))) {
+                    return true;
+                }
+                i++;   // the second half of the pair
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The payload as the text the row stores, refusing one that is not UTF-8: decoding it leniently would
+     * replace each byte it cannot read with U+FFFD, and the row would hold valid JSON that is not what the
+     * caller wrote. Whether the text is JSON is left to the database. The payload stays out of the message
+     * (HLD-logging).
+     */
+    private static String textPayload(OutboxMessage message) {
+        String text = new String(message.payload(), StandardCharsets.UTF_8);
+        if (text.indexOf('\uFFFD') < 0) {
+            return text;   // nothing was replaced
+        }
+        try {   // replaced here, or a U+FFFD the caller wrote
+            StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(message.payload()));   // reports by default
+            return text;
+        } catch (CharacterCodingException e) {
+            throw new IllegalArgumentException(
+                    "The payload is not UTF-8 text aggregateId:" + message.aggregateId().value());
+        }
+    }
+
+    private void insertBatch(Connection conn, List<OutboxMessage> batch, List<String> payloads,
                              AtomicReference<List<OutboxMessage>> executing) throws SQLException {
         executing.set(batch);
         Jdbc.exec(conn, INSERT_SQL, ps -> {
-            for (OutboxMessage message : batch) {
-                bind(ps, message);
+            for (int i = 0; i < batch.size(); i++) {
+                bind(ps, batch.get(i), payloads.get(i));
                 ps.addBatch();
             }
             ps.executeBatch();
@@ -243,15 +314,23 @@ public final class JdbcOutboxRepository implements OutboxRepository {
      * two transactions locking the same two aggregates in different order (HLD-seq §5).
      */
     private static void lockAggregatesInOrder(Connection conn, Collection<OutboxMessage> messages) throws SQLException {
+        for (String aggregateId : lockOrder(messages)) {
+            lockAggregate(conn, aggregateId);
+        }
+    }
+
+    /**
+     * The aggregates a batch locks, each once, in the order it locks them: ascending by UTF-16 code units, the
+     * order every writer in any language follows (HLD-write-side-sdks §4.6).
+     */
+    static SortedSet<String> lockOrder(Collection<OutboxMessage> messages) {
         SortedSet<String> aggregateIds = new TreeSet<>();
         for (OutboxMessage message : messages) {
             if (message.lockedWrite()) {
                 aggregateIds.add(message.aggregateId().value());
             }
         }
-        for (String aggregateId : aggregateIds) {
-            lockAggregate(conn, aggregateId);
-        }
+        return aggregateIds;
     }
 
     /**
@@ -306,7 +385,7 @@ public final class JdbcOutboxRepository implements OutboxRepository {
         });
     }
 
-    private void bind(PreparedStatement ps, OutboxMessage message) throws SQLException {
+    private void bind(PreparedStatement ps, OutboxMessage message, String payload) throws SQLException {
         int index = 1;
         ps.setString(index++, message.aggregateId().value());
         ps.setString(index++, message.aggregateType());
@@ -321,7 +400,7 @@ public final class JdbcOutboxRepository implements OutboxRepository {
         } else {
             ps.setNull(index++, Types.BIGINT);
         }
-        ps.setString(index++, new String(message.payload(), StandardCharsets.UTF_8));
+        ps.setString(index++, payload);
         Map<String, String> headers = effectiveHeaders(message);
         ps.setString(index++, MiniJson.writeObject(headers));
         String correlationId = truncate(headers.get(TandemHeaders.CORRELATION_ID));
@@ -347,9 +426,10 @@ public final class JdbcOutboxRepository implements OutboxRepository {
     /**
      * The headers actually stored: the message headers with {@code contentType} folded into
      * {@code headers["content-type"]} (the typed field is the single source of truth — it overrides
-     * any {@code content-type} already in the map), plus any trace/correlation context captured from
-     * {@link #tracePropagator} for a key not already present — an explicit header the caller set is
-     * never overwritten by captured context (LLD-jdbc §2, HLD-tracing.md §5).
+     * any {@code content-type} already in the map, and an empty one counts as not set), plus any
+     * trace/correlation context captured from {@link #tracePropagator} for a key not already present:
+     * an explicit header the caller set is never overwritten by captured context (LLD-jdbc §2,
+     * HLD-tracing.md §5).
      *
      * <p>Also the source of the {@code correlation_id} column: whatever ends up under
      * {@code headers["correlation-id"]} here is copied into it, so the column can never disagree with
@@ -357,7 +437,7 @@ public final class JdbcOutboxRepository implements OutboxRepository {
      */
     private Map<String, String> effectiveHeaders(OutboxMessage message) {
         Map<String, String> headers = new LinkedHashMap<>(message.headers());
-        if (message.contentType() != null) {
+        if (message.contentType() != null && !message.contentType().isEmpty()) {
             headers.put(TandemHeaders.CONTENT_TYPE, message.contentType());
         }
         if (tracePropagator.isEnabled()) {

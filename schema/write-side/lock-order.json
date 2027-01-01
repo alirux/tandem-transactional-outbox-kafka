@@ -1,0 +1,13 @@
+{"comment": "Rendered by LockOrderVectorsTest; regenerate with ./gradlew :tandem-jdbc:test -PupdateReferenceFiles",
+ "cases": [
+  {"name": "empty-batch", "messages": [], "lock_order": []},
+  {"name": "no-locked-write", "messages": [{"aggregate_id": "order-2", "locked_write": false}, {"aggregate_id": "order-1", "locked_write": false}], "lock_order": []},
+  {"name": "one-locked-write", "messages": [{"aggregate_id": "order-1", "locked_write": true}], "lock_order": ["order-1"]},
+  {"name": "descending-input", "messages": [{"aggregate_id": "order-3", "locked_write": true}, {"aggregate_id": "order-2", "locked_write": true}, {"aggregate_id": "order-1", "locked_write": true}], "lock_order": ["order-1", "order-2", "order-3"]},
+  {"name": "repeated-aggregate-locked-once", "messages": [{"aggregate_id": "order-2", "locked_write": true}, {"aggregate_id": "order-1", "locked_write": true}, {"aggregate_id": "order-2", "locked_write": true}], "lock_order": ["order-1", "order-2"]},
+  {"name": "only-locked-writes-lock", "messages": [{"aggregate_id": "order-3", "locked_write": true}, {"aggregate_id": "order-2", "locked_write": false}, {"aggregate_id": "order-1", "locked_write": true}], "lock_order": ["order-1", "order-3"]},
+  {"name": "aggregate-locked-by-one-of-its-messages", "messages": [{"aggregate_id": "order-2", "locked_write": false}, {"aggregate_id": "order-2", "locked_write": true}, {"aggregate_id": "order-1", "locked_write": true}, {"aggregate_id": "order-1", "locked_write": false}], "lock_order": ["order-1", "order-2"]},
+  {"name": "prefix-before-longer", "messages": [{"aggregate_id": "order-10", "locked_write": true}, {"aggregate_id": "order-2", "locked_write": true}, {"aggregate_id": "order-1", "locked_write": true}], "lock_order": ["order-1", "order-10", "order-2"]},
+  {"name": "code-units-not-alphabetical", "messages": [{"aggregate_id": "é", "locked_write": true}, {"aggregate_id": "a", "locked_write": true}, {"aggregate_id": "Z", "locked_write": true}, {"aggregate_id": "10", "locked_write": true}, {"aggregate_id": "9", "locked_write": true}], "lock_order": ["10", "9", "Z", "a", "é"]},
+  {"name": "utf-16-order-differs-from-byte-order", "messages": [{"aggregate_id": "Ａ", "locked_write": true}, {"aggregate_id": "\ue000", "locked_write": true}, {"aggregate_id": "😀", "locked_write": true}, {"aggregate_id": "z", "locked_write": true}], "lock_order": ["z", "😀", "\ue000", "Ａ"]}
+ ]}

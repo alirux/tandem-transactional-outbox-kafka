@@ -102,6 +102,28 @@ jobs:
           fi
           docker compose -f apps/tandem-relay/docker-compose.example.yml down -v
 
+  guide-buckets:
+    # The bucket functions a reader copies out of guide/other-languages.md, run on every case of
+    # schema/write-side/bucket.json (HLD-write-side-sdks §7.2). Rust and Ruby come with the runner.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '28'
+          elixir-version: '1.19'
+
+      - name: Run the bucket functions of the guide on the vectors
+        run: node tools/check-guide-buckets.mjs
+
   tandem-cli:
     # tandem-cli is a separate Go module (apps/tandem-cli/go.mod) entirely outside the Gradle
     # build (LLD-cli.md §2) - its own job, its own toolchain, never gated on the build above.
@@ -148,3 +170,60 @@ jobs:
           files: ./apps/tandem-cli/coverage.out
           disable_search: true
           flags: cli
+
+  sdk-go:
+    # The Go write-side SDK (sdks/go/go.mod), outside the Gradle build like tandem-cli (LLD-go-sdk §11).
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: sdks/go
+
+    steps:
+      - uses: actions/checkout@v6
+
+      # The current Go first: every later step runs on the Go of go.mod, the oldest a caller may use.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: sdks/go/conformance/go.sum
+
+      - name: Test on the current stable Go
+        run: make test
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: sdks/go/go.mod
+          cache-dependency-path: sdks/go/conformance/go.sum
+
+      - name: Lint
+        run: make lint
+
+      - name: Test on the Go of go.mod
+        run: make test
+
+      - name: Check that the module requires nothing and is tidy
+        run: make check-module
+
+      - name: Check that the site's pages carry the same go-import tag
+        working-directory: .
+        run: tools/check-go-import.sh
+
+      - uses: ./.github/actions/docker-hub-mirror
+
+      - name: Test on PostgreSQL 14, 16 and 18
+        run: make conformance
+
+      # On the latest released relay image: a failure without a change of the SDK means that a relay
+      # release changed what it publishes, which this test is there to find.
+      - name: Test end to end with the relay image
+        run: make e2e
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./sdks/go/coverage.out,./sdks/go/coverage-conformance.out
+          disable_search: true
+          flags: sdk-go

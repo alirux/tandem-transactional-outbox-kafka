@@ -60,6 +60,25 @@ class ReferenceFileTest {
         assertThat(Files.readString(committed, StandardCharsets.UTF_8)).isEqualTo(COMMENT + "\nalpha=2\n");
     }
 
+    @Test
+    void GIVEN_a_file_outside_the_module_WHEN_compared_THEN_it_is_read_from_the_repository_root_and_the_command_names_its_test_task()
+            throws IOException {
+        Files.createFile(workspace.resolve("settings.gradle.kts"));
+        Path shared = workspace.resolve("shared").resolve(FILE_NAME);
+        Files.createDirectories(shared.getParent());
+        Files.writeString(shared, "# Rendered by ReferenceFileTest; regenerate with"
+                + " ./gradlew :sample-module:integrationTest -PupdateReferenceFiles\nalpha=1\n");
+
+        ReferenceFile reference = ReferenceFile.inRepository(
+                module, "shared/" + FILE_NAME, ReferenceFileTest.class, "integrationTest", false);
+
+        reference.assertMatches(List.of("alpha=1"));
+        assertThatThrownBy(() -> reference.assertMatches(List.of("alpha=2")))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("shared/sample.txt")
+                .hasMessageContaining("./gradlew :sample-module:integrationTest -PupdateReferenceFiles");
+    }
+
     private ReferenceFile reference(boolean update) {
         return ReferenceFile.of(module, FILE_NAME, ReferenceFileTest.class, update);
     }

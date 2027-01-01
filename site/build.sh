@@ -34,6 +34,9 @@ cp "$repo_root/docs/tandem-metrics-dashboard.png"  "$out/assets/metrics-dashboar
 cp "$repo_root/docs/tandem-social-preview.png"     "$out/assets/social-preview.png"
 cp "$repo_root/docs/tandem-benchmark-latency.svg"   "$out/assets/benchmark-latency.svg"
 
+# The logo of the Go SDK, single-sourced from its own docs/, where its README uses it.
+cp "$repo_root/sdks/go/docs/tandem-go-logo.svg" "$out/assets/go-logo.svg"
+
 # The inbox's overhead chart, single-sourced from its guide, where it is drawn on white. The site is dark,
 # so its palette is mapped to the site's at copy time, and the guide's scenario names become plain words.
 sed -e 's/#FFFFFF/#0D1119/g' -e 's/#1B2430/#E6EDF7/g' -e 's/#5A6678/#9AA7BF/g' \

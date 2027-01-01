@@ -37,6 +37,7 @@ driver among them — do reach whoever declares it, and are listed below.
 | `tandem-test`  | `testcontainers-postgresql`, `testcontainers-kafka`, `kafka-clients`, and the `postgresql` JDBC driver (runtime). Meant for a consumer's **test** scope, but its POM declares them at compile/runtime scope, so they are redistributed like any other dependency. Testcontainers itself brings a substantial transitive tree (docker-java, Jackson, commons-compress, …) not enumerated here |
 | `tandem-bom`   | none — a POM with no code, publishing only version constraints |
 | `tandem-relay` | not a Maven artifact: an application whose image and jar **bundle** every library they run on, listed in full in [its own section](#tandem-relay-container-image-and-executable-jar) |
+| `sdks/go` | none: Go standard library only. Not a Maven artifact: the Go module `tandem.codingful.com/sdks/go`. The database driver is the application's own, and the libraries of its tests sit in a separate module that no caller downloads |
 
 ## Dependencies
 

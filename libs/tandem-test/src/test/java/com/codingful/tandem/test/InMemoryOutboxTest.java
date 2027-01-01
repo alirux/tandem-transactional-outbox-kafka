@@ -12,10 +12,12 @@ import com.codingful.tandem.core.OutboxStatus;
 import com.codingful.tandem.core.ReplayCriteria;
 import com.codingful.tandem.core.TandemHeaders;
 import com.codingful.tandem.core.exception.DuplicateSeqException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -211,6 +213,57 @@ class InMemoryOutboxTest {
             assertThat(r.lockedBy()).isEqualTo(WORKER);
             assertThat(r.lockedUntil()).isEqualTo(clock.instant().plus(LEASE));
         });
+    }
+
+    @Test
+    void GIVEN_a_text_holding_half_a_character_WHEN_inserted_THEN_it_is_refused_and_nothing_is_stored() {
+        String half = "acme\uD83D";   // the first half of a surrogate pair, without the second
+        Map<String, OutboxMessage.Builder> broken = Map.of(
+                "aggregateId", order().aggregateId(half),
+                "aggregateType", order().aggregateType(half),
+                "type", order().type(half),
+                "contentType", order().contentType(half),
+                "header name", order().header(half, "acme"),
+                "header value", order().header("x-tenant", half));
+
+        broken.forEach((field, message) -> {
+            assertThatThrownBy(() -> outbox.insert(message.build())).as(field)
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> outbox.insertAll(List.of(order().build(), message.build()))).as(field)
+                    .isInstanceOf(IllegalArgumentException.class);
+        });
+        assertThat(outbox.all()).isEmpty();
+    }
+
+    @Test
+    void GIVEN_an_empty_content_type_WHEN_inserted_THEN_it_counts_as_not_set_and_a_header_keeps_its_value() {
+        outbox.insert(order().contentType("").build());
+        outbox.insert(order().contentType("").header(TandemHeaders.CONTENT_TYPE, "text/plain").build());
+
+        assertThat(outbox.all().get(0).headers()).doesNotContainKey(TandemHeaders.CONTENT_TYPE);
+        assertThat(outbox.all().get(1).headers()).containsEntry(TandemHeaders.CONTENT_TYPE, "text/plain");
+    }
+
+    @Test
+    void GIVEN_a_media_type_only_in_the_headers_WHEN_the_stored_event_is_read_THEN_it_is_the_event_s_content_type() {
+        String mediaType = "text/plain";
+        outbox.insert(order().header(TandemHeaders.CONTENT_TYPE, mediaType).build());
+        outbox.insert(order().contentType("").header(TandemHeaders.CONTENT_TYPE, mediaType).build());
+        outbox.insert(order().contentType("").build());
+
+        assertThat(outbox.all()).extracting(OutboxRecord::contentType).containsExactly(mediaType, mediaType, null);
+    }
+
+    @Test
+    void GIVEN_a_payload_that_is_not_utf_8_text_WHEN_inserted_THEN_it_is_refused_and_nothing_is_stored() {
+        byte[] notUtf8 = "{\"note\":\"\u00FF\"}".getBytes(StandardCharsets.ISO_8859_1);
+        OutboxMessage unreadable = OutboxMessage.builder()
+                .aggregateId("order-unreadable").aggregateType("Order").unsequenced().payload(notUtf8).build();
+
+        assertThatThrownBy(() -> outbox.insert(unreadable)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> outbox.insertAll(List.of(message("order-1", 1), unreadable)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(outbox.all()).isEmpty();
     }
 
     @Test
@@ -718,5 +771,10 @@ class InMemoryOutboxTest {
         outbox.forceDone(3);
 
         assertThat(outbox.blockedCount()).hasValue(1);
+    }
+
+    private static OutboxMessage.Builder order() {
+        return OutboxMessage.builder().aggregateId("order-7").aggregateType("Order").unsequenced()
+                .payload("{}".getBytes(StandardCharsets.UTF_8));
     }
 }

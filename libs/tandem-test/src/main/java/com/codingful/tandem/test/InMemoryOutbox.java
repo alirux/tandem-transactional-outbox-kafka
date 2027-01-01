@@ -20,6 +20,9 @@ import com.codingful.tandem.core.port.ReplayService;
 import com.codingful.tandem.jdbc.JdbcOutboxRepository;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -138,7 +141,9 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
 
     @Override
     public void insert(OutboxMessage message) {
+        requireUnicodeText(message);
         requirePublishable(message);
+        requireTextPayload(message);
         synchronized (lock) {
             doInsert(message);
         }
@@ -146,7 +151,11 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
 
     @Override
     public void insertAll(Collection<OutboxMessage> messages) {
-        messages.forEach(InMemoryOutbox::requirePublishable);   // all of them, before any row is stored
+        for (OutboxMessage message : messages) {   // all of them, before any row is stored
+            requireUnicodeText(message);
+            requirePublishable(message);
+            requireTextPayload(message);
+        }
         synchronized (lock) {
             Set<String> batchKeys = new HashSet<>();
             for (OutboxMessage message : messages) {
@@ -178,6 +187,35 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
         } catch (URISyntaxException e) {
             throw new IllegalArgumentException("The " + TandemHeaders.DATA_SCHEMA + " header is not a URI ("
                     + e.getReason() + " at index " + e.getIndex() + ") aggregateId:" + message.aggregateId().value());
+        }
+    }
+
+    /** Like the JDBC adapter, refuses a text field holding an unpaired surrogate (LLD-jdbc §2). */
+    private static void requireUnicodeText(OutboxMessage message) {
+        requireUnicodeText("aggregateId", message.aggregateId().value(), message);
+        requireUnicodeText("aggregateType", message.aggregateType(), message);
+        requireUnicodeText("type", message.type(), message);
+        requireUnicodeText("contentType", message.contentType(), message);
+        message.headers().forEach((name, value) -> {
+            requireUnicodeText("header name", name, message);
+            requireUnicodeText("header value", value, message);
+        });
+    }
+
+    private static void requireUnicodeText(String field, String text, OutboxMessage message) {
+        if (text != null && !StandardCharsets.UTF_8.newEncoder().canEncode(text)) {
+            throw new IllegalArgumentException("A text field holds an unpaired surrogate field:" + field
+                    + ", aggregateId:" + message.aggregateId().value());
+        }
+    }
+
+    /** Like the JDBC adapter, refuses a payload that is not UTF-8 (LLD-jdbc §2). */
+    private static void requireTextPayload(OutboxMessage message) {
+        try {
+            StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(message.payload()));   // reports by default
+        } catch (CharacterCodingException e) {
+            throw new IllegalArgumentException(
+                    "The payload is not UTF-8 text aggregateId:" + message.aggregateId().value());
         }
     }
 
@@ -217,27 +255,27 @@ public final class InMemoryOutbox implements OutboxRepository, OutboxStore, Outb
      * this rebuild still copies it across so the stored message keeps every flag the caller set.
      *
      * <p>The typed field is the single source of truth for the media type, exactly as in the JDBC
-     * adapter: when set it overrides a {@code content-type} the caller also put in {@code headers}
-     * (LLD-jdbc §2).
+     * adapter: when set it overrides a {@code content-type} the caller also put in {@code headers}. An
+     * empty one counts as not set, and the stored message then takes it from that header, as a row read
+     * back from the database does (LLD-jdbc §2).
      */
     private OutboxMessage asPersisted(OutboxMessage message) {
-        if (message.contentType() == null) {
-            return message;
-        }
+        boolean set = message.contentType() != null && !message.contentType().isEmpty();
+        String contentType = set ? message.contentType() : message.headers().get(TandemHeaders.CONTENT_TYPE);
         OutboxMessage.Builder b = OutboxMessage.builder()
                 .aggregateId(message.aggregateId())
                 .aggregateType(message.aggregateType())
                 .type(message.type())
                 .payload(message.payload())
-                .contentType(message.contentType())
+                .contentType(contentType)
                 .headers(message.headers());
         if (message.hasSeq()) {
             b.seq(message.seq());
         } else {
             b.unsequenced();
         }
-        if (message.contentType() != null) {
-            b.header(TandemHeaders.CONTENT_TYPE, message.contentType());
+        if (set) {
+            b.header(TandemHeaders.CONTENT_TYPE, contentType);
         }
         if (message.lockedWrite()) {
             b.lockedWrite();

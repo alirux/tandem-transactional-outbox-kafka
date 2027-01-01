@@ -17,6 +17,7 @@ toolchain here would be a second thing to maintain for no reader benefit.
 | `how-it-works/index.html` | The whole chain animated in 3D or 2D (`<tandem-inbox-flow-views>`, from `inbox/site-section/`), then each side in detail: `<tandem-message-flow>` for the outbox, a static diagram for the inbox. |
 | `problems/index.html` | Index of every RFC 9457 problem type the outbox's Admin API returns. |
 | `problems/<slug>/index.html` | One page per problem type — the `type` URI resolves here. |
+| `sdks/go/index.html`, `sdks/go/tandem/index.html` | The Go SDK's module and package. `go get` reads the `go-import` tag of these two pages and of `index.html`, which must be the same in all three (`tools/check-go-import.sh`, run by CI). |
 | `privacy/index.html` | Privacy notice — linked from every page's footer. |
 | `404.html` | Served by GitHub Pages for unknown paths. |
 | `assets/style.css` | The whole stylesheet. Palette taken from the brand SVGs in `docs/`. |
@@ -29,7 +30,7 @@ toolchain here would be a second thing to maintain for no reader benefit.
 **The images are not in here.** `build.sh` copies them from `docs/`, where the README already
 references them, so a redrawn diagram updates both places at once instead of drifting. Two come from the
 inbox (`inbox/docs/tandem-flow.svg`, `inbox/guide/assets/benchmark/overhead.svg`), recoloured for the dark
-page at copy time.
+page at copy time. The logo of the Go SDK comes from `sdks/go/docs/`.
 
 **Nor are the inbox's pages.** `/inbox/`, its problem pages and the animated panels live in
 [`inbox/site-section/`](../inbox/site-section/README.md), next to the contract they document.
@@ -56,7 +57,7 @@ that touches `site/**`, `inbox/site-section/**` or one of the copied images, and
 
 The site has no versions: it describes the last released minor, although it is deployed from `main`,
 which holds the next one. Content about the next minor, redrawn images included, waits for its release;
-a problem-type page does not. The rule and the steps at each minor are in
+a problem-type page and the pages under `sdks/` do not. The rule and the steps at each minor are in
 [docs/HLD-release-lines.md](../docs/HLD-release-lines.md) §6 and §7.
 
 ## The rule that keeps this from rotting
@@ -67,4 +68,5 @@ outright is the problem-type pages, because those URLs are part of the published
 (`docs/admin-api.openapi.yaml`) and have nowhere else to live.
 
 Adding a problem type to the contract therefore means adding a page here, in the same change: a
-`type` URL that 404s is a broken contract, not a missing nicety.
+`type` URL that 404s is a broken contract, not a missing nicety. The pages under `sdks/` stay reachable for
+the same reason: without them `go get` cannot resolve a version the module proxy does not hold yet.

@@ -158,9 +158,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 - `payload` is the `byte[]` from the `PayloadSerializer`, bound as JSON text into the `JSONB` column; a `BYTEA` column is not supported (§1.2).
 - **`contentType`, when set, is merged into `headers["content-type"]`** before the INSERT — the key the
   relay reads for the CloudEvents `datacontenttype` (LLD-kafka §3.2). The typed field is the **single
-  source of truth**: if a `content-type` entry is also present in `headers`, the field overrides it. No
-  dedicated column (Pareto). (Causation is not handled here — it belongs to the opt-in causal-ordering
-  feature, LLD-core §1.3.)
+  source of truth**: if a `content-type` entry is also present in `headers`, the field overrides it. An
+  empty field counts as not set, and overrides nothing. No dedicated
+  column (Pareto). (Causation is not handled here: it belongs to the opt-in causal-ordering feature,
+  LLD-core §1.3.)
 - A `UNIQUE(aggregate_id, seq)` violation is translated to `DuplicateSeqException` (Q5). A failed
   `insertAll` batch names an event only when it is certain which one failed: the batch held just that
   event, or it repeats an `(aggregate_id, seq)` of its own. Otherwise the exception names the batch: a
@@ -172,6 +173,15 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?);
   `insertAll` with one such message writes none. It is checked on insert rather than when the message is
   built, because the relay rebuilds every row it claims through the same builder (§3.3): a row stored
   that way by another writer is still read, and fails alone on the relay.
+- **A text field holding an unpaired surrogate is refused the same way**: aggregate id and type, event
+  type, content type, header names and values. Such a string has no UTF-8 form, and both the bucket and the
+  driver would encode it as `?`: the row would hold another value, and two aggregates could become one.
+  Trace headers captured at insert are not checked, since they must never fail the application's
+  transaction.
+- **A payload that is not UTF-8 is refused the same way**, with an `IllegalArgumentException` before
+  anything is written. The payload is bound as text, and a lenient decoder would replace the bytes it
+  cannot read, storing and publishing valid JSON that is not what the application wrote. Whether the text
+  is JSON is left to PostgreSQL.
 - **A failed insert never lets out what the events hold.** The driver's message quotes bound values
   (PostgreSQL prints a failed batch entry's whole statement, payload and headers included, and a JSON
   error's context quotes the payload), and applications log the exceptions they receive. So the

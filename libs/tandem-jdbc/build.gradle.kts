@@ -148,6 +148,14 @@ tasks.named("check") { dependsOn(checkBaselineSql) }
 CheckShippedChangesets.register(project, changelogDir)
 SchemaCompatTest.register(project)
 
+// The write-side vectors (LLD-write-side-vectors §5) are read from the repository root, outside the module's
+// own sources: undeclared, a file edited by hand would leave a test task up to date.
+tasks.withType<Test>().configureEach {
+    inputs.files(rootProject.layout.projectDirectory.dir("schema/write-side"))
+        .withPropertyName("writeSideVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // The scenario's libraries. tandem-jdbc, with its tandem-core, comes at the baseline release from Maven
 // Central, added by the registration above; no project of this build is on the scenario's classpath.
 dependencies {
