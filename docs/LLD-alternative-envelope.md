@@ -288,20 +288,23 @@ the envelope's own attribute.
 
 ### 3.4 Built-in fixtures
 
-Three rows, with distinct row ids and the same aggregate:
+Five rows, with distinct row ids and the same aggregate:
 
 1. **sequenced and typed**, a JSON payload, and the row headers `content-type`, `dataschema`,
    `traceparent`, `tracestate`, `correlation-id` and one application header;
 2. **unsequenced** (`unsequenced()`), otherwise as 1;
-3. **untyped** (`type` null), otherwise as 1.
+3. **untyped** (`type` null), otherwise as 1;
+4. **bare**: no content type and no row headers, otherwise as 1;
+5. **blank type** (`type` blank), otherwise as 1.
 
 The fixtures are built the way the store builds a row: the content type is set both as the message's
-`contentType` and as the `content-type` header, so an encoder is verified on what it will actually
-receive. `dataschema` is there so that an envelope declaring it consumed (the CloudEvents ones) is
-held to that declaration on a row that carries it.
+`contentType` and as the `content-type` header, or as neither on row 4, so an encoder is verified on
+what it will actually receive. `dataschema` is there so that an envelope declaring it consumed (the
+CloudEvents ones) is held to that declaration on a row that carries it.
 
-Rows 2 and 3 are the two shapes the write side accepts and a naive encoder breaks on: `record.seq()`
-throws on the first, `record.type()` returns `null` on the second (HLD §4, gap 4). An encoder that
+Rows 2 to 5 are the shapes the write side accepts and a naive encoder breaks on: `record.seq()` throws
+on row 2, `record.type()` returns `null` on row 3 (HLD §4, gap 4), `record.contentType()` returns `null`
+on row 4, and row 5 needs the same fallback to the aggregate type as row 3. An encoder that
 needs a specific payload shape, or that must be verified on rows the defaults do not cover, passes its
 own through `records(...)`; its passthrough check then covers only the headers those rows carry, which
 the javadoc of `records` states.
@@ -339,6 +342,9 @@ collaborator rather than a mock (AGENTS.md, Testing §2), and asserts `verify()`
 - an encoder stamping the current time into a header fails check 2;
 - an encoder calling `record.seq()` unguarded fails check 1 on the unsequenced fixture;
 - an encoder calling `record.type().getBytes(...)` fails check 1 on the untyped fixture;
+- an encoder calling `record.contentType().getBytes(...)` fails check 1 on the bare fixture;
+- an encoder that falls back to the aggregate type only for a `null` type, and refuses a blank one, fails
+  check 1 on the blank type fixture;
 - one run with several violations reports all of them;
 - `records(...)` with fewer than two distinct row ids is refused with `IllegalArgumentException`,
   and `declaresOwnOrderingKey` with a blank reason too.

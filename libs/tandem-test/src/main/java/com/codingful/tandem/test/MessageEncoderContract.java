@@ -24,7 +24,8 @@ import java.util.function.Function;
  * Tandem's delivery promises rest on (HLD-alternative-envelope §3):
  *
  * <ol>
- *   <li>every row shape the write side accepts encodes, unsequenced and untyped rows included;</li>
+ *   <li>every row shape the write side accepts encodes, including an unsequenced row, one with no type
+ *       or a blank one, and one with no content type and no headers;</li>
  *   <li>two encodes of one row are equal (destination, key, body and headers);</li>
  *   <li>the event id is present, and stable across those two encodes;</li>
  *   <li>distinct rows have distinct event ids;</li>
@@ -120,9 +121,10 @@ public final class MessageEncoderContract {
     }
 
     /**
-     * Replaces the built-in fixture rows (a sequenced and typed row, an unsequenced one and an untyped
-     * one, all carrying {@code content-type}, {@code dataschema}, trace, correlation and application
-     * headers) with the caller's. The passthrough check then covers only the headers these rows carry.
+     * Replaces the built-in fixture rows with the caller's. The built-in ones are a sequenced and typed row,
+     * an unsequenced one, an untyped one, one with no content type and no headers, and one with a blank type;
+     * all but the fourth carry {@code content-type}, {@code dataschema}, trace, correlation and application
+     * headers. The passthrough check then covers only the headers the caller's rows carry.
      *
      * @throws IllegalArgumentException if the rows carry fewer than two distinct row ids, which the
      *                                  distinct-id check needs
@@ -262,20 +264,27 @@ public final class MessageEncoderContract {
 
     /**
      * The row shapes the write side accepts, built the way the store builds a row: the content type is
-     * set both as the typed field and as the {@code content-type} header.
+     * set both as the typed field and as the {@code content-type} header, or as neither.
      */
     private static List<OutboxRecord> defaultFixtures() {
         return List.of(
                 fixture(1, base().type("com.acme.order.placed").seq(1)),
                 fixture(2, base().type("com.acme.order.placed").unsequenced()),
-                fixture(3, base().seq(3)));
+                fixture(3, base().seq(3)),
+                fixture(4, bare().type("com.acme.order.placed").seq(4)),
+                fixture(5, base().type(" ").seq(5)));
     }
 
-    private static OutboxMessage.Builder base() {
+    /** Only what the write side requires of every row: no content type and no headers. */
+    private static OutboxMessage.Builder bare() {
         return OutboxMessage.builder()
                 .aggregateId(AGGREGATE_ID)
                 .aggregateType(AGGREGATE_TYPE)
-                .payload("{\"total\":10}".getBytes(StandardCharsets.UTF_8))
+                .payload("{\"total\":10}".getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static OutboxMessage.Builder base() {
+        return bare()
                 .contentType("application/json")
                 .header(TandemHeaders.CONTENT_TYPE, "application/json")
                 .header(TandemHeaders.DATA_SCHEMA, "https://schemas.example.com/order")
