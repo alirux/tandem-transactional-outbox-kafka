@@ -125,7 +125,7 @@ status keeps it small even as `DONE` rows accumulate between cleanup passes.
 | `discard_reason` | Why the row was discarded: supplied by the operator when the Admin API discards a `FAILED` row (HLD-admin-api §6.1), or by the relay's failure handler, whose reasons start with `relay: ` (since 1.1). Distinct from `last_error`, which stays the original delivery failure: the two answer different questions and neither overwrites the other. A replay clears it, so it is set on a `DISCARDED` row only |
 | `correlation_id` | Searchable copy of `headers['correlation-id']`, in its own indexed column so the list view can return it without reading the JSONB (HLD-tracing §4). `headers` stays the source of truth for what reaches Kafka. `NULL` for rows written with tracing off. Bounded length on purpose: the value typically arrives from outside the application, so it is untrusted input and must not widen an index without limit |
 
-**Status transitions.** A replay (Admin API or `ReplayService`) resets a `DONE` or `FAILED` row to `PENDING`: it resets `attempts`, `next_attempt_at` and the lease, counts the replay in `replays`, clears `discard_reason` and keeps `last_error` ([HLD-admin-api.md](HLD-admin-api.md) §6.2). It resets a `DISCARDED` row the same way, but only when the criteria list that status: without statuses a replay takes `DONE` and `FAILED` only. These are the only backward transitions. A replay skips a row with a later row of its aggregate still `IN_FLIGHT`: the claim waits only on earlier rows, so the replayed row would be published after that successor. `DISCARDED` is reached through the Admin API discard of a `FAILED` row, or from `IN_FLIGHT` through the relay's failure handler (§3.4.2).
+**Status transitions.** A replay (Admin API or `ReplayService`) resets a `DONE` or `FAILED` row to `PENDING`: it resets `attempts`, `next_attempt_at` and the lease, counts the replay in `replays`, clears `discard_reason` and keeps `last_error` ([HLD-admin-api.md](HLD-admin-api.md) §6.2). It resets a `DISCARDED` row the same way, but only when the criteria list that status: without statuses a replay takes `DONE` and `FAILED` only. These are the only backward transitions. A replay skips a row with a later row of its aggregate still `IN_FLIGHT`: the claim waits only on earlier rows, so the replayed row would be published after that successor. It also keeps a claim that runs at the same time from taking such a successor: it locks the aggregate's `PENDING` rows and moves the first one's `next_attempt_at` one second on ([HLD-admin-api.md](HLD-admin-api.md) §6.2). `DISCARDED` is reached through the Admin API discard of a `FAILED` row, or from `IN_FLIGHT` through the relay's failure handler (§3.4.2).
 
 ### 1.3 `tandem_meta` keys
 
@@ -377,7 +377,8 @@ operator copies in full from the inbound request still finds its rows.
   transaction (§3.4.1), so on a connection in autocommit mode it turns autocommit off for them and
   restores it before the connection goes back to the pool. An operator's actions are transactions of their own too, and commit the same way: replay
   (`JdbcReplayService`), discard (`JdbcDiscardService`), pause and release (`JdbcRelayControl`), and the
-  bucket-count seeding at startup (`BucketCountGuard`). Their javadoc says not to call them inside a
+  bucket-count seeding at startup (`BucketCountGuard`). The replay is several statements of one transaction, so
+  it turns autocommit off and restores it as the worker does. Their javadoc says not to call them inside a
   transaction of the application's, since on a `DataSource` that hands back that transaction's
   connection the commit would confirm it too. The write side is the opposite case: its insert belongs to
   the caller's transaction, and it never commits.

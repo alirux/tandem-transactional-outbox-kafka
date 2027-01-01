@@ -460,7 +460,8 @@ the replay endpoints call it). It is safe because:
    head-of-chain claim preserves order. That claim waits only on *earlier* rows, so a row with a
    later row of its aggregate still `IN_FLIGHT` is not replayed: it would reach the broker after
    that successor. It is skipped and not counted (a single-message replay answers `409
-   message-not-replayable`), and can be replayed once the successor has settled.
+   message-not-replayable`), and can be replayed once the successor has settled. A claim that runs at
+   the same time as the replay is kept from taking such a successor (below).
 3. Consumers must be idempotent on the event identity `(ce_source, ce_id)`, which a replay keeps
    unchanged: replay is an expected, documented scenario.
 
@@ -484,6 +485,42 @@ UPDATE tandem_outbox
    AND status = 3
    AND NOT EXISTS (...);   -- the same in-flight guard
 ```
+
+**A replay and a claim at the same time.** The in-flight guard sees only committed claims, and a claim
+sees only committed replays, so the reset alone would let a claim take a successor while the replay
+reopens the row before it. The replay closes this on its side, in one transaction, because it is the
+rare operation and the claim is the frequent one:
+
+1. **It locks the `PENDING` rows of the aggregates concerned**, in `id` order. A claim that already holds
+   one is waited for, a matter of milliseconds; a later claim skips the locked head, and its aggregate with it.
+2. **It runs the reset** as a second statement, whose snapshot shows the claims the first one waited for.
+3. **It moves the due time of each aggregate's first waiting row to one second later**, unless it is
+   already later. A claim that read the outbox before the replay committed can reach that row after it, find
+   the lock released and know nothing of the replayed row. PostgreSQL checks its conditions again on a row that
+   changed, and the row is not due for a claim that old.
+
+```sql
+SELECT min(held.id) FROM (                     -- 1, the first waiting row of each aggregate
+    SELECT w.id, w.aggregate_id FROM tandem_outbox w
+     WHERE w.status = 0
+       AND w.aggregate_id IN (SELECT aggregate_id FROM tandem_outbox WHERE ...)   -- the rows to replay
+     ORDER BY w.id FOR UPDATE) held
+ GROUP BY held.aggregate_id;
+
+UPDATE tandem_outbox                           -- 3, the last statement before the commit
+   SET next_attempt_at = GREATEST(next_attempt_at, clock_timestamp() + interval '1 second')
+ WHERE id = ANY(:first_waiting);
+```
+
+- **What it costs.** The waiting events of those aggregates are not claimed while the replay runs, and for up
+  to a second after it: unnoticeable for one message or one aggregate, as long as the reset itself for a bulk
+  replay of many `DONE` rows. Split a large one by id range to shorten the pause. Other aggregates go on.
+- **A replay of `FAILED` rows alone does none of this**: no claim goes past a `FAILED` row, so its successors
+  cannot be taken while it is reopened.
+- **Rows in flight are never locked**, so the relay's acks and retries do not wait for a replay.
+- **What remains.** A successor that is inserted, or that returns from `IN_FLIGHT` to `PENDING`, while the
+  replay is open is not covered: claimed before the replay commits, it is published before the replayed row or
+  together with it. Only an exclusion between every claim and every replay would cover it, at a cost on each claim.
 
 `last_error` survives the reset (§6.1); `replays` counts operator replays for the lifetime of the
 row, as an audit trail on the row itself (§3), and lets the relay's ordering detector tell a replay

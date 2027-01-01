@@ -500,6 +500,10 @@ selector is required**: a request that would replay the whole outbox is refused 
 
 **Run it with `dryRun` first.** A bulk replay can touch a very large number of rows.
 
+While a replay of `DONE` or `DISCARDED` rows runs, and for up to a second after it, the relay does not send
+the waiting events of the same aggregates, so that none overtakes a replayed one. For a very large replay,
+use `fromId` and `toId` to split it into shorter ones. A replay of `FAILED` rows alone holds nothing back.
+
 === "curl"
 
     ```bash

@@ -102,7 +102,7 @@ abstract class AbstractPostgresIT {
         }
     }
 
-    private static boolean blockedOnALock() throws SQLException {
+    static boolean blockedOnALock() throws SQLException {
         try (Connection conn = DATA_SOURCE.getConnection();
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery("SELECT count(*) FROM pg_stat_activity"

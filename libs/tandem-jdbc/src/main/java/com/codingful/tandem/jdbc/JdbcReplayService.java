@@ -28,6 +28,8 @@ import javax.sql.DataSource;
  * the lifetime count of operator replays survives (HLD §8).
  * A row with a later row of its aggregate still {@code IN_FLIGHT} is skipped, and not counted: replayed, it
  * would be published after that successor (HLD-admin-api §6.2). Replay it once the successor has settled.
+ * That holds for a claim under way too: replaying a {@code DONE} or {@code DISCARDED} row keeps the relay from
+ * claiming the waiting rows of its aggregate until the replay has committed, and for up to a second after.
  * Honours {@code dryRun}.
  *
  * <p>Each call is a transaction of its own, committed even on a pool that hands out connections with
@@ -51,6 +53,16 @@ public final class JdbcReplayService implements ReplayService {
             + " (SELECT aggregate_id, id FROM tandem_outbox WHERE status = " + OutboxStatus.IN_FLIGHT.code() + ") f"
             + " WHERE f.aggregate_id = tandem_outbox.aggregate_id AND f.id > tandem_outbox.id)";
 
+    /**
+     * The lock alone does not stop a claim that read the outbox before the replay committed and reaches the row after:
+     * it finds it free, and does not know of the replayed row before it. PostgreSQL checks the claim's conditions again
+     * on a row that changed meanwhile, so a due time later than the commit makes that claim skip it: its {@code now()}
+     * is older. The second leaves room for the commit; the statement must be the transaction's last.
+     */
+    private static final String HOLD_BACK_SQL = "UPDATE tandem_outbox"
+            + " SET next_attempt_at = GREATEST(next_attempt_at, clock_timestamp() + interval '1 second')"
+            + " WHERE id = ANY(?)";
+
     private final DataSource dataSource;
 
     /** @param dataSource used for both the dry-run count query and the actual reset UPDATE */
@@ -67,14 +79,19 @@ public final class JdbcReplayService implements ReplayService {
         }
 
         List<Object> params = new ArrayList<>();
-        String where = buildWhere(criteria, effectiveStatuses, params);
+        String where = selection(criteria, effectiveStatuses, params) + BEHIND_NO_IN_FLIGHT_ROW;
 
-        return Jdbc.runCommitted(dataSource, "replay failed", conn -> {
-            if (criteria.dryRun()) {
-                long matched = count(conn, where, params);
-                return new ReplayResult(matched, 0, true);
-            }
+        if (criteria.dryRun()) {
+            return Jdbc.runCommitted(dataSource, "replay failed",
+                    conn -> new ReplayResult(count(conn, where, params), 0, true));
+        }
+        return Jdbc.runInTransaction(dataSource, "replay failed", conn -> {
+            List<Long> firstWaiting = lockWaitingRows(conn, criteria, effectiveStatuses);
+            // A second statement, so that its snapshot shows the claims the first one waited for.
             int replayed = resetToPending(conn, where, params);
+            if (replayed > 0 && !firstWaiting.isEmpty()) {
+                holdBack(conn, firstWaiting);
+            }
             return new ReplayResult(replayed, replayed, false);
         });
     }
@@ -89,7 +106,7 @@ public final class JdbcReplayService implements ReplayService {
         return effective;
     }
 
-    private static String buildWhere(ReplayCriteria criteria, Set<OutboxStatus> statuses, List<Object> params) {
+    private static String selection(ReplayCriteria criteria, Set<OutboxStatus> statuses, List<Object> params) {
         StringBuilder where = new StringBuilder();
         StringBuilder statusIn = new StringBuilder();
         for (OutboxStatus status : statuses) {
@@ -113,8 +130,46 @@ public final class JdbcReplayService implements ReplayService {
             where.append(" AND id <= ?");
             params.add(criteria.toId());
         }
-        where.append(BEHIND_NO_IN_FLIGHT_ROW);
         return where.toString();
+    }
+
+    /**
+     * Locks the waiting rows of the aggregates to replay, so that no claim takes one while the replay is open: a claim
+     * skips a locked head, and one that already holds it is waited for. Not needed for a {@code FAILED} row, which no
+     * claim goes past. Locked in id order, and never a row in flight, whose ack would wait for the replay.
+     *
+     * @return the first waiting row of each aggregate, the only one a claim could start from
+     */
+    private static List<Long> lockWaitingRows(Connection conn, ReplayCriteria criteria, Set<OutboxStatus> statuses)
+            throws SQLException {
+        Set<OutboxStatus> passed = new LinkedHashSet<>(statuses);
+        passed.remove(OutboxStatus.FAILED);
+        if (passed.isEmpty()) {
+            return List.of();
+        }
+        List<Object> params = new ArrayList<>();
+        String sql = "SELECT min(held.id) FROM (SELECT w.id, w.aggregate_id FROM tandem_outbox w"
+                + " WHERE w.status = " + OutboxStatus.PENDING.code()
+                + "   AND w.aggregate_id IN (SELECT aggregate_id FROM tandem_outbox WHERE "
+                + selection(criteria, passed, params) + ")"
+                + " ORDER BY w.id FOR UPDATE) held GROUP BY held.aggregate_id";
+        return Jdbc.withStatement(conn, sql, ps -> {
+            bind(ps, params);
+            return Jdbc.withResultSet(ps, rs -> {
+                List<Long> first = new ArrayList<>();
+                while (rs.next()) {
+                    first.add(rs.getLong(1));
+                }
+                return first;
+            });
+        });
+    }
+
+    private static void holdBack(Connection conn, List<Long> firstWaiting) throws SQLException {
+        Jdbc.exec(conn, HOLD_BACK_SQL, ps -> {
+            ps.setArray(1, conn.createArrayOf("bigint", firstWaiting.toArray()));
+            ps.executeUpdate();
+        });
     }
 
     private static long count(Connection conn, String where, List<Object> params) throws SQLException {
