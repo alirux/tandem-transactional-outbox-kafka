@@ -73,6 +73,7 @@ The ones people meet first:
 | `a share group container factory is not supported` | Share groups cannot keep order ([Prerequisites](https://tandem-inbox.readthedocs.io/en/latest/prerequisites/#3-one-consumer-at-a-time-per-aggregate)). |
 | `tandem.inbox.retry.skip-after-attempts must be at least 1` | The property is zero or negative. |
 | `tandem.inbox.retry.skip-after-attempts needs a single PlatformTransactionManager` | The recorded skip needs one transaction manager to run in. |
+| `the InboxSkipRecoverer bean needs tandem.inbox.retry.skip-after-attempts` | Without a limit of attempts the recoverer would never run ([Recovery](https://tandem-inbox.readthedocs.io/en/latest/recovery/#31-after-a-number-of-attempts-on-spring)). |
 
 Two things have no message because nothing fails. Without `tandem.inbox.consumer` there is no `Inbox`
 bean in the plain tier, so an injection point for it fails with Spring's own "no qualifying bean". And a

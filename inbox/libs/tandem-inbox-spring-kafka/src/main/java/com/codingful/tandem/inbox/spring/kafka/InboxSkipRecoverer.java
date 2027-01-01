@@ -24,12 +24,22 @@ import org.springframework.transaction.support.TransactionOperations;
  * unrecorded skip. The mark is the one the event was refused by: the consumer name and the stream are those of
  * the inbox that failed on it, unless they are set here.
  *
+ * <p>Defined as a bean, it is the recoverer of the default error handler, which needs
+ * {@code tandem.inbox.retry.skip-after-attempts} (LLD-spring §8.3). The bean method declares this type: Spring
+ * does not find it under {@code ConsumerRecordRecoverer}.
+ *
  * <pre>{@code
- * ConsumerRecordRecoverer recoverer = InboxSkipRecoverer.builder(inboxAdmin, transactionTemplate)
- *         .delegate(deadLetterPublishingRecoverer)   // optional, runs before the skip
- *         .build();
- * new DefaultErrorHandler(recoverer, new FixedBackOff(1000, 9));
+ * @Bean
+ * InboxSkipRecoverer skipRecoverer(InboxAdmin admin, PlatformTransactionManager transactionManager,
+ *         KafkaTemplate<Object, Object> template) {
+ *     return InboxSkipRecoverer.builder(admin, new TransactionTemplate(transactionManager))
+ *             .delegate(new DeadLetterPublishingRecoverer(template))   // optional, runs before the skip
+ *             .build();
+ * }
  * }</pre>
+ *
+ * <p>An error handler of the application takes it too, with a back off that ends: one without a limit of
+ * attempts never gives up on a record.
  *
  * <p>An optional delegate (a {@code DeadLetterPublishingRecoverer}) runs first: if it fails, nothing is
  * skipped and the error handler retries the record. A record whose envelope cannot be read names no id

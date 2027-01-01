@@ -216,8 +216,8 @@ nothing else, makes 10 delivery attempts in all, with no pause, and then skips t
 inbox detects it as described in [section 6](#6-unrecorded-skips): when the next record of that
 partition arrives and the skipped one was neither applied nor recorded as skipped, `unrecordedSkip` is called and a `WARN`
 is logged. Alert on it. To stop after a number of attempts, the skip must be a recorded decision: set
-`tandem.inbox.retry.skip-after-attempts`, or give your own handler an `InboxSkipRecoverer`, as
-[Recovery](recovery.md#31-after-a-number-of-attempts-on-spring) shows.
+`tandem.inbox.retry.skip-after-attempts`, with an `InboxSkipRecoverer` bean for a dead letter topic, or give your own
+handler an `InboxSkipRecoverer`, as [Recovery](recovery.md#31-after-a-number-of-attempts-on-spring) shows.
 
 **Checked exceptions roll back.** In the annotation tier the method's own exception is rethrown
 unchanged, checked ones included, after the transaction is marked rollback only. In the plain tier a

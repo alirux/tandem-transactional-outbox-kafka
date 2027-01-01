@@ -353,15 +353,17 @@ of [HLD-recovery §2](HLD-recovery.md#2-operations) when the error handler gives
 ([HLD-spring §3](HLD-spring.md#3-errors)).
 
 ```java
-ConsumerRecordRecoverer recoverer = InboxSkipRecoverer.builder(inboxAdmin, transactionOperations)
+InboxSkipRecoverer recoverer = InboxSkipRecoverer.builder(inboxAdmin, transactionOperations)
         .reader(envelopeReader)                 // default: new CloudEventsReader()
         .consumer("billing")                    // default: the refusing inbox's, else the group
         .stream("orders")                       // default: the refusing inbox's, else the record's
         .operator("billing-error-handler")      // default: "InboxSkipRecoverer"
         .delegate(deadLetterPublishingRecoverer) // optional, runs before the skip
         .build();
-new DefaultErrorHandler(recoverer, backOff);
 ```
+
+Defined as a bean it is the recoverer of the default error handler (§8.3). An application's own error handler takes it too,
+with a back off that ends: one without a limit of attempts never gives up on a record.
 
 For each record the error handler gives up on, on the listener thread:
 
@@ -393,7 +395,7 @@ For each record the error handler gives up on, on the listener thread:
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
-| `tandem.inbox.retry.skip-after-attempts` | Integer | none | When set, the default error handler of §3.3 stops after that many attempts in all and performs the recorded skip with an `InboxSkipRecoverer` on the `InboxAdmin` bean, a `TransactionTemplate` on the application's transaction manager, the `EnvelopeReader` bean and the defaults of §8.2. Unset: retried without limit. At least 1. |
+| `tandem.inbox.retry.skip-after-attempts` | Integer | none | When set, the default error handler of §3.3 stops after that many attempts in all and performs the recorded skip with the `InboxSkipRecoverer` bean of the application; without one, with an `InboxSkipRecoverer` on the `InboxAdmin` bean, a `TransactionTemplate` on the application's transaction manager, the `EnvelopeReader` bean and the defaults of §8.2. Unset: retried without limit. At least 1. |
 
 An event held by `OrderViolationPolicy.FAIL` keeps the back off without a limit: its attempts never end.
 
@@ -402,8 +404,18 @@ has its events skipped one after another. A handler that fails on every event of
 and recorded one by one, and the skipped ids of its mark grow with them
 ([HLD-data-model §2](HLD-data-model.md#2-tandem_inbox_mark)).
 
-An application that wants the dead letter topic as well builds its own error handler with the
-recoverer and a delegate; its own handler is never replaced.
+**An application that wants the dead letter topic as well defines the recoverer as a bean**, with its delegate, and
+keeps the default error handler: the wait of §3.4, the back off of the properties, every exception retried, an ordering violation
+held. The recoverer is used as it was built: its own transactions, reader, consumer and stream.
+
+- **The bean without the property stops the startup**: without a limit of attempts the recoverer never runs, and the
+  dead letter topic would stay empty in silence.
+- **Two such beans and no `@Primary`** stop the startup.
+- **The bean method declares `InboxSkipRecoverer`.** Under `ConsumerRecordRecoverer` Spring does not find it.
+- **An application's own `CommonErrorHandler` is never replaced**, and then neither rule applies: the default handler
+  does not exist.
+- No public factory of the handler of §3.4. An application that needs another back off, exceptions that are not
+  retried, or a handler per container factory builds a `DefaultErrorHandler`, which puts the thread to sleep.
 
 ### 8.4 Tests
 
@@ -411,5 +423,5 @@ recoverer and a delegate; its own handler is never replaced.
 |---|---|---|
 | spring | `TandemInboxAutoConfigurationTest` | The two beans of §8.1, each replaceable. |
 | spring-kafka | `InboxSkipRecovererTest` | Each step of §8.2 on `InMemoryMarkStore`: the skip recorded under the group of the thread or the configured consumer, the stream given or the origin topic's, the delegate first and a failing delegate leaving no skip, an unreadable record passed over, no consumer refused, the names of the refusing inbox taken when none is configured, an ordering violation neither published nor skipped. |
-| spring-kafka | `TandemInboxKafkaAutoConfigurationTest` | The handler with the recoverer and the attempts of §8.3, and without it when unset. |
-| spring-kafka | `SpringKafkaEndToEndIT`, `MySqlSpringKafkaEndToEndIT` | A poison record with `skip-after-attempts`: skipped and recorded after the attempts, no unrecorded skip, the later records of its partition applied; the same under a consumer name and a stream of the listener's own; an ordering violation under `fail` held past the attempts. |
+| spring-kafka | `TandemInboxKafkaAutoConfigurationTest` | The handler with the recoverer and the attempts of §8.3, and without it when unset; the application's recoverer used, the primary of two, and each startup refused. |
+| spring-kafka | `SpringKafkaEndToEndIT`, `MySqlSpringKafkaEndToEndIT` | A poison record with `skip-after-attempts`: skipped and recorded after the attempts, no unrecorded skip, the later records of its partition applied; the same under a consumer name and a stream of the listener's own; an ordering violation under `fail` held past the attempts; the dead letter topic of §8.3, with another partition of the same thread moving during the pause. |

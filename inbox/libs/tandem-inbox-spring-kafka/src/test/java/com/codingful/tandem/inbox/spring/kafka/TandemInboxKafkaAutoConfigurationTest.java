@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.Position;
+import com.codingful.tandem.inbox.core.port.InboxAdmin;
 import com.codingful.tandem.inbox.core.port.InboxMetrics;
 import com.codingful.tandem.inbox.spring.Inboxes;
 import com.codingful.tandem.inbox.spring.TandemInboxAutoConfiguration;
 import com.codingful.tandem.inbox.spring.TandemInboxProperties;
 import com.codingful.tandem.inbox.test.RecordingMetrics;
+import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -17,8 +19,12 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.apache.kafka.clients.consumer.ConsumerRebalanceListener;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.MockConsumer;
+import org.apache.kafka.clients.consumer.OffsetResetStrategy;
 import org.apache.kafka.common.TopicPartition;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.NoUniqueBeanDefinitionException;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -29,6 +35,8 @@ import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.kafka.listener.ConsumerAwareRebalanceListener;
 import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.listener.ListenerExecutionFailedException;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.backoff.BackOffExecution;
 import org.springframework.util.backoff.BackOff;
@@ -244,6 +252,73 @@ class TandemInboxKafkaAutoConfigurationTest {
                 .withBean(org.springframework.transaction.PlatformTransactionManager.class,
                         () -> new org.springframework.jdbc.datasource.DataSourceTransactionManager(new UnusedDataSource()))
                 .run(context -> assertThat(context).getFailure().hasStackTraceContaining("at least 1"));
+    }
+
+    /** A recoverer that only says it was given the record. */
+    private static InboxSkipRecoverer recoverer(List<String> given, String name) {
+        InboxAdmin unused = (InboxAdmin) Proxy.newProxyInstance(InboxAdmin.class.getClassLoader(),
+                new Class<?>[] {InboxAdmin.class}, (proxy, method, arguments) -> null);
+        return InboxSkipRecoverer.builder(unused, TransactionOperations.withoutTransaction())
+                .delegate((record, failure) -> given.add(name + ":" + record.value()))
+                .build();
+    }
+
+    /** The handler of the context gets a record whose only attempt failed. */
+    private static void fail(ApplicationContext context, String value) {
+        MockConsumer<Object, Object> consumer = new MockConsumer<>(OffsetResetStrategy.EARLIEST);
+        consumer.assign(List.of(new TopicPartition("orders", 0)));
+        context.getBean(CommonErrorHandler.class).handleRemaining(
+                new ListenerExecutionFailedException("failed", new IllegalStateException("poison")),
+                List.of(new ConsumerRecord<>("orders", 0, 5, "key", value)), consumer, null);
+    }
+
+    @Test
+    void GIVEN_a_recoverer_of_the_application_WHEN_the_attempts_are_over_THEN_the_default_handler_gives_it_the_event() {
+        List<String> given = new ArrayList<>();
+        // No transaction manager: the application's recoverer has its own, so none is looked for.
+        runner.withPropertyValues("tandem.inbox.retry.skip-after-attempts=1")
+                .withBean(InboxSkipRecoverer.class, () -> recoverer(given, "own"))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(CommonErrorHandler.class)).isInstanceOf(PartitionRetryErrorHandler.class);
+
+                    fail(context, "event");
+
+                    assertThat(given).containsExactly("own:event");
+                });
+    }
+
+    @Test
+    void GIVEN_a_recoverer_of_the_application_WHEN_the_attempts_have_no_limit_THEN_the_startup_fails() {
+        runner.withBean(InboxSkipRecoverer.class, () -> recoverer(new ArrayList<>(), "own"))
+                .run(context -> assertThat(context).getFailure()
+                        .hasStackTraceContaining("needs tandem.inbox.retry.skip-after-attempts"));
+    }
+
+    @Test
+    void GIVEN_an_error_handler_of_the_application_WHEN_it_uses_a_recoverer_bean_THEN_the_property_is_not_needed() {
+        DefaultErrorHandler own = new DefaultErrorHandler(new FixedBackOff(0, 0));
+
+        runner.withBean(InboxSkipRecoverer.class, () -> recoverer(new ArrayList<>(), "own"))
+                .withBean("ownErrorHandler", CommonErrorHandler.class, () -> own)
+                .run(context -> assertThat(context.getBean(CommonErrorHandler.class)).isSameAs(own));
+    }
+
+    @Test
+    void GIVEN_two_recoverers_WHEN_neither_is_primary_THEN_the_startup_fails_and_otherwise_the_primary_gets_the_event() {
+        List<String> given = new ArrayList<>();
+        ApplicationContextRunner two = runner.withPropertyValues("tandem.inbox.retry.skip-after-attempts=1")
+                .withBean("first", InboxSkipRecoverer.class, () -> recoverer(given, "first"));
+
+        two.withBean("second", InboxSkipRecoverer.class, () -> recoverer(given, "second"))
+                .run(context -> assertThat(context).getFailure()
+                        .hasRootCauseInstanceOf(NoUniqueBeanDefinitionException.class));
+        two.withBean("second", InboxSkipRecoverer.class, () -> recoverer(given, "second"),
+                        definition -> definition.setPrimary(true))
+                .run(context -> {
+                    fail(context, "event");
+                    assertThat(given).containsExactly("second:event");
+                });
     }
 
     @Test
