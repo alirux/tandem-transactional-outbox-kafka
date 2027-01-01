@@ -99,6 +99,8 @@ A change to a frozen contract is a major version, with these safeguards:
 1. **The build refuses an unannounced break.** Binary compatibility of the Java API, the released
    changesets of the schema, the configuration metadata, the list of metric and span names, and the
    modules of the BOM are each compared with the latest release, and the build fails on a difference.
+   On PostgreSQL the build also runs the latest release on a database it filled and the new schema
+   upgraded, as in a rolling upgrade.
 2. **A deliberate break is declared.** It is written, with the reason, in `gradle/accepted-breaks.txt`
    in the same change. The file names the release it is relative to and one line per break: the check,
    the module, the item and the line that will appear in the release notes. An entry that matches nothing

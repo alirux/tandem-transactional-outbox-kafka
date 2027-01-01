@@ -180,6 +180,9 @@ runs on 16 by default and on 14 and 18 through `-Ptandem.inbox.test.postgres.ima
 | `JdbcTransactionsIT` | Each step of §5: commit, rollback on an exception, rollback only, a commit that fails (a deferred constraint), the callbacks with `true` and `false`, no nesting, nothing bound after the unit of work. |
 | `SchemaIT` | The baseline applies to an empty database; the store refuses a database without the tables and one whose version is below the one it needs. |
 
+One more test runs outside this suite: `schemaCompatTest`, the previous release on the current schema
+([LLD-release §3.1](LLD-release.md#31-schema-compatibility-test)).
+
 `MarkSql`, the test-only holder of the statements, is removed: the statements live in
 `PostgresStatements`.
 

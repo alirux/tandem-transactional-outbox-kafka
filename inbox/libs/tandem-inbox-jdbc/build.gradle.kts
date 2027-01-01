@@ -1,4 +1,5 @@
 import com.codingful.tandem.inbox.compatibility.CheckShippedChangesets
+import com.codingful.tandem.inbox.compatibility.SchemaCompatTest
 
 description = "Tandem Inbox JDBC adapter: the high-water mark store, written in the transaction of the effect"
 
@@ -159,3 +160,20 @@ tasks.named("check") { dependsOn(checkBaselineSql) }
 // changelogs are the directories the jar packages under tandem/inbox/schema/<database>/changelog.
 CheckShippedChangesets.register(project, "postgres", postgresSchema.dir("changelog"))
 CheckShippedChangesets.register(project, "mysql", mysqlSchema.dir("changelog"))
+
+// The baseline release's adapter on a database it populated, upgraded with the current changelog
+// (docs/LLD-release.md §3.1). PostgreSQL only: 0.1.0, the first baseline, ships no MySQL schema.
+SchemaCompatTest.register(project, "postgres")
+
+// The scenario's libraries. The module comes at the baseline release from Maven Central, added by the
+// registration above; no project of this build is on the scenario's classpath.
+dependencies {
+    "schemaCompatTestImplementation"(platform(libs.testcontainers.bom))
+    "schemaCompatTestImplementation"(libs.testcontainers.postgresql)
+    "schemaCompatTestImplementation"(libs.postgresql)
+    "schemaCompatTestImplementation"(libs.liquibase.core)
+    "schemaCompatTestImplementation"(platform(libs.junit.bom))
+    "schemaCompatTestImplementation"(libs.junit.jupiter)
+    "schemaCompatTestImplementation"(libs.assertj.core)
+    "schemaCompatTestRuntimeOnly"(libs.junit.platform.launcher)
+}

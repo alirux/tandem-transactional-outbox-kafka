@@ -28,6 +28,8 @@ mark on `ce_id`. Design: [docs/HLD.md](docs/HLD.md).
   `gradle.properties` moves in a commit of its own after each release, with `gradle/accepted-breaks.txt`
   emptied. Every top level public interface of a library states exactly one `<b>SPI:</b>` or
   `<b>Provided:</b>` paragraph (`checkInterfaceKinds`).
+- `schemaCompatTest` (`tandem-inbox-jdbc`, Docker, part of `check`) runs the baseline release's adapter on a PostgreSQL
+  database upgraded with the current changelog: no project of the build may reach its classpath (docs/LLD-release.md §3.1).
 - Test only properties, inputs of every `Test` task: `-Ptandem.inbox.test.java`,
   `-Ptandem.inbox.test.kafka`, `-Ptandem.inbox.test.postgres.image`, `-Ptandem.inbox.test.mysql.image`,
   `-Ptandem.inbox.test.mysql=false` (skips the suites that start a MySQL, which carry `@Tag("mysql")`);
