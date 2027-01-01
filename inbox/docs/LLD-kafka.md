@@ -31,6 +31,9 @@ The value is never read.
 - `slf4j-api` joins the module's dependencies with increment 4, for `MdcInboxSpanRecorder`, the MDC
   around the handler ([LLD-observability §5](LLD-observability.md#5-the-mdc-in-tandem-inbox-kafka)).
 
+`InboxRebalanceListener`, the `ConsumerRebalanceListener` of a consumer that owns its loop, is in
+[LLD-observability §7.1](LLD-observability.md#71-a-consumer-that-owns-its-loop).
+
 ## 2. Tests
 
 | Class | Covers |

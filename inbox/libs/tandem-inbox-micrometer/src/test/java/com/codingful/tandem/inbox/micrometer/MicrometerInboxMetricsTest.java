@@ -136,6 +136,30 @@ class MicrometerInboxMetricsTest {
         assertThat(registry.get("tandem.inbox.handle.latency").timer().count()).isEqualTo(1);
     }
 
+    @Test
+    void GIVEN_a_stuck_partition_WHEN_it_is_lost_and_the_event_then_fails_again_THEN_the_age_goes_to_zero_and_back() {
+        InMemoryTransactions transactions = new InMemoryTransactions();
+        MarkInbox inbox = MarkInbox.builder("billing", new InMemoryMarkStore(transactions), transactions)
+                .metrics(metrics)
+                .build();
+        now.set(Instant.now().plusSeconds(600));   // ten minutes after the failure below
+        Runnable attempt = () -> assertThatThrownBy(() -> transactions.run(() -> inbox.apply(event(6, 12), () -> {
+            throw new IllegalStateException("boom");
+        }))).isInstanceOf(IllegalStateException.class);
+        attempt.run();
+        assertThat(stuckAge()).isBetween(590d, 600d);
+
+        inbox.released("orders-topic", 0);
+        assertThat(stuckAge()).isZero();
+
+        attempt.run();
+        assertThat(stuckAge()).isBetween(590d, 600d);
+    }
+
+    private double stuckAge() {
+        return registry.get("tandem.inbox.stuck.age_seconds").tags("partition", "0").gauge().value();
+    }
+
     private static InboxEvent event(long id, long offset) {
         return InboxEvent.of("orders", id, "order-1", "orders-topic", new Position(0, offset));
     }

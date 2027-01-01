@@ -73,10 +73,14 @@ In `core.port`. Each states its kind in its Javadoc, with the closing paragraph 
 ```java
 public interface Inbox {
     Outcome apply(InboxEvent event, InboxHandler handler);
+    void released(String stream, int partition);
 }
 ```
 
-The contract is [HLD §4.1](HLD.md#41-the-api); the steps are §5. Thread safe: one instance per consumer
+`released` says that this instance no longer owns a partition (§5.4). It needs no transaction, touches no
+store, and does nothing for a partition it knows nothing about or already released, so calling it twice is harmless.
+
+The contract of `apply` is [HLD §4.1](HLD.md#41-the-api); the steps are §5. Thread safe: one instance per consumer
 name, shared by every thread that consumes for it.
 
 ### 3.2 `InboxHandler` (SPI)
@@ -261,6 +265,20 @@ but the first row: another partition, or no position on either side.
 | Higher, entry `HELD` | `find` its mark. `id` in `recentIds` (a recorded skip) or `mark < id` (a reset): nothing. Otherwise an unrecorded skip. Drop the entry. |
 
 - An unrecorded skip: `unrecordedSkip`, log at `WARN` with the structural ids of the skipped record.
+- **Release**, when the instance loses the partition (`Inbox.released`): the entry stays and is marked
+  released, and the partition is reported as no longer stuck
+  ([LLD-observability §2.3](LLD-observability.md#23-the-stuck-gauge)). The checks above do not change.
+  - The next failure or hold on that partition clears the mark and reports the partition stuck again. The same
+    record still failing after the partition came back keeps its age, whoever owned the partition in between.
+    A later record that fails before the entry's mark could be read is reported since now: another instance
+    may have applied the remembered one.
+  - An entry that leaves while released is not reported a second time.
+  - A release can come from another thread while a record is in progress. An entry is therefore dropped by the
+    record it remembers, released or not, and `stuck` and `unstuck` are called while the entry is locked, so
+    that they arrive in the order of the changes.
+  - The entry is not dropped: with an eager assignor every rebalance takes all the partitions from every
+    instance, and most come back. A dropped entry would start the age again at each one, and a poison event
+    that itself causes rebalances would never grow old enough to raise an alert.
 - Detection is per partition and remembers one record: when a transaction of several records is
   skipped whole, only the earliest is reported.
 
@@ -316,7 +334,7 @@ JUnit and AssertJ, no mocks, no database: the collaborators are `InMemoryMarkSto
 |---|---|
 | `DiagnosisTest` | Every row of §5.3, both positions absent, one absent, another partition, the offset equal and above. |
 | `MarkInboxTest` | Each outcome of §5.1 and what it writes; no transaction fails before the store is touched; checked, unchecked and `Error` from the handler, each marking rollback only; the `FAIL` policy; metrics only on commit; a failure at commit counted once, a handler failure counted once. |
-| `FailureMemoryTest` | Every row of §5.4 through `MarkInbox`: a framework skip reported, a recorded skip and a reset not reported, a rewind not reported, a record with no position never remembered, the lowest offset kept across a transaction of several records. |
+| `FailureMemoryTest` | Every row of §5.4 through `MarkInbox`: a framework skip reported, a recorded skip and a reset not reported, a rewind not reported, a record with no position never remembered, the lowest offset kept across a transaction of several records; an unrecorded skip still reported after a release. |
 | `CloudEventsReaderTest`, `TandemRawReaderTest` | Each row of §6, and `EnvelopeReaderContract` ([LLD-test §4](LLD-test.md#4-envelopereadercontract)). |
 | Value tests | The bounds of §2, the invariant of `Advance`. |
 

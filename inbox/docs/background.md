@@ -1384,6 +1384,20 @@ A partition stops on one record, whatever its source; the alert an operator need
 not moved for N minutes". A source tag would change with each stuck record and leave stale series behind;
 the partition and the stream identify what is stuck, and the log of the failed attempts names the record.
 
+### 24.5 Why a lost partition is released, not forgotten
+
+The instance that loses a stuck partition never sees it again, so without a signal its gauge grows until a
+restart. Example: A:5 fails on the first instance at 10:00, the partition moves at 10:03, the new owner applies
+A:5 at 10:04, and at 10:10 an alert on the maximum across instances fires on a partition that works.
+
+Forgetting the record would fix that and break the opposite case. With an eager assignor a rebalance takes every
+partition from every instance and gives most of them back, so the age of a record that still fails would start
+again at each one; an event that itself causes rebalances, by holding the thread too long, would never look old
+enough to raise the alert. Keeping the record and silencing the gauge until its next failure gives both answers.
+
+An expiry (silent when no attempt came for a while) would need no signal from the transport, but a back off or a
+pause longer than the expiry would hide a partition that is stuck.
+
 ## 25. The low-level design of increment 5
 
 The reasons behind the choices of [LLD-benchmark](LLD-benchmark.md) and [LLD-release](LLD-release.md).

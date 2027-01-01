@@ -14,6 +14,7 @@ library's own consumer loop comes with a later increment.
 | Type | Role |
 |---|---|
 | `KafkaDelivery` | Builds the `Delivery` of a `ConsumerRecord`: its headers, key, payload, stream and position (partition and offset). |
+| `InboxRebalanceListener` | Given to `consumer.subscribe`, tells the inbox the partitions the consumer lost, so that it no longer reports them as stuck ([Observability](../../guide/observability.md#11-plain-java)). |
 | `MdcInboxSpanRecorder` | Puts `ce_id`, `ce_subject`, `ce_source` and, when present, `correlation_id` and `trace_id` in the SLF4J MDC around the handler ([Observability](../../guide/observability.md#4-the-ids-in-your-logs)). |
 
 - `KafkaDelivery.of(record)`: the stream is the record's topic.
@@ -29,7 +30,7 @@ prerequisites of [the main README](../../README.md#prerequisites).
 
 ## Tests
 
-Unit tests of the mapping and of the MDC, and an end to end integration test: a released Tandem from Maven
+Unit tests of the mapping, of the rebalance listener and of the MDC, and an end to end integration test: a released Tandem from Maven
 Central produces real events through its relay, and a consumer applies them with the inbox on
 PostgreSQL and on MySQL. It needs Docker.
 

@@ -58,4 +58,10 @@ final class MarkInboxes implements Inboxes {
                 .spans(spans)
                 .build());
     }
+
+    @Override
+    public void released(String stream, int partition) {
+        Objects.requireNonNull(stream, "stream");
+        inboxes.values().forEach(inbox -> inbox.released(stream, partition));
+    }
 }

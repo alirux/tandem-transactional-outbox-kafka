@@ -27,4 +27,17 @@ public interface Inboxes {
      * @throws IllegalArgumentException when {@code consumer} is blank or too long
      */
     Inbox named(String consumer, OrderViolationPolicy policy);
+
+    /**
+     * This instance no longer owns a partition: {@link Inbox#released} on every inbox built so far, whatever
+     * its consumer name. The listener containers of Spring Kafka call it by themselves at a rebalance
+     * (LLD-observability §7.2); an application calls it only for a container built without a container
+     * factory, or for events it reads under a stream name of its own.
+     *
+     * @param stream    the stream of the partition: the topic, unless the events are read under another name
+     * @param partition the partition
+     * @throws NullPointerException when {@code stream} is {@code null}
+     * @since 0.2
+     */
+    void released(String stream, int partition);
 }

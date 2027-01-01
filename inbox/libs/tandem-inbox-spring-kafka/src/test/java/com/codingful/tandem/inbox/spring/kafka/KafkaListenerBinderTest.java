@@ -189,4 +189,19 @@ class KafkaListenerBinderTest {
         assertThat(byTopic.position()).isEqualTo(new Position(1, 4));
         assertThat(byStream.stream()).isEqualTo("billing");
     }
+
+    @Test
+    void GIVEN_listeners_that_name_their_stream_WHEN_they_read_a_topic_THEN_its_streams_are_known() {
+        ListenerBinding binding = bind("withOthers").orElseThrow();
+        ConsumerRecord<String, byte[]> record = new ConsumerRecord<>("orders", 1, 4L, "aggregate", new byte[0]);
+
+        binding.delivery(new Object[] {"ignored", record}, null);
+        assertThat(binder.streamsOf("orders")).isEmpty();
+
+        binding.delivery(new Object[] {"ignored", record}, "billing");
+        binding.delivery(new Object[] {"ignored", record}, "billing");
+        binding.delivery(new Object[] {"ignored", record}, "legacy");
+        assertThat(binder.streamsOf("orders")).containsExactlyInAnyOrder("billing", "legacy");
+        assertThat(binder.streamsOf("payments")).isEmpty();
+    }
 }

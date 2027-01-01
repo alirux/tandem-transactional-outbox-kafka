@@ -178,7 +178,7 @@ default is a no-op that costs nothing. Pass your own with `.metrics(...)`:
 | `handlerFailed` | An attempt failed; carries the exception class, or `none` if the transaction ended without committing and no exception passed through the inbox. |
 | `unrecordedSkip` | A record was passed over without a decision. Alert on any. |
 | `skipped` | An operator, or the `InboxSkipRecoverer`, skipped an event. |
-| `stuck`, `unstuck` | A partition stopped on a failed or held record, and moved on again. |
+| `stuck`, `unstuck` | A partition stopped on a failed or held record, and moved on again or went to another instance. After a rebalance `stuck` can be called again for the same event, with the time of its first failure: take the age from that argument. |
 | `handleLatency` | The time from the start of `apply` to the commit. |
 | `endToEndLatency` | From the event's `ce_time` to the commit, when the event has one. |
 

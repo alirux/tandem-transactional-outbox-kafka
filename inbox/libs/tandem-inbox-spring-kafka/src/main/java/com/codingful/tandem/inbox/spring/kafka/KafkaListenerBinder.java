@@ -4,9 +4,11 @@ import com.codingful.tandem.inbox.core.Delivery;
 import com.codingful.tandem.inbox.spring.ListenerBinder;
 import com.codingful.tandem.inbox.spring.ListenerBinding;
 import java.lang.reflect.Method;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
@@ -33,6 +35,8 @@ public final class KafkaListenerBinder implements ListenerBinder {
     private static final String DEFAULT_FACTORY = "kafkaListenerContainerFactory";
 
     private final BeanFactory beanFactory;
+    /** Per topic, the streams its listeners named themselves: a rebalance names the topic only. */
+    private final Map<String, Set<String>> streams = new ConcurrentHashMap<>();
 
     /**
      * @param beanFactory where the container factories are read from
@@ -62,7 +66,18 @@ public final class KafkaListenerBinder implements ListenerBinder {
         for (KafkaListener listener : listeners) {
             checkFactory(listener);
         }
-        return Optional.of(new Binding(record));
+        return Optional.of(new Binding(record, this));
+    }
+
+    /** The streams the listeners of a topic gave to its events instead of its name; empty when none did. */
+    Set<String> streamsOf(String topic) {
+        return streams.getOrDefault(topic, Set.of());
+    }
+
+    private void named(String topic, String stream) {
+        if (stream != null && !streamsOf(topic).contains(stream)) {
+            streams.computeIfAbsent(topic, t -> ConcurrentHashMap.newKeySet()).add(stream);
+        }
     }
 
     private static int recordParameter(Method method) {
@@ -114,7 +129,7 @@ public final class KafkaListenerBinder implements ListenerBinder {
                 ? configurable.resolveEmbeddedValue(value) : value;
     }
 
-    private record Binding(int recordParameter) implements ListenerBinding {
+    private record Binding(int recordParameter, KafkaListenerBinder binder) implements ListenerBinding {
 
         @Override
         public String consumer() {
@@ -128,7 +143,9 @@ public final class KafkaListenerBinder implements ListenerBinder {
 
         @Override
         public Delivery delivery(Object[] arguments, String stream) {
-            return SpringKafkaDelivery.of((ConsumerRecord<?, ?>) arguments[recordParameter], stream);
+            ConsumerRecord<?, ?> record = (ConsumerRecord<?, ?>) arguments[recordParameter];
+            binder.named(record.topic(), stream);
+            return SpringKafkaDelivery.of(record, stream);
         }
     }
 }

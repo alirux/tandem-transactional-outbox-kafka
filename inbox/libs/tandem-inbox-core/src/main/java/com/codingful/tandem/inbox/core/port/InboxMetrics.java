@@ -72,7 +72,9 @@ public interface InboxMetrics {
 
     /**
      * A partition stopped on a record: it failed, or the {@code FAIL} policy holds it. Called once per
-     * record, not at each retry (LLD-observability §2.3).
+     * record, not at each retry (LLD-observability §2.3); again, with the same {@code since}, when the record
+     * fails after the partition was released. This method and {@link #unstuck} are called while the inbox
+     * holds the partition's state: they neither wait nor call the inbox.
      *
      * @param consumer  the consumer name
      * @param stream    the stream of the partition
@@ -83,7 +85,8 @@ public interface InboxMetrics {
     }
 
     /**
-     * A stopped partition moved on: its record committed, the offset went back, or a later record passed it.
+     * A stopped partition moved on: its record committed, the offset went back, or a later record passed it. Or
+     * this instance lost it ({@link Inbox#released}).
      *
      * @param consumer  the consumer name
      * @param stream    the stream of the partition

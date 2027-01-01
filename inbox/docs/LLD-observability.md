@@ -92,7 +92,10 @@ default void unstuck(String consumer, String stream, int partition) { }
   takes a new entry for a partition, with the time of its first failure: a record failed, or is held by
   the `FAIL` policy. A retry of the same record does not call it again.
 - `unstuck` when the entry leaves: the record committed, the offset went back, or a later record passed
-  it (a skip, recorded or not).
+  it (a skip, recorded or not). Also when the instance loses the partition (§7): the gauge speaks only of
+  partitions this instance owns.
+- After a release, `stuck` is called again at the next failed attempt on that partition, with the time the
+  record first failed, not the time of the release.
 - Per partition, so tagged with the stream and the partition rather than the source. Records with no
   position are not remembered, so they never make a partition stuck.
 
@@ -102,7 +105,7 @@ default void unstuck(String consumer, String stream, int partition) { }
 |---|---|
 | `MarkInboxSpanTest` | Each outcome ends the span with it; a failure ends it with `fail`; the handler runs inside the scope; a recorder that throws changes nothing; `NOOP` is never called. |
 | `InboxSpanRecorderTest` | `composite`: disabled recorders dropped, one left returned as is, every one called in order, a failing one isolated. |
-| `FailureMemoryTest` | `stuck` on the first failure and on a held record, not on a retry; `unstuck` on commit, on a rewind, on a recorded and on an unrecorded skip. |
+| `FailureMemoryTest` | `stuck` on the first failure and on a held record, not on a retry; `unstuck` on commit, on a rewind, on a recorded and on an unrecorded skip, and on a release, once; `stuck` again with the first time when the same record fails after a release, and no second `unstuck` when it commits instead; a release of an unknown partition does nothing. |
 
 ## 3. `tandem-inbox-micrometer`
 
@@ -227,3 +230,83 @@ Inbox inbox = MarkInbox.builder("billing", store, transactions)
 | spring | `TandemInboxAutoConfigurationTest` | The recorder bean with an `ObservationRegistry`; the inboxes built with every recorder bean. |
 | spring-kafka | `TandemInboxKafkaAutoConfigurationTest` | The MDC bean, and none with the property false. |
 | spring-kafka | `SpringKafkaEndToEndIT` | With Spring Kafka's observation on and an `ObservationRegistry` that keeps what it observed: the outcome and ids on the listener's observation, and the MDC the annotated listener sees, for events produced by a released Tandem. |
+
+## 7. A partition that moves to another instance
+
+The failure memory cannot see a rebalance: the instance that loses a stuck partition receives no later record
+of it, so its gauge would grow until a restart while the new owner has moved on. The transport tells the
+inbox, through `Inbox.released` ([LLD-core §5.4](LLD-core.md#54-failurememory-unrecorded-skips)).
+
+### 7.1 A consumer that owns its loop
+
+`InboxRebalanceListener`, public final in `tandem-inbox-kafka`, implements Kafka's
+`ConsumerRebalanceListener`:
+
+```java
+consumer.subscribe(List.of("invoices"), new InboxRebalanceListener(inbox));
+new InboxRebalanceListener(inbox, "billing-invoices");   // the stream given to KafkaDelivery.of
+```
+
+- `onPartitionsRevoked` and `onPartitionsLost` call `released` for each partition, with the topic as the
+  stream, or with the stream given. `onPartitionsAssigned` does nothing.
+- Kafka calls them on the thread that polls, so in a loop that applies its records on that thread no record
+  is in progress. A loop that applies on other threads waits for them first; a failure that arrives after the
+  release would report the partition stuck again.
+- An application with a listener of its own calls `inbox.released` from it.
+
+### 7.2 Spring Kafka
+
+- `Inboxes` gains `void released(String stream, int partition)`, which calls every inbox built so far. It
+  does not tell the consumer names apart; §7.3 says what that costs.
+- `InboxContainerRebalanceListener`, package private in `tandem-inbox-spring-kafka`, a
+  `ConsumerAwareRebalanceListener` that calls the listener it wraps, if any, with the same method the
+  container would have called (the consumer aware one when the wrapped listener is consumer aware, else the
+  plain one), then releases each partition revoked or lost. It releases after, before and after the commit
+  alike, because the application's listener may wait there for records applied on other threads, and one that
+  fails meanwhile reports its partition stuck. It releases also when that listener throws, and a release that
+  fails is logged at `WARN` and never stops the rebalance.
+- The container calls lost and then revoked for the same partitions: `released` is idempotent.
+- With no listener to wrap, it logs the partitions assigned, revoked and lost at `INFO` with the group, on the
+  module's own logger, because setting a listener removes the one of Spring Kafka that logged them.
+- `RebalanceListenerPostProcessor`, package private, a `BeanPostProcessor` from a static bean method of
+  `TandemInboxKafkaAutoConfiguration`, sets it on the container
+  properties of every `AbstractKafkaListenerContainerFactory` bean, Spring Boot's and the application's own,
+  around the listener found there. It resolves `Inboxes` at a rebalance, not when it is created, so
+  that it initialises no bean early. No rebalance listener bean: Spring Boot takes one only when it is
+  unique, so a second would silently remove the application's.
+- **Streams.** A rebalance names topics, and the memory is keyed by stream. `KafkaListenerBinder` keeps, per
+  topic, the streams its listeners gave to it (`@TransactionalInbox(stream = ...)`), and the listener releases
+  the topic and those streams. The plain tier with a stream of its own calls `Inboxes.released` from the
+  application's rebalance listener.
+
+### 7.3 Limits
+
+- **A release can silence a partition that is still stuck here**, until its next failed attempt: the
+  partition came back to this instance, moved to another thread of it, or is read by another consumer name of
+  the same application whose group did not rebalance. The next attempt reports it again with its first age. The
+  gap is at most the back off in progress.
+- **A stopped container reports 0.** It gives its partitions back, and nobody retries the record there. A
+  container stopped by the application, or by an error handler that stops it, is seen by the consumer lag and
+  by Spring's container events, not by this gauge.
+- **Not covered**: a container the application builds without a factory, and a rebalance listener set by a
+  container customizer or on the container itself, which replaces the one of the factory. Both can call
+  `Inboxes.released`. An inbox built with `MarkInbox.builder` instead of `Inboxes` is released by the
+  application.
+- **A consumer whose thread hangs in a handler** learns that it lost its partitions only at its next poll, and
+  reports them stuck until then.
+- **The age is of this instance.** One that never saw the record fail, or was restarted, counts from its own
+  first failure.
+- Manually assigned partitions never rebalance: nothing changes.
+
+### 7.4 Tests
+
+| Module | Class | Covers |
+|---|---|---|
+| core | `FailureMemoryTest` | §2.4, through `MarkInbox`. |
+| micrometer | `MicrometerInboxMetricsTest` | The gauge at 0 after a release, and back at the age since the first failure. |
+| kafka | `InboxRebalanceListenerTest` | Revoked and lost partitions released under the topic and under a given stream; assigned ones not. |
+| spring | `TandemInboxAutoConfigurationTest` | `Inboxes.released` reaches every inbox built, whatever its consumer name and policy. |
+| spring-kafka | `InboxContainerRebalanceListenerTest` | A consumer aware and a plain listener each called once per event with the method the container uses; the release after it, and also when it throws; a release that fails; the listener wrapped by a plain one; events read under a stream of their own; no inboxes. |
+| spring-kafka | `KafkaListenerBinderTest` | The streams the listeners of a topic gave to it. |
+| spring-kafka | `TandemInboxKafkaAutoConfigurationTest` | The listener on Spring Boot's factory and on one of the application, with the application's listener kept, on every Boot line. |
+| spring-kafka | `RebalanceIT` | On a real broker, on Spring Boot 4 too (`bootFourIntegrationTest`), two instances of one group: a partition stuck on the first moves to the second, which applies the record; the first is no longer stuck on it, and still is, with the same age, on the one it kept. Then a record that fails on both, its partition back on the first: the age counts from its first failure there. |

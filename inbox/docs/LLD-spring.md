@@ -77,6 +77,7 @@ SpringTransactions transactions = new SpringTransactions(dataSource);
 public interface Inboxes {
     Inbox named(String consumer);                                   // the configured policy
     Inbox named(String consumer, OrderViolationPolicy policy);
+    void released(String stream, int partition);                    // a partition this instance lost
 }
 ```
 
@@ -84,6 +85,8 @@ public interface Inboxes {
   policy from the properties, the store and transactions of §2.7. Thread safe.
 - The plain tier injects `Inbox` (built from `tandem.inbox.consumer`) or `Inboxes`; the annotation
   tier asks `Inboxes` on each record.
+- `released` reaches every inbox built so far
+  ([LLD-observability §7.2](LLD-observability.md#72-spring-kafka)).
 
 ### 2.3 `@TransactionalInbox`
 
@@ -224,7 +227,8 @@ Recognises a method annotated `@KafkaListener`, or `@KafkaHandler` in a class an
 
 The binding: `consumer()` is `KafkaUtils.getConsumerGroupId()`, the group of the listener thread
 (`IllegalStateException` when none); `delivery(arguments, stream)` is `SpringKafkaDelivery.of` on the
-`ConsumerRecord` argument.
+`ConsumerRecord` argument. The binder keeps, per topic, the streams its listeners named, since a rebalance
+names the topic only.
 
 ### 3.3 Autoconfiguration
 
@@ -234,6 +238,7 @@ Kafka autoconfiguration (both generations by name), when `KafkaTemplate` is on t
 | Bean | Condition | Built from |
 |---|---|---|
 | `KafkaListenerBinder` | Missing bean | The bean factory, to read container factories. |
+| `RebalanceListenerPostProcessor` | Always | Every container factory tells `Inboxes` the partitions its containers lose, around the application's own rebalance listener ([LLD-observability §7.2](LLD-observability.md#72-spring-kafka)). |
 | `LastAttempt` | Always | An `InboxSpanRecorder` that keeps, per thread, the consumer name and the event of the last `apply`, for the recoverer of §8.2. |
 | `CommonErrorHandler` | `@ConditionalOnMissingBean(CommonErrorHandler.class)` | A `PartitionRetryErrorHandler` (§3.4), a `DefaultErrorHandler`, with an `ExponentialBackOff` from `tandem.inbox.retry.*`, no limit on attempts or elapsed time, every exception retryable (`setClassifications(Map.of(), true)`). Spring Boot sets it on its `kafkaListenerContainerFactory`. |
 

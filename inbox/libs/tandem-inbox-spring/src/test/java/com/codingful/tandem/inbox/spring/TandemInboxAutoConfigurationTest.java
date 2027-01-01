@@ -1,6 +1,7 @@
 package com.codingful.tandem.inbox.spring;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.OrderViolationPolicy;
@@ -9,6 +10,7 @@ import com.codingful.tandem.inbox.core.Position;
 import com.codingful.tandem.inbox.core.envelope.CloudEventsReader;
 import com.codingful.tandem.inbox.core.port.EnvelopeReader;
 import com.codingful.tandem.inbox.core.port.Inbox;
+import com.codingful.tandem.inbox.core.port.InboxHandler;
 import com.codingful.tandem.inbox.core.port.InboxMetrics;
 import com.codingful.tandem.inbox.core.port.MarkStore;
 import com.codingful.tandem.inbox.jdbc.JdbcMarkStore;
@@ -91,7 +93,16 @@ class TandemInboxAutoConfigurationTest {
     void everyBeanIsReplaceable() {
         MarkStore store = new MapMarkStore();
         EnvelopeReader reader = delivery -> InboxEvent.of("s", 1, "a", delivery.stream(), null);
-        Inbox inbox = (event, handler) -> Outcome.DUPLICATE;
+        Inbox inbox = new Inbox() {
+            @Override
+            public Outcome apply(InboxEvent event, InboxHandler handler) {
+                return Outcome.DUPLICATE;
+            }
+
+            @Override
+            public void released(String stream, int partition) {
+            }
+        };
         Inboxes inboxes = new Inboxes() {
             @Override
             public Inbox named(String consumer) {
@@ -101,6 +112,10 @@ class TandemInboxAutoConfigurationTest {
             @Override
             public Inbox named(String consumer, OrderViolationPolicy policy) {
                 return inbox;
+            }
+
+            @Override
+            public void released(String stream, int partition) {
             }
         };
         SpringTransactions transactions = new SpringTransactions(new StubDataSource());
@@ -128,6 +143,33 @@ class TandemInboxAutoConfigurationTest {
                             .containsOnlyKeys("myAdminStore");
                     assertThat(context.getBeansOfType(com.codingful.tandem.inbox.core.port.InboxAdmin.class))
                             .containsOnlyKeys("myAdmin");
+                });
+    }
+
+    @Test
+    void GIVEN_a_partition_stuck_for_several_consumers_WHEN_the_instance_loses_it_THEN_it_is_stuck_for_none() {
+        StubDataSource dataSource = new StubDataSource();
+        RecordingMetrics metrics = new RecordingMetrics();
+        runner.withBean(DataSource.class, () -> dataSource)
+                .withBean(PlatformTransactionManager.class, () -> new DataSourceTransactionManager(dataSource))
+                .withBean(MarkStore.class, MapMarkStore::new)
+                .withBean(InboxMetrics.class, () -> metrics)
+                .run(context -> {
+                    Inboxes inboxes = context.getBean(Inboxes.class);
+                    TransactionTemplate transaction =
+                            new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+                    InboxEvent event = InboxEvent.of("s", 1, "a", "t", new Position(0, 1));
+                    for (Inbox inbox : java.util.List.of(inboxes.named("billing"),
+                            inboxes.named("shipping", OrderViolationPolicy.FAIL))) {
+                        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> inbox.apply(event, () -> {
+                            throw new IllegalStateException("boom");
+                        }))).isInstanceOf(IllegalStateException.class);
+                    }
+                    assertThat(metrics.stuck()).containsOnlyKeys("billing/t/0", "shipping/t/0");
+
+                    inboxes.released("t", 0);
+
+                    assertThat(metrics.stuck()).isEmpty();
                 });
     }
 
