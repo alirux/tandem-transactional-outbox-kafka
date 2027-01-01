@@ -30,6 +30,8 @@ import javax.sql.DataSource;
  * would be published after that successor (HLD-admin-api §6.2). Replay it once the successor has settled.
  * That holds for a claim under way too: replaying a {@code DONE} or {@code DISCARDED} row keeps the relay from
  * claiming the waiting rows of its aggregate until the replay has committed, and for up to a second after.
+ * A row inserted while the replay runs is not held back, and may be published before the replayed ones: pause the
+ * relay for a bulk replay of such rows (HLD-admin-api §6.2).
  * Honours {@code dryRun}.
  *
  * <p>Each call is a transaction of its own, committed even on a pool that hands out connections with
@@ -57,7 +59,7 @@ public final class JdbcReplayService implements ReplayService {
      * The lock alone does not stop a claim that read the outbox before the replay committed and reaches the row after:
      * it finds it free, and does not know of the replayed row before it. PostgreSQL checks the claim's conditions again
      * on a row that changed meanwhile, so a due time later than the commit makes that claim skip it: its {@code now()}
-     * is older. The second leaves room for the commit; the statement must be the transaction's last.
+     * is older. The second is the room the commit has; the statement must be the transaction's last.
      */
     private static final String HOLD_BACK_SQL = "UPDATE tandem_outbox"
             + " SET next_attempt_at = GREATEST(next_attempt_at, clock_timestamp() + interval '1 second')"

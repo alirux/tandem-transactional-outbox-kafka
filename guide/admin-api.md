@@ -501,8 +501,28 @@ selector is required**: a request that would replay the whole outbox is refused 
 **Run it with `dryRun` first.** A bulk replay can touch a very large number of rows.
 
 While a replay of `DONE` or `DISCARDED` rows runs, and for up to a second after it, the relay does not send
-the waiting events of the same aggregates, so that none overtakes a replayed one. For a very large replay,
-use `fromId` and `toId` to split it into shorter ones. A replay of `FAILED` rows alone holds nothing back.
+the waiting events of the same aggregates, so that none overtakes a replayed one. A replay of `FAILED` rows
+alone holds nothing back, and needs none of what follows.
+
+!!! warning "Pause the relay for a bulk replay of `DONE` or `DISCARDED` rows"
+    An event written **while the replay runs** is not held back: the relay can publish it before the older
+    events you are replaying, and a consumer that keeps the last event it received ends on an older state. For
+    one message the window is milliseconds; a replay of many rows can take seconds. So, for a bulk replay:
+
+    1. [Pause](#post-relaypause-and-post-relayresume) the relay, or the bucket under `LEASE`.
+       Under `SINGLE`, the default, only the whole relay can be paused: every aggregate waits until you
+       resume, so choose a quiet moment.
+    2. Wait longer than `tandem.relay.reclaim-interval` (5 seconds by default), so that every relay instance
+       has seen the pause.
+    3. Wait until no event of the aggregates you replay is `IN_FLIGHT`: with the whole relay paused, until
+       `GET /outbox/summary` counts none; with one bucket paused, until
+       `GET /outbox/messages?status=IN_FLIGHT&aggregateId=...` lists none.
+    4. Replay, then resume. New events are still written meanwhile, and wait their turn.
+
+    The pause lasts until somebody resumes, and anyone's resume ends it: agree on who is replaying. Split a
+    replay with `fromId` and `toId` only while the relay is paused.
+
+After a bulk replay the relay sends more slowly than usual until the events it held back are out.
 
 === "curl"
 
