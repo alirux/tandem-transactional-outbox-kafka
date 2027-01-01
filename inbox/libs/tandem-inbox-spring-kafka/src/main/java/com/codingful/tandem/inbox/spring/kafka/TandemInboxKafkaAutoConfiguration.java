@@ -30,7 +30,8 @@ import org.springframework.util.backoff.ExponentialBackOff;
  * tier, the {@link MdcInboxSpanRecorder} unless {@code tandem.inbox.logging.mdc} is false, and, unless the application has its own, a {@code CommonErrorHandler} that retries a failed record
  * in place with the back off of {@code tandem.inbox.retry.*}: without limit, or, when
  * {@code tandem.inbox.retry.skip-after-attempts} is set, up to that many attempts followed by the recorded
- * skip of an {@link InboxSkipRecoverer}. Every container factory also tells the inboxes the partitions its
+ * skip of an {@link InboxSkipRecoverer}: the application's bean of that type, with its dead letter topic for
+ * example, or one built on its beans. Every container factory also tells the inboxes the partitions its
  * containers lose at a rebalance, after it calls the application's own rebalance listener
  * (LLD-observability §7.2).
  *
@@ -82,10 +83,19 @@ public final class TandemInboxKafkaAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(CommonErrorHandler.class)
     CommonErrorHandler tandemInboxErrorHandler(TandemInboxProperties properties, ObjectProvider<InboxAdmin> admin,
-            ObjectProvider<EnvelopeReader> reader, ObjectProvider<PlatformTransactionManager> transactionManager) {
+            ObjectProvider<EnvelopeReader> reader, ObjectProvider<PlatformTransactionManager> transactionManager,
+            ObjectProvider<InboxSkipRecoverer> applicationRecoverer) {
         TandemInboxProperties.Retry retry = properties.getRetry();
-        ConsumerRecordRecoverer recoverer = retry.getSkipAfterAttempts() == null
-                ? null : skipRecoverer(admin, reader, transactionManager);
+        ConsumerRecordRecoverer recoverer = applicationRecoverer.getIfAvailable();   // fails on two without a primary
+        if (retry.getSkipAfterAttempts() == null) {
+            if (recoverer != null) {
+                // Without a limit of attempts it would never run, and its dead letter topic stay empty in silence.
+                throw new IllegalStateException("the InboxSkipRecoverer bean needs tandem.inbox.retry.skip-after-attempts,"
+                        + " or a CommonErrorHandler bean of the application that uses it");
+            }
+        } else if (recoverer == null) {
+            recoverer = skipRecoverer(admin, reader, transactionManager);
+        }
         DefaultErrorHandler handler = new PartitionRetryErrorHandler(recoverer, backOff(retry));
         if (recoverer != null) {
             // Held by OrderViolationPolicy.FAIL: the partition stays stopped until an operator acts.

@@ -9,6 +9,7 @@ import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.envelope.CloudEventsReader;
 import com.codingful.tandem.inbox.core.port.EnvelopeReader;
 import com.codingful.tandem.inbox.core.port.Inbox;
+import com.codingful.tandem.inbox.core.port.InboxAdmin;
 import com.codingful.tandem.inbox.spring.TransactionalInbox;
 import com.codingful.tandem.inbox.test.RecordingMetrics;
 import com.codingful.tandem.inbox.test.TandemInboxTestContainer;
@@ -44,6 +45,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import javax.sql.DataSource;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -59,6 +61,7 @@ import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.apache.kafka.common.utils.Utils;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 import org.springframework.boot.WebApplicationType;
@@ -70,9 +73,13 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.CommonErrorHandler;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.backoff.FixedBackOff;
 
 /**
@@ -167,6 +174,20 @@ abstract class AbstractSpringKafkaEndToEndIT {
         @Bean
         CommonErrorHandler skippingErrorHandler() {
             return new DefaultErrorHandler(new FixedBackOff(0L, 0L));
+        }
+    }
+
+    /** The dead letter topic of the guide: the recoverer is a bean, and the error handler stays the default one. */
+    @Configuration(proxyBeanMethods = false)
+    static class DeadLetters {
+        @Bean
+        InboxSkipRecoverer skipRecoverer(InboxAdmin admin, PlatformTransactionManager transactionManager,
+                KafkaTemplate<Object, Object> template) {
+            return InboxSkipRecoverer.builder(admin, new TransactionTemplate(transactionManager))
+                    // Spring Kafka's own name for the topic differs between 3.2 and the later lines.
+                    .delegate(new DeadLetterPublishingRecoverer(template,
+                            (record, failure) -> new TopicPartition(record.topic() + "-dlt", record.partition())))
+                    .build();
         }
     }
 
@@ -513,6 +534,59 @@ abstract class AbstractSpringKafkaEndToEndIT {
         }
     }
 
+    @Test
+    void GIVEN_a_dead_letter_topic_WHEN_a_poison_event_is_given_up_THEN_it_is_kept_there_and_skipped_while_the_other_partitions_move() throws Exception {
+        try (Scenario run = new Scenario("kept", List.of("tandem.inbox.retry.skip-after-attempts=2",
+                "tandem.inbox.retry.initial-interval=10s", "tandem.inbox.retry.max-interval=10s",
+                "spring.kafka.producer.value-serializer=org.apache.kafka.common.serialization.ByteArraySerializer"),
+                RenamedMarks.class, DeadLetters.class)) {
+            String poisoned = run.prefix + "x";
+            String healthy = run.aggregateOnAnotherPartitionThan(poisoned);
+            run.faults().failAlways(record -> poisoned.equals(record.key()) && ceId(record) == 2);
+            for (long id = 1; id <= 3; id++) {
+                run.publish(run.renamed, poisoned, id, null);
+            }
+            run.await(() -> run.metrics.handlerFailures() == 1);
+
+            // One thread reads every partition of this listener, and the poison event waits ten seconds.
+            run.publish(run.renamed, healthy, 1, null);
+            run.await(() -> run.effects().getOrDefault(RenamedListener.TIER, Map.of()).containsKey(healthy));
+            assertThat(run.metrics.skipped()).as("skips during the pause").isZero();
+
+            run.await(() -> run.metrics.applied() >= 3);
+            assertThat(run.effects().get(RenamedListener.TIER)).containsEntry(poisoned, List.of(1L, 3L));
+            assertThat(run.metrics.skipped()).isEqualTo(1);
+            assertThat(run.metrics.unrecordedSkips()).isZero();
+            assertThat(content(run.renamedDlt)).isEqualTo(Map.of(poisoned, List.of(2L)));
+        }
+    }
+
+    /** The ce_ids a topic carries, per aggregate, ascending. */
+    private static Map<String, List<Long>> content(String topic) {
+        Map<String, List<Long>> content = new TreeMap<>();
+        for (int partition = 0; partition < 3; partition++) {
+            // read through a plain consumer, from the beginning, without a group
+            try (KafkaConsumer<String, byte[]> consumer =
+                         new KafkaConsumer<>(Map.of(
+                                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers,
+                                 ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false"),
+                                 new StringDeserializer(),
+                                 new ByteArrayDeserializer())) {
+                TopicPartition tp = new TopicPartition(topic, partition);
+                consumer.assign(List.of(tp));
+                consumer.seekToBeginning(List.of(tp));
+                long end = consumer.endOffsets(List.of(tp)).get(tp);
+                while (consumer.position(tp) < end) {
+                    for (ConsumerRecord<String, byte[]> record : consumer.poll(Duration.ofMillis(200))) {
+                        content.computeIfAbsent(record.key(), k -> new ArrayList<>()).add(ceId(record));
+                    }
+                }
+            }
+        }
+        content.values().forEach(ids -> ids.sort(Long::compare));
+        return content;
+    }
+
     // ------------------------------------------------------------------ one scenario's state
 
     private static final class Scenario implements AutoCloseable {
@@ -520,6 +594,8 @@ abstract class AbstractSpringKafkaEndToEndIT {
         final String dlt;
         final String group;
         final String renamed;
+        /** The dead letter topic of {@link #renamed}. */
+        final String renamedDlt;
         final String prefix;
         final ConfigurableApplicationContext context;
         final RecordingMetrics metrics;
@@ -535,6 +611,7 @@ abstract class AbstractSpringKafkaEndToEndIT {
             this.topic = name + "-" + id;
             this.dlt = name + "-" + id + "-dlt";
             this.renamed = name + "-" + id + "-renamed";
+            this.renamedDlt = renamed + "-dlt";
             this.group = "group-" + name + "-" + id;
             this.prefix = name + "-" + id + "-";
             createTopics();
@@ -565,7 +642,7 @@ abstract class AbstractSpringKafkaEndToEndIT {
             try (Admin admin = Admin.create(Map.of(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers))) {
                 Set<String> existing = admin.listTopics().names().get();
                 List<NewTopic> topics = new ArrayList<>();
-                for (String name : List.of(topic, dlt, renamed)) {
+                for (String name : List.of(topic, dlt, renamed, renamedDlt)) {
                     if (!existing.contains(name)) {
                         topics.add(new NewTopic(name, 3, (short) 1));
                     }
@@ -589,6 +666,16 @@ abstract class AbstractSpringKafkaEndToEndIT {
                 }
                 Thread.sleep(100);
             }
+        }
+
+        String aggregateOnAnotherPartitionThan(String aggregate) {
+            return IntStream.range(0, 100).mapToObj(i -> prefix + "h" + i)
+                    .filter(other -> partitionOf(other) != partitionOf(aggregate)).findFirst().orElseThrow();
+        }
+
+        /** Where the producer puts a key, on the three partitions of every topic. */
+        private static int partitionOf(String key) {
+            return Utils.toPositive(Utils.murmur2(key.getBytes(StandardCharsets.UTF_8))) % 3;
         }
 
         /** Tandem writes the events (interleaved across aggregates) and its relay publishes them. */
@@ -663,29 +750,8 @@ abstract class AbstractSpringKafkaEndToEndIT {
         }
 
         /** The ce_ids the topic carried, per aggregate, ascending (the order Tandem wrote them in). */
-        Map<String, List<Long>> topicContent() throws Exception {
-            Map<String, List<Long>> content = new TreeMap<>();
-            for (int partition = 0; partition < 3; partition++) {
-                // read through a plain consumer, from the beginning, without a group
-                try (KafkaConsumer<String, byte[]> consumer =
-                             new KafkaConsumer<>(Map.of(
-                                     ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers,
-                                     ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false"),
-                                     new StringDeserializer(),
-                                     new ByteArrayDeserializer())) {
-                    TopicPartition tp = new TopicPartition(topic, partition);
-                    consumer.assign(List.of(tp));
-                    consumer.seekToBeginning(List.of(tp));
-                    long end = consumer.endOffsets(List.of(tp)).get(tp);
-                    while (consumer.position(tp) < end) {
-                        for (ConsumerRecord<String, byte[]> record : consumer.poll(Duration.ofMillis(200))) {
-                            content.computeIfAbsent(record.key(), k -> new ArrayList<>()).add(ceId(record));
-                        }
-                    }
-                }
-            }
-            content.values().forEach(ids -> ids.sort(Long::compare));
-            return content;
+        Map<String, List<Long>> topicContent() {
+            return content(topic);
         }
 
         /** Every event of the topic applied exactly once per tier, in ce_id order per aggregate. */

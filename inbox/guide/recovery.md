@@ -136,22 +136,36 @@ It is meant for the occasional poison event. A handler that fails on every event
 skipped, one by one, and the skipped ids of its mark grow with them: a steady rise of `tandem.inbox.skipped` is a
 handler to fix.
 
-To publish the record to a dead letter topic as well, build your own error handler with the recoverer
-and a delegate. The delegate runs first, so a skip never happens without its dead letter record:
+**To publish the record to a dead letter topic as well** (**Since 0.2**), set `skip-after-attempts` and define the
+recoverer as a bean, with a delegate. The default error handler uses it, so the other partitions keep moving between
+the attempts ([Errors](errors.md#9-spring-kafka)). The delegate runs first, so a skip never happens without its dead
+letter record:
 
 ```java
 @Bean
-CommonErrorHandler errorHandler(InboxAdmin admin, PlatformTransactionManager transactionManager,
+InboxSkipRecoverer skipRecoverer(InboxAdmin admin, PlatformTransactionManager transactionManager,
         KafkaTemplate<Object, Object> template) {
-    ConsumerRecordRecoverer recoverer = InboxSkipRecoverer.builder(admin, new TransactionTemplate(transactionManager))
+    return InboxSkipRecoverer.builder(admin, new TransactionTemplate(transactionManager))
             .delegate(new DeadLetterPublishingRecoverer(template))
             .build();
-    return new DefaultErrorHandler(recoverer, new ExponentialBackOff(1000, 2.0));
 }
 ```
 
-Between the attempts this handler puts the thread to sleep, so the other partitions of that thread wait too
-([Errors](errors.md#9-spring-kafka)): keep its pauses and its attempts few.
+- Declare the method's type as `InboxSkipRecoverer`, as above: under `ConsumerRecordRecoverer` it is not found, and the
+  event is skipped without its dead letter record.
+- Without `skip-after-attempts` the application does not start: the attempts would never end, and nothing would reach
+  the dead letter topic.
+- Create the dead letter topic with at least as many partitions as the original: a record that cannot be published
+  there is retried, not skipped. Its name by default is the topic's followed by `-dlt`, or by `.DLT` on Spring
+  Kafka 3.2 (Spring Boot 3.3); the second argument of `DeadLetterPublishingRecoverer` chooses another.
+- The template's serializers must write what your listener reads, for example
+  `spring.kafka.producer.value-serializer` set to `ByteArraySerializer` for a `byte[]` value.
+- If you have an `EnvelopeReader` bean of your own, pass it with `.reader(...)`.
+
+**With an error handler of your own**, give it the recoverer and a back off that **ends**, such as
+`new FixedBackOff(1000, 4)`: `new ExponentialBackOff(1000, 2.0)` has no limit, so the recoverer never runs. Spring
+Kafka's `DefaultErrorHandler` puts the thread to sleep between the attempts, so the other partitions of that thread
+wait too: keep its pauses and its attempts few. In 0.1 this is the only way to a dead letter topic.
 
 The skip goes on the mark of the inbox that failed on the event, under its consumer name and stream, also when the
 listener sets its own. Only an inbox you build yourself with `MarkInbox.builder` needs both on the recoverer:

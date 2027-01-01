@@ -19,6 +19,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -220,6 +221,57 @@ class PartitionRetryIT {
     }
 
     @Test
+    void GIVEN_an_event_that_just_failed_WHEN_the_consumer_is_stopped_before_its_partition_waits_THEN_it_stops_at_once() throws Exception {
+        try (Scenario run = new Scenario(1, LONG_PAUSE)) {
+            CompletableFuture<Duration> stopped = new CompletableFuture<>();
+            // The stop takes the container's lock between the failure and the pause of the partition.
+            run.beforePause = container -> {
+                new Thread(() -> {
+                    long start = System.nanoTime();
+                    container.stop();
+                    stopped.complete(Duration.ofNanos(System.nanoTime() - start));
+                }).start();
+                while (container.isRunning()) {
+                    Thread.onSpinWait();
+                }
+            };
+            run.poison("poison");
+            run.send(0, "poison", "behind");
+            run.start();
+
+            assertThat(stopped.get(DEADLINE.toSeconds(), TimeUnit.SECONDS)).isLessThan(Duration.ofSeconds(5));
+            assertThat(run.delivered(0)).containsExactly("poison");
+
+            // The same container started again is not left with the partition paused.
+            run.beforePause = container -> { };
+            run.heal("poison");
+            run.containers.get(0).start();
+            run.await(DEADLINE, () -> run.delivered(0).contains("behind"));
+            assertThat(run.delivered(0)).containsExactly("poison", "poison", "behind");
+        }
+    }
+
+    @Test
+    void GIVEN_a_partition_that_cannot_be_paused_WHEN_an_event_fails_THEN_it_is_still_retried_before_the_events_behind_it() throws Exception {
+        try (Scenario run = new Scenario(1, Duration.ofMillis(500))) {
+            run.beforePause = container -> {
+                throw new IllegalStateException("injected: no pause");
+            };
+            run.poison("poison");
+            run.send(0, "poison", "behind");
+            run.start();
+            run.await(DEADLINE, () -> run.deliveries("poison") >= 3);
+
+            run.heal("poison");
+
+            run.await(DEADLINE, () -> run.delivered(0).contains("behind"));
+            assertThat(run.delivered(0).subList(0, run.deliveries("poison"))).containsOnly("poison");
+            assertThat(run.times.get("poison").get(1) - run.times.get("poison").get(0))
+                    .as("the pause, asleep").isGreaterThanOrEqualTo(Duration.ofMillis(500).toNanos());
+        }
+    }
+
+    @Test
     void GIVEN_an_event_being_handled_WHEN_the_consumer_is_stopped_and_the_event_then_fails_THEN_it_stops_and_the_event_is_not_lost() throws Exception {
         try (Scenario run = new Scenario(1, LONG_PAUSE)) {
             CountDownLatch finish = new CountDownLatch(1);
@@ -271,6 +323,8 @@ class PartitionRetryIT {
         private Duration maxPollInterval = Duration.ofMinutes(5);
         /** Holds every event in its handler until it opens; open unless a scenario sets one. */
         private volatile CountDownLatch holdUntil = new CountDownLatch(0);
+        /** Runs when the error handler asks for the pause of a partition, before the container takes its lock. */
+        private volatile Consumer<ConcurrentMessageListenerContainer<String, String>> beforePause = container -> { };
 
         private Scenario(int partitions, Duration pause) throws Exception {
             this.pause = pause;
@@ -314,7 +368,13 @@ class PartitionRetryIT {
                             ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
                             ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, (int) maxPollInterval.toMillis()),
                             new StringDeserializer(), new StringDeserializer()),
-                    properties);
+                    properties) {
+                @Override
+                public void pausePartition(TopicPartition partition) {
+                    beforePause.accept(this);
+                    super.pausePartition(partition);
+                }
+            };
             container.setCommonErrorHandler(defaultErrorHandler());
             containers.add(container);
             container.start();
