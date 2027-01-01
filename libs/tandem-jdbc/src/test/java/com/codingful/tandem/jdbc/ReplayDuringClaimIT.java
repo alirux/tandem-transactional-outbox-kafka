@@ -22,6 +22,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import javax.sql.DataSource;
@@ -96,7 +97,22 @@ class ReplayDuringClaimIT extends AbstractPostgresIT {
         execute("UPDATE tandem_outbox SET next_attempt_at = now() - interval '1 minute' WHERE id = 2");
         AtomicReference<ReplayResult> replay = new AtomicReference<>();
 
-        List<OutboxRecord> claimed = claimHeldAtTheDueTimeCheckWhile(() -> replay.set(replayOn(DATA_SOURCE)));
+        List<OutboxRecord> claimed = claimHeldAtTheDueTimeCheckWhile(() -> replay.set(replayOn(DATA_SOURCE)),
+                heldClock -> new JdbcOutboxStore(heldClock, 5).claimBatch(ALL_BUCKETS, "worker-1", LEASE, 10));
+
+        assertThat(replay.get().replayed()).isEqualTo(1);
+        assertThat(claimed).isEmpty();
+        assertThat(statuses()).containsExactly(OutboxStatus.PENDING, OutboxStatus.PENDING);
+    }
+
+    @Test
+    void GIVEN_a_claim_during_a_partial_outage_that_began_before_a_replay_ended_WHEN_it_reaches_the_successor_after_it_THEN_it_leaves_the_successor_waiting() {
+        insertRows(OutboxStatus.DONE, OutboxStatus.PENDING);
+        execute("UPDATE tandem_outbox SET next_attempt_at = now() - interval '1 minute' WHERE id = 2");
+        AtomicReference<ReplayResult> replay = new AtomicReference<>();
+
+        List<OutboxRecord> claimed = claimHeldAtTheDueTimeCheckWhile(() -> replay.set(replayOn(DATA_SOURCE)),
+                ReplayDuringClaimIT::claimOn);
 
         assertThat(replay.get().replayed()).isEqualTo(1);
         assertThat(claimed).isEmpty();
@@ -151,29 +167,30 @@ class ReplayDuringClaimIT extends AbstractPostgresIT {
         }
     }
 
-    /** The worker's claim, in its two-statement form, which commits explicitly. */
+    /** The worker's claim while some rows are put off, which tells them apart from the others. */
     private static List<OutboxRecord> claimOn(DataSource dataSource) {
         return new JdbcOutboxStore(dataSource, 5)
                 .markDoneAndClaim(List.of(), ALL_BUCKETS, "worker-1", LEASE, 10, 16, 0);
     }
 
     /**
-     * What a claim takes when {@code meanwhile} runs between the moment it reads the outbox and the moment it locks the
-     * rows it found: its {@code now()} waits for an advisory lock the test holds until then.
+     * What {@code claim} takes when {@code meanwhile} runs between the moment it reads the outbox and the moment it locks
+     * the rows it found: its {@code now()} waits for an advisory lock the test holds until then.
      */
-    private static List<OutboxRecord> claimHeldAtTheDueTimeCheckWhile(Runnable meanwhile) {
+    private static List<OutboxRecord> claimHeldAtTheDueTimeCheckWhile(Runnable meanwhile,
+            Function<DataSource, List<OutboxRecord>> claim) {
         execute("CREATE SCHEMA IF NOT EXISTS held_clock",
                 "CREATE OR REPLACE FUNCTION held_clock.now() RETURNS timestamptz LANGUAGE plpgsql VOLATILE AS"
                         + " 'BEGIN PERFORM pg_advisory_xact_lock_shared(4711); RETURN pg_catalog.now(); END'");
         DataSource heldClock = dataSourceWith("currentSchema=held_clock,pg_catalog,public");
         try (Connection holder = DATA_SOURCE.getConnection(); Statement lock = holder.createStatement()) {
             lock.execute("SELECT pg_advisory_lock(4711)");
-            CompletableFuture<List<OutboxRecord>> claim = untilDoneOrWaiting(CompletableFuture.supplyAsync(
-                    () -> new JdbcOutboxStore(heldClock, 5).claimBatch(ALL_BUCKETS, "worker-1", LEASE, 10)));
-            assertThat(claim).isNotDone();
+            CompletableFuture<List<OutboxRecord>> claimed = untilDoneOrWaiting(
+                    CompletableFuture.supplyAsync(() -> claim.apply(heldClock)));
+            assertThat(claimed).isNotDone();
             meanwhile.run();
             lock.execute("SELECT pg_advisory_unlock(4711)");
-            return claim.orTimeout(10, TimeUnit.SECONDS).join();
+            return claimed.orTimeout(10, TimeUnit.SECONDS).join();
         } catch (SQLException e) {
             throw new IllegalStateException(e);
         }
