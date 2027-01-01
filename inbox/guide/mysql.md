@@ -30,7 +30,7 @@ two changes.
 **The driver.** Replace PostgreSQL's with MySQL's, which Tandem Inbox does not bring:
 
 ```kotlin
-runtimeOnly("com.mysql:mysql-connector-j:9.4.0")
+runtimeOnly("com.mysql:mysql-connector-j:9.7.0")
 ```
 
 **The schema.** The same three tables, from `tandem/inbox/schema/mysql/` in the `tandem-inbox-jdbc` jar. Pick one:

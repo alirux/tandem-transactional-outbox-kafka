@@ -4,7 +4,7 @@ junit = "6.1.1"
 assertj = "3.27.7"
 postgresql = "42.7.12"
 # Test only (GPLv2 with an exception): never a dependency of a published module.
-mysql-connector = "9.4.0"
+mysql-connector = "9.7.0"
 kafka = "3.9.2"
 slf4j = "2.0.16"
 # Test only: a binding with a real MDC adapter (slf4j-simple has none). The line Spring Boot 3.3.13 manages.

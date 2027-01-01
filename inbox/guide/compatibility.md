@@ -39,7 +39,7 @@ Notes on the rows:
 - **MySQL.** An older version, 8.0 included, and MariaDB are refused at the first use; any other newer than
   8.4, such as an Innovation release, runs with a `WARN`, untested. The `tandem-inbox-admin-server`
   image reaches PostgreSQL only. You bring the driver,
-  `com.mysql:mysql-connector-j` (the build uses 9.4). What else differs is in [On MySQL](mysql.md).
+  `com.mysql:mysql-connector-j` (the build uses 9.7). What else differs is in [On MySQL](mysql.md).
 - **Java.** The libraries target 17. `tandem-inbox-core` has no dependency but the JDK. The benchmark of
   the project runs on a newer JDK of its own and is not part of what you depend on.
 
