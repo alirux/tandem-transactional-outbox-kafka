@@ -46,8 +46,9 @@ one is tagged when:
 
 Each contract has a build gate that compares the build with the latest release, or with a committed
 reference file, and fails on an incompatible change: binary compatibility of the Java API, released
-changesets unchanged, the configuration metadata, a reference file of metric and span names, and the
-OpenAPI document once it exists. The gates start at the first release (increment 5).
+changesets unchanged, the previous release working on the upgraded schema, the configuration metadata, a
+reference file of metric and span names, and the OpenAPI document once it exists. The gates start at
+the first release (increment 5).
 
 ## 4. Supported versions
 

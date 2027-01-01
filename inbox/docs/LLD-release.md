@@ -49,6 +49,7 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
 | Java API | `checkJavaApi` per library module, japicmp (`me.champeau.gradle.japicmp` 0.4.6) | yes | A binary incompatible change outside `*.internal*`, not declared (item: a japicmp class or method pattern). |
 | Interface kinds | `checkInterfaceKinds` per library module | no | A public top level interface whose Javadoc carries neither or both of `<b>SPI:</b>` and `<b>Provided:</b>`. |
 | Changesets | `checkShippedChangesets` in `tandem-inbox-jdbc`, `checkShippedMysqlChangesets` for MySQL, skipped while the baseline ships none | yes | A changeset of the baseline jar missing or changed; the baseline's includes not a prefix of the current master. No declaration accepts it. |
+| Schema compatibility | `schemaCompatTest` in `tandem-inbox-jdbc`, PostgreSQL only (§3.1) | yes | The current changelog does not apply to a database the baseline populated, or the baseline does not work on it afterwards, not declared (item: the database, `postgres`). |
 | Configuration | `checkSpringMetadata` in `tandem-inbox-spring` and `tandem-inbox-admin` | yes | A property of the baseline's `spring-configuration-metadata.json` removed, its type or default changed, not declared (item: the property). |
 | BOM | `checkBomModules` in `tandem-inbox-bom` | no, and yes | A published library module missing from the BOM; a module of the baseline's BOM gone, not declared. |
 | Names | reference file tests | no | A line of `meters.txt` (`tandem-inbox-micrometer`) or `spans.txt` (`tandem-inbox-core`) changed or removed. |
@@ -63,6 +64,37 @@ versioned connector). The other half of increment 5: [LLD-benchmark](LLD-benchma
   checklist reads `git diff inbox-v<baseline> -- '*/reference/*'`.
 - The SPI interfaces are held to binary compatibility only by the gate; a new abstract method on an SPI is
   binary compatible and is caught in review, by the rule of [HLD-api-stability §2](HLD-api-stability.md#2-interfaces-and-evolution).
+
+### 3.1 Schema compatibility test
+
+`schemaCompatTest` covers a rolling upgrade: the migration runs first, and the instances still on the previous
+release work on the new schema until they are replaced.
+
+- **Classpath**: the source set `src/schemaCompatTest/java` of `tandem-inbox-jdbc` holds the module at the baseline
+  from Maven Central with the core it brings, Testcontainers, the driver, Liquibase, JUnit and AssertJ, and no
+  project of the build. The scenario can therefore use only API the baseline has; when a moved baseline stops it
+  compiling, the commit that moves it updates the scenario. It needs Docker and takes the image of
+  `-Ptandem.inbox.test.postgres.image`. JaCoCo is off: the baseline's classes carry the names of the current ones.
+- **Scenario**, on one database:
+  1. the changelog of the baseline jar, applied by Liquibase at its published path;
+  2. the baseline writes one mark per shape (window full, no position, an id skipped ahead, only skips, reset) and
+     operations of every kind, a bulk one and a delete included;
+  3. Liquibase applies the current changelog, read from the module's processed resources at the same path. Every
+     changeset stays recorded and every row keeps its values in the columns the baseline knows;
+  4. the baseline works on the upgraded schema: its version check, the marks and operations written before (read,
+     advanced, skipped, reset, deleted), first events, skips, resets and their dry run by aggregate, stream and
+     source, the operations by page, the last write and the summary.
+- Ids, offsets and partitions are larger than a narrower type holds, and keys as long as the API accepts. Two
+  consumers hold the same events, so a unique constraint without the consumer fails.
+- Phases 1 and 2 are the setup of the test class, each step of phases 3 and 4 a test method. The declaration
+  `schema-compatibility | tandem-inbox-jdbc | postgres` accepts failed steps only, never a failure of the setup, and
+  is stale when no step failed. Steps skipped while none failed fail the gate. Its release notes line says what an operator does before upgrading. The item is the
+  database, so a declared break on one never covers another.
+- **Not covered**: rows the current release writes and the baseline then reads, such as a new kind of operation or a
+  `NULL` in a column that had none, because both releases would share one classpath. The rule of tolerant readers and
+  review cover them.
+- **MySQL** has no scenario until the baseline is a release that ships its schema. It then gets a scenario and a
+  database name of its own in the same gate.
 
 ## 4. CI
 

@@ -28,7 +28,8 @@ public final class DeclaredBreaks {
     public static final String PATH = "gradle/accepted-breaks.txt";
 
     /** The gate kinds an entry may name, one per gate that compares with the baseline. */
-    public static final Set<String> GATES = Set.of("japicmp", "spring-metadata", "bom", "openapi");
+    public static final Set<String> GATES = Set.of("japicmp", "spring-metadata", "bom", "openapi",
+            SchemaCompatOutcome.GATE);
 
     private static final List<String> OPENAPI_ITEMS = List.of("finding ", "problem-type ", "server ");
     /** {@code baseline <release>}, or {@code baseline} alone while {@code tandemInboxBaseline} is empty. */
@@ -125,6 +126,10 @@ public final class DeclaredBreaks {
         if (entry.gate().equals("openapi") && OPENAPI_ITEMS.stream().noneMatch(entry.item()::startsWith)) {
             throw invalid(entry.line(), "an openapi entry whose item is not 'finding <fingerprint>', "
                     + "'problem-type <slug>' or 'server <level> <template>'");
+        }
+        if (entry.gate().equals(SchemaCompatOutcome.GATE) && !SchemaCompatOutcome.DATABASES.contains(entry.item())) {
+            throw invalid(entry.line(), "a " + SchemaCompatOutcome.GATE + " entry whose item is not a database with a "
+                    + "scenario (" + String.join(", ", SchemaCompatOutcome.DATABASES) + ")");
         }
     }
 

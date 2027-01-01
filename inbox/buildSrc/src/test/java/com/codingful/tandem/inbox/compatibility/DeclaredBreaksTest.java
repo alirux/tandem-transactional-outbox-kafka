@@ -97,7 +97,7 @@ class DeclaredBreaksTest {
     @Test
     void GIVEN_an_entry_of_a_gate_this_build_does_not_have_WHEN_parsed_THEN_it_is_refused() {
         assertThatThrownBy(() -> DeclaredBreaks.parse(file("baseline " + BASELINE,
-                "schema-compatibility | tandem-inbox-jdbc | * | Note.")))
+                "changesets | tandem-inbox-jdbc | * | Note.")))
                 .isInstanceOf(GradleException.class).hasMessageContaining("unknown gate");
     }
 
@@ -106,6 +106,13 @@ class DeclaredBreaksTest {
         assertThatThrownBy(() -> DeclaredBreaks.parse(file("baseline " + BASELINE,
                 "openapi | tandem-inbox-admin | getMark | Note.")))
                 .isInstanceOf(GradleException.class).hasMessageContaining("openapi entry");
+    }
+
+    @Test
+    void GIVEN_a_schema_entry_whose_item_is_not_a_database_with_a_scenario_WHEN_parsed_THEN_it_is_refused() {
+        assertThatThrownBy(() -> DeclaredBreaks.parse(file("baseline " + BASELINE,
+                "schema-compatibility | tandem-inbox-jdbc | * | Note.")))
+                .isInstanceOf(GradleException.class).hasMessageContaining("schema-compatibility entry");
     }
 
     @Test
