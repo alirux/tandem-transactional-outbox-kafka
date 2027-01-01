@@ -275,9 +275,13 @@ keeps failing stops all of them, not its partition alone.
 - **A container the application paused** stays paused when the back off ends. A partition the application pauses
   by itself while a retry of the same partition is pending is resumed when that back off ends: the container
   keeps one request per partition and does not say who made it.
-- **The thread sleeps, as before, in two cases**: a batch listener, whose failure names no single partition, and
-  a container being stopped, which holds the lock that a pause needs until the thread ends. The sleep returns
-  at once for a stopped container.
+- **The thread sleeps, as before, in three cases**: a batch listener, whose failure names no single partition; a
+  pause the container refuses with an exception, logged at `WARN`; and a container being stopped, which holds the lock that
+  a pause needs until the thread ends. The sleep returns at once for a stopped container.
+- **A stop between the failure and the pause does not wait.** The pause is asked for by a thread of its own, and the
+  consumer's thread stops waiting for it once the container is no longer running; the pause granted after the stop is
+  taken back, so the container started again reads the partition. Asked for by the consumer's thread, it would wait
+  for the stop, and the stop for that thread, until `shutdownTimeout` (10 seconds).
 - **An application's own handler keeps its own wait.**
 
 ## 4. Usage
@@ -320,7 +324,7 @@ Unit tests run on the three lines of §1; `@Tag("integration")` tests on the bas
 | spring-kafka | `KafkaListenerBinderTest` | Each refusal of §3.2, the group id read on the listener thread. |
 | spring-kafka | `TandemInboxKafkaAutoConfigurationTest` | The error handler present, absent when the application has one, its back off from the properties. |
 | spring-kafka | `SpringKafkaEndToEndIT`, `MySqlSpringKafkaEndToEndIT` | With the marks on PostgreSQL and on MySQL, a Spring Boot context with both tiers, events produced by a released Tandem (relay in process): steady consumption, a redelivery after the offsets are moved back, a handler failure retried in place by the default error handler, a checked exception rolling back, Spring Kafka's own `DefaultErrorHandler` skipping a record counted as an unrecorded skip, a record from a dead letter topic read under its origin stream, each effect applied once. |
-| spring-kafka | `PartitionRetryIT` | §3.4 on a real broker with one thread for every partition, on Spring Boot 4 too (`bootFourIntegrationTest`): the other partitions move while one waits, the order within the partition, two partitions waiting at once, another that moves while two are retried in quick succession, a back off longer than the poll interval, a rebalance during the wait, a container paused by the application, a prompt stop. |
+| spring-kafka | `PartitionRetryIT` | §3.4 on a real broker with one thread for every partition, on Spring Boot 4 too (`bootFourIntegrationTest`): the other partitions move while one waits, the order within the partition, two partitions waiting at once, another that moves while two are retried in quick succession, a back off longer than the poll interval, a rebalance during the wait, a container paused by the application, a prompt stop, also when it comes between the failure and the pause. |
 
 ## 7. Open questions
 
