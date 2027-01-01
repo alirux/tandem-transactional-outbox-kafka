@@ -125,10 +125,11 @@ A violation names the check, the row id and the offending field names, never a p
 value (AGENTS.md, Logging §5). Not checked: purity beyond determinism, and the permanence of an
 encoding failure, a dispatcher property the relay tests pin.
 
-**Built-in fixtures:** three rows of one aggregate with distinct ids, built as the store builds a row
-(content type as both the typed field and the `content-type` header), each carrying `content-type`,
-`dataschema`, `traceparent`, `tracestate`, `correlation-id` and an application header: one sequenced and
-typed, one unsequenced, one untyped. The last two are the shapes a naive encoder breaks on.
+**Built-in fixtures:** five rows of one aggregate with distinct ids, built as the store builds a row
+(content type as both the typed field and the `content-type` header, or as neither): one sequenced and
+typed, one unsequenced, one untyped, one with no content type and no headers, one with a blank type. All
+but the fourth carry `content-type`, `dataschema`, `traceparent`, `tracestate`, `correlation-id` and an
+application header. The last four are the shapes a naive encoder breaks on.
 
 **Transport-bound encoders** (`KafkaMessageEncoder`, `RabbitMessageEncoder`) are run by adapting their
 output to an `EncodedMessage` in the calling test; the kit has no overload per transport. The built-in

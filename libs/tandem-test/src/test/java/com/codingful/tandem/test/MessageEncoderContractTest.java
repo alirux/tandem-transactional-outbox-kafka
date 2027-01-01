@@ -154,6 +154,9 @@ class MessageEncoderContractTest {
     void GIVEN_an_encoder_rewriting_a_row_header_WHEN_it_is_held_to_the_contract_THEN_the_passthrough_check_fails() {
         MessageEncoder rewriting = record -> {
             EncodedMessage message = compliant(record);
+            if (record.headers().isEmpty()) {
+                return message;
+            }
             String first = record.headers().keySet().iterator().next();
             return withHeader(message, first, "rewritten");
         };
@@ -266,6 +269,42 @@ class MessageEncoderContractTest {
     }
 
     @Test
+    void GIVEN_an_encoder_reading_the_content_type_unguarded_WHEN_it_is_held_to_the_contract_THEN_it_fails_on_the_row_without_one() {
+        MessageEncoder contentTyped = record -> {
+            EncodedMessage message = compliant(record);
+            return new EncodedMessage(message.destination(), message.key(),
+                    record.contentType().getBytes(StandardCharsets.UTF_8), message.headers());
+        };
+
+        MessageEncoderContract contract = MessageEncoderContract.of(contentTyped, EVENT_ID);
+
+        assertFailsOnly(contract, 1);
+        assertThatThrownBy(contract::verify)
+                .hasMessageContaining("rowId:4,")
+                .satisfies(failure -> assertThat(failure.getSuppressed()).singleElement()
+                        .isInstanceOf(NullPointerException.class));
+    }
+
+    @Test
+    void GIVEN_an_encoder_falling_back_only_for_a_missing_type_WHEN_it_is_held_to_the_contract_THEN_it_fails_on_the_row_with_a_blank_one() {
+        MessageEncoder typed = record -> {
+            String type = record.type() == null ? record.aggregateType() : record.type();
+            if (type.isBlank()) {
+                throw new IllegalArgumentException("an event needs a type");
+            }
+            return withHeader(compliant(record), "event-type", type);
+        };
+
+        MessageEncoderContract contract = MessageEncoderContract.of(typed, EVENT_ID);
+
+        assertFailsOnly(contract, 1);
+        assertThatThrownBy(contract::verify)
+                .hasMessageContaining("rowId:5,")
+                .satisfies(failure -> assertThat(failure.getSuppressed()).singleElement()
+                        .isInstanceOf(IllegalArgumentException.class));
+    }
+
+    @Test
     void GIVEN_an_encoder_returning_nothing_WHEN_it_is_held_to_the_contract_THEN_the_acceptance_check_fails() {
         assertFailsOnly(MessageEncoderContract.of(record -> null, EVENT_ID), 1);
     }
@@ -293,6 +332,9 @@ class MessageEncoderContractTest {
         String rewrittenValue = "rewritten-value";
         Map<String, String> original = new LinkedHashMap<>();
         MessageEncoder rewriting = record -> {
+            if (record.headers().isEmpty()) {
+                return compliant(record);
+            }
             String name = record.headers().keySet().iterator().next();
             original.put(name, record.headers().get(name));
             return withHeader(compliant(record), name, rewrittenValue);
