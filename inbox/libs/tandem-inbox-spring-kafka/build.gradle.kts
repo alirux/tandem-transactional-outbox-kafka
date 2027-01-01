@@ -93,16 +93,17 @@ val bootFourTest = tasks.register<Test>("bootFourTest") {
     shouldRunAfter(tasks.named("test"))
 }
 
-// The pause of a single partition lives in Spring Kafka's container, which Boot 4 brings in another major.
-// Its test needs a broker and nothing of Tandem, so it can run on that classpath.
+// The pause of a single partition and the rebalance listener live in Spring Kafka's container, which Boot 4
+// brings in another major. Their tests need a broker and nothing of Tandem, so they can run on that classpath.
 val bootFourIntegrationTest = tasks.register<Test>("bootFourIntegrationTest") {
-    description = "Reruns PartitionRetryIT against the Spring Boot 4.x line (requires Docker)."
+    description = "Reruns PartitionRetryIT and RebalanceIT against the Spring Boot 4.x line (requires Docker)."
     group = "verification"
     testClassesDirs = testOutput.classesDirs
     classpath = files(testOutput, mainOutput, bootFourTestRuntimeClasspath)
     useJUnitPlatform { includeTags("integration") }
     filter {
         includeTestsMatching("*PartitionRetryIT")
+        includeTestsMatching("*RebalanceIT")
         excludeTestsMatching("*SpringKafkaEndToEndIT")   // needs Tandem, absent here even to load its nested classes
         excludeTestsMatching("*SpringKafkaEndToEndIT\$*")
     }

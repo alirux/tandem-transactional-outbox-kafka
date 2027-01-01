@@ -14,7 +14,9 @@ import com.codingful.tandem.inbox.benchmark.ScenarioContext;
 import com.codingful.tandem.inbox.benchmark.ScenarioResult;
 import com.codingful.tandem.inbox.core.InboxEvent;
 import com.codingful.tandem.inbox.core.MarkInbox;
+import com.codingful.tandem.inbox.core.Outcome;
 import com.codingful.tandem.inbox.core.port.Inbox;
+import com.codingful.tandem.inbox.core.port.InboxHandler;
 import com.codingful.tandem.inbox.jdbc.JdbcMarkStore;
 import com.codingful.tandem.inbox.jdbc.JdbcTransactions;
 import java.sql.Connection;
@@ -236,14 +238,21 @@ public final class I9Soak implements Scenario {
 
     /** Counts the violations of the aggregates whose events were sent in order: there must be none. */
     private static Inbox watching(Inbox inbox, LongAdder wrong) {
-        return (event, handler) -> {
-            var outcome = inbox.apply(event, handler);
-            if (outcome == com.codingful.tandem.inbox.core.Outcome.ORDER_VIOLATION
-                    && event.aggregateId().startsWith(ORDERED)) {
-                wrong.increment();
-                System.err.println("order violation on " + event.aggregateId() + " id " + event.id());
+        return new Inbox() {
+            @Override
+            public Outcome apply(InboxEvent event, InboxHandler handler) {
+                Outcome outcome = inbox.apply(event, handler);
+                if (outcome == Outcome.ORDER_VIOLATION && event.aggregateId().startsWith(ORDERED)) {
+                    wrong.increment();
+                    System.err.println("order violation on " + event.aggregateId() + " id " + event.id());
+                }
+                return outcome;
             }
-            return outcome;
+
+            @Override
+            public void released(String stream, int partition) {
+                inbox.released(stream, partition);
+            }
         };
     }
 

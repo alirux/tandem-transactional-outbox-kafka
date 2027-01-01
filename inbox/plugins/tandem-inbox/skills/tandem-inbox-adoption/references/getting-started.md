@@ -125,6 +125,7 @@ import com.codingful.tandem.inbox.core.port.EnvelopeReader;
 import com.codingful.tandem.inbox.core.port.Inbox;
 import com.codingful.tandem.inbox.jdbc.JdbcMarkStore;
 import com.codingful.tandem.inbox.jdbc.JdbcTransactions;
+import com.codingful.tandem.inbox.kafka.InboxRebalanceListener;
 import com.codingful.tandem.inbox.kafka.KafkaDelivery;
 
 import java.time.Duration;
@@ -158,7 +159,7 @@ public final class InvoiceConsumer {
     }
 
     public void run() throws Exception {
-        consumer.subscribe(List.of("invoices"));
+        consumer.subscribe(List.of("invoices"), new InboxRebalanceListener(inbox));
         while (!Thread.currentThread().isInterrupted()) {
             resumePaused();
             ConsumerRecords<String, byte[]> records = consumer.poll(Duration.ofSeconds(1));
@@ -228,6 +229,8 @@ What the loop does, and why each part is there:
 - **The failed partition is paused, the thread is not.** Without the pause a record that keeps failing is
   retried as fast as the loop turns. A sleep would hold back the healthy partitions too. The loop keeps
   polling, so the consumer keeps its place in the group.
+- **`InboxRebalanceListener`** (**Since 0.2**) tells the inbox which partitions a rebalance took away, so that
+  the [metrics](https://tandem-inbox.readthedocs.io/en/latest/observability/#11-plain-java) no longer report them as stuck here. On 0.1 subscribe without it.
 - **The offset commit comes last.** If the process dies after a transaction commits and before the
   offsets are committed, the record is delivered again and the mark discards it.
 

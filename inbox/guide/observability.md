@@ -17,7 +17,7 @@ the payload: metrics, spans and log context carry structural ids only.
 | `tandem.inbox.duplicates` | Counter | `consumer`, `source` | Medium | Events discarded by the mark: redeliveries and republishes. |
 | `tandem.inbox.order_violation.count` | Counter | `consumer`, `source` | **Critical** | Events below the mark at a new offset and outside the last ids and the skipped ids: a probable loss ([Errors](errors.md#4-ordering-violations)). |
 | `tandem.inbox.handler.failures` | Counter | `consumer`, `source`, `exception` | High | Failed attempts, each counted once. |
-| `tandem.inbox.stuck.age_seconds` | Gauge | `consumer`, `stream`, `partition` | **Critical** | Seconds since the record a partition is retrying first failed; 0 when it moves. |
+| `tandem.inbox.stuck.age_seconds` | Gauge | `consumer`, `stream`, `partition` | **Critical** | Seconds since the record a partition is retrying first failed; 0 when it moves or, **Since 0.2**, when another instance takes the partition. |
 | `tandem.inbox.unrecorded_skip.count` | Counter | `consumer`, `source` | **Critical** | Failed records passed over without a recorded skip: lost effects ([Errors](errors.md#6-unrecorded-skips)). |
 | `tandem.inbox.skipped` | Counter | `consumer`, `source` | High | Events skipped by an operator or by the `InboxSkipRecoverer` ([Recovery](recovery.md)). |
 | `tandem.inbox.handle.latency` | Timer, histogram | `consumer`, `source` | High | The transaction of one event: mark, handler, commit. |
@@ -48,10 +48,30 @@ InboxAdmin admin = MarkAdmin.builder(adminStore, transactions).metrics(metrics).
 
 Any other metrics system implements `InboxMetrics` itself: every method has a no-op default.
 
+**Since 0.2**, subscribe with an `InboxRebalanceListener` (`tandem-inbox-kafka`):
+
+```java
+consumer.subscribe(List.of("invoices"), new InboxRebalanceListener(inbox));
+```
+
+It tells the inbox which partitions this instance lost in a rebalance. Without it, an instance that loses a
+stuck partition goes on reporting it as stuck, with a growing age, after the new owner has moved past the
+event. If you read the events under a stream name of your own, pass it as the second argument (it is used for
+every topic of the consumer); if you have a
+rebalance listener already, call `inbox.released(stream, partition)` from it for each partition revoked or lost.
+A loop that applies its records on other threads waits for them first, then calls it: a failure that arrives
+later would report the partition as stuck again.
+
 ### 1.2 Spring Boot
 
 Add `tandem-inbox-micrometer` next to Spring Boot's actuator. When the application has a `MeterRegistry`,
 the autoconfiguration binds the metrics to it; an `InboxMetrics` bean of your own takes precedence.
+
+**Since 0.2** every container factory tells the inboxes the partitions lost in a rebalance, and your own
+rebalance listener is still called. Three cases are left to you, by calling `Inboxes.released(stream, partition)`
+from your listener for each partition revoked or lost: a container built without a container factory, a listener
+set by a container customizer or on the container itself (it replaces ours, so release the topic and every
+stream name you gave its events), and the plain tier reading events under a stream name of its own.
 
 ## 2. Alerts
 
@@ -66,7 +86,17 @@ The three critical signals each mean a lost or stopped effect. In Prometheus, wi
 | Skips | `increase(tandem_inbox_skipped_total[1h]) > 0` | Informational: someone, or the recoverer, skipped an event in a process you scrape. Check the [record](recovery.md#9-the-record-of-the-operations). |
 
 Pick the stuck threshold above your normal retry time: with the default back off, a transient failure
-recovers in seconds.
+recovers in seconds. What the alert does not say:
+
+- After a rebalance the age can read 0 until the next attempt fails, one back off at most; it then counts from
+  the first failure seen by that instance, not from the rebalance. On Spring the rebalance can be of another
+  consumer of the same application that reads the same topic. The age already measures the duration, so leave
+  `for` out of this alert: a single 0 would start it again.
+- An instance that never saw the event fail, or was restarted, counts from its own first failure.
+- A consumer whose thread hangs in your handler learns that it lost the partition only at its next poll, and
+  reports it as stuck until then.
+- A stopped listener container owns no partition, so it reports 0. If your error handler stops the container,
+  alert on the consumer lag too.
 
 ## 3. Traces
 

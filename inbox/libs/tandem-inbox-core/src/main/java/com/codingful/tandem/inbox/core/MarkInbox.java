@@ -96,6 +96,11 @@ public final class MarkInbox implements Inbox {
         return outcome;
     }
 
+    @Override
+    public void released(String stream, int partition) {
+        failures.release(Objects.requireNonNull(stream, "stream"), partition);
+    }
+
     // The span recorder is the application's: a failure of it is logged and never changes the outcome.
 
     private InboxSpanRecorder.Span startSpan(InboxEvent event) {

@@ -3,6 +3,7 @@ package com.codingful.tandem.inbox.spring.kafka;
 import com.codingful.tandem.inbox.core.port.EnvelopeReader;
 import com.codingful.tandem.inbox.core.port.InboxAdmin;
 import com.codingful.tandem.inbox.kafka.MdcInboxSpanRecorder;
+import com.codingful.tandem.inbox.spring.Inboxes;
 import com.codingful.tandem.inbox.spring.TandemInboxAutoConfiguration;
 import com.codingful.tandem.inbox.spring.TandemInboxProperties;
 import java.util.Map;
@@ -29,7 +30,9 @@ import org.springframework.util.backoff.ExponentialBackOff;
  * tier, the {@link MdcInboxSpanRecorder} unless {@code tandem.inbox.logging.mdc} is false, and, unless the application has its own, a {@code CommonErrorHandler} that retries a failed record
  * in place with the back off of {@code tandem.inbox.retry.*}: without limit, or, when
  * {@code tandem.inbox.retry.skip-after-attempts} is set, up to that many attempts followed by the recorded
- * skip of an {@link InboxSkipRecoverer}.
+ * skip of an {@link InboxSkipRecoverer}. Every container factory also tells the inboxes the partitions its
+ * containers lose at a rebalance, after it calls the application's own rebalance listener
+ * (LLD-observability §7.2).
  *
  * <p>Spring Boot sets the handler on its {@code kafkaListenerContainerFactory}, so it applies to every
  * listener of that factory, with the inbox or not. An application that defines its own handler keeps it;
@@ -61,6 +64,13 @@ public final class TandemInboxKafkaAutoConfiguration {
     @ConditionalOnProperty(prefix = "tandem.inbox.logging", name = "mdc", matchIfMissing = true)
     MdcInboxSpanRecorder tandemInboxMdc() {
         return new MdcInboxSpanRecorder();
+    }
+
+    /** Static, and on providers, so that it creates no other bean before its time. */
+    @Bean
+    static RebalanceListenerPostProcessor tandemInboxRebalanceListener(ObjectProvider<Inboxes> inboxes,
+            ObjectProvider<KafkaListenerBinder> binder) {
+        return new RebalanceListenerPostProcessor(inboxes, binder);
     }
 
     /** The marks an {@link InboxSkipRecoverer} records its skips on, the application's own one included. */

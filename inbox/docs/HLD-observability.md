@@ -18,7 +18,7 @@ the aggregate id.
 | `tandem.inbox.duplicates` | Counter | Events discarded by the mark. | Medium |
 | `tandem.inbox.order_violation.count` | Counter | Probable ordering violations: an event below the mark, at a new offset (or on RabbitMQ), outside the last N ids and the skipped ids ([HLD §3.2](HLD.md#32-diagnosing-an-unserialized-producer)). A redelivery at an offset already passed is never counted. Under the `fail` policy ([HLD §4.1](HLD.md#41-the-api)) every retry of the held record counts again. | **Critical** |
 | `tandem.inbox.handler.failures` | Counter | Attempts that failed, each counted once, tagged with the exception class: the handler threw, or the transaction did not commit after the handler returned ([HLD §5.2](HLD.md#52-what-apply-does)). | High |
-| `tandem.inbox.stuck.age_seconds` | Gauge | Inline mode: per partition, seconds since the record it is retrying first failed; 0 when not stuck. | **Critical** |
+| `tandem.inbox.stuck.age_seconds` | Gauge | Inline mode: per partition, seconds since the record it is retrying first failed; 0 when not stuck. Only for partitions the instance owns: 0 once another instance takes the partition ([LLD-observability §7](LLD-observability.md#7-a-partition-that-moves-to-another-instance)). | **Critical** |
 | `tandem.inbox.unrecorded_skip.count` | Counter | Records whose last attempt failed (the handler threw, or the transaction did not commit) and that the framework then passed over without the recorded skip (§1.1). | **Critical** |
 | `tandem.inbox.skipped` | Counter | Events skipped by an operator, counted by the process that performs the skip ([HLD-recovery §2](HLD-recovery.md#2-operations)). | High |
 | `tandem.inbox.handle.latency` | Timer (histogram) | The transaction of one event: mark, handler, commit. | High |
@@ -41,7 +41,7 @@ mark is still below its id and the id is not among the skipped ids, the framewor
 
 - A mark at or above the id means the record was applied by another instance; its id among the skipped ids
   means the recorded skip of [HLD-recovery §2](HLD-recovery.md#2-operations): nothing is reported. A rebalance
-  needs no special case.
+  needs no special case here.
 - A record held by the `fail` policy on an ordering violation ([HLD §4.1](HLD.md#41-the-api)) is
   remembered too. Its id is already below the mark, so the check reads the last N ids instead: the id
   among them means a recorded skip, and a mark now below the id means a reset; anything else is an

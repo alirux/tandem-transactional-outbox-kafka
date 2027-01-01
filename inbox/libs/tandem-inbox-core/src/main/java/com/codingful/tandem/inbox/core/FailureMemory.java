@@ -13,8 +13,20 @@ final class FailureMemory {
 
     enum Kind { FAILED, HELD }
 
-    /** A remembered record. */
-    record Entry(MarkKey key, long id, long offset, Kind kind, Instant firstFailedAt, int attempts) {
+    /** A remembered record; {@code released} when this instance lost its partition after the last failure. */
+    record Entry(MarkKey key, long id, long offset, Kind kind, Instant firstFailedAt, int attempts, boolean released) {
+
+        private Entry release() {
+            return new Entry(key, id, offset, kind, firstFailedAt, attempts, true);
+        }
+
+        private Entry owned() {
+            return new Entry(key, id, offset, kind, firstFailedAt, attempts, false);
+        }
+
+        private boolean sameRecord(Entry other) {
+            return offset == other.offset && id == other.id && Objects.equals(key, other.key);
+        }
     }
 
     /** What the check of a new record found. */
@@ -27,7 +39,10 @@ final class FailureMemory {
         PASSED
     }
 
-    /** Told when a partition stops on a record and when it moves on (LLD-observability §2.3). */
+    /**
+     * Told when a partition stops on a record and when it moves on (LLD-observability §2.3). Called while the
+     * partition's entry is locked, so that two threads cannot report in the opposite order of their changes.
+     */
     interface Listener {
         Listener NONE = new Listener() {
             @Override
@@ -60,28 +75,43 @@ final class FailureMemory {
 
     /**
      * Remembers a failed or held record. A record with no position is not remembered; an entry at the
-     * same offset is updated; an entry at a lower offset is kept.
+     * same offset is updated; an entry at a lower offset is kept. A released entry is reported stuck again:
+     * since its first failure when the record is the same, since now when it is a later one, because the
+     * remembered record may have been applied elsewhere.
      */
     void remember(InboxEvent event, Kind kind) {
         Position position = event.position();
         if (position == null) {
             return;
         }
-        Entry[] taken = new Entry[1];
         entries.compute(new PartitionKey(event.stream(), position.partition()), (k, current) -> {
             if (current == null || current.offset() > position.offset()) {
-                taken[0] = new Entry(event.key(), event.id(), position.offset(), kind, Instant.now(), 1);
-                return taken[0];
+                Entry first = new Entry(event.key(), event.id(), position.offset(), kind, Instant.now(), 1, false);
+                listener.stuck(k.stream(), k.partition(), first.firstFailedAt());
+                return first;
             }
-            if (current.offset() == position.offset()) {
-                return new Entry(current.key(), current.id(), current.offset(), kind,
-                        current.firstFailedAt(), current.attempts() + 1);
+            boolean retry = current.offset() == position.offset();
+            if (current.released()) {
+                listener.stuck(k.stream(), k.partition(), retry ? current.firstFailedAt() : Instant.now());
             }
-            return current;
+            return retry
+                    ? new Entry(current.key(), current.id(), current.offset(), kind, current.firstFailedAt(),
+                            current.attempts() + 1, false)
+                    : current.owned();
         });
-        if (taken[0] != null) {
-            listener.stuck(event.stream(), position.partition(), taken[0].firstFailedAt());
-        }
+    }
+
+    /**
+     * This instance lost the partition: it is no longer stuck here. The entry stays, so that the same record
+     * failing after the partition came back keeps the time of its first failure.
+     */
+    void release(String stream, int partition) {
+        entries.computeIfPresent(new PartitionKey(stream, partition), (k, current) -> {
+            if (!current.released()) {
+                listener.unstuck(stream, partition);
+            }
+            return current.release();
+        });
     }
 
     /** The entry of the event's partition, or {@code null}. */
@@ -109,12 +139,21 @@ final class FailureMemory {
         return Verdict.PASSED;
     }
 
-    /** Drops the entry of the event's partition if it is still {@code entry}. */
+    /** Drops the entry of the event's partition if it still remembers the record of {@code entry}, released or not. */
     void forget(InboxEvent event, Entry entry) {
         Position position = event.position();
-        if (position != null && entries.remove(new PartitionKey(event.stream(), position.partition()), entry)) {
-            listener.unstuck(event.stream(), position.partition());
+        if (position == null) {
+            return;
         }
+        entries.computeIfPresent(new PartitionKey(event.stream(), position.partition()), (k, current) -> {
+            if (!current.sameRecord(entry)) {
+                return current;
+            }
+            if (!current.released()) {
+                listener.unstuck(k.stream(), k.partition());
+            }
+            return null;
+        });
     }
 
     /** Drops the entry of the event's partition if it remembers this very record. */

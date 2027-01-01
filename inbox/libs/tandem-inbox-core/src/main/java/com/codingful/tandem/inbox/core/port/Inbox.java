@@ -28,4 +28,18 @@ public interface Inbox {
      *         is then rollback only
      */
     Outcome apply(InboxEvent event, InboxHandler handler);
+
+    /**
+     * This instance no longer owns a partition: after a rebalance, another instance reads it. A partition
+     * stopped on a failed record is then no longer reported as stuck here, until an attempt on it fails here
+     * again (LLD-core §5.4). Needs no transaction and touches no store; a partition the inbox knows nothing
+     * about, or already released, changes nothing. Call it once no record of the partition is in progress.
+     *
+     * @param stream    the stream of the partition, as in the events: the topic, unless the reader was given
+     *                  another name
+     * @param partition the partition
+     * @throws NullPointerException when {@code stream} is {@code null}
+     * @since 0.2
+     */
+    void released(String stream, int partition);
 }

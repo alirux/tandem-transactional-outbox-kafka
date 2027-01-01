@@ -16,7 +16,7 @@ event's effect once, and Spring Boot wires the rest.
 | `SpringTransactions` | The `TransactionContext` and `ConnectionSource` on a Spring transaction: the mark is written on the connection Spring bound for the `DataSource`. |
 | `TransactionalInbox` | The annotation tier: the annotated listener method runs once per event, in a transaction. |
 | `ListenerBinder`, `ListenerBinding` | The SPI a transport module implements to recognise its listener methods and read the record from their arguments. |
-| `Inboxes` | The inboxes of the application, one per consumer name and policy. |
+| `Inboxes` | The inboxes of the application, one per consumer name and policy, and the partitions this instance lost. |
 | `TandemInboxProperties` | The `tandem.inbox.*` properties, listed in the [configuration reference](../../guide/configuration.md). |
 | `TandemInboxMicrometerAutoConfiguration` | The metrics on the application's `MeterRegistry`, when `tandem-inbox-micrometer` is present. |
 | `TandemInboxObservationAutoConfiguration` | The outcome and ids of each event on Spring Kafka's listener observation, when the application has an `ObservationRegistry`. |
