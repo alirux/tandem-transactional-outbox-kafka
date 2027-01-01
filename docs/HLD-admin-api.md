@@ -488,8 +488,8 @@ UPDATE tandem_outbox
 
 **A replay and a claim at the same time.** The in-flight guard sees only committed claims, and a claim
 sees only committed replays, so the reset alone would let a claim take a successor while the replay
-reopens the row before it. The replay closes this on its side, in one transaction, because it is the
-rare operation and the claim is the frequent one:
+reopens the row before it. The replay closes this for the successors already waiting, on its side and in one
+transaction, because it is the rare operation and the claim is the frequent one:
 
 1. **It locks the `PENDING` rows of the aggregates concerned**, in `id` order. A claim that already holds
    one is waited for, a matter of milliseconds; a later claim skips the locked head, and its aggregate with it.
@@ -497,7 +497,8 @@ rare operation and the claim is the frequent one:
 3. **It moves the due time of each aggregate's first waiting row to one second later**, unless it is
    already later. A claim that read the outbox before the replay committed can reach that row after it, find
    the lock released and know nothing of the replayed row. PostgreSQL checks its conditions again on a row that
-   changed, and the row is not due for a claim that old.
+   changed, and the row is not due for a claim that old. The second is the margin for the commit: one that takes
+   longer leaves that claim free to take the row.
 
 ```sql
 SELECT min(held.id) FROM (                     -- 1, the first waiting row of each aggregate
@@ -514,13 +515,40 @@ UPDATE tandem_outbox                           -- 3, the last statement before t
 
 - **What it costs.** The waiting events of those aggregates are not claimed while the replay runs, and for up
   to a second after it: unnoticeable for one message or one aggregate, as long as the reset itself for a bulk
-  replay of many `DONE` rows. Split a large one by id range to shorten the pause. Other aggregates go on.
+  replay of many `DONE` rows. Other aggregates go on.
+- **The relay drains more slowly after a bulk replay.** A row moved one second on looks like one put off for a
+  stopped destination (LLD-jdbc), so every worker uses the claim that tells the two kinds apart until those rows
+  are sent. Measured with one worker, 2,000 aggregates and 30,000 rows to send: 11.8 s instead of about 5 s, in
+  the same order. After the replay of one aggregate it lasts about a second.
 - **A replay of `FAILED` rows alone does none of this**: no claim goes past a `FAILED` row, so its successors
   cannot be taken while it is reopened.
 - **Rows in flight are never locked**, so the relay's acks and retries do not wait for a replay.
-- **What remains.** A successor that is inserted, or that returns from `IN_FLIGHT` to `PENDING`, while the
-  replay is open is not covered: claimed before the replay commits, it is published before the replayed row or
-  together with it. Only an exclusion between every claim and every replay would cover it, at a cost on each claim.
+- **What it does not cover.** A successor that is inserted, or that returns from `IN_FLIGHT` to `PENDING`, while
+  the replay is open: claimed before the replay commits, it is published before the replayed rows or together
+  with them. A consumer that keeps the last event it received then ends on an older state. For one message the
+  window is milliseconds; for a bulk replay of `DONE` rows it is the whole reset, seconds long, and on
+  aggregates that keep receiving events it is likely to happen.
+
+**A bulk replay of `DONE` or `DISCARDED` rows runs with the relay paused.** With no claim running, nothing can
+go ahead of the replayed rows, and new events wait behind them:
+
+1. Pause the relay, or the bucket under `LEASE` coordination (§4.1).
+2. Wait longer than one control-refresh tick (`reclaimInterval`, 5 s by default): until then a worker may not
+   have read the pause, and an outbox with nothing in flight proves nothing.
+3. Wait until no row of the aggregates to replay is `IN_FLIGHT`.
+4. Replay, then resume.
+
+The pause is one flag without an owner: a second operator's resume ends it for both, and it lasts until somebody
+resumes. Splitting a replay by id range is safe only under the pause: otherwise a successor can be published
+between two parts of its aggregate. Rejected, since the pause already gives the guarantee:
+
+- **Committing a bulk replay in groups of aggregates**: shortens the window without closing it, and a failure
+  halfway leaves a part replayed.
+- **Checking for new successors before the commit, and retrying**: misses an insert not committed yet, and may
+  never end on a busy aggregate.
+- **A lock shared by claims and replays**: a cost on every claim, and the whole relay waits for each replay.
+- **Reopening one row per aggregate first, as a barrier**: a crash or a barrier that expires leaves a partial
+  replay, out of order.
 
 `last_error` survives the reset (§6.1); `replays` counts operator replays for the lifetime of the
 row, as an audit trail on the row itself (§3), and lets the relay's ordering detector tell a replay
